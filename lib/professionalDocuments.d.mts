@@ -1,0 +1,14 @@
+export type Role='tradesperson'|'customer';
+export type DocField={key:string;label:string;multi?:boolean;required?:boolean;date?:boolean;hint?:string;options?:string[];amount?:boolean};
+export type DocGroup={title:string;fields:DocField[]};
+export type DocTemplate={id:string;title:string;subtitle:string;tag:string;intro:string;groups:DocGroup[];signature?:boolean;contract?:boolean};
+export const VERSION:string;
+export const common:DocGroup;
+export const templates:Record<Role,DocTemplate[]>;
+export function note(id:string):string;
+export function validDate(v:unknown):boolean;
+export function validateDocument(template:DocTemplate|undefined,values:Record<string,string>,onlyGroup?:DocGroup|null):string[];
+export function restoreValues(template:DocTemplate,payload:unknown,today:string):Record<string,string>;
+export function webPresetId(id:string):string;
+export function clauses(template:DocTemplate,values:Record<string,string>):{title:string;body:string[]}[];
+export function signatureLabels(template:DocTemplate):string[];
