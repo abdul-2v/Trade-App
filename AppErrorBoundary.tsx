@@ -1,8 +1,9 @@
 import React from 'react';
-import {SafeAreaView,StyleSheet,Text,View} from 'react-native';
+import {Platform,SafeAreaView,StyleSheet,Text,View} from 'react-native';
 import {AlertTriangle,RefreshCw} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
+import {supabase} from './lib/supabase';
 
 type Props={children:React.ReactNode;onRestart:()=>void};
 type State={failed:boolean};
@@ -20,6 +21,7 @@ export default class AppErrorBoundary extends React.Component<Props,State>{
  static getDerivedStateFromError():State{return {failed:true};}
  componentDidCatch(error:Error,info:React.ErrorInfo){
    if(__DEV__)console.error('Tradarr screen render failed:',error,info.componentStack);
+   else void supabase.rpc('tradarr_report_render_failure',{p_platform:Platform.OS==='ios'||Platform.OS==='android'||Platform.OS==='web'?Platform.OS:'other'}).then(()=>{},()=>{});
  }
  retry=()=>{
    this.setState({failed:false});

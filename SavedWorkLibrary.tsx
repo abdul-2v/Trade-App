@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Bookmark,Check,ChevronRight,Clock3,Plus,Search,Trash2} from 'lucide-react-native';
 import {supabase} from './lib/supabase';
+import {watchWorkspace} from './lib/workspaceSync';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
 import {learnedWork} from './lib/learnedWork.mjs';
@@ -63,7 +64,17 @@ export function SavedWorkLibrary({ownerId,history,onAdd,initiallyOpen=false}:{
   if(error)setError(error.message);else setPresets(data as Preset[]||[]);
   setLoading(false);
  };
- useEffect(()=>{if(open)void refresh();},[open,ownerId]);
+ useEffect(()=>{
+  setPresets([]);
+  if(!open||!ownerId)return;
+  setLoading(true);
+  return watchWorkspace(ownerId,async(isActive)=>{
+   const {data,error}=await supabase.from('trade_document_presets').select('*').eq('owner_id',ownerId).eq('scope','line').order('pinned',{ascending:false}).order('updated_at',{ascending:false}).limit(100);
+   if(!isActive())return;
+   if(error)setError(error.message);else{setError('');setPresets((data||[]) as Preset[]);}
+   setLoading(false);
+  });
+ },[open,ownerId]);
  const used=async(preset:Preset)=>{
   const line=preset.payload as WorkLine;if(!validWork(line)){Alert.alert('Invalid saved job','This preset does not contain a valid item.');return;}
   onAdd(cleanLine(line));
@@ -176,7 +187,17 @@ export function DocumentPresetBar({ownerId,scope,documentKind='',snapshot,onAppl
   setBusy(false);
   if(error)Alert.alert('Presets unavailable',error.message);else setRows((data||[]) as Preset[]);
  };
- useEffect(()=>{if(open)void reload();},[open,ownerId,scope,documentKind]);
+ useEffect(()=>{
+  setRows([]);
+  if(!open||!ownerId)return;
+  return watchWorkspace(ownerId,async(isActive)=>{
+   let query=supabase.from('trade_document_presets').select('*').eq('owner_id',ownerId).eq('scope',scope).order('updated_at',{ascending:false}).limit(50);
+   if(scope==='document')query=query.eq('document_kind',documentKind);
+   const {data,error}=await query;
+   if(!isActive())return;
+   if(!error)setRows((data||[]) as Preset[]);
+  });
+ },[open,ownerId,scope,documentKind]);
  const save=async()=>{
   if(!name.trim()){Alert.alert('Give this preset a name','For example, Standard radiator installation.');return;}
   setBusy(true);

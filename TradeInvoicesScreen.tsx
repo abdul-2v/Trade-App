@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import { WebView } from 'react-native-webview';
 import { MotionPressable } from './Motion';
 import { supabase } from './lib/supabase';
+import {watchWorkspace} from './lib/workspaceSync';
 import { theme } from './theme';
 import {formatTradeQuantity,hasInvalidTradeQuantity,unitOptionLabel} from './lib/documentUnits';
 import {invoiceHtml} from './lib/tradarrInvoicePdf';
@@ -228,6 +229,22 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     load();
     return () => { alive = false; };
   }, []);
+
+  // Only refresh server records. Never reset fields in an invoice being edited.
+  useEffect(()=>{
+    if(!userId)return;
+    return watchWorkspace(userId,async(isActive)=>{
+      const [saved,quotes,payments]=await Promise.all([
+        supabase.from('trade_invoices').select('*').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
+        supabase.from('trade_quotes').select('items,created_at,status').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
+        supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',userId).limit(500)
+      ]);
+      if(!isActive())return;
+      if(!saved.error)setInvoices((saved.data||[]) as Invoice[]);
+      if(!saved.error&&!quotes.error)setWorkHistory([...(saved.data||[]),...(quotes.data||[])]);
+      if(!payments.error){const totals:Record<string,number>={};for(const p of payments.data||[])totals[p.invoice_id]=(totals[p.invoice_id]||0)+Number(p.amount||0);setPaymentTotals(totals);}
+    });
+  },[userId]);
 
   const pickJob = (job: AppJob) => {
     setSelectedCustomerId(null);

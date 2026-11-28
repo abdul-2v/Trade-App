@@ -8,6 +8,7 @@ import {WebView} from 'react-native-webview';
 import {MotionPressable} from './Motion';
 import type {QuoteDraftFromSuite} from './TradeBusinessSuiteScreen';
 import {supabase} from './lib/supabase';
+import {watchWorkspace} from './lib/workspaceSync';
 import {theme} from './theme';
 import {formatTradeQuantity,hasInvalidTradeQuantity,unitOptionLabel} from './lib/documentUnits';
 import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
@@ -263,32 +264,20 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   setLoading(false);
  })().catch(e=>{if(alive){setLoading(false);Alert.alert('Quote error',String(e))}});
  return()=>{alive=false};},[]);
- // Keep in-app approvals fresh even when the tradesperson leaves this screen open.
+ // Keep customer approvals and learned prices synchronised without resetting an open quote.
  useEffect(()=>{
   if(!uid)return;
-  let alive=true;
-  const refresh=async()=>{
-   const [q,p]=await Promise.all([
-    supabase.from('trade_quotes').select('*').eq('tradesperson_id',uid)
-     .order('created_at',{ascending:false}).limit(100),
-    supabase.from('trade_customer_proposals')
-     .select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id')
-     .eq('tradesperson_id',uid)
+  return watchWorkspace(uid,async(isActive)=>{
+   const [q,p,i]=await Promise.all([
+    supabase.from('trade_quotes').select('*').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100),
+    supabase.from('trade_customer_proposals').select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id').eq('tradesperson_id',uid),
+    supabase.from('trade_invoices').select('items,created_at,status').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100)
    ]);
-   if(!alive)return;
+   if(!isActive())return;
    if(!q.error)setQuotes((q.data||[]) as Quote[]);
    if(!p.error)setDeliveries((p.data||[]) as QuoteDelivery[]);
-  };
-  const channel=supabase.channel('tradarr-quote-sync-'+uid+'-'+Date.now())
-   .on('postgres_changes',{event:'*',schema:'public',table:'trade_customer_proposals',
-     filter:'tradesperson_id=eq.'+uid},()=>{void refresh()})
-   .on('postgres_changes',{event:'*',schema:'public',table:'trade_quotes',
-     filter:'tradesperson_id=eq.'+uid},()=>{void refresh()})
-   .subscribe();
-  const foreground=AppState.addEventListener('change',state=>{
-   if(state==='active')void refresh();
+   if(!q.error&&!i.error)setWorkHistory([...(q.data||[]),...(i.data||[])]);
   });
-  return()=>{alive=false;foreground.remove();void supabase.removeChannel(channel);};
  },[uid]);
  const newQuote=()=>{
   setEditingQuoteId(null);
