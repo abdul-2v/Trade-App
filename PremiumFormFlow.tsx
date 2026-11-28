@@ -14,17 +14,14 @@ export function FormFlowSteps({labels,active,onSelect,subtitle}:{
    <Text style={s.caption}>SECTION {active+1} OF {labels.length}</Text>
    <Text style={s.captionRight}>Tap a section to edit</Text>
   </View>
-  <View style={s.timeline}>
-   <View pointerEvents="none" style={s.timelineLine}/>
-   <View style={s.steps}>{labels.map((label,i)=><MotionPressable key={i} onPress={()=>onSelect(i)}
+  <View style={s.progressTrack}><View style={[s.progressFill,{width:((active+1)/Math.max(1,labels.length)*100)+'%' as `${number}%`}]}/></View>
+  <Text style={s.currentName}>{labels[active]}</Text>
+  <View style={s.steps}>{labels.map((label,i)=><MotionPressable key={i} onPress={()=>onSelect(i)}
     accessibilityRole="button" accessibilityLabel={'Go to '+label}
-    accessibilityState={{selected:active===i}} style={s.step}>
-    <View style={[s.stepCircle,active===i&&s.stepCircleActive]}>
-     <Text style={[s.stepNumber,active===i&&s.stepNumberActive]}>{i+1}</Text>
-    </View>
-    <Text style={[s.stepName,active===i&&s.stepNameActive]} numberOfLines={2}>{label}</Text>
+    accessibilityState={{selected:active===i}} style={[s.step,active===i&&{backgroundColor:C.tealTint}]}>
+    <View style={[s.stepCircle,active===i&&s.stepCircleActive]}><Text style={[s.stepNumber,active===i&&s.stepNumberActive]}>{i+1}</Text></View>
+    <Text style={[s.stepName,active===i&&s.stepNameActive]}>{label}</Text>
    </MotionPressable>)}</View>
-  </View>
   {subtitle?<Text style={s.subtitle}>{subtitle}</Text>:null}
  </View>;
 }
@@ -63,13 +60,14 @@ const s=StyleSheet.create({
  captionRight:{color:C.muted,fontSize:10,fontWeight:'700'},
  timeline:{position:'relative'},
  timelineLine:{position:'absolute',height:2,left:'12.5%',right:'12.5%',top:14,backgroundColor:'#C7D9D3'},
- steps:{flexDirection:'row'},
- step:{flex:1,minWidth:0,alignItems:'center',gap:7,paddingHorizontal:3},
+ progressTrack:{height:6,backgroundColor:'#D8E6E1',borderRadius:5},progressFill:{height:6,backgroundColor:C.teal,borderRadius:5},currentName:{fontSize:16,fontWeight:'800',color:C.ink,marginVertical:9},
+ steps:{gap:5},
+ step:{minHeight:44,minWidth:0,flexDirection:'row',alignItems:'center',gap:9,padding:7,borderRadius:12},
  stepCircle:{height:29,width:29,borderRadius:15,backgroundColor:'#ECF3F0',borderWidth:1,borderColor:'#D3E0DA',alignItems:'center',justifyContent:'center'},
  stepCircleActive:{backgroundColor:C.darkTeal,borderColor:C.darkTeal},
  stepNumber:{fontSize:13,fontWeight:'800',color:C.muted},
  stepNumberActive:{color:'#FFFFFF'},
- stepName:{fontSize:10.5,fontWeight:'700',lineHeight:14,color:C.muted,textAlign:'center',minHeight:27},
+ stepName:{flex:1,minWidth:0,fontSize:13,fontWeight:'700',lineHeight:19,color:C.ink},
  stepNameActive:{color:C.teal,fontWeight:'800'},
  subtitle:{color:C.muted,fontSize:11.5,lineHeight:17,marginTop:10},
  footer:{paddingHorizontal:18,paddingTop:11,paddingBottom:13,borderTopWidth:1,borderTopColor:C.line,backgroundColor:'#FFFFFF'},
@@ -80,7 +78,7 @@ const s=StyleSheet.create({
  back:{minHeight:49,minWidth:90,paddingHorizontal:17,backgroundColor:C.tealTint,borderRadius:16,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
  backText:{color:C.teal,fontSize:13,fontWeight:'800'},
  next:{flex:1,minHeight:49,paddingHorizontal:15,backgroundColor:C.darkTeal,borderRadius:17,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
- nextText:{color:'#FFFFFF',fontWeight:'800',fontSize:14},
+ nextText:{flexShrink:1,textAlign:'center',color:'#FFFFFF',fontWeight:'800',fontSize:14},
  previewInline:{flexDirection:'row',alignItems:'center',alignSelf:'center',gap:7,padding:8,marginTop:5},
  previewInlineText:{fontSize:12,fontWeight:'800',color:C.teal},
  floating:{position:'absolute',right:19,bottom:112,zIndex:30,minHeight:43,paddingHorizontal:16,gap:8,alignItems:'center',justifyContent:'center',flexDirection:'row',

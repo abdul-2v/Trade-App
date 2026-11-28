@@ -8,11 +8,11 @@ type Section={title:string;label:string;detail:string;done?:boolean};
 const C=theme.colors;
 /** Compact document entry overview. State and persistence remain in parent tools. */
 export default function DocumentComposerOverview({title,description,sections,amount,onEdit,onPreview,onSave,
- saveLabel='Save',saving=false,renderWorkLibrary,renderSetups,children,note}:{
+ saveLabel='Save',saving=false,renderWorkLibrary,renderSetups,children,note,hideIntro=false}:{
  title:string;description:string;sections:Section[];amount?:string;onEdit:(i:number)=>void;onPreview:()=>void;
  onSave?:()=>void;saveLabel?:string;saving?:boolean;
  renderWorkLibrary?:(close:()=>void)=>React.ReactNode;renderSetups?:(close:()=>void)=>React.ReactNode;
- children?:React.ReactNode;note?:string;
+ children?:React.ReactNode;note?:string;hideIntro?:boolean;
 }){
  const [shortcut,setShortcut]=useState<'work'|'setups'|null>(null);
  const {width}=useWindowDimensions(),narrow=width<365;
@@ -20,18 +20,13 @@ export default function DocumentComposerOverview({title,description,sections,amo
  const missing=sections.findIndex(x=>!x.done),current=missing<0?sections.length-1:missing;
  const close=()=>setShortcut(null);
  return <View style={s.wrapper}>
-  <View><Text style={s.title}>{title}</Text><Text style={s.description}>{description}</Text></View>
-  <View style={s.stepsOuter} accessibilityLabel="Document sections">
-   <View pointerEvents="none" style={s.track}/>
-   <View style={s.steps}>{sections.map((section,i)=><MotionPressable key={section.title} style={s.step}
-      onPress={()=>onEdit(i)} accessibilityRole="button" accessibilityLabel={'Edit '+section.title}
-      accessibilityState={{selected:i===current}}>
-      <View style={[s.circle,i===current&&s.circleActive]}>
-       <Text style={[s.circleNumber,i===current&&s.circleNumberActive]}>{i+1}</Text>
-      </View><Text numberOfLines={2} style={[s.stepLabel,i===current&&s.stepLabelActive]}>{section.title}</Text>
-    </MotionPressable>)}</View>
+  {!hideIntro&&<View><Text style={s.title}>{title}</Text><Text style={s.description}>{description}</Text></View>}
+  <View style={s.progress} accessibilityLabel="Document completion">
+   <Text style={s.rowTitle}>{done} of {sections.length} sections complete</Text>
+   <View style={s.progressTrack}><View style={[s.progressFill,{width:(sections.length?done/sections.length*100:0)+'%' as `${number}%`}]}/></View>
+   <Text style={s.rowDetail}>{missing<0?'Ready for review':'Next: '+sections[current]?.title}</Text>
   </View>
-  {(renderWorkLibrary||renderSetups)&&<View style={s.shortcuts}>
+  {(renderWorkLibrary||renderSetups)&&<View style={[s.shortcuts,narrow&&{flexDirection:'column'}]}>
    {renderWorkLibrary&&<MotionPressable style={[s.shortcut,{flex:1}]}
       accessibilityRole="button" accessibilityLabel="Saved jobs" onPress={()=>setShortcut('work')}>
      <View style={s.shortcutIcon}><Clock3 color={C.teal} size={20}/></View>
@@ -49,20 +44,20 @@ export default function DocumentComposerOverview({title,description,sections,amo
   <View style={s.card}>
    {sections.map((section,i)=><MotionPressable key={section.title} onPress={()=>onEdit(i)}
        accessibilityRole="button" accessibilityLabel={'Edit '+section.title}
-       style={[s.row,i>0&&s.rowLine]}>
+       style={[s.row,i>0&&s.rowLine,i===current&&!section.done&&{backgroundColor:C.tealTint}]}>
      <View style={[s.number,section.done&&s.numberDone]}>
       <Text style={[s.numberText,section.done&&s.numberTextDone]}>{i+1}</Text></View>
      <View style={s.rowCopy}><Text style={s.rowTitle}>{section.title}</Text>
-      <Text style={s.rowDetail} numberOfLines={2}>{section.detail}</Text>
-      {!!section.label&&<Text style={s.rowValue} numberOfLines={1}>{section.label}</Text>}
+      <Text style={s.rowDetail}>{section.detail}</Text>
+      {!!section.label&&<Text style={s.rowValue}>{section.label}</Text>}
      </View><ChevronRight color={C.teal} size={19}/>
     </MotionPressable>)}
   </View>
   <View style={[s.summary,narrow&&s.summaryNarrow]}>
    <View style={s.summaryText}><Text style={s.totalLabel}>{amount?'DOCUMENT TOTAL':'SECTIONS COMPLETE'}</Text>
-    <Text style={s.totalValue} numberOfLines={1} adjustsFontSizeToFit>{amount||(done+' of '+sections.length)}</Text></View>
+    <Text style={s.totalValue}>{amount||(done+' of '+sections.length)}</Text></View>
    {!narrow&&<View style={s.divider}/>}
-   <View style={s.buttons}>
+   <View style={[s.buttons,narrow&&{flexWrap:'wrap'}]}>
     <MotionPressable onPress={onPreview} style={s.preview} accessibilityRole="button" accessibilityLabel="Preview document">
      <Eye color={C.teal} size={17}/><Text style={s.previewText}>Preview</Text>
     </MotionPressable>
@@ -89,6 +84,7 @@ export default function DocumentComposerOverview({title,description,sections,amo
  </View>;
 }
 const s=StyleSheet.create({
+ progress:{padding:13,borderRadius:17,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:C.line,gap:7},progressTrack:{height:7,borderRadius:5,backgroundColor:'#D8E6E1'},progressFill:{height:7,borderRadius:5,backgroundColor:C.teal},
  wrapper:{gap:14,paddingBottom:12},
  title:{fontSize:23,fontWeight:'800',color:C.ink,letterSpacing:-.4},
  description:{fontSize:12,color:C.muted,lineHeight:18,marginTop:5},

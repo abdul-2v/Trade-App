@@ -38,7 +38,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  },[ownerId,role,showDrafts]);
  const [fieldStep,setFieldStep]=useState(0);
  const formScrollRef=useRef<ScrollViewInstance>(null);
- useEffect(()=>{formScrollRef.current?.scrollTo({y:0,animated:false});},[fieldStep,selectedId]);
+ useEffect(()=>{formScrollRef.current?.scrollTo({y:0,animated:false});},[fieldStep,selectedId,category,showDrafts]);
  const [values,setValues]=useState<Record<string,string>>({date:localDate()});
  const valuesRef=useRef(values);valuesRef.current=values;
  const [preview,setPreview]=useState(false);
@@ -135,9 +135,9 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
    <ArrowRight size={18} color={theme.colors.teal}/>
   </MotionPressable>)}</View>:
   <View style={{gap:13}}>
-   {fieldStep===-1?<View style={sx.group}><Text style={sx.groupTitle}>Private draft</Text><Text style={sx.progressHelper}>{draft?'Revision '+draft.revision+(dirty?' · unsaved edits':' · saved'):'Save your progress, even if sections are incomplete. Only you can reopen it.'}</Text><MotionPressable disabled={!ownerId||draftBusy} style={[sx.primary,(!ownerId||draftBusy)&&{opacity:.5}]} onPress={()=>void saveCurrent()} accessibilityRole="button"><Text style={sx.primaryText}>{draftBusy?'Saving…':'Save private draft'}</Text></MotionPressable>{draft?<MotionPressable disabled={draftBusy} style={[sx.secondary,{marginTop:7}]} onPress={()=>void saveCurrent(true)} accessibilityRole="button"><Text style={sx.secondaryText}>Save separate copy</Text></MotionPressable>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}</View>:null}
+   {fieldStep===-1?<View style={[sx.group,{padding:13}]}><Text style={sx.groupTitle}>Private draft</Text><Text style={sx.progressHelper}>{draft?'Revision '+draft.revision+(dirty?' · unsaved edits':' · saved'):'Save your progress, even if sections are incomplete. Only you can reopen it.'}</Text><MotionPressable disabled={!ownerId||draftBusy} style={[sx.primary,(!ownerId||draftBusy)&&{opacity:.5}]} onPress={()=>void saveCurrent()} accessibilityRole="button"><Text style={sx.primaryText}>{draftBusy?'Saving…':'Save private draft'}</Text></MotionPressable>{draft?<MotionPressable disabled={draftBusy} style={[sx.secondary,{marginTop:7}]} onPress={()=>void saveCurrent(true)} accessibilityRole="button"><Text style={sx.secondaryText}>Save separate copy</Text></MotionPressable>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}</View>:null}
    {payment?<View style={sx.group}><Text style={sx.groupTitle}>Payment reconciliation</Text><Text style={sx.progressHelper}>Total £{payment.total.toFixed(2)} · Allocated £{payment.allocated.toFixed(2)} · {payment.remaining<0?'Overallocated':'Unallocated'} £{Math.abs(payment.remaining).toFixed(2)}. {payment.fixed?'Fixed-price stages must reconcile.':'Estimated amounts may change only by agreement.'}</Text></View>:null}
-   {fieldStep===-1?<DocumentComposerOverview title={selected.title}
+   {fieldStep===-1?<DocumentComposerOverview title={selected.title} hideIntro
     description={selected.intro}
     sections={selected.groups.map(group=>({
      title:group.title,detail:group.fields.slice(0,3).map(f=>f.label).join(' · '),
@@ -151,9 +151,9 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
       if(payload&&typeof payload==='object'){if(operation.current)return;setValues(restoreValues(selected,payload,localDate()));setDirty(true);setDraft(null);setFieldStep(-1);setError('');close();}
      }}/>}
     note="Tap any section to edit. PDF export is separate from sharing with customers."/>:null}
-   {fieldStep>=0&&(selected.groups.length<=5?<FormFlowSteps labels={selected.groups.map(g=>g.title.length>20?g.title.split(' ')[0]:g.title)} active={fieldStep} onSelect={setFieldStep} subtitle="Focus on one group of details at a time."/>:<View style={sx.group}><Text style={sx.eyebrow}>SECTION {fieldStep+1} OF {selected.groups.length}</Text><Text style={sx.groupTitle}>{selected.groups[fieldStep].title}</Text><MotionPressable onPress={()=>setFieldStep(-1)} accessibilityRole="button" style={sx.secondary}><Text style={sx.secondaryText}>All sections</Text></MotionPressable></View>)}
+   {fieldStep>=0&&(selected.groups.length<=5?<FormFlowSteps labels={selected.groups.map(g=>g.title)} active={fieldStep} onSelect={setFieldStep} subtitle="Focus on one group of details at a time."/>:<View style={sx.group}><Text style={sx.eyebrow}>SECTION {fieldStep+1} OF {selected.groups.length}</Text><Text style={sx.groupTitle}>{selected.groups[fieldStep].title}</Text><MotionPressable onPress={()=>setFieldStep(-1)} accessibilityRole="button" style={sx.secondary}><Text style={sx.secondaryText}>All sections</Text></MotionPressable></View>)}
    {selected.groups.filter((_,i)=>i===fieldStep).map((group,i)=><View style={sx.group} key={group.title}>
-    <View style={sx.groupHead}><Text style={sx.groupIndex}>{String(fieldStep+1).padStart(2,'0')}</Text><Text style={sx.groupTitle}>{group.title}</Text></View>
+    <View style={sx.groupHead}><Text style={sx.groupIndex}>{String(fieldStep+1).padStart(2,'0')}</Text><Text style={[sx.groupTitle,{flex:1,minWidth:0}]}>{group.title}</Text></View>
     {group.fields.map(field=><View style={sx.field} key={field.key}>
      <Text style={sx.fieldLabel}>{field.label}{field.required?' *':''}</Text>
      {field.options?<View style={{gap:7}}>{field.options.map(option=><MotionPressable key={option} accessibilityRole="button" accessibilityState={{selected:values[field.key]===option}} onPress={()=>update(field.key,option)} style={[sx.input,{justifyContent:'center'},values[field.key]===option&&{borderColor:theme.colors.teal,backgroundColor:theme.colors.tealTint}]}><Text style={{color:theme.colors.ink,fontWeight:values[field.key]===option?'800':'500'}}>{option}</Text></MotionPressable>)}</View>:<TextInput style={[sx.input,field.multi&&sx.multi]} value={values[field.key]||''}
@@ -186,11 +186,11 @@ const sx=StyleSheet.create({
  backLabel:{flexDirection:'row',gap:8,alignItems:'center',alignSelf:'flex-start',paddingVertical:9,marginBottom:16},
  backText:{fontFamily:theme.font.heading,color:theme.colors.teal,fontSize:13,fontWeight:'800'},
  eyebrow:{fontFamily:theme.font.heading,fontSize:10,letterSpacing:1.2,fontWeight:'800',color:theme.colors.teal},
- heading:{fontFamily:theme.font.heading,fontSize:31,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.7,marginTop:6},
+ heading:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.7,marginTop:6},
  topTitle:{fontFamily:theme.font.heading,fontSize:20,fontWeight:'800',color:theme.colors.ink,marginTop:3},
- lead:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:13,lineHeight:20,marginTop:10,marginBottom:22},
+ lead:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:13,lineHeight:20,marginTop:10,marginBottom:14},
  tiles:{gap:12},
- tile:{flexDirection:'row',alignItems:'center',gap:13,minHeight:95,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:theme.colors.line,borderRadius:20,padding:15},
+ tile:{flexDirection:'row',alignItems:'center',gap:13,minHeight:76,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:theme.colors.line,borderRadius:20,padding:12},
  tileIcon:{width:44,height:44,borderRadius:14,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
  tileTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:14,fontWeight:'800'},
  tileSubtitle:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:12,lineHeight:18,marginTop:5},
