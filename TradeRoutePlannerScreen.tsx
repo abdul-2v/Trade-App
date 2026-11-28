@@ -9,6 +9,7 @@ import {theme} from './theme';
 import {formatUKDateTime} from './lib/scheduling';
 import type {RouteMode} from './lib/routeMatching';
 import {ARRIVAL_ETA_PRESETS,etaAgeLabel,shareJobArrivalEstimate} from './lib/jobJourney';
+import {fuelDifferenceLitres} from './lib/routeFuel.mjs';
 import {hasFullVisitAddress,visitAddressDirectionsUrl} from './lib/visitAddress';
 
 type Appointment={id:string;title:string;starts_at:string;ends_at:string;address:string|null};
@@ -21,8 +22,9 @@ type Props={goBack:()=>void;openDiary:()=>void;openMessages:()=>void};
 type RoadPreview={
  roadDistanceMiles:number;drivingMinutes:number;extraDrivingMinutes:number|null;
  extraRoadMiles?:number|null;scheduleFeasible?:boolean;savedDrivingMinutes?:number|null;savedRoadMiles?:number|null;
- stopOrder:string[];scheduleFeasibleOptimization:boolean;originType:'current_device'|'postcode_area';
+ stopOrder:string[];scheduleFeasibleOptimization:boolean;originType:'current_device'|'postcode_area'|'anchor_address';
  calculatedAt:string;estimateOnly:boolean;trafficAware:boolean;pricingSavingsGBP:null;
+ addressBased?:boolean;comparisonType?:string|null;baselineScheduleFeasible?:boolean|null;legs?:Array<{id:string;anchor:boolean;arrivalAt:string;drivingMinutes:number;slackMinutes:number}>;
 };
 const C=theme.colors;
 
@@ -74,6 +76,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
  const [roadPreviews,setRoadPreviews]=useState<Record<string,RoadPreview>>({});
  const [roadErrors,setRoadErrors]=useState<Record<string,string>>({});
  const [roadBusy,setRoadBusy]=useState<string|null>(null);
+ const [vehicleMpg,setVehicleMpg]=useState('');
  const [editingStop,setEditingStop]=useState<string|null>(null);
  const [addressDrafts,setAddressDrafts]=useState<Record<string,string>>({});
  const [addressBusy,setAddressBusy]=useState<string|null>(null);
@@ -81,9 +84,10 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
 
  const load=useCallback(async()=>{
   // Discard road calculations after any diary, acceptance or job-status change.
-  roadVersion.current+=1;
+  const version=++roadVersion.current;
   setRoadPreviews({});
   const {data:{user}}=await supabase.auth.getUser();
+  if(version!==roadVersion.current)return;
   if(!user){setLoading(false);return;}
   setUid(user.id);
   const [prof,diary,plans,offers]=await Promise.all([
@@ -97,6 +101,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
     .eq('tradesperson_id',user.id).eq('status','accepted')
     .not('route_plan_id','is',null).limit(200)
   ]);
+  if(version!==roadVersion.current)return;
   if(diary.error||plans.error){
    Alert.alert('Journeys unavailable',diary.error?.message||plans.error?.message||'Please retry.');
   }
@@ -114,6 +119,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
      .in('id',ids).eq('accepted_tradesperson_id',user.id),
     supabase.from('job_locations').select('job_id,latitude,longitude').in('job_id',ids)
    ]);
+   if(version!==roadVersion.current)return;
    if(booked.error||where.error){
     Alert.alert('Stops not fully available',
      booked.error?.message||where.error?.message||'Refresh to try again.');
@@ -125,6 +131,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
    const linked=linkedIds.length?await supabase.from('trade_appointments')
     .select('id,address').eq('tradesperson_id',user.id).in('id',linkedIds)
     :{data:[],error:null};
+   if(version!==roadVersion.current)return;
    if(linked.error)Alert.alert('Visit addresses unavailable',linked.error.message);
    const byId=new Map((booked.data||[]).map(x=>[x.id,x]));
    const position=new Map((where.data||[]).map(x=>[x.job_id,x]));
@@ -149,7 +156,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
   }else setStops([]);
   setLoading(false);
  },[]);
- useEffect(()=>{void load()},[load]);
+ useEffect(()=>{void load();return()=>{roadVersion.current++;};},[load]);
  useEffect(()=>{
   if(!uid)return;
   let active=true;
@@ -158,6 +165,8 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
      filter:'accepted_tradesperson_id=eq.'+uid},()=>{if(active)void load()})
    .on('postgres_changes',{schema:'public',table:'trade_route_plans',event:'*',
      filter:'tradesperson_id=eq.'+uid},()=>{if(active)void load()})
+   .on('postgres_changes',{schema:'public',table:'trade_appointments',event:'*',filter:'tradesperson_id=eq.'+uid},()=>{if(active)void load()})
+   .on('postgres_changes',{schema:'public',table:'job_offers',event:'*',filter:'tradesperson_id=eq.'+uid},()=>{if(active)void load()})
    .subscribe();
   const foreground=AppState.addEventListener('change',state=>{
    if(state==='active'&&active)void load();
@@ -268,8 +277,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
     'Agree each visit time and save the full customer-confirmed address for every accepted stop. Approximate postcode points are not safe for navigation.');
    return;
   }
-  // Traffic estimates use approximate postcode-area coordinates. Until exact
-  // routing coordinates are verified, never reorder agreed appointments.
+  // Keep confirmed visit order. Road previews never change the diary.
   const selected=scheduled.slice(0,plan.mode==='on_my_way'?1:4);
   const points=selected.map(x=>x.address!.trim());
   const anchor=appointments.find(x=>x.id===plan.anchor_appointment_id);
@@ -533,28 +541,30 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
           </>:null}
         </View>)}
         {assigned.length>0&&assigned.every(v=>v.appointmentId&&v.requestedStart&&
-          hasFullVisitAddress(v.address)&&v.latitude!=null&&v.longitude!=null)?<>
+          hasFullVisitAddress(v.address))?<>
          <MotionPressable style={s.secondary}
           disabled={roadBusy!==null}
           accessibilityRole="button"
-          accessibilityLabel="Calculate approximate traffic-aware route between postcode areas"
+          accessibilityLabel="Calculate road travel between confirmed visit addresses"
           onPress={()=>{void calculateRoadRoute(j)}}>
           {roadBusy===j.id?<ActivityIndicator size="small" color={C.teal}/>:<Route size={16} color={C.teal}/>}
-          <Text style={s.secondaryText}>Postcode-area road estimate</Text>
+          <Text style={s.secondaryText}>Calculate road journey</Text>
          </MotionPressable>
          {roadPreviews[j.id]?<View style={s.hint}>
-          <Text style={s.cardTitle}>Traffic-aware estimate between postcode areas</Text>
+          <Text style={s.cardTitle}>Traffic-aware road estimate</Text>
           <Text style={s.note}>{roadPreviews[j.id].roadDistanceMiles.toFixed(1)} road miles · approximately {roadPreviews[j.id].drivingMinutes} minutes driving</Text>
           {roadPreviews[j.id].extraDrivingMinutes!=null?
             <Text style={s.note}>Driving change versus direct journey: {roadPreviews[j.id].extraDrivingMinutes} min{roadPreviews[j.id].extraRoadMiles!=null?' · '+roadPreviews[j.id].extraRoadMiles+' miles':''}</Text>:null}
           {roadPreviews[j.id].scheduleFeasible===false?<Text style={[s.note,{color:'#AD4A31'}]}>Estimated travel does not fit the confirmed diary times. Do not rely on this route without agreeing a new time.</Text>:null}
-          {roadPreviews[j.id].savedDrivingMinutes!=null?<Text style={s.note}>Compared with chronological route: {roadPreviews[j.id].savedDrivingMinutes} min and {roadPreviews[j.id].savedRoadMiles??0} road miles saved. Illustrative fuel saving: {((roadPreviews[j.id].savedRoadMiles??0)*1.609344*.08).toFixed(2)} L at 8 L/100 km.</Text>:null}
-          <Text style={s.note}>{roadPreviews[j.id].scheduleFeasibleOptimization?
-           'An alternative area-based order was considered; keep the agreed visit order for exact-address directions.':
-           'Confirmed appointment order remains chronological.'}</Text>
-          <Text style={s.note}>Starting from {roadPreviews[j.id].originType==='current_device'?
-           'your current device position':'the approximate published postcode area'}.
-           Stops are based on approximate postcode coordinates, not verified property points. Traffic changes; savings cannot be guaranteed.</Text>
+          {roadPreviews[j.id].savedDrivingMinutes!=null&&roadPreviews[j.id].comparisonType==='return_to_start_between_visits'?<>
+           <Text style={s.note}>Compared with returning to the starting point between visits: {roadPreviews[j.id].savedDrivingMinutes} min and {roadPreviews[j.id].savedRoadMiles??0} miles saved (negative means more driving).</Text>
+           {roadPreviews[j.id].baselineScheduleFeasible===false?<Text style={s.note}>The return-to-start comparison would not fit the same diary times.</Text>:null}
+           <Text style={s.note}>Your vehicle's UK MPG (optional)</Text><TextInput style={{borderWidth:1,borderColor:C.muted,borderRadius:10,padding:10,color:C.ink}} value={vehicleMpg} onChangeText={setVehicleMpg} keyboardType="decimal-pad" placeholder="e.g. 35" accessibilityLabel="Vehicle miles per imperial gallon"/>
+           {fuelDifferenceLitres(roadPreviews[j.id].savedRoadMiles,vehicleMpg)!=null?<Text style={s.note}>Estimated fuel difference: {fuelDifferenceLitres(roadPreviews[j.id].savedRoadMiles,vehicleMpg)} litres saved, based on your MPG. Not measured fuel consumption.</Text>:null}
+          </>:null}
+          {roadPreviews[j.id].legs?.map((leg,index)=><Text key={leg.id} style={s.note}>{leg.anchor?'Original appointment':'Visit '+(index+1)}: estimated arrival {formatUKDateTime(leg.arrivalAt)} · {leg.drivingMinutes} min driving · {leg.slackMinutes>=0?leg.slackMinutes+' min spare':Math.abs(leg.slackMinutes)+' min late'}</Text>)}
+          <Text style={s.note}>Confirmed appointment order is unchanged. Starting from {roadPreviews[j.id].originType==='current_device'?'your current device position':roadPreviews[j.id].originType==='anchor_address'?'the original appointment':'the approximate published postcode area'}. {roadPreviews[j.id].addressBased?'Road calculations use the private confirmed visit addresses.':'Road calculation uses approximate locations.'} Traffic varies. No guaranteed arrival or discount. Road data: Google Maps.</Text>
+          <Text style={s.note}>Calculated {formatUKDateTime(roadPreviews[j.id].calculatedAt)}. Recalculate before departure if conditions change.</Text>
          </View>:null}
          {roadErrors[j.id]?<Text style={[s.note,{color:'#AD4A31'}]}>{roadErrors[j.id]}</Text>:null}
         </>:null}

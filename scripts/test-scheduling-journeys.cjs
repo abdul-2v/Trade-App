@@ -73,6 +73,8 @@ test('native itinerary uses only private confirmed addresses',()=>{
  assert(reschedule.includes("AppState.addEventListener('change'"));
  assert(reschedule.includes('if(routeMode&&!routeWindow)'));
  assert(!route.includes("const points=selected.map(x=>x.latitude+','+x.longitude)"));
- assert(route.includes('Postcode-area road estimate'));
+ assert(route.includes('Calculate road journey'));
+ assert(route.includes('No guaranteed arrival or discount'));
+ assert(route.includes('fuelDifferenceLitres'));
 });
 console.log('Native scheduling checks passed:',tests);
