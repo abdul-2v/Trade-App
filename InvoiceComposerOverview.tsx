@@ -30,23 +30,13 @@ export default function InvoiceComposerOverview({
    <Text style={s.description}>{description}</Text>
   </View>
 
-  <View style={s.stepsOuter} accessibilityLabel="Invoice sections">
-   <View pointerEvents="none" style={s.progressTrack}/>
-   <View style={s.steps}>
-    {sections.map((section,index)=><MotionPressable key={section.title} style={s.step}
-     onPress={()=>onEdit(index)} accessibilityRole="button"
-     accessibilityLabel={'Open '+section.title} accessibilityState={{selected:currentStep===index}}>
-     <View style={[s.stepCircle,index===currentStep&&s.stepCircleOn]}>
-      <Text style={[s.stepNumber,index===currentStep&&s.stepNumberOn]}>{index+1}</Text>
-     </View>
-     <Text style={[s.stepText,index===currentStep&&s.stepTextOn]} numberOfLines={2}>
-      {section.title}
-     </Text>
-    </MotionPressable>)}
-   </View>
+  <View style={s.progressPanel}>
+   <Text style={s.sectionTitle}>{sections.filter(x=>x.done).length} of {sections.length} sections complete</Text>
+   <View style={s.progressBackground}><View style={[s.progressFill,{width:(sections.length?sections.filter(x=>x.done).length/sections.length*100:0)+'%' as `${number}%`}]}/></View>
+   <Text style={s.sectionDetail}>{firstIncomplete<0?'Ready for review':'Next: '+sections[currentStep]?.title}</Text>
   </View>
-
-  <View style={s.quickRow}>
+ 
+  <View style={[s.quickRow,narrow&&{flexDirection:"column"}]}>
    <MotionPressable onPress={()=>setSheet('work')} style={s.quickCard} accessibilityRole="button"
     accessibilityLabel="Saved jobs and previous prices">
     <View style={s.quickIcon}><Clock3 color={C.teal} size={20}/></View>
@@ -69,15 +59,15 @@ export default function InvoiceComposerOverview({
 
   <View style={s.sectionsCard}>
    {sections.map((section,index)=><MotionPressable
-     key={section.title} onPress={()=>onEdit(index)} style={[s.sectionRow,index>0&&s.sectionDivider]}
+     key={section.title} onPress={()=>onEdit(index)} style={[s.sectionRow,index>0&&s.sectionDivider,index===currentStep&&!section.done&&{backgroundColor:C.tealTint}]}
      accessibilityRole="button" accessibilityLabel={'Edit '+section.title}>
     <View style={[s.sectionNumber,section.done&&s.sectionNumberDone]}>
      <Text style={[s.sectionNumberText,section.done&&s.sectionNumberTextDone]}>{index+1}</Text>
     </View>
     <View style={s.sectionCopy}>
      <Text style={s.sectionTitle}>{section.title}</Text>
-     <Text style={s.sectionDetail} numberOfLines={2}>{section.detail}</Text>
-     <Text style={s.sectionValue} numberOfLines={1}>{section.label}</Text>
+     <Text style={s.sectionDetail}>{section.detail}</Text>
+     <Text style={s.sectionValue}>{section.label}</Text>
     </View>
     <ChevronRight color={C.teal} size={19}/>
    </MotionPressable>)}
@@ -86,7 +76,7 @@ export default function InvoiceComposerOverview({
   <View style={[s.totalCard,narrow&&s.totalCardNarrow]}>
    <View style={s.totalAmount}>
     <Text style={s.totalLabel}>DOCUMENT TOTAL</Text>
-    <Text style={s.totalValue} numberOfLines={1} adjustsFontSizeToFit>{amount}</Text>
+    <Text style={s.totalValue}>{amount}</Text>
    </View>
    {!narrow&&<View style={s.verticalDivider}/>}
    <View style={[s.totalButtons,narrow&&s.totalButtonsNarrow]}>
@@ -126,6 +116,7 @@ export default function InvoiceComposerOverview({
 }
 const C=theme.colors;
 const s=StyleSheet.create({
+ progressPanel:{padding:13,gap:7,backgroundColor:"#FFFFFF",borderWidth:1,borderColor:C.line,borderRadius:17},progressBackground:{height:7,borderRadius:4,backgroundColor:"#D8E6E1"},progressFill:{height:7,borderRadius:4,backgroundColor:C.teal},
  wrap:{gap:14,paddingBottom:12},
  intro:{paddingTop:2},
  heading:{fontSize:23,fontWeight:'800',color:C.ink,letterSpacing:-.55},

@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,Check,CheckCheck,ChevronRight,MapPin,Package,Plus,Share2,ShoppingCart,Trash2} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
@@ -31,6 +31,8 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const [sources,setSources]=useState<SourceQuote[]>([]);
  const [sourceMode,setSourceMode]=useState<'job'|'quote'|null>(null);
  const [editing,setEditing]=useState<string|null>(null);
+ const editRevision=useRef<string|null>(null);
+ const scroll=useRef<React.ElementRef<typeof ScrollView>>(null);
  const [filter,setFilter]=useState<'all'|'needed'|'review'>('all');
  const [part,setPart]=useState(''),[qty,setQty]=useState('1'),[unit,setUnit]=useState('each'),[cost,setCost]=useState(''),[merchant,setMerchant]=useState('');
  const [busyId,setBusyId]=useState<string|null>(null);
@@ -68,15 +70,16 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
   const row=data as Kit;setKits(old=>[row,...old]);setSelectedId(row.id);setCreating(false);setProject('');setAddress('');setStarterItems([]);
  };
  const updateItems=async(kit:Kit,items:Item[])=>{
-  if(busyId)return false;setBusyId(kit.id);
-  const {data,error}=await supabase.from('trade_material_kits').update({items,updated_at:new Date().toISOString()})
+  if(busyId)return false;let clean:Item[];try{clean=cleanItems(items)}catch(e:any){Alert.alert('Check materials',e.message);return false;}setBusyId(kit.id);
+  const {data,error}=await supabase.from('trade_material_kits').update({items:clean,updated_at:new Date().toISOString()})
    .eq('id',kit.id).eq('tradesperson_id',uid).eq('updated_at',kit.updated_at).select('*').single();
   setBusyId(null);
-  if(error||!data){Alert.alert('Could not save materials',error?.message||'Try again.');return false;}
+  if(error||!data){Alert.alert('Could not save materials',error?.message||'The list may have changed. Reopen the latest version.');return false;}
   setKits(old=>old.map(k=>k.id===kit.id?data as Kit:k));return true;
  };
  const addPart=async()=>{
   if(!selected||busyId)return;
+  if(editing&&editRevision.current!==selected.updated_at){Alert.alert('List changed','The list changed on another device. Reopen this material to edit the latest version.');return;}
   if(!part.trim()||!Number.isFinite(number(qty))||number(qty)<=0||number(qty)>10000
     ||(cost.trim()!==''&&(!Number.isFinite(number(cost))||number(cost)<0||number(cost)>1000000))){
    Alert.alert('Check item','Enter a part name, a positive quantity and a valid estimated unit price.');return;
@@ -105,9 +108,9 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
   <View style={s.header}><MotionPressable style={s.back} onPress={selected?()=>{setSelectedId(null);setAdding(false)}:goBack}>
   <ArrowLeft size={23} color={C.ink}/></MotionPressable><View style={{flex:1}}>
   <Text style={s.eyebrow}>BUSINESS TOOLS</Text><Text style={s.title}>{selected?'Job materials':'Materials planner'}</Text></View>
-  {!selected?<MotionPressable onPress={()=>setCreating(x=>!x)} style={s.new}><Plus size={20} color="#FFFFFF"/><Text style={s.newText}>New</Text></MotionPressable>:null}</View>
+  {!selected?<MotionPressable onPress={()=>{setCreating(true);scroll.current?.scrollTo({y:0,animated:true});}} style={s.new}><Plus size={20} color="#FFFFFF"/><Text style={s.newText}>New</Text></MotionPressable>:null}</View>
   {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:65}}/>:
-  <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+  <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
   {!selected?<>
    <Text style={s.explain}>Plan, price, track and buy materials for each job.</Text>
    <DocumentPresetBar ownerId={uid} scope="document" documentKind="material-kit"
@@ -122,13 +125,14 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
    {showJobAddress?<Field label="Job address (optional)" value={address} set={setAddress} placeholder="Street or postcode"/>:null}
    <View style={s.units}>{(['job','quote'] as const).map(mode=><MotionPressable key={mode} style={[s.unit,sourceMode===mode&&s.unitOn]} onPress={()=>setSourceMode(sourceMode===mode?null:mode)}><Text style={s.unitText}>{mode==='job'?'From job type':'From quote'}</Text></MotionPressable>)}</View>
    {sourceMode==='job'?jobTypes.map(t=><MotionPressable key={t.id} style={s.sourceRow} onPress={()=>{setStarterItems(starterFor(t.id,makeId));if(!project.trim())setProject(t.label);setSourceMode(null);}}><Text style={s.listTitle}>{t.label}</Text></MotionPressable>):null}
-   {sourceMode==='quote'?<>{sources.filter(q=>quoteItems(q,()=> 'preview-'+Math.random()).length>0).map(q=><MotionPressable key={q.id} style={s.sourceRow} onPress={()=>{setStarterItems(quoteItems(q,makeId));setProject(q.title);setAddress(q.customer_address||'');setShowJobAddress(true);setSourceMode(null);}}><Text style={s.listTitle}>{q.title}</Text><Text style={s.small}>Quote {q.quote_no} · quantities only, purchase costs not imported</Text></MotionPressable>)}{!sources.length?<Text style={s.small}>No saved quotes available yet.</Text>:null}</>:null}
+   {sourceMode==='quote'?<>{sources.filter(q=>q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material')).map(q=><MotionPressable key={q.id} style={s.sourceRow} onPress={()=>{setStarterItems(quoteItems(q,makeId));setProject(q.title);setAddress(q.customer_address||'');setShowJobAddress(true);setSourceMode(null);}}><Text style={s.listTitle}>{q.title}</Text><Text style={s.small}>Quote {q.quote_no} · quantities only, purchase costs not imported</Text></MotionPressable>)}{!sources.some(q=>q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material'))?<Text style={s.small}>No saved quotes with materials yet.</Text>:null}</>:null}
    {starterItems.length>0?<Text style={s.explain}>{starterItems.length} suggested materials will be added. Check every quantity and enter purchase costs in the list.</Text>:null}
    <MotionPressable onPress={create} disabled={saving} style={s.primary}>
     {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Build materials list</Text>}</MotionPressable></View>:null}
+   {topSummary.unknown>0?<Text style={s.small}>{topSummary.unknown} unpriced items excluded from estimates.</Text>:null}
    <Text style={s.section}>Your job lists</Text>
    {kits.length?kits.map(kit=><MotionPressable key={kit.id} style={s.listCard}
-    onPress={()=>{setSelectedId(kit.id);setAdding(false);setCreating(false)}}>
+    onPress={()=>{setSelectedId(kit.id);setEditing(null);setAdding(false);setCreating(false);setFilter('all');scroll.current?.scrollTo({y:0,animated:false})}}>
     <View style={s.listIcon}><Package size={23} color={C.teal}/></View><View style={{flex:1}}>
     <Text style={s.listTitle}>{kit.name}</Text><Text style={s.listSubtitle}>{summarize(kit.items).ready}/{kit.items.length} ready · {pounds(remaining(kit.items))} priced remaining</Text><View style={s.progress}><View style={[s.progressFill,{width:(summarize(kit.items).percent+'%') as `${number}%`}]}/></View><Text style={s.small}>{summarize(kit.items).unknown} prices missing · {summarize(kit.items).unconfirmed} quantities to check</Text>
     {kit.job_address?<Text style={s.small}>{kit.job_address}</Text>:null}</View><ChevronRight size={21} color={C.teal}/></MotionPressable>):
@@ -166,9 +170,9 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
       style={[s.check,item.done&&s.checkOn]} disabled={busyId!==null} accessibilityRole="checkbox"
       accessibilityState={{checked:item.done}} accessibilityLabel={'Mark '+item.name+' as '+(item.done?'needed':'bought')}>
       {item.done?<Check size={19} color="#FFFFFF"/>:null}</MotionPressable>
-    <MotionPressable style={{flex:1,minWidth:0}} onPress={()=>{setEditing(item.id);setPart(item.name);setQty(String(item.qty));setUnit(item.unit);setCost(knownPrice(item)?String(item.unit_cost):'');setMerchant(item.merchant);setShowPartExtras(true);setAdding(true);}} accessibilityRole="button" accessibilityLabel={'Edit '+item.name}><Text style={[s.itemName,item.done&&{textDecorationLine:'line-through',color:C.muted}]}>{item.name}</Text>
+    <MotionPressable style={{flex:1,minWidth:0}} onPress={()=>{setEditing(item.id);editRevision.current=selected.updated_at;setPart(item.name);setQty(String(item.qty));setUnit(item.unit);setCost(knownPrice(item)?String(item.unit_cost):'');setMerchant(item.merchant);setShowPartExtras(true);setAdding(true);scroll.current?.scrollTo({y:0,animated:true});}} accessibilityRole="button" accessibilityLabel={'Edit '+item.name}><Text style={[s.itemName,item.done&&{textDecorationLine:'line-through',color:C.muted}]}>{item.name}</Text>
       <Text style={s.itemDetail}>{item.qty} {item.unit}{item.quantity_confirmed===false?' · confirm quantity':''}{item.merchant?' · '+item.merchant:''}</Text><Text style={s.small}>Edit material</Text></MotionPressable>
-    <Text style={s.itemMoney}>{knownPrice(item)?pounds(item.qty*item.unit_cost):'Unpriced'}</Text>
+    <Text style={[s.itemMoney,{maxWidth:'25%',textAlign:'right'}]}>{knownPrice(item)?pounds(item.qty*item.unit_cost):'Unpriced'}</Text>
     <MotionPressable onPress={()=>updateItems(selected,selected.items.filter(i=>i.id!==item.id))}
       style={{padding:8}} disabled={busyId!==null}><Trash2 size={17} color={C.coralDark}/></MotionPressable>
    </View>)}</View>):<View style={s.empty}><CheckCheck size={32} color={C.teal}/><Text style={s.emptyTitle}>Add the parts for this job</Text>
@@ -187,14 +191,14 @@ const s=StyleSheet.create({
  sourceRow:{padding:11,borderRadius:12,backgroundColor:C.tealTint,marginBottom:7},progress:{height:6,backgroundColor:'#D9E6E2',borderRadius:4,marginTop:8},progressFill:{height:6,backgroundColor:C.teal,borderRadius:4},
  root:{flex:1,backgroundColor:C.proBackground},
  extraToggle:{paddingVertical:12,paddingHorizontal:14,borderRadius:13,backgroundColor:C.tealTint,alignSelf:'flex-start',marginBottom:12},
- extraToggleText:{fontSize:12,color:C.teal,fontWeight:'800'},header:{flexDirection:'row',gap:12,alignItems:'center',paddingHorizontal:20,paddingVertical:15},
+ extraToggleText:{fontSize:12,color:C.teal,fontWeight:'800'},header:{flexDirection:'row',gap:9,alignItems:'center',paddingHorizontal:17,paddingVertical:12},
  back:{width:44,height:44,borderRadius:24,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.5,color:C.teal},title:{fontSize:27,fontWeight:'800',color:C.ink,marginTop:3},
- new:{backgroundColor:C.darkTeal,borderRadius:24,flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:15},
+ eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.5,color:C.teal},title:{fontSize:23,fontWeight:'800',color:C.ink,marginTop:3},
+ new:{flexShrink:0,backgroundColor:C.darkTeal,borderRadius:24,flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:15},
  newText:{color:'#FFFFFF',fontWeight:'800'},page:{paddingHorizontal:20,paddingTop:8,paddingBottom:40},
  explain:{color:C.muted,lineHeight:20,fontSize:13,marginBottom:18},
  statRow:{flexDirection:'row',gap:11,marginBottom:15},stat:{flex:1,minWidth:0,padding:10,backgroundColor:'#FFFFFF',borderRadius:22,...theme.shadow},
- statNumber:{fontSize:17,fontWeight:'800',color:C.ink},statLabel:{color:C.muted,fontSize:11,marginTop:7},
+ statNumber:{fontSize:16,fontWeight:'800',color:C.ink},statLabel:{color:C.muted,fontSize:11,marginTop:7},
  section:{color:C.ink,fontSize:19,fontWeight:'800',marginTop:19,marginBottom:13},
  card:{backgroundColor:'#FFFFFF',padding:17,borderRadius:23,marginBottom:15,...theme.shadow},
  cardTitle:{color:C.ink,fontSize:16,fontWeight:'800',marginBottom:14},
