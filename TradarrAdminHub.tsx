@@ -8,6 +8,7 @@ import {
 import {supabase} from './lib/supabase';
 import {MotionPressable} from './Motion';
 import TradarrStaffScreen from './TradarrStaffScreen';
+import TradarrAdminEmailHealth from './TradarrAdminEmailHealth';
 import TradarrAdminAnalyticsScreen from './TradarrAdminAnalyticsScreen';
 import TradarrAdminModerationScreen from './TradarrAdminModerationScreen';
 import {TradarrAdminMemberControls,TradarrAdminReviewControls} from './TradarrAdminAccountControls';
@@ -360,6 +361,7 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson}:{
        <Text style={s.muted}>Issued/paid invoices · {money(totals.unpaid_invoice_total_gbp)} marked unpaid</Text>
       </View>
      </View>
+     <TradarrAdminEmailHealth/>
      <Text style={s.sectionTitle}>Needs your attention</Text>
      <View style={s.quickRow}>
       <MotionPressable style={s.quick} onPress={()=>changeSection('verification')}>

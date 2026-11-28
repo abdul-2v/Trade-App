@@ -15,8 +15,9 @@ Deno.serve(async(req:Request)=>{
  if(!(await sameSecret(req.headers.get('x-tradarr-dispatch')||'',dispatch)))return json({error:'Unauthorized'},401);
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
  const apiKey=Deno.env.get('TRADARR_RESEND_API_KEY'),from=Deno.env.get('TRADARR_EMAIL_FROM'),origin=Deno.env.get('TRADARR_SITE_ORIGIN');
+ const brand=Deno.env.get('TRADARR_BRAND_NAME')||'Tradarr';
  if(!url||!key||!apiKey||!from||!origin||Deno.env.get('TRADARR_EMAIL_ENABLED')!=='true')return json({error:'Email delivery is disabled or not configured'},503);
- try{renderEmail('job_status',origin);}catch{return json({error:'Invalid site origin'},503);}
+ try{renderEmail('job_status',origin,{name:brand});}catch{return json({error:'Invalid site origin'},503);}
  const admin=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
  const {data,error}=await admin.rpc('tradarr_claim_email_batch',{p_limit:5});
  if(error)return json({error:'Claim failed'},503);
@@ -24,7 +25,7 @@ Deno.serve(async(req:Request)=>{
  for(const row of (data||[]) as Row[]){
   let status:'accepted'|'retry'|'failed'='retry',code='network_or_timeout',providerId:string|null=null;
   try{
-   const template=renderEmail(row.event_kind,origin);
+   const template=renderEmail(row.event_kind,origin,{name:brand});
    const response=await fetch('https://api.resend.com/emails',{
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','Idempotency-Key':'tradarr-email/'+row.outbox_id},
     body:JSON.stringify({from,to:[row.recipient_email],...template}),signal:AbortSignal.timeout(8000)
