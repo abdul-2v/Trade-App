@@ -69,3 +69,9 @@ jobs:
 
       - name: Verify native purchasing blocks disabled checkout and account switching
         run: node scripts/test-store-client.cjs
+
+      - name: Verify actual multi-page A4 contract printing
+        run: |
+          command -v google-chrome
+          command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+          node scripts/test-professional-print.mjs
