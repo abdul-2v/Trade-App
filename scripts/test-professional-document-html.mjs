@@ -18,3 +18,8 @@ for(const t of [...templates.tradesperson,...templates.customer]){
  if(t.contract)assert.ok(html.includes('Cancellation form (optional)'));
 }
 console.log('PASS printable HTML for every template, clauses, blank signatures and escaped inputs');
+
+const contract=templates.tradesperson.find(t=>t.id==='plumbing-contract');
+const html=tradarrDocumentHtml(contract,{salesChannel:'Distance (online / phone)'});
+assert.ok(html.indexOf('Agreement acceptance — sign only once agreed')<html.indexOf('Cancellation form (optional)'));
+assert.ok(html.includes('cancellationForm'));

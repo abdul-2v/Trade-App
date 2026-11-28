@@ -35,3 +35,6 @@ assert.ok(validateDocument(contract,{priceBasis:'Fixed quotation',total:'100',de
 assert.ok(validateDocument(contract,{stage1Amount:'10'}).some(x=>x.includes('milestone')));
 assert.deepEqual(paymentProgress(contract,{total:'100',deposit:'10',stage1Amount:'40',finalAmount:'50',priceBasis:'Fixed quotation'}),{total:100,allocated:100,remaining:0,fixed:true});
 assert.deepEqual(cleanDraftValues(contract,{title:'Job',unknown:'hidden',total:100}),{title:'Job'});
+
+assert.equal(documentFieldText({key:'total',amount:true},{total:'1234.5'}),'£1,234.50');
+for(const template of templates.tradesperson.filter(t=>t.id.endsWith('-spec')))assert.ok(template.groups.some(g=>g.title==='Detailed trade schedule'&&g.fields.length>=5),template.id);
