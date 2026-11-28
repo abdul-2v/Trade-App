@@ -17,3 +17,5 @@ export function documentCategory(id:string):string;
 export function presetKinds(id:string):string[];
 export function documentFieldText(field:DocField,values:Record<string,string>):string;
 export function documentText(template:DocTemplate,values:Record<string,string>):string;
+export function paymentProgress(template:DocTemplate|undefined,values:Record<string,string>):{total:number;allocated:number;remaining:number;fixed:boolean}|null;
+export function cleanDraftValues(template:DocTemplate,payload:unknown):Record<string,string>;

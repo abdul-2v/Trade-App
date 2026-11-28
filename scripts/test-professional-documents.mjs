@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {templates,validateDocument,validDate,restoreValues,clauses,signatureLabels,presetKinds,documentCategory,documentFieldText,documentText} from '../lib/professionalDocuments.mjs';
+import {templates,validateDocument,validDate,restoreValues,clauses,signatureLabels,presetKinds,documentCategory,documentFieldText,documentText,paymentProgress,cleanDraftValues} from '../lib/professionalDocuments.mjs';
 let count=0;
 for(const role of Object.keys(templates)){
  const ids=templates[role].map(t=>t.id);assert.equal(ids.length,new Set(ids).size);
@@ -7,7 +7,7 @@ for(const role of Object.keys(templates)){
   const fields=t.groups.flatMap(g=>g.fields);assert.equal(fields.length,new Set(fields.map(f=>f.key)).size,t.id);
   assert.ok(validateDocument(t,{}).length,t.id);
   const v=Object.fromEntries(fields.filter(f=>f.required).map(f=>[f.key,f.options?.[0]||(f.date?'2027-01-01':f.amount?'0':'Example')]));
-  if(t.contract){v.traderEmail='trader@example.com';v.total='100';v.deposit='10';}
+  if(t.contract){v.traderEmail='trader@example.com';v.total='100';v.deposit='10';v.finalAmount='90';}
   if(t.id==='payment-receipt')v.paidAmount='100';if(t.id==='timesheet')v.hours='8';
   assert.deepEqual(validateDocument(t,v),[],t.id);assert.ok(documentText(t,v).includes('DRAFT'));assert.ok(documentCategory(t.id));count++;
  }
@@ -29,3 +29,9 @@ assert.equal(restoreValues(variation,{approval:'Approved',approvalDate:'2026-01-
 assert.equal(restoreValues(variation,{job:'Legacy',addedCost:'100'},'2027-01-01').cost,'100');
 assert.deepEqual(presetKinds('job'),['job','job-sheet']);assert.equal(signatureLabels(contract).length,2);
 console.log('PASS '+count+' document fixtures, required fields, dates, money, cancellation, risk and legacy preset checks');
+
+assert.ok(templates.tradesperson.some(t=>t.id==='plumbing-contract'&&t.groups.some(g=>g.title==='Trade-specific schedule')));
+assert.ok(validateDocument(contract,{priceBasis:'Fixed quotation',total:'100',deposit:'10',finalAmount:'80'}).some(x=>x.includes('add up exactly')));
+assert.ok(validateDocument(contract,{stage1Amount:'10'}).some(x=>x.includes('milestone')));
+assert.deepEqual(paymentProgress(contract,{total:'100',deposit:'10',stage1Amount:'40',finalAmount:'50',priceBasis:'Fixed quotation'}),{total:100,allocated:100,remaining:0,fixed:true});
+assert.deepEqual(cleanDraftValues(contract,{title:'Job',unknown:'hidden',total:100}),{title:'Job'});
