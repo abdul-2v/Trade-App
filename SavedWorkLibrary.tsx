@@ -7,7 +7,7 @@ import {theme} from './theme';
 import {learnedWork} from './lib/learnedWork.mjs';
 
 export type WorkLine={kind?:'labour'|'material'|'other';description:string;quantity:number;unit_price:number;unit?:string};
-export type WorkHistory={items?:WorkLine[];created_at?:string};
+export type WorkHistory={items?:WorkLine[];created_at?:string;status?:string};
 export type Preset={id:string;scope:string;document_kind:string;name:string;payload:any;usage_count:number;updated_at:string;pinned:boolean};
 export const tradeGroups=[
  {id:'all',label:'All'}, {id:'plumbing',label:'Plumbing'},{id:'electrical',label:'Electrical'},

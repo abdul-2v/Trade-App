@@ -27,6 +27,8 @@ const plan={
 const at={latitude:52.633,longitude:-1.09},now='2026-11-18T15:00:00Z',
  deadline='2026-11-20T10:00:00Z';
 eq(rankPublishedRoutes([plan],at,'Plumber','on_my_way',deadline,now).length,1);
+eq(rankPublishedRoutes([plan],at,'Plumber','on_my_way','2026-11-19T11:00:00Z',now).length,0);
+eq(rankPublishedRoutes([plan],{latitude:100,longitude:-1.09},'Plumber','on_my_way',deadline,now).length,0);
 eq(rankPublishedRoutes([plan],at,'Electrician','on_my_way',deadline,now).length,0);
 eq(rankPublishedRoutes([plan],at,'Plumber','street_run',deadline,now).length,0);
 eq(rankPublishedRoutes([plan],{latitude:52.70,longitude:-1.09},'Plumber','on_my_way',deadline,now).length,0);

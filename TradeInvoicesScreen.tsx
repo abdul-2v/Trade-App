@@ -168,7 +168,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           supabase.rpc('trade_invoice_customer_details'),
           supabase.from('trade_customers').select('id,name,email,address').eq('tradesperson_id', user.id).order('name'),
           supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',user.id).limit(500),
-          supabase.from('trade_quotes').select('items,created_at').eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(100),
+          supabase.from('trade_quotes').select('items,created_at,status').eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(100),
         ]);
         if (!alive) return;
         const docs = (saved.data || []) as Invoice[];

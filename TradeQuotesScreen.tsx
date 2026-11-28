@@ -243,7 +243,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    supabase.from('urgent_requests').select('id,customer_id,trade,issue,status').eq('accepted_tradesperson_id',id)
       .in('status',['matched','en_route','arrived','completed']).order('created_at',{ascending:false}).limit(50),
    supabase.from('trade_customer_proposals').select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id').eq('tradesperson_id',id),
-   supabase.from('trade_invoices').select('items,created_at').eq('tradesperson_id',id).order('created_at',{ascending:false}).limit(100),
+   supabase.from('trade_invoices').select('items,created_at,status').eq('tradesperson_id',id).order('created_at',{ascending:false}).limit(100),
   ]);
   if(!alive)return;
   if(docs.error)Alert.alert('Unable to load quotes',docs.error.message);
