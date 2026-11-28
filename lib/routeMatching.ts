@@ -39,13 +39,13 @@ export function rankPublishedRoutes(
   const from=Date.parse(plan.starts_at),until=Date.parse(plan.ends_at);
   if(plan.status!=='open'||plan.mode!==mode||plan.trade!==trade||
     !Number.isFinite(from)||!Number.isFinite(until)||
-    from<now||from>latest||until<=from)return [];
+    from<now||from>latest||until<=from||until>latest)return [];
   const start={latitude:plan.start_latitude,longitude:plan.start_longitude};
   const end={latitude:plan.end_latitude,longitude:plan.end_longitude};
   if(![...Object.values(start),...Object.values(end),point.latitude,point.longitude]
     .every(Number.isFinite))return [];
   if(Math.abs(start.latitude)>90||Math.abs(end.latitude)>90||
-    Math.abs(start.longitude)>180||Math.abs(end.longitude)>180)return [];
+    Math.abs(start.longitude)>180||Math.abs(end.longitude)>180||Math.abs(point.latitude)>90||Math.abs(point.longitude)>180)return [];
   const distance=mode==='on_my_way'
    ? distanceToRouteMiles(start,end,point)
    : milesBetween(end,point);

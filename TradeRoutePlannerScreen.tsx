@@ -20,6 +20,7 @@ type Stop={jobId:string;routePlanId:string;issue:string;status:string;
 type Props={goBack:()=>void;openDiary:()=>void;openMessages:()=>void};
 type RoadPreview={
  roadDistanceMiles:number;drivingMinutes:number;extraDrivingMinutes:number|null;
+ extraRoadMiles?:number|null;scheduleFeasible?:boolean;savedDrivingMinutes?:number|null;savedRoadMiles?:number|null;
  stopOrder:string[];scheduleFeasibleOptimization:boolean;originType:'current_device'|'postcode_area';
  calculatedAt:string;estimateOnly:boolean;trafficAware:boolean;pricingSavingsGBP:null;
 };
@@ -545,7 +546,9 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
           <Text style={s.cardTitle}>Traffic-aware estimate between postcode areas</Text>
           <Text style={s.note}>{roadPreviews[j.id].roadDistanceMiles.toFixed(1)} road miles · approximately {roadPreviews[j.id].drivingMinutes} minutes driving</Text>
           {roadPreviews[j.id].extraDrivingMinutes!=null?
-            <Text style={s.note}>Additional road travel versus a direct journey: about {roadPreviews[j.id].extraDrivingMinutes} minutes</Text>:null}
+            <Text style={s.note}>Driving change versus direct journey: {roadPreviews[j.id].extraDrivingMinutes} min{roadPreviews[j.id].extraRoadMiles!=null?' · '+roadPreviews[j.id].extraRoadMiles+' miles':''}</Text>:null}
+          {roadPreviews[j.id].scheduleFeasible===false?<Text style={[s.note,{color:'#AD4A31'}]}>Estimated travel does not fit the confirmed diary times. Do not rely on this route without agreeing a new time.</Text>:null}
+          {roadPreviews[j.id].savedDrivingMinutes!=null?<Text style={s.note}>Compared with chronological route: {roadPreviews[j.id].savedDrivingMinutes} min and {roadPreviews[j.id].savedRoadMiles??0} road miles saved. Illustrative fuel saving: {((roadPreviews[j.id].savedRoadMiles??0)*1.609344*.08).toFixed(2)} L at 8 L/100 km.</Text>:null}
           <Text style={s.note}>{roadPreviews[j.id].scheduleFeasibleOptimization?
            'An alternative area-based order was considered; keep the agreed visit order for exact-address directions.':
            'Confirmed appointment order remains chronological.'}</Text>

@@ -4,6 +4,7 @@ import {Bookmark,Check,ChevronRight,Clock3,Plus,Search,Trash2} from 'lucide-reac
 import {supabase} from './lib/supabase';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
+import {learnedWork} from './lib/learnedWork.mjs';
 
 export type WorkLine={kind?:'labour'|'material'|'other';description:string;quantity:number;unit_price:number;unit?:string};
 export type WorkHistory={items?:WorkLine[];created_at?:string};
@@ -37,17 +38,7 @@ const validWork=(line:WorkLine)=>!!String(line.description||'').trim() && Number
 const key=(line:WorkLine)=>[String(line.kind||'other'),String(line.description||'').toLocaleLowerCase('en-GB').trim().replace(/\s+/g,' '),String(line.unit||'item')].join('|');
 const cleanLine=(line:WorkLine):WorkLine=>({kind:line.kind||'other',description:String(line.description||'').trim().slice(0,300),
  quantity:Math.max(0,Number(line.quantity)||1),unit_price:Math.max(0,Number(line.unit_price)||0),unit:line.unit||'item'});
-export function pastWorkSuggestions(history:WorkHistory[]):Array<{line:WorkLine;count:number}>{
- const grouped=new Map<string,{line:WorkLine;count:number}>();
- for(const doc of [...history].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))){
-  for(const raw of doc.items||[]){
-   if(!validWork(raw))continue;
-   const line=cleanLine(raw),k=key(line),previous=grouped.get(k);
-   if(previous)previous.count++;else grouped.set(k,{line,count:1});
-  }
- }
- return [...grouped.values()].sort((a,b)=>b.count-a.count).slice(0,70);
-}
+export function pastWorkSuggestions(history:WorkHistory[]){return learnedWork(history);}
 export async function saveTradarrPreset(ownerId:string,scope:'line'|'invoice'|'quote'|'document',name:string,payload:object,kind=''){
  if(!ownerId||!name.trim())throw new Error('Sign in and choose a preset name first.');
  const {data,error}=await supabase.from('trade_document_presets').insert({
@@ -76,7 +67,7 @@ export function SavedWorkLibrary({ownerId,history,onAdd,initiallyOpen=false}:{
  const used=async(preset:Preset)=>{
   const line=preset.payload as WorkLine;if(!validWork(line)){Alert.alert('Invalid saved job','This preset does not contain a valid item.');return;}
   onAdd(cleanLine(line));
-  const {error}=await supabase.from('trade_document_presets').update({usage_count:Math.min(1000000,(preset.usage_count||0)+1),updated_at:new Date().toISOString()}).eq('id',preset.id).eq('owner_id',ownerId);
+  const {error}=await supabase.rpc('tradarr_use_document_preset',{p_id:preset.id});
   if(error)console.warn('Could not update preset usage:',error.message);
  };
  const remove=(p:Preset)=>Alert.alert('Delete saved work?',p.name,[{text:'Cancel',style:'cancel'},
@@ -121,10 +112,10 @@ export function SavedWorkLibrary({ownerId,history,onAdd,initiallyOpen=false}:{
        <Trash2 color={C.muted} size={16}/></MotionPressable>
      </View>)}</>:null}
     {!!recent.length&&<><Text style={s.group}>FROM YOUR PREVIOUS INVOICES & QUOTES</Text>
-     {recent.map(({line,count})=><MotionPressable key={key(line)} onPress={()=>onAdd(line)} style={s.row} accessibilityRole="button" accessibilityLabel={'Reuse '+line.description}>
+     {recent.map(({line,count,typicalPrice})=><MotionPressable key={key(line)} onPress={()=>onAdd(line)} style={s.row} accessibilityRole="button" accessibilityLabel={'Reuse '+line.description}>
       <Clock3 color={C.teal} size={17}/>
       <View style={{flex:1}}><Text style={s.name} numberOfLines={2}>{line.description}</Text>
-       <Text style={s.detail}>Last seen {money(line.unit_price)} / {line.unit||'item'} · {count} use{count===1?'':'s'} · editable</Text></View>
+       <Text style={s.detail}>Last seen {money(line.unit_price)} / {line.unit||'item'} · {count} document{count===1?'':'s'}{count>1?' · typical '+money(typicalPrice):''} · editable</Text></View>
       <Plus color={C.teal} size={18}/>
      </MotionPressable>)}</>}
     {!!starters.length&&<><Text style={s.group}>COMMON JOB STARTERS · SET YOUR OWN PRICE</Text>

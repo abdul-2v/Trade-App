@@ -10,7 +10,7 @@ type RouteResult = {
   distanceMeters:number; duration:string; legs?:Array<{duration:string}>;
   optimizedIntermediateWaypointIndex?:number[];
 };
-const headers = {'Content-Type':'application/json','Cache-Control':'no-store'};
+const headers = {'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
 function respond(status:number, payload:Record<string,unknown>) {
   return new Response(JSON.stringify(payload),{status,headers});
 }
@@ -39,6 +39,7 @@ function feasible(order:number[],legs:RouteResult['legs'],stops:Stop[],depart:nu
   return true;
 }
 Deno.serve(async req=>{
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return respond(405,{error:'POST required'});
   const bearer=req.headers.get('Authorization')||'';
   if(!/^Bearer\s+\S+$/i.test(bearer))return respond(401,{error:'Sign in to calculate a route'});
@@ -54,8 +55,9 @@ Deno.serve(async req=>{
   if(authError||!user)return respond(401,{error:'Your session expired. Sign in again'});
   let body:Record<string,unknown>;
   try{body=await req.json();}catch{return respond(400,{error:'Invalid route request'});}
+  if(!body||typeof body!=='object'||Array.isArray(body))return respond(400,{error:'Invalid route request'});
   const planId=body.planId;
-  if(typeof planId!=='string'||!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(planId))
+  if(typeof planId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(planId))
     return respond(400,{error:'Invalid journey'});
   // All reads are performed with the caller's JWT so database RLS remains in force.
   const {data:plan,error:planError}=await client.from('trade_route_plans')
@@ -64,7 +66,7 @@ Deno.serve(async req=>{
   if(planError)return respond(503,{error:'Could not check your journey'});
   if(!plan||plan.status==='closed')return respond(404,{error:'Journey not available'});
   const {data:anchor,error:anchorError}=await client.from('trade_appointments')
-    .select('id,address,starts_at,status,tradesperson_id').eq('id',plan.anchor_appointment_id)
+    .select('id,address,starts_at,ends_at,status,tradesperson_id').eq('id',plan.anchor_appointment_id)
     .eq('tradesperson_id',user.id).maybeSingle();
   if(anchorError||!anchor||anchor.status!=='scheduled')
     return respond(409,{error:'The anchor appointment is no longer confirmed'});
@@ -72,7 +74,8 @@ Deno.serve(async req=>{
     .select('job_id').eq('route_plan_id',plan.id).eq('tradesperson_id',user.id)
     .eq('status','accepted').limit(5);
   if(offerError)return respond(503,{error:'Could not check the accepted visits'});
-  const acceptedIds=[...new Set((offers||[]).map(o=>o.job_id))].slice(0,4);
+  const acceptedIds=[...new Set((offers||[]).map(o=>o.job_id))];
+  if(acceptedIds.length>4)return respond(409,{error:'Too many accepted visits for this preview'});
   if(!acceptedIds.length)return respond(409,{error:'No accepted visits to calculate'});
   const [{data:jobs,error:jobError},{data:locations,error:locationError}]=await Promise.all([
     client.from('jobs').select('id,status,accepted_tradesperson_id,appointment_id,requested_start,requested_end')
@@ -80,12 +83,18 @@ Deno.serve(async req=>{
     client.from('job_locations').select('job_id,latitude,longitude').in('job_id',acceptedIds)
   ]);
   if(jobError||locationError)return respond(503,{error:'Could not load confirmed visit locations'});
+  const appointmentIds=(jobs||[]).map(j=>j.appointment_id).filter(Boolean);
+  const {data:visits,error:visitError}=await client.from('trade_appointments').select('id,job_id,starts_at,ends_at,status,tradesperson_id').in('id',appointmentIds).eq('tradesperson_id',user.id);
+  if(visitError)return respond(503,{error:'Could not verify confirmed diary times'});
+  const byVisit=new Map((visits||[]).map(v=>[v.id,v]));
   const byLocation=new Map((locations||[]).map(l=>[l.job_id,l]));
   const stops:Stop[]=(jobs||[]).filter(j=>j.appointment_id&&j.requested_start&&j.requested_end
     &&!['cancelled','completed'].includes(j.status)).flatMap(j=>{
       const loc=byLocation.get(j.id);
       if(!loc||!validUK(loc))return [];
-      const start=Date.parse(j.requested_start),end=Date.parse(j.requested_end);
+      const visit=byVisit.get(j.appointment_id);
+      if(!visit||visit.job_id!==j.id||visit.status!=='scheduled')return [];
+      const start=Date.parse(visit.starts_at),end=Date.parse(visit.ends_at);
       if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return [];
       return [{id:j.id,start,end,latitude:loc.latitude,longitude:loc.longitude}];
     }).sort((a,b)=>a.start-b.start);
@@ -121,6 +130,8 @@ Deno.serve(async req=>{
     : point(stops[stops.length-1]);
   const intermediates=(plan.mode==='on_my_way'?stops:stops.slice(0,-1)).map(point);
   const departure=Math.max(Date.now()+120000,Date.parse(plan.starts_at));
+  const anchorStart=Date.parse(anchor.starts_at);
+  if(!Number.isFinite(departure)||!Number.isFinite(anchorStart))return respond(409,{error:'Invalid confirmed journey times'});
   const departures=new Date(departure).toISOString();
   const callRoutes=async(waypoints:unknown[],optimize:boolean):Promise<RouteResult>=>{
     const controller=new AbortController();
@@ -137,13 +148,22 @@ Deno.serve(async req=>{
       if(!response.ok)throw Error('Road route provider unavailable');
       const data=await response.json();
       const result=data?.routes?.[0] as RouteResult|undefined;
-      if(!result||!Number.isFinite(Number(result.distanceMeters)))throw Error('No road route found');
+      if(!result||!Number.isFinite(result.distanceMeters)||result.distanceMeters<0)throw Error('No road route found');
       seconds(result.duration);
       return result;
     }finally{clearTimeout(timeout);}
   };
   try{
     const ordinary=await callRoutes(intermediates,false);
+    // Check every leg, including the final anchor in On My Way. Travel times
+    // are provider estimates at the requested departure, not guarantees.
+    const fits=(order:number[],route:RouteResult)=>{
+      if(plan.mode==='street_run')return feasible(order,route.legs,stops,departure);
+      if(!route.legs||route.legs.length!==2)return false;
+      const first=departure+seconds(route.legs[0].duration)*1000;
+      const stop=stops[0];
+      return first<=stop.start && stop.end+15*60000+seconds(route.legs[1].duration)*1000<=anchorStart;
+    };
     let chosen=ordinary;
     let order=stops.map((_,i)=>i);
     let reordered=false;
@@ -156,18 +176,22 @@ Deno.serve(async req=>{
         if(Array.isArray(idx)&&idx.length===stops.length-1
           &&new Set(idx).size===idx.length&&idx.every(i=>Number.isInteger(i)&&i>=0&&i<stops.length-1)){
           const proposed=[...idx,stops.length-1];
-          if(candidate.distanceMeters<ordinary.distanceMeters
-             &&feasible(proposed,candidate.legs,stops,departure)){
+          if(candidate.distanceMeters<=ordinary.distanceMeters
+             &&seconds(candidate.duration)<seconds(ordinary.duration)
+             &&fits(proposed,candidate)){
              chosen=candidate;order=proposed;reordered=true;
           }
         }
       }catch{/* Keep the verified chronological route if optimization is unavailable. */}
     }
+    const scheduleFeasible=fits(order,chosen);
     let additionalMinutes:number|null=null;
+    let additionalMiles:number|null=null;
     if(plan.mode==='on_my_way'){
       try{
         const baseline=await callRoutes([],false);
-        additionalMinutes=Math.max(0,Math.round((seconds(chosen.duration)-seconds(baseline.duration))/60));
+        additionalMinutes=Math.round((seconds(chosen.duration)-seconds(baseline.duration))/60);
+        additionalMiles=Number(((chosen.distanceMeters-baseline.distanceMeters)/1609.344).toFixed(1));
       }catch{/* No measured comparison means no detour claim. */}
     }
     return respond(200,{
@@ -175,6 +199,10 @@ Deno.serve(async req=>{
       roadDistanceMiles:Number((chosen.distanceMeters/1609.344).toFixed(1)),
       drivingMinutes:Math.ceil(seconds(chosen.duration)/60),
       extraDrivingMinutes:additionalMinutes,
+      extraRoadMiles:additionalMiles,
+      scheduleFeasible,
+      savedDrivingMinutes:reordered&&scheduleFeasible?Math.max(0,Math.floor((seconds(ordinary.duration)-seconds(chosen.duration))/60)):null,
+      savedRoadMiles:reordered&&scheduleFeasible?Number(((ordinary.distanceMeters-chosen.distanceMeters)/1609.344).toFixed(1)):null,
       stopOrder:order.map(i=>stops[i].id),
       scheduleFeasibleOptimization:reordered,
       originType:preciseOrigin?'current_device':'postcode_area',
