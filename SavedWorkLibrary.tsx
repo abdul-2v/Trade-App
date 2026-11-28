@@ -5,10 +5,10 @@ import {supabase} from './lib/supabase';
 import {watchWorkspace} from './lib/workspaceSync';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
-import {learnedWork} from './lib/learnedWork.mjs';
+import {learnedWork,learnedBundles} from './lib/learnedWork.mjs';
 
 export type WorkLine={kind?:'labour'|'material'|'other';description:string;quantity:number;unit_price:number;unit?:string};
-export type WorkHistory={items?:WorkLine[];created_at?:string;status?:string};
+export type WorkHistory={id?:string;quote_id?:string|null;items?:WorkLine[];created_at?:string;status?:string};
 export type Preset={id:string;scope:string;document_kind:string;name:string;payload:any;usage_count:number;updated_at:string;pinned:boolean};
 export const tradeGroups=[
  {id:'all',label:'All'}, {id:'plumbing',label:'Plumbing'},{id:'electrical',label:'Electrical'},
@@ -49,13 +49,14 @@ export async function saveTradarrPreset(ownerId:string,scope:'line'|'invoice'|'q
  return data as Preset;
 }
 const C=theme.colors;
-export function SavedWorkLibrary({ownerId,history,onAdd,initiallyOpen=false}:{
- ownerId:string;history:WorkHistory[];onAdd:(line:WorkLine)=>void;initiallyOpen?:boolean;
+export function SavedWorkLibrary({ownerId,history,onAdd,onAddBundle,initiallyOpen=false}:{
+ ownerId:string;history:WorkHistory[];onAdd:(line:WorkLine)=>void;onAddBundle?:(lines:WorkLine[])=>void;initiallyOpen?:boolean;
 }){
  const [open,setOpen]=useState(initiallyOpen),[search,setSearch]=useState(''),[presets,setPresets]=useState<Preset[]>([]);
  const [category,setCategory]=useState('all');
  const [loading,setLoading]=useState(false),[error,setError]=useState('');
  const suggested=useMemo(()=>pastWorkSuggestions(history),[history]);
+ const bundles=useMemo(()=>learnedBundles(history),[history]);
  const refresh=async()=>{
   if(!ownerId)return;
   setLoading(true);setError('');
@@ -92,6 +93,7 @@ export function SavedWorkLibrary({ownerId,history,onAdd,initiallyOpen=false}:{
   matchCategory(p.payload?.description||p.name,p.document_kind));
  const recent=suggested.filter(x=>(!query||[x.line.description,x.line.kind].join(' ').toLowerCase().includes(query))&&
   matchCategory(x.line.description)).slice(0,12);
+ const matchingBundles=bundles.filter(b=>b.lines.some(l=>matchCategory(l.description)&&(!query||l.description.toLowerCase().includes(query)))).slice(0,4);
  const starters=(category==='all'?commonJobs.general:commonJobs[category]||[]).filter(name=>!query||name.toLowerCase().includes(query)).slice(0,7);
  return <View style={s.shell}>
    <MotionPressable style={s.header} onPress={()=>setOpen(x=>!x)} accessibilityRole="button"
@@ -122,6 +124,10 @@ export function SavedWorkLibrary({ownerId,history,onAdd,initiallyOpen=false}:{
       <MotionPressable style={s.delete} onPress={()=>remove(p)} accessibilityRole="button" accessibilityLabel={'Delete '+p.name}>
        <Trash2 color={C.muted} size={16}/></MotionPressable>
      </View>)}</>:null}
+    {onAddBundle&&matchingBundles.length>0?<><Text style={s.group}>RECURRING JOB PACKAGES</Text>
+     {matchingBundles.map(bundle=><MotionPressable key={bundle.id} style={s.row} accessibilityRole="button" accessibilityLabel={'Add '+bundle.label+' and '+(bundle.lines.length-1)+' related items'} onPress={()=>onAddBundle(bundle.lines)}>
+      <Bookmark size={17} color={C.teal}/><View style={{flex:1}}><Text style={s.name}>{bundle.label}</Text><Text style={s.detail}>{bundle.lines.length} labour/material lines · {bundle.count} previous documents · {money(bundle.subtotal)} before VAT</Text><Text style={s.detail}>Last recorded quantities and prices — review before issuing</Text></View><Plus size={18} color={C.teal}/>
+     </MotionPressable>)}</>:null}
     {!!recent.length&&<><Text style={s.group}>FROM YOUR PREVIOUS INVOICES & QUOTES</Text>
      {recent.map(({line,count,typicalPrice})=><MotionPressable key={key(line)} onPress={()=>onAdd(line)} style={s.row} accessibilityRole="button" accessibilityLabel={'Reuse '+line.description}>
       <Clock3 color={C.teal} size={17}/>

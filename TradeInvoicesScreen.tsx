@@ -169,7 +169,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           supabase.rpc('trade_invoice_customer_details'),
           supabase.from('trade_customers').select('id,name,email,address').eq('tradesperson_id', user.id).order('name'),
           supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',user.id).limit(500),
-          supabase.from('trade_quotes').select('items,created_at,status').eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(100),
+          supabase.from('trade_quotes').select('id,items,created_at,status').eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(100),
         ]);
         if (!alive) return;
         const docs = (saved.data || []) as Invoice[];
@@ -236,7 +236,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     return watchWorkspace(userId,async(isActive)=>{
       const [saved,quotes,payments]=await Promise.all([
         supabase.from('trade_invoices').select('*').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
-        supabase.from('trade_quotes').select('items,created_at,status').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
+        supabase.from('trade_quotes').select('id,items,created_at,status').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
         supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',userId).limit(500)
       ]);
       if(!isActive())return;
@@ -317,11 +317,11 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     setFormStep(-1);setShowBusinessDetails(false);setScreen('create');
     if(locked)Alert.alert('New corrected invoice','The original issued invoice is protected. This is a new editable draft with a new invoice number when saved. The original remains in your records.');
   };
-  const addSavedLine=(line:WorkLine)=>setLines(old=>{
+  const addSavedBundle=(items:WorkLine[])=>setLines(old=>{
     const valid=old.filter(v=>v.description.trim()||v.unit_price.trim());
-    return [...valid,{kind:line.kind||'other',description:line.description,quantity:String(line.quantity),
-     unit_price:String(line.unit_price),unit:line.unit||'item'}];
+    return [...valid,...items.map(line=>({kind:line.kind||'other',description:line.description,quantity:String(line.quantity),unit_price:String(line.unit_price),unit:line.unit||'item'}))];
   });
+  const addSavedLine=(line:WorkLine)=>addSavedBundle([line]);
   const invoiceSetup={
     businessName,legalName,businessAddress,businessEmail,businessPhone,companyNumber,vatNumber,
     customerName,customerAddress,customerEmail,description,invoiceDate,serviceDate,dueDate,
@@ -648,7 +648,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
          amount={money(total)} onEdit={changeFormStep} onPreview={()=>setScreen('draftPreview')}
          onSave={()=>void createInvoice()} saving={saving}
          renderWorkLibrary={close=><SavedWorkLibrary initiallyOpen ownerId={userId}
-            history={workHistory} onAdd={line=>{addSavedLine(line);close();}}/>}
+            history={workHistory} onAdd={line=>{addSavedLine(line);close();}} onAddBundle={items=>{addSavedBundle(items);close();}}/>}
          renderInvoiceSetups={close=><DocumentPresetBar initiallyOpen ownerId={userId}
             scope="invoice" snapshot={invoiceSetup}
             onApply={preset=>{applyInvoiceSetup(preset);close();}}/>}
@@ -732,7 +732,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
 
         </>}
         {formStep===1&&<>
-        <SavedWorkLibrary ownerId={userId} history={workHistory} onAdd={addSavedLine}/>
+        <SavedWorkLibrary ownerId={userId} history={workHistory} onAdd={addSavedLine} onAddBundle={addSavedBundle}/>
         <Text style={s.section}>Dates</Text>
         <View style={s.card}>
           <Field label="Invoice date (YYYY-MM-DD)" value={invoiceDate} onChange={setInvoiceDate} required />

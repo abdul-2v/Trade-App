@@ -244,7 +244,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    supabase.from('urgent_requests').select('id,customer_id,trade,issue,status').eq('accepted_tradesperson_id',id)
       .in('status',['matched','en_route','arrived','completed']).order('created_at',{ascending:false}).limit(50),
    supabase.from('trade_customer_proposals').select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id').eq('tradesperson_id',id),
-   supabase.from('trade_invoices').select('items,created_at,status').eq('tradesperson_id',id).order('created_at',{ascending:false}).limit(100),
+   supabase.from('trade_invoices').select('id,quote_id,items,created_at,status').eq('tradesperson_id',id).order('created_at',{ascending:false}).limit(100),
   ]);
   if(!alive)return;
   if(docs.error)Alert.alert('Unable to load quotes',docs.error.message);
@@ -271,7 +271,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    const [q,p,i]=await Promise.all([
     supabase.from('trade_quotes').select('*').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100),
     supabase.from('trade_customer_proposals').select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id').eq('tradesperson_id',uid),
-    supabase.from('trade_invoices').select('items,created_at,status').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100)
+    supabase.from('trade_invoices').select('id,quote_id,items,created_at,status').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100)
    ]);
    if(!isActive())return;
    if(!q.error)setQuotes((q.data||[]) as Quote[]);
@@ -342,11 +342,8 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   if(c){setCustomerName(c.name);setCustomerAddress(c.address||'');setCustomerEmail(c.email||'');setCustomerPhone(c.phone||'');}
   setShowPicker(false);
  };
- const addSuggestedLine=(line:WorkLine)=>{
-  setLines(old=>[...old.filter(l=>l.description.trim()||l.unit_price.trim()),{
-   kind:line.kind||'other',description:line.description,quantity:String(line.quantity),
-   unit_price:String(line.unit_price),unit:line.unit||'item'}]);
- };
+ const addSuggestedBundle=(items:WorkLine[])=>setLines(old=>[...old.filter(l=>l.description.trim()||l.unit_price.trim()),...items.map(line=>({kind:line.kind||'other',description:line.description,quantity:String(line.quantity),unit_price:String(line.unit_price),unit:line.unit||'item'}))]);
+ const addSuggestedLine=(line:WorkLine)=>addSuggestedBundle([line]);
  const quoteSetup={businessName,businessAddress,businessEmail,businessPhone,vatNumber,customerName,customerAddress,
   customerEmail,customerPhone,title,description,notes,included,excluded,duration,deposit,extras,
   estimateCost,targetMargin,vatRate,lines};
@@ -648,7 +645,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       amount={money(total)} onEdit={index=>setStage(index===0?'scope':index===1?'pricing':'terms')}
       onPreview={()=>setScreen('draftPreview')} onSave={()=>{void saveQuote()}} saving={saving}
       renderWorkLibrary={close=><SavedWorkLibrary initiallyOpen ownerId={uid} history={workHistory}
-       onAdd={line=>{addSuggestedLine(line);close();}}/>}
+       onAdd={line=>{addSuggestedLine(line);close();}} onAddBundle={items=>{addSuggestedBundle(items);close();}}/>}
       renderSetups={close=><DocumentPresetBar initiallyOpen ownerId={uid} scope="quote"
        snapshot={quoteSetup} onApply={preset=>{applyQuoteSetup(preset);close();}}/>}
       note="Tap any section to edit. Saved work is reusable and the quotation is never sent automatically."/>:null}
@@ -694,7 +691,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       </View>
       <Text style={s.section}>Build the job price</Text>
       <Text style={s.sectionSub}>Price each labour task and part separately. Only this breakdown goes into the final quote and later invoice.</Text>
-    <SavedWorkLibrary ownerId={uid} history={workHistory} onAdd={addSuggestedLine}/>
+    <SavedWorkLibrary ownerId={uid} history={workHistory} onAdd={addSuggestedLine} onAddBundle={addSuggestedBundle}/>
     <View style={s.sectionRow}><Text style={s.section}>Labour & materials</Text></View>
     <View style={s.twoButtons}><MotionPressable style={s.addLine} onPress={()=>addLine('labour')}><Plus size={16} color={C.teal}/><Text style={s.addLineText}>Add labour</Text></MotionPressable>
      <MotionPressable style={s.addLine} onPress={()=>addLine('material')}><Plus size={16} color={C.teal}/><Text style={s.addLineText}>Add material</Text></MotionPressable></View>
