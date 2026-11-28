@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
-import {ArrowLeft,Check,CheckCheck,ChevronRight,MapPin,Package,Plus,Share2,ShoppingCart,Trash2} from 'lucide-react-native';
-import {MotionPressable} from './Motion';
+import {ActivityIndicator,Alert,Modal,Pressable,SafeAreaView,ScrollView,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {ArrowLeft,Bookmark,Check,CheckCheck,ChevronRight,Coins,FileText,Layers,MapPin,Package,Plus,Share2,ShoppingCart,Sparkles,Store,Trash2,Wrench,X} from 'lucide-react-native';
+
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {DocumentPresetBar} from './SavedWorkLibrary';
@@ -24,7 +24,16 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const [uid,setUid]=useState(''),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
  const [kits,setKits]=useState<Kit[]>([]),[selectedId,setSelectedId]=useState<string|null>(initialKitId||null);
  const [creating,setCreating]=useState(true),[adding,setAdding]=useState(false);
- const [showJobAddress,setShowJobAddress]=useState(false);
+ const {width,fontScale}=useWindowDimensions();
+ const wide=width>=370&&fontScale<=1.15;
+ const [notice,setNotice]=useState('');
+ const [sourceError,setSourceError]=useState('');
+ const [sourceLoading,setSourceLoading]=useState(false);
+ const [setupOpen,setSetupOpen]=useState(false);
+ const [sourceLabel,setSourceLabel]=useState('');
+ const projectRef=useRef<TextInput>(null);
+ const saveLock=useRef(false);
+ const [showJobAddress,setShowJobAddress]=useState(true);
  const [showPartExtras,setShowPartExtras]=useState(false);
  const [project,setProject]=useState(''),[address,setAddress]=useState('');
  const [starterItems,setStarterItems]=useState<Item[]>([]);
@@ -58,16 +67,19 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
    unit_cost:Math.max(0,Number(item.unit_cost)||0),merchant:String(item.merchant||'').slice(0,150),done:false,price_known:knownPrice(item),quantity_confirmed:false
   })).filter((item:Item)=>item.name);
   setProject(String(payload.name||'').slice(0,120));setAddress(String(payload.job_address||'').slice(0,400));
-  setStarterItems(rehydrated);setShowJobAddress(true);setSourceMode(null);setSelectedId(null);setCreating(true);setAdding(false);
+  setStarterItems(rehydrated);setSourceLabel('Saved setup');setSetupOpen(false);setShowJobAddress(true);setSourceMode(null);setSelectedId(null);setCreating(true);setAdding(false);
  };
  const create=async()=>{
-  if(!uid||saving)return;
-  if(!project.trim()){Alert.alert('Name your job','Enter a job or project name first.');return;}
+  if(saveLock.current)return;
+  setNotice('');
+  if(!project.trim()){setNotice('Enter a job or project name first.');projectRef.current?.focus();return;}
+  if(!uid){setNotice('Your account is not ready. Reconnect or sign in, then try again.');return;}
   let items:Item[];try{items=cleanItems(starterItems)}catch(e:any){Alert.alert('Check materials',e.message);return;}
-  setSaving(true);
-  const {data,error}=await supabase.from('trade_material_kits').insert({tradesperson_id:uid,name:project.trim(),job_address:address.trim()||null,items}).select('*').single();
-  setSaving(false);if(error||!data){Alert.alert('Could not create list',error?.message||'Try again.');return;}
-  const row=data as Kit;setKits(old=>[row,...old]);setSelectedId(row.id);setCreating(false);setProject('');setAddress('');setStarterItems([]);
+  saveLock.current=true;setSaving(true);
+  try{const {data,error}=await supabase.from('trade_material_kits').insert({tradesperson_id:uid,name:project.trim(),job_address:address.trim()||null,items}).select('*').single();
+  if(error||!data)throw Error(error?.message||'No list returned.');
+  const row=data as Kit;setKits(old=>[row,...old.filter(k=>k.id!==row.id)]);setSelectedId(row.id);setCreating(false);setProject('');setAddress('');setStarterItems([]);setSourceLabel('');setSourceMode(null);scroll.current?.scrollTo({y:0,animated:false});
+  }catch(e:any){setNotice('Could not create list: '+(e?.message||'Please retry.'));}finally{saveLock.current=false;setSaving(false);}
  };
  const updateItems=async(kit:Kit,items:Item[])=>{
   if(busyId)return false;let clean:Item[];try{clean=cleanItems(items)}catch(e:any){Alert.alert('Check materials',e.message);return false;}setBusyId(kit.id);
@@ -103,43 +115,42 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
   )].filter(Boolean).join('\n');
   try{await Share.share({message:text})}catch(e){Alert.alert('Could not share list',String(e))}
  };
+ const openNew=()=>{if(saveLock.current)return;setCreating(true);setSelectedId(null);setNotice('');scroll.current?.scrollTo({y:0,animated:false});projectRef.current?.focus();};
+ const openSource=async(mode:'job'|'quote')=>{setSourceMode(mode);setSourceError('');if(mode==='job')return;setSourceLoading(true);try{const {data:a,error:authError}=await supabase.auth.getUser();if(authError||!a.user)throw Error('Sign in to load your quotes.');const {data,error}=await supabase.from('trade_quotes').select('id,title,customer_address,items,quote_no').eq('tradesperson_id',a.user.id).order('created_at',{ascending:false}).limit(50);if(error)throw error;setSources((data||[]) as SourceQuote[]);}catch(e:any){setSourceError(e?.message||'Unable to load quotes.');}finally{setSourceLoading(false);}};
+ const useStarter=(id:string)=>{const job=jobTypes.find(t=>t.id===id);if(!job)return;setStarterItems(starterFor(id,makeId));setSourceLabel(job.label);if(!project.trim())setProject(job.label);setSourceMode(null);setNotice('');setCreating(true);};
+ const openKit=(kit:Kit)=>{setSelectedId(kit.id);setEditing(null);setAdding(false);setCreating(false);setFilter('all');scroll.current?.scrollTo({y:0,animated:false});};
  const topSummary=useMemo(()=>({lists:kits.filter(k=>!k.items.length||k.items.some(i=>!i.done)).length,items:kits.reduce((n,k)=>n+k.items.filter(i=>!i.done).length,0),...summarize(kits.flatMap(k=>k.items))}),[kits]);
  return <View style={s.root}>
-  <View style={s.header}><MotionPressable style={s.back} onPress={selected?()=>{setSelectedId(null);setAdding(false)}:goBack}>
-  <ArrowLeft size={23} color={C.ink}/></MotionPressable><View style={{flex:1}}>
-  <Text style={s.eyebrow}>BUSINESS TOOLS</Text><Text style={s.title}>{selected?'Job materials':'Materials planner'}</Text></View>
-  {!selected?<MotionPressable onPress={()=>{setCreating(true);scroll.current?.scrollTo({y:0,animated:true});}} style={s.new}><Plus size={20} color="#FFFFFF"/><Text style={s.newText}>New</Text></MotionPressable>:null}</View>
-  {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:65}}/>:
-  <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+  <View style={s.header}><Pressable style={s.back} onPress={selected?()=>{setSelectedId(null);setAdding(false);setCreating(true)}:goBack} accessibilityRole="button" accessibilityLabel="Back"><ArrowLeft size={21} color={C.ink}/></Pressable>
+   <View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text><Text style={s.title}>{selected?'Job materials':'Materials planner'}</Text></View>
+   {!selected&&<Pressable onPress={openNew} style={s.new} accessibilityRole="button"><Plus size={17} color="#FFFFFF"/><Text style={s.newText}>New list</Text></Pressable>}
+  </View>
+  {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:30}}/>:
+  <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
   {!selected?<>
-   <Text style={s.explain}>Plan, price, track and buy materials for each job.</Text>
-   <DocumentPresetBar ownerId={uid} scope="document" documentKind="material-kit"
-      snapshot={materialsSetup} onApply={applyMaterialsSetup}/>
-   <View style={s.statRow}><View style={s.stat}><Text style={s.statNumber}>{topSummary.lists}</Text><Text style={s.statLabel}>Active lists</Text></View>
-    <View style={s.stat}><Text style={s.statNumber}>{topSummary.items}</Text><Text style={s.statLabel}>To buy</Text></View><View style={s.stat}><Text style={s.statNumber}>{pounds(topSummary.total)}</Text><Text style={s.statLabel}>Priced estimate</Text></View></View>
-   {creating?<View style={s.card}><Text style={s.cardTitle}>Build a smart materials list</Text><Text style={s.small}>Start from a job type, quote or saved setup. Review quantities and costs before ordering.</Text>
-   <Field label="Job / project name *" value={project} set={setProject} placeholder="e.g. Kitchen radiator installation"/>
-   <MotionPressable style={s.extraToggle} onPress={()=>setShowJobAddress(v=>!v)} accessibilityRole="button"
-      accessibilityLabel="Job address optional" accessibilityState={{expanded:showJobAddress}}>
-      <Text style={s.extraToggleText}>+ Add job address (optional)</Text></MotionPressable>
-   {showJobAddress?<Field label="Job address (optional)" value={address} set={setAddress} placeholder="Street or postcode"/>:null}
-   <View style={s.units}>{(['job','quote'] as const).map(mode=><MotionPressable key={mode} style={[s.unit,sourceMode===mode&&s.unitOn]} onPress={()=>setSourceMode(sourceMode===mode?null:mode)}><Text style={s.unitText}>{mode==='job'?'From job type':'From quote'}</Text></MotionPressable>)}</View>
-   {sourceMode==='job'?jobTypes.map(t=><MotionPressable key={t.id} style={s.sourceRow} onPress={()=>{setStarterItems(starterFor(t.id,makeId));if(!project.trim())setProject(t.label);setSourceMode(null);}}><Text style={s.listTitle}>{t.label}</Text></MotionPressable>):null}
-   {sourceMode==='quote'?<>{sources.filter(q=>q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material')).map(q=><MotionPressable key={q.id} style={s.sourceRow} onPress={()=>{setStarterItems(quoteItems(q,makeId));setProject(q.title);setAddress(q.customer_address||'');setShowJobAddress(true);setSourceMode(null);}}><Text style={s.listTitle}>{q.title}</Text><Text style={s.small}>Quote {q.quote_no} · quantities only, purchase costs not imported</Text></MotionPressable>)}{!sources.some(q=>q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material'))?<Text style={s.small}>No saved quotes with materials yet.</Text>:null}</>:null}
-   {starterItems.length>0?<Text style={s.explain}>{starterItems.length} suggested materials will be added. Check every quantity and enter purchase costs in the list.</Text>:null}
-   <MotionPressable onPress={create} disabled={saving} style={s.primary}>
-    {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Build materials list</Text>}</MotionPressable></View>:null}
-   {topSummary.unknown>0?<Text style={s.small}>{topSummary.unknown} unpriced items excluded from estimates.</Text>:null}
-   <Text style={s.section}>Your job lists</Text>
-   {kits.length?kits.map(kit=><MotionPressable key={kit.id} style={s.listCard}
-    onPress={()=>{setSelectedId(kit.id);setEditing(null);setAdding(false);setCreating(false);setFilter('all');scroll.current?.scrollTo({y:0,animated:false})}}>
-    <View style={s.listIcon}><Package size={23} color={C.teal}/></View><View style={{flex:1}}>
-    <Text style={s.listTitle}>{kit.name}</Text><Text style={s.listSubtitle}>{summarize(kit.items).ready}/{kit.items.length} ready · {pounds(remaining(kit.items))} priced remaining</Text><View style={s.progress}><View style={[s.progressFill,{width:(summarize(kit.items).percent+'%') as `${number}%`}]}/></View><Text style={s.small}>{summarize(kit.items).unknown} prices missing · {summarize(kit.items).unconfirmed} quantities to check</Text>
-    {kit.job_address?<Text style={s.small}>{kit.job_address}</Text>:null}</View><ChevronRight size={21} color={C.teal}/></MotionPressable>):
-    <View style={s.empty}><ShoppingCart size={33} color={C.teal}/><Text style={s.emptyTitle}>No shopping lists yet</Text>
-    <Text style={s.emptySub}>Start one for your next job. Keep parts, quantities and preferred suppliers together.</Text>
-    <MotionPressable style={s.primary} onPress={()=>setCreating(true)}><Plus size={19} color="#FFFFFF"/><Text style={s.primaryText}>Create first list</Text></MotionPressable></View>}
-   <MotionPressable style={s.mapAction} onPress={openMerchants}><MapPin size={19} color={C.teal}/><Text style={s.mapText}>Open nearby merchants map</Text><ChevronRight size={19} color={C.teal}/></MotionPressable>
+   <Text style={s.explain}>Plan, price, track and buy the materials you need for each job.</Text>
+   <View style={[s.statRow,!wide&&{flexWrap:'wrap'}]}>{[{Icon:Layers,value:String(topSummary.lists),label:'Active lists'},{Icon:ShoppingCart,value:String(topSummary.items),label:'To buy'},{Icon:Coins,value:pounds(topSummary.total),label:'Priced estimate'}].map(({Icon,value,label})=><View key={label} style={[s.stat,!wide&&{minWidth:105}]}><View style={s.statIcon}><Icon size={19} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.statNumber}>{value}</Text><Text style={s.statLabel}>{label}</Text></View></View>)}</View>
+   {topSummary.unknown>0&&<Text style={s.small}>{topSummary.unknown} unpriced items excluded from estimates.</Text>}
+   <View style={s.card}>
+    <View style={s.cardHead}><View style={s.listIcon}><Sparkles size={22} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.cardTitle}>Build a smart materials list</Text><Text style={s.cardSub}>Create a tailored list from a job type, quote or saved setup.</Text></View></View>
+    <View style={[s.two,!wide&&{flexDirection:'column'}]}>
+     <View style={{flex:1,minWidth:0}}><Text style={s.label}>Job / project name *</Text><TextInput ref={projectRef} value={project} onChangeText={v=>{setProject(v);setNotice('')}} maxLength={120} placeholder="e.g. Radiator installation" placeholderTextColor="#819492" style={s.input}/></View>
+     <View style={{flex:1,minWidth:0}}><Text style={s.label}>Job address (optional)</Text><TextInput value={address} onChangeText={setAddress} maxLength={400} placeholder="e.g. LE1 1AA" placeholderTextColor="#819492" style={s.input}/></View>
+    </View>
+    <View style={s.sourceChips}>{[{Icon:Wrench,label:'From job type',onPress:()=>void openSource('job')},{Icon:FileText,label:'From quote',onPress:()=>void openSource('quote')},{Icon:Bookmark,label:'From saved setup',onPress:()=>setSetupOpen(true)}].map(({Icon,label,onPress})=><Pressable key={label} accessibilityRole="button" onPress={onPress} style={({pressed})=>[s.sourceChip,pressed&&{opacity:.65}]}><Icon size={16} color={C.teal}/><Text style={s.sourceText}>{label}</Text></Pressable>)}</View>
+    {starterItems.length>0&&<View style={s.selection}><Text style={s.sourceText}>{sourceLabel||'Selected materials'} · {starterItems.length} items</Text><Text style={s.small}>Confirm quantities and purchase prices before ordering.</Text><Pressable accessibilityRole="button" onPress={()=>{setStarterItems([]);setSourceLabel('')}}><Text style={s.link}>Clear selection</Text></Pressable></View>}
+    {!!notice&&<Text accessibilityRole="alert" style={s.error}>{notice}</Text>}
+    <Pressable accessibilityRole="button" onPress={()=>void create()} disabled={saving} style={({pressed})=>[s.primary,pressed&&{opacity:.8},saving&&{opacity:.65}]}>{saving?<ActivityIndicator color="#FFFFFF"/>:<><Text style={s.primaryText}>Build smart list</Text><Sparkles size={18} color="#FFFFFF"/></>}</Pressable>
+   </View>
+   {kits.length?kits.map(kit=>{const summary=summarize(kit.items);return <Pressable key={kit.id} accessibilityRole="button" accessibilityLabel={'Open '+kit.name} style={s.jobCard} onPress={()=>openKit(kit)}>
+    <View style={s.cardHead}><View style={s.listIcon}><Package size={22} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{kit.name}</Text><Text style={s.cardSub}>Materials list{kit.job_address?' · '+kit.job_address:''}</Text></View><ChevronRight size={19} color={C.teal}/></View>
+    <View style={s.totalRow}><Text style={s.label}>{summary.ready} of {summary.count} items ready</Text><Text style={s.label}>{summary.percent}%</Text></View><View style={s.progress}><View style={[s.progressFill,{width:(summary.percent+'%') as `${number}%`}]}/></View>
+    {materialGroups(kit.items).map(group=><View key={group.name} style={s.groupRow}><Text style={s.groupLabel}>{group.name}</Text><Text style={s.small}>{group.ready}/{group.count} ready</Text></View>)}
+    <View style={s.totalRow}><Text style={s.totalLabel}>Priced subtotal</Text><Text style={s.totalValue}>{pounds(summary.total)}</Text></View>
+    {!!(summary.unknown||summary.unconfirmed)&&<Text style={s.small}>{summary.unknown} unpriced · {summary.unconfirmed} quantities to check</Text>}
+   </Pressable>}):<View style={s.jobCard}><View style={s.cardHead}><View style={s.listIcon}><Package size={22} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>Your job lists</Text><Text style={s.cardSub}>No lists yet. Build one above to see grouped materials, costs and progress.</Text></View></View><Pressable accessibilityRole="button" onPress={openNew} style={s.inlineAction}><Plus size={16} color={C.teal}/><Text style={s.link}>Create first list</Text></Pressable></View>}
+   <View style={s.card}><View style={s.cardHead}><View style={s.listIcon}><Store size={22} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>Nearby merchants</Text><Text style={s.cardSub}>Find local suppliers on the live merchant map. Check current prices and stock with the merchant.</Text></View></View><Pressable accessibilityRole="button" style={s.inlineAction} onPress={openMerchants}><MapPin size={17} color={C.teal}/><Text style={[s.link,{flex:1}]}>Open nearby merchants</Text><ChevronRight size={18} color={C.teal}/></Pressable></View>
+   <View style={s.card}><View style={s.cardHead}><View style={s.listIcon}><Bookmark size={22} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>Reusable setups</Text><Text style={s.cardSub}>Start from common jobs or your own saved materials.</Text></View></View><View style={s.sourceChips}>{jobTypes.slice(0,3).map(t=><Pressable key={t.id} accessibilityRole="button" onPress={()=>{useStarter(t.id);scroll.current?.scrollTo({y:0,animated:true})}} style={s.sourceChip}><Text style={s.sourceText}>{t.label}</Text></Pressable>)}<Pressable accessibilityRole="button" onPress={()=>void openSource('job')} style={s.sourceChip}><Text style={s.sourceText}>+ {jobTypes.length-3} more</Text></Pressable></View><Pressable accessibilityRole="button" onPress={()=>setSetupOpen(true)} style={s.inlineAction}><Bookmark size={17} color={C.teal}/><Text style={s.link}>My saved setups</Text></Pressable></View>
   </>:<>
    <DocumentPresetBar ownerId={uid} scope="document" documentKind="material-kit"
      snapshot={materialsSetup} onApply={applyMaterialsSetup}/>
@@ -147,68 +158,72 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
     {selected.job_address?<Text style={s.heroAddress}>{selected.job_address}</Text>:null}
     <View style={s.heroRow}><View><Text style={s.heroMetric}>{selected.items.filter(i=>i.done).length}/{selected.items.length}</Text><Text style={s.heroLabel}>Bought</Text></View>
      <View><Text style={s.heroMetric}>{pounds(remaining(selected.items))}</Text><Text style={s.heroLabel}>Still to buy (est.)</Text></View></View></View>
-   <View style={s.actions}><MotionPressable onPress={()=>{setEditing(null);setPart('');setQty('1');setCost('');setMerchant('');setUnit('each');setAdding(x=>!x)}} style={s.mainAction}>
-     <Plus size={18} color="#FFFFFF"/><Text style={s.mainActionText}>Add a part</Text></MotionPressable>
-    <MotionPressable onPress={()=>share(selected)} style={s.altAction}><Share2 size={18} color={C.teal}/><Text style={s.altActionText}>Share</Text></MotionPressable></View>
+   <View style={s.actions}><Pressable onPress={()=>{setEditing(null);setPart('');setQty('1');setCost('');setMerchant('');setUnit('each');setAdding(x=>!x)}} style={s.mainAction}>
+     <Plus size={18} color="#FFFFFF"/><Text style={s.mainActionText}>Add a part</Text></Pressable>
+    <Pressable onPress={()=>share(selected)} style={s.altAction}><Share2 size={18} color={C.teal}/><Text style={s.altActionText}>Share</Text></Pressable></View>
    {adding?<View style={s.card}><Text style={s.cardTitle}>{editing?'Review material':'What do you need?'}</Text>
     <Field label="Part or material *" value={part} set={setPart} placeholder="e.g. 15mm copper pipe"/>
-    {past.length>0&&<><Text style={s.label}>Previously priced materials</Text>{past.map((p,i)=><MotionPressable key={i} style={s.sourceRow} onPress={()=>{setPart(p.name);setUnit(p.unit);setCost(String(p.unit_cost));setMerchant(p.merchant);setShowPartExtras(true);}}><Text style={s.listTitle}>{p.name}</Text><Text style={s.small}>{pounds(p.unit_cost)} / {p.unit} · previous estimate, verify current cost</Text></MotionPressable>)}</>}
+    {past.length>0&&<><Text style={s.label}>Previously priced materials</Text>{past.map((p,i)=><Pressable key={i} style={s.sourceRow} onPress={()=>{setPart(p.name);setUnit(p.unit);setCost(String(p.unit_cost));setMerchant(p.merchant);setShowPartExtras(true);}}><Text style={s.listTitle}>{p.name}</Text><Text style={s.small}>{pounds(p.unit_cost)} / {p.unit} · previous estimate, verify current cost</Text></Pressable>)}</>}
     <Field label="Quantity" value={qty} set={setQty}/>
-    <MotionPressable style={s.extraToggle} onPress={()=>setShowPartExtras(v=>!v)} accessibilityRole="button"
+    <Pressable style={s.extraToggle} onPress={()=>setShowPartExtras(v=>!v)} accessibilityRole="button"
       accessibilityLabel="Optional material price and supplier" accessibilityState={{expanded:showPartExtras}}>
-      <Text style={s.extraToggleText}>+ Add price & supplier (optional)</Text></MotionPressable>
+      <Text style={s.extraToggleText}>+ Add price & supplier (optional)</Text></Pressable>
     {showPartExtras?<Field label="Est. unit price (£)" value={cost} set={setCost} placeholder="Optional"/>:null}
     <Text style={s.label}>Unit</Text><View style={s.units}>{Array.from(new Set(['each','metre','box','pack','roll','litre','kg','m²',unit])).map(x=>
-     <MotionPressable key={x} onPress={()=>setUnit(x)} style={[s.unit,unit===x&&s.unitOn]}>
-      <Text style={[s.unitText,unit===x&&s.unitTextOn]}>{x}</Text></MotionPressable>)}</View>
+     <Pressable key={x} onPress={()=>setUnit(x)} style={[s.unit,unit===x&&s.unitOn]}>
+      <Text style={[s.unitText,unit===x&&s.unitTextOn]}>{x}</Text></Pressable>)}</View>
     {showPartExtras?<Field label="Preferred supplier (optional)" value={merchant} set={setMerchant} placeholder="e.g. Screwfix"/>:null}
-    <MotionPressable onPress={addPart} disabled={busyId!==null} style={s.primary}>
-      {busyId?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>{editing?'Save material':'Add to checklist'}</Text>}</MotionPressable></View>:null}
-   <Text style={s.section}>Your checklist</Text><View style={s.units}>{(['all','needed','review'] as const).map(f=><MotionPressable key={f} onPress={()=>setFilter(f)} style={[s.unit,filter===f&&s.unitOn]}><Text style={s.unitText}>{f==='all'?'All materials':f==='needed'?'To buy':'Needs review'}</Text></MotionPressable>)}</View>
+    <Pressable onPress={addPart} disabled={busyId!==null} style={s.primary}>
+      {busyId?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>{editing?'Save material':'Add to checklist'}</Text>}</Pressable></View>:null}
+   <Text style={s.section}>Your checklist</Text><View style={s.units}>{(['all','needed','review'] as const).map(f=><Pressable key={f} onPress={()=>setFilter(f)} style={[s.unit,filter===f&&s.unitOn]}><Text style={s.unitText}>{f==='all'?'All materials':f==='needed'?'To buy':'Needs review'}</Text></Pressable>)}</View>
    {selected.items.length?materialGroups(selected.items.filter(i=>filter==='all'||(filter==='needed'?!i.done:!knownPrice(i)||i.quantity_confirmed===false))).map(group=><View key={group.name}><Text style={s.label}>{group.name} · {group.ready}/{group.count} ready</Text>{group.items.map(item=><View style={s.itemRow} key={item.id}>
-    <MotionPressable onPress={()=>updateItems(selected,selected.items.map(i=>i.id===item.id?{...i,done:!i.done}:i))}
+    <Pressable onPress={()=>updateItems(selected,selected.items.map(i=>i.id===item.id?{...i,done:!i.done}:i))}
       style={[s.check,item.done&&s.checkOn]} disabled={busyId!==null} accessibilityRole="checkbox"
       accessibilityState={{checked:item.done}} accessibilityLabel={'Mark '+item.name+' as '+(item.done?'needed':'bought')}>
-      {item.done?<Check size={19} color="#FFFFFF"/>:null}</MotionPressable>
-    <MotionPressable style={{flex:1,minWidth:0}} onPress={()=>{setEditing(item.id);editRevision.current=selected.updated_at;setPart(item.name);setQty(String(item.qty));setUnit(item.unit);setCost(knownPrice(item)?String(item.unit_cost):'');setMerchant(item.merchant);setShowPartExtras(true);setAdding(true);scroll.current?.scrollTo({y:0,animated:true});}} accessibilityRole="button" accessibilityLabel={'Edit '+item.name}><Text style={[s.itemName,item.done&&{textDecorationLine:'line-through',color:C.muted}]}>{item.name}</Text>
-      <Text style={s.itemDetail}>{item.qty} {item.unit}{item.quantity_confirmed===false?' · confirm quantity':''}{item.merchant?' · '+item.merchant:''}</Text><Text style={s.small}>Edit material</Text></MotionPressable>
+      {item.done?<Check size={19} color="#FFFFFF"/>:null}</Pressable>
+    <Pressable style={{flex:1,minWidth:0}} onPress={()=>{setEditing(item.id);editRevision.current=selected.updated_at;setPart(item.name);setQty(String(item.qty));setUnit(item.unit);setCost(knownPrice(item)?String(item.unit_cost):'');setMerchant(item.merchant);setShowPartExtras(true);setAdding(true);scroll.current?.scrollTo({y:0,animated:true});}} accessibilityRole="button" accessibilityLabel={'Edit '+item.name}><Text style={[s.itemName,item.done&&{textDecorationLine:'line-through',color:C.muted}]}>{item.name}</Text>
+      <Text style={s.itemDetail}>{item.qty} {item.unit}{item.quantity_confirmed===false?' · confirm quantity':''}{item.merchant?' · '+item.merchant:''}</Text><Text style={s.small}>Edit material</Text></Pressable>
     <Text style={[s.itemMoney,{maxWidth:'25%',textAlign:'right'}]}>{knownPrice(item)?pounds(item.qty*item.unit_cost):'Unpriced'}</Text>
-    <MotionPressable onPress={()=>updateItems(selected,selected.items.filter(i=>i.id!==item.id))}
-      style={{padding:8}} disabled={busyId!==null}><Trash2 size={17} color={C.coralDark}/></MotionPressable>
+    <Pressable onPress={()=>updateItems(selected,selected.items.filter(i=>i.id!==item.id))}
+      style={{padding:8}} disabled={busyId!==null}><Trash2 size={17} color={C.coralDark}/></Pressable>
    </View>)}</View>):<View style={s.empty}><CheckCheck size={32} color={C.teal}/><Text style={s.emptyTitle}>Add the parts for this job</Text>
     <Text style={s.emptySub}>Tick parts off as you buy them so nothing gets missed.</Text></View>}
    <View style={s.totalCard}><View style={s.totalRow}><Text style={s.totalLabel}>Full list estimate</Text><Text style={s.totalValue}>{pounds(total(selected.items))}</Text></View>
     <View style={s.totalRow}><Text style={s.totalLabel}>Remaining estimate</Text><Text style={s.totalValue}>{pounds(remaining(selected.items))}</Text></View>
     <Text style={s.fine}>{summarize(selected.items).unknown} items have no price. Totals exclude them. Prices are your estimates, not live merchant quotes. Purchasing an item doesn't automatically record a business expense.</Text></View>
-   <MotionPressable onPress={openMerchants} style={s.mapAction}><MapPin size={19} color={C.teal}/><Text style={s.mapText}>Find nearby merchants</Text><ChevronRight size={18} color={C.teal}/></MotionPressable>
-   <MotionPressable onPress={openProfit} style={s.mapAction}><ShoppingCart size={19} color={C.teal}/><Text style={s.mapText}>Record actual costs in Job Profit</Text><ChevronRight size={18} color={C.teal}/></MotionPressable>
-   <MotionPressable onPress={()=>remove(selected)} style={s.delete}><Trash2 size={17} color={C.coralDark}/><Text style={s.deleteText}>Delete this list</Text></MotionPressable>
+   <Pressable onPress={openMerchants} style={s.mapAction}><MapPin size={19} color={C.teal}/><Text style={s.mapText}>Find nearby merchants</Text><ChevronRight size={18} color={C.teal}/></Pressable>
+   <Pressable onPress={openProfit} style={s.mapAction}><ShoppingCart size={19} color={C.teal}/><Text style={s.mapText}>Record actual costs in Job Profit</Text><ChevronRight size={18} color={C.teal}/></Pressable>
+   <Pressable onPress={()=>remove(selected)} style={s.delete}><Trash2 size={17} color={C.coralDark}/><Text style={s.deleteText}>Delete this list</Text></Pressable>
   </>}
   </ScrollView>}
+ <Modal visible={sourceMode!==null||setupOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>{setSourceMode(null);setSetupOpen(false)}}><SafeAreaView style={s.sheet}><View style={s.sheetHeader}><View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>MATERIALS PLANNER</Text><Text style={s.title}>{setupOpen?'Saved setups':sourceMode==='job'?'Choose a job type':'Import from quote'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={()=>{setSourceMode(null);setSetupOpen(false)}} style={s.back}><X size={22} color={C.ink}/></Pressable></View><ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={s.page}>
+ {setupOpen?<DocumentPresetBar initiallyOpen ownerId={uid} scope="document" documentKind="material-kit" snapshot={materialsSetup} onApply={applyMaterialsSetup}/>:sourceMode==='job'?jobTypes.map(t=><Pressable accessibilityRole="button" key={t.id} style={s.sourceRow} onPress={()=>useStarter(t.id)}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{t.label}</Text><Text style={s.cardSub}>{t.items.length} suggested items · confirm quantities</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>):sourceLoading?<ActivityIndicator color={C.teal}/>:sourceError?<><Text style={s.error}>{sourceError}</Text><Pressable accessibilityRole="button" onPress={()=>void openSource('quote')} style={s.primary}><Text style={s.primaryText}>Retry</Text></Pressable></>:<>{sources.filter(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material')).map(q=><Pressable accessibilityRole="button" key={q.id} style={s.sourceRow} onPress={()=>{setStarterItems(quoteItems(q,makeId));setProject(q.title||'Quote materials');setAddress(q.customer_address||'');setSourceLabel('Quote '+q.quote_no);setSourceMode(null);setNotice('')}}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{q.title}</Text><Text style={s.cardSub}>Quote {q.quote_no} · quantities only</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>)}{!sources.some(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material'))&&<Text style={s.cardSub}>No saved quotes with materials yet. Add material lines to a quote first.</Text>}</>}
+ </ScrollView></SafeAreaView></Modal>
  </View>;
 }
 const s=StyleSheet.create({
- sourceRow:{padding:11,borderRadius:12,backgroundColor:C.tealTint,marginBottom:7},progress:{height:6,backgroundColor:'#D9E6E2',borderRadius:4,marginTop:8},progressFill:{height:6,backgroundColor:C.teal,borderRadius:4},
+ sourceRow:{padding:13,borderRadius:13,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:C.line,marginBottom:8,flexDirection:'row',alignItems:'center',gap:10},progress:{height:7,backgroundColor:'#D9E6E2',borderRadius:4,marginTop:0},progressFill:{height:7,backgroundColor:C.teal,borderRadius:4},
+ statIcon:{width:25,height:29,borderRadius:8,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},cardHead:{flexDirection:'row',alignItems:'center',gap:9},cardSub:{fontSize:11,lineHeight:15,color:C.muted,marginTop:3},sourceChips:{flexDirection:'row',flexWrap:'wrap',gap:5},sourceChip:{flexGrow:1,flexBasis:90,minHeight:40,paddingHorizontal:7,paddingVertical:6,borderRadius:18,backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},sourceText:{flexShrink:1,color:C.teal,fontSize:11,fontWeight:'800'},selection:{backgroundColor:C.tealTint,borderRadius:10,padding:9,gap:3},link:{color:C.teal,fontWeight:'800',fontSize:12,flexShrink:1},error:{color:C.coralDark,fontSize:12,lineHeight:18},jobCard:{backgroundColor:'#FFFFFF',borderRadius:15,borderWidth:1,borderColor:C.line,padding:12,gap:7},groupRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8,borderBottomWidth:1,borderBottomColor:C.line,paddingVertical:5},groupLabel:{flex:1,minWidth:0,fontSize:12,color:C.ink,fontWeight:'700'},inlineAction:{flexDirection:'row',gap:6,alignItems:'center',paddingVertical:7,minHeight:38},sheet:{flex:1,backgroundColor:C.proBackground},sheetHeader:{flexDirection:'row',alignItems:'center',gap:10,padding:14},
  root:{flex:1,backgroundColor:C.proBackground},
  extraToggle:{paddingVertical:12,paddingHorizontal:14,borderRadius:13,backgroundColor:C.tealTint,alignSelf:'flex-start',marginBottom:12},
- extraToggleText:{fontSize:12,color:C.teal,fontWeight:'800'},header:{flexDirection:'row',gap:9,alignItems:'center',paddingHorizontal:17,paddingVertical:12},
+ extraToggleText:{fontSize:12,color:C.teal,fontWeight:'800'},header:{flexDirection:'row',gap:9,alignItems:'center',paddingHorizontal:13,paddingVertical:8},
  back:{width:44,height:44,borderRadius:24,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.5,color:C.teal},title:{fontSize:23,fontWeight:'800',color:C.ink,marginTop:3},
- new:{flexShrink:0,backgroundColor:C.darkTeal,borderRadius:24,flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:15},
- newText:{color:'#FFFFFF',fontWeight:'800'},page:{paddingHorizontal:20,paddingTop:8,paddingBottom:40},
- explain:{color:C.muted,lineHeight:20,fontSize:13,marginBottom:18},
- statRow:{flexDirection:'row',gap:11,marginBottom:15},stat:{flex:1,minWidth:0,padding:10,backgroundColor:'#FFFFFF',borderRadius:22,...theme.shadow},
- statNumber:{fontSize:16,fontWeight:'800',color:C.ink},statLabel:{color:C.muted,fontSize:11,marginTop:7},
+ eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.5,color:C.teal},title:{fontFamily:theme.font.heading,fontSize:21,fontWeight:'800',color:C.ink,marginTop:3},
+ new:{flexShrink:0,backgroundColor:C.darkTeal,borderRadius:24,flexDirection:'row',alignItems:'center',gap:4,minHeight:40,paddingHorizontal:10},
+ newText:{color:'#FFFFFF',fontWeight:'800',fontSize:12},page:{paddingHorizontal:12,paddingTop:3,paddingBottom:18,gap:8},
+ explain:{color:C.muted,lineHeight:18,fontSize:12,marginBottom:0},
+ statRow:{flexDirection:'row',gap:6},stat:{flex:1,minWidth:0,padding:8,backgroundColor:'#FFFFFF',borderRadius:14,borderWidth:1,borderColor:C.line,flexDirection:'row',alignItems:'center',gap:5},
+ statNumber:{fontSize:14,fontWeight:'800',color:C.ink},statLabel:{color:C.muted,fontSize:10,marginTop:3},
  section:{color:C.ink,fontSize:19,fontWeight:'800',marginTop:19,marginBottom:13},
- card:{backgroundColor:'#FFFFFF',padding:17,borderRadius:23,marginBottom:15,...theme.shadow},
- cardTitle:{color:C.ink,fontSize:16,fontWeight:'800',marginBottom:14},
- field:{marginBottom:13},label:{color:C.ink,fontSize:12,fontWeight:'800',marginBottom:8},
- input:{minHeight:48,borderRadius:13,backgroundColor:'#F9FBFA',borderWidth:1,borderColor:C.line,paddingHorizontal:13,color:C.ink,fontSize:14},
- primary:{borderRadius:25,backgroundColor:C.darkTeal,minHeight:52,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8,marginTop:12,paddingHorizontal:12},
+ card:{backgroundColor:'#FFFFFF',padding:12,borderRadius:15,borderWidth:1,borderColor:C.line,gap:9},
+ cardTitle:{color:C.ink,fontSize:15,fontFamily:theme.font.heading,fontWeight:'800'},
+ field:{marginBottom:13},label:{color:C.ink,fontSize:11,fontWeight:'800',marginBottom:4},
+ input:{minHeight:40,borderRadius:9,backgroundColor:'#F9FBFA',borderWidth:1,borderColor:C.line,paddingHorizontal:9,paddingVertical:8,color:C.ink,fontSize:12},
+ primary:{borderRadius:22,backgroundColor:C.darkTeal,minHeight:44,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8,marginTop:3,paddingHorizontal:12},
  primaryText:{color:'#FFFFFF',fontWeight:'800',fontSize:14},
  listCard:{backgroundColor:'#FFFFFF',padding:17,flexDirection:'row',alignItems:'center',gap:13,borderRadius:23,marginBottom:11,...theme.shadow},
- listIcon:{width:46,height:46,borderRadius:16,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
- listTitle:{fontSize:16,fontWeight:'800',color:C.ink},listSubtitle:{fontSize:12,color:C.muted,marginTop:5,lineHeight:17},
+ listIcon:{width:34,height:34,borderRadius:10,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
+ listTitle:{fontSize:14,fontWeight:'800',color:C.ink},listSubtitle:{fontSize:12,color:C.muted,marginTop:5,lineHeight:17},
  small:{fontSize:11,color:C.muted,marginTop:4},empty:{backgroundColor:'#FFFFFF',borderRadius:24,padding:25,alignItems:'center',gap:10},
  emptyTitle:{fontSize:17,fontWeight:'800',color:C.ink},emptySub:{textAlign:'center',color:C.muted,fontSize:12,lineHeight:19},
  mapAction:{minHeight:54,borderRadius:20,paddingHorizontal:15,marginTop:16,backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',gap:10},
@@ -234,7 +249,7 @@ const s=StyleSheet.create({
  itemName:{fontSize:14,fontWeight:'800',color:C.ink},itemDetail:{fontSize:11,color:C.muted,marginTop:5},
  itemMoney:{fontWeight:'800',fontSize:12,color:C.ink},
  totalCard:{borderRadius:22,padding:18,backgroundColor:'#FFFFFF',marginTop:15},
- totalRow:{flexDirection:'row',justifyContent:'space-between',paddingVertical:8},
+ totalRow:{flexDirection:'row',justifyContent:'space-between',gap:8,paddingVertical:4},
  totalLabel:{fontSize:12,color:C.muted},totalValue:{fontSize:16,fontWeight:'800',color:C.ink},
  fine:{fontSize:10,color:C.muted,lineHeight:16,marginTop:8},
  delete:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:7,padding:15,marginTop:10},
