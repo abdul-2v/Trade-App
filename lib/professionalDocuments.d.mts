@@ -12,3 +12,8 @@ export function restoreValues(template:DocTemplate,payload:unknown,today:string)
 export function webPresetId(id:string):string;
 export function clauses(template:DocTemplate,values:Record<string,string>):{title:string;body:string[]}[];
 export function signatureLabels(template:DocTemplate):string[];
+export const documentCategories:string[];
+export function documentCategory(id:string):string;
+export function presetKinds(id:string):string[];
+export function documentFieldText(field:DocField,values:Record<string,string>):string;
+export function documentText(template:DocTemplate,values:Record<string,string>):string;

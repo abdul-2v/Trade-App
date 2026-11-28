@@ -5,6 +5,7 @@ import {supabase} from './lib/supabase';
 import {watchWorkspace} from './lib/workspaceSync';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
+import {presetKinds} from './lib/professionalDocuments.mjs';
 import {learnedWork,learnedBundles} from './lib/learnedWork.mjs';
 
 export type WorkLine={kind?:'labour'|'material'|'other';description:string;quantity:number;unit_price:number;unit?:string};
@@ -188,7 +189,7 @@ export function DocumentPresetBar({ownerId,scope,documentKind='',snapshot,onAppl
   if(!ownerId)return;
   setBusy(true);
   let query=supabase.from('trade_document_presets').select('*').eq('owner_id',ownerId).eq('scope',scope).order('updated_at',{ascending:false}).limit(50);
-  if(scope==='document')query=query.eq('document_kind',documentKind);
+  if(scope==='document')query=query.in('document_kind',presetKinds(documentKind));
   const {data,error}=await query;
   setBusy(false);
   if(error)Alert.alert('Presets unavailable',error.message);else setRows((data||[]) as Preset[]);
@@ -198,7 +199,7 @@ export function DocumentPresetBar({ownerId,scope,documentKind='',snapshot,onAppl
   if(!open||!ownerId)return;
   return watchWorkspace(ownerId,async(isActive)=>{
    let query=supabase.from('trade_document_presets').select('*').eq('owner_id',ownerId).eq('scope',scope).order('updated_at',{ascending:false}).limit(50);
-   if(scope==='document')query=query.eq('document_kind',documentKind);
+   if(scope==='document')query=query.in('document_kind',presetKinds(documentKind));
    const {data,error}=await query;
    if(!isActive())return;
    if(!error)setRows((data||[]) as Preset[]);
