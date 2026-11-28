@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Platform,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import {WebView} from 'react-native-webview';
 import {ArrowLeft,ArrowRight,ClipboardCheck,Eye,FileText,Printer,ShieldCheck} from 'lucide-react-native';
-import {MotionPressable} from './Motion';
+
 import {theme} from './theme';
 import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
 import {DocumentPresetBar} from './SavedWorkLibrary';
@@ -52,7 +52,8 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  const update=(key:string,value:string)=>{setValues(v=>({...v,[key]:value}));setDirty(true);setDraftNotice('');setError('')};
  const payment=paymentProgress(selected,values);
  const saveCurrent=async(copy=false)=>{
-  if(!selected||!ownerId||operation.current)return;
+  if(!selected||operation.current)return;
+  if(!ownerId){setDraftNotice('Your account is not ready. Sign in or reconnect before saving.');return;}
   operation.current=true;setDraftBusy(true);setDraftNotice('');
   try{
    const saved=await saveDraft(supabase,ownerId,role,selected,values,copy?null:draft);
@@ -106,57 +107,57 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
   if(showDrafts){setShowDrafts(false);setDraftNotice('');return;}if(category){setCategory('');return;}goBack();
  };
  if(preview&&selected)return <View style={sx.root}>
-  <View style={sx.top}><MotionPressable onPress={goBackOne} style={sx.back} accessibilityRole="button" accessibilityLabel="Back to editing"><ArrowLeft size={19} color={theme.colors.teal}/></MotionPressable>
+  <View style={sx.top}><Pressable onPress={goBackOne} style={sx.back} accessibilityRole="button" accessibilityLabel="Back to editing"><ArrowLeft size={19} color={theme.colors.teal}/></Pressable>
    <View style={{flex:1}}><Text style={sx.eyebrow}>FULL DOCUMENT PREVIEW</Text><Text style={sx.topTitle}>{selected.title}</Text></View>
   </View>
   <View style={sx.paper}><WebView originWhitelist={['*']} source={{html}} javaScriptEnabled={false} style={{flex:1,backgroundColor:'#FFFFFF'}} /></View>
   <View style={sx.bottom}>
    {!!error&&<Text style={sx.error}>{error}</Text>}
-   <MotionPressable onPress={()=>void exportPdf()} disabled={working} style={[sx.primary,working&&{opacity:.6}]} accessibilityRole="button" accessibilityLabel="Save or share PDF">
+   <Pressable onPress={()=>void exportPdf()} disabled={working} style={[sx.primary,working&&{opacity:.6}]} accessibilityRole="button" accessibilityLabel="Save or share PDF">
     {working?<ActivityIndicator color="#FFFFFF"/>:<Printer size={18} color="#FFFFFF"/>}
     <Text style={sx.primaryText}>{working?'Preparing PDF…':'Save or share PDF'}</Text>
-   </MotionPressable>
-   <MotionPressable onPress={()=>setPreview(false)} style={sx.edit} accessibilityRole="button"><Text style={sx.editText}>Edit document</Text></MotionPressable>
+   </Pressable>
+   <Pressable onPress={()=>setPreview(false)} style={sx.edit} accessibilityRole="button"><Text style={sx.editText}>Edit document</Text></Pressable>
    <Text style={sx.fine}>Preview only — nothing is sent. {draft?'Saved draft revision '+draft.revision+(dirty?' · unsaved edits':''):'Use Save private draft to keep an editable copy.'}</Text>
   </View>
  </View>;
- return <View style={sx.root}><ScrollView ref={formScrollRef} style={{flex:1}} contentContainerStyle={[sx.content,{paddingBottom:120}]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
-  <MotionPressable onPress={goBackOne} style={sx.backLabel} accessibilityRole="button" accessibilityLabel={selected?'Back to documents':'Back to tools'}>
+ return <View style={sx.root}><ScrollView ref={formScrollRef} style={{flex:1}} contentContainerStyle={[sx.content,{paddingBottom:30}]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
+  <Pressable onPress={goBackOne} style={sx.backLabel} accessibilityRole="button" accessibilityLabel={selected?'Back to documents':'Back to tools'}>
    <ArrowLeft color={theme.colors.teal} size={19}/><Text style={sx.backText}>{selected||category?'Documents':'Tools'}</Text>
-  </MotionPressable>
+  </Pressable>
   <Text style={sx.eyebrow}>{role==='customer'?'CUSTOMER DOCUMENTS':'BUSINESS DOCUMENTS'}</Text>
   <Text style={sx.heading}>{selected?selected.title:'Create documents'}</Text>
   <Text style={sx.lead}>{selected?selected.intro:'Choose a document, fill in the sections and preview the A4 layout before export.'}</Text>
-  {!selected&&!showDrafts&&!category?<MotionPressable onPress={()=>setShowDrafts(true)} style={[sx.tile,{marginBottom:13}]} accessibilityRole="button"><View style={sx.tileIcon}><ClipboardCheck size={22} color={theme.colors.teal}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>My saved drafts</Text><Text style={sx.tileSubtitle}>Resume private documents on app or website</Text></View><ArrowRight size={18} color={theme.colors.teal}/></MotionPressable>:null}
-  {!selected&&showDrafts?<View style={sx.tiles}><Text style={sx.eyebrow}>RECENT SAVED DRAFTS · UP TO 100</Text>{!ownerId?<Text style={sx.noticeText}>Sign in to save documents.</Text>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}{drafts.map(row=><View key={row.id} style={sx.tile}><MotionPressable disabled={draftBusy} style={{flex:1}} onPress={()=>void reopen(row)} accessibilityRole="button"><Text style={sx.tileTitle}>{row.title}</Text><Text style={sx.tileSubtitle}>{available.find(t=>t.id===row.template_id)?.title||row.template_id} · Revision {row.revision}</Text></MotionPressable><MotionPressable disabled={draftBusy} onPress={()=>removeDraft(row)} accessibilityRole="button" accessibilityLabel={'Delete '+row.title}><Text style={{color:theme.colors.coralDark,fontWeight:'800',padding:8}}>Delete</Text></MotionPressable></View>)}{!drafts.length?<Text style={sx.noticeText}>No saved drafts yet. Create a document and choose Save private draft.</Text>:null}</View>:!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category?documentCategories.map(name=><MotionPressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></MotionPressable>):visible.map(template=><MotionPressable key={template.id} onPress={()=>open(template.id)}
+  {!selected&&!showDrafts&&!category?<Pressable onPress={()=>setShowDrafts(true)} style={[sx.tile,{marginBottom:13}]} accessibilityRole="button"><View style={sx.tileIcon}><ClipboardCheck size={22} color={theme.colors.teal}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>My saved drafts</Text><Text style={sx.tileSubtitle}>Resume private documents on app or website</Text></View><ArrowRight size={18} color={theme.colors.teal}/></Pressable>:null}
+  {!selected&&showDrafts?<View style={sx.tiles}><Text style={sx.eyebrow}>RECENT SAVED DRAFTS · UP TO 100</Text>{!ownerId?<Text style={sx.noticeText}>Sign in to save documents.</Text>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}{drafts.map(row=><View key={row.id} style={sx.tile}><Pressable disabled={draftBusy} style={{flex:1}} onPress={()=>void reopen(row)} accessibilityRole="button"><Text style={sx.tileTitle}>{row.title}</Text><Text style={sx.tileSubtitle}>{available.find(t=>t.id===row.template_id)?.title||row.template_id} · Revision {row.revision}</Text></Pressable><Pressable disabled={draftBusy} onPress={()=>removeDraft(row)} accessibilityRole="button" accessibilityLabel={'Delete '+row.title}><Text style={{color:theme.colors.coralDark,fontWeight:'800',padding:8}}>Delete</Text></Pressable></View>)}{!drafts.length?<Text style={sx.noticeText}>No saved drafts yet. Create a document and choose Save private draft.</Text>:null}</View>:!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category?documentCategories.map(name=><Pressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></Pressable>):visible.map(template=><Pressable key={template.id} onPress={()=>open(template.id)}
    accessibilityRole="button" accessibilityLabel={'Create '+template.title} style={sx.tile}>
    <View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View>
    <View style={{flex:1}}><Text style={sx.tileTitle}>{template.title}</Text><Text style={sx.tileSubtitle}>{template.subtitle}</Text></View>
    <ArrowRight size={18} color={theme.colors.teal}/>
-  </MotionPressable>)}</View>:
-  <View style={{gap:13}}>
-   {fieldStep===-1?<View style={[sx.group,{padding:13}]}><Text style={sx.groupTitle}>Private draft</Text><Text style={sx.progressHelper}>{draft?'Revision '+draft.revision+(dirty?' · unsaved edits':' · saved'):'Save your progress, even if sections are incomplete. Only you can reopen it.'}</Text><MotionPressable disabled={!ownerId||draftBusy} style={[sx.primary,(!ownerId||draftBusy)&&{opacity:.5}]} onPress={()=>void saveCurrent()} accessibilityRole="button"><Text style={sx.primaryText}>{draftBusy?'Saving…':'Save private draft'}</Text></MotionPressable>{draft?<MotionPressable disabled={draftBusy} style={[sx.secondary,{marginTop:7}]} onPress={()=>void saveCurrent(true)} accessibilityRole="button"><Text style={sx.secondaryText}>Save separate copy</Text></MotionPressable>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}</View>:null}
+  </Pressable>)}</View>:
+  <View style={{gap:9}}>
+   {fieldStep===-1?<View style={sx.draftPanel}><View style={{flex:1,minWidth:0}}><Text style={sx.groupTitle}>Private draft</Text><Text style={sx.draftHint}>{draft?'Revision '+draft.revision+(dirty?' · unsaved edits':' · saved'):'Save progress and resume later.'}</Text></View><Pressable disabled={draftBusy} style={[sx.draftButton,draftBusy&&{opacity:.6}]} onPress={()=>void saveCurrent()} accessibilityRole="button"><Text style={sx.primaryText}>{draftBusy?'Saving…':'Save private draft'}</Text></Pressable>{draft?<Pressable disabled={draftBusy} style={sx.copyButton} onPress={()=>void saveCurrent(true)} accessibilityRole="button"><Text style={sx.secondaryText}>Save separate copy</Text></Pressable>:null}{draftNotice?<Text accessibilityRole="alert" style={[sx.noticeText,{flexBasis:'100%'}]}>{draftNotice}</Text>:null}</View>:null}
    {payment?<View style={sx.group}><Text style={sx.groupTitle}>Payment reconciliation</Text><Text style={sx.progressHelper}>Total £{payment.total.toFixed(2)} · Allocated £{payment.allocated.toFixed(2)} · {payment.remaining<0?'Overallocated':'Unallocated'} £{Math.abs(payment.remaining).toFixed(2)}. {payment.fixed?'Fixed-price stages must reconcile.':'Estimated amounts may change only by agreement.'}</Text></View>:null}
-   {fieldStep===-1?<DocumentComposerOverview title={selected.title} hideIntro
+   {fieldStep===-1?<DocumentComposerOverview title={selected.title} hideIntro compact
     description={selected.intro}
     sections={selected.groups.map(group=>({
      title:group.title,detail:group.fields.slice(0,3).map(f=>f.label).join(' · '),
      label:group.fields.filter(f=>String(values[f.key]||'').trim()).length+' fields completed',
      done:!validateDocument(selected,values,group).length
     }))}
-    onEdit={setFieldStep} onPreview={()=>{if(validate())setPreview(true)}}
+    onEdit={i=>{setError('');setFieldStep(i)}} onPreview={()=>{if(validate())setPreview(true)}}
     onSave={()=>{void exportPdf()}} saveLabel="Save PDF" saving={working}
     renderSetups={close=><DocumentPresetBar initiallyOpen ownerId={ownerId} scope="document"
      documentKind={selected.id} snapshot={values} onApply={payload=>{
       if(payload&&typeof payload==='object'){if(operation.current)return;setValues(restoreValues(selected,payload,localDate()));setDirty(true);setDraft(null);setFieldStep(-1);setError('');close();}
      }}/>}
     note="Tap any section to edit. PDF export is separate from sharing with customers."/>:null}
-   {fieldStep>=0&&(selected.groups.length<=5?<FormFlowSteps labels={selected.groups.map(g=>g.title)} active={fieldStep} onSelect={setFieldStep} subtitle="Focus on one group of details at a time."/>:<View style={sx.group}><Text style={sx.eyebrow}>SECTION {fieldStep+1} OF {selected.groups.length}</Text><Text style={sx.groupTitle}>{selected.groups[fieldStep].title}</Text><MotionPressable onPress={()=>setFieldStep(-1)} accessibilityRole="button" style={sx.secondary}><Text style={sx.secondaryText}>All sections</Text></MotionPressable></View>)}
+   {fieldStep>=0&&(selected.groups.length<=5?<FormFlowSteps labels={selected.groups.map(g=>g.title)} active={fieldStep} onSelect={setFieldStep} subtitle="Focus on one group of details at a time."/>:<View style={sx.group}><Text style={sx.eyebrow}>SECTION {fieldStep+1} OF {selected.groups.length}</Text><Text style={sx.groupTitle}>{selected.groups[fieldStep].title}</Text><Pressable onPress={()=>setFieldStep(-1)} accessibilityRole="button" style={sx.secondary}><Text style={sx.secondaryText}>All sections</Text></Pressable></View>)}
    {selected.groups.filter((_,i)=>i===fieldStep).map((group,i)=><View style={sx.group} key={group.title}>
     <View style={sx.groupHead}><Text style={sx.groupIndex}>{String(fieldStep+1).padStart(2,'0')}</Text><Text style={[sx.groupTitle,{flex:1,minWidth:0}]}>{group.title}</Text></View>
     {group.fields.map(field=><View style={sx.field} key={field.key}>
      <Text style={sx.fieldLabel}>{field.label}{field.required?' *':''}</Text>
-     {field.options?<View style={{gap:7}}>{field.options.map(option=><MotionPressable key={option} accessibilityRole="button" accessibilityState={{selected:values[field.key]===option}} onPress={()=>update(field.key,option)} style={[sx.input,{justifyContent:'center'},values[field.key]===option&&{borderColor:theme.colors.teal,backgroundColor:theme.colors.tealTint}]}><Text style={{color:theme.colors.ink,fontWeight:values[field.key]===option?'800':'500'}}>{option}</Text></MotionPressable>)}</View>:<TextInput style={[sx.input,field.multi&&sx.multi]} value={values[field.key]||''}
+     {field.options?<View style={{gap:7}}>{field.options.map(option=><Pressable key={option} accessibilityRole="button" accessibilityState={{selected:values[field.key]===option}} onPress={()=>update(field.key,option)} style={[sx.input,{justifyContent:'center'},values[field.key]===option&&{borderColor:theme.colors.teal,backgroundColor:theme.colors.tealTint}]}><Text style={{color:theme.colors.ink,fontWeight:values[field.key]===option?'800':'500'}}>{option}</Text></Pressable>)}</View>:<TextInput style={[sx.input,field.multi&&sx.multi]} value={values[field.key]||''}
       onChangeText={v=>update(field.key,v)} placeholder={field.hint|| (field.date?'YYYY-MM-DD':'Enter details')}
       placeholderTextColor="#859a95" keyboardType={field.amount?'decimal-pad':'default'} autoCapitalize={field.date?'none':'sentences'}
       multiline={!!field.multi} textAlignVertical={field.multi?'top':'center'} maxLength={field.multi?4000:500}/>}
@@ -178,17 +179,18 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  </View>;
 }
 const sx=StyleSheet.create({
+ draftPanel:{backgroundColor:'#FFFFFF',padding:11,borderRadius:15,borderWidth:1,borderColor:theme.colors.line,flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8},draftHint:{fontSize:11,lineHeight:15,color:theme.colors.muted,marginTop:3},draftButton:{backgroundColor:theme.colors.darkTeal,borderRadius:15,minHeight:44,paddingHorizontal:11,paddingVertical:8,justifyContent:'center',alignItems:'center',maxWidth:'55%'},copyButton:{flexBasis:'100%',minHeight:39,alignItems:'center',justifyContent:'center',borderRadius:12,backgroundColor:theme.colors.tealTint},
  root:{flex:1,backgroundColor:theme.colors.proBackground},
- content:{paddingHorizontal:20,paddingTop:18,paddingBottom:110},
+ content:{paddingHorizontal:13,paddingTop:9,paddingBottom:30},
  progressHelper:{fontSize:11,lineHeight:17,color:theme.colors.muted,paddingHorizontal:4,marginVertical:8},
  top:{flexDirection:'row',alignItems:'center',gap:13,padding:17,backgroundColor:theme.colors.proBackground},
  back:{width:42,height:42,borderRadius:22,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- backLabel:{flexDirection:'row',gap:8,alignItems:'center',alignSelf:'flex-start',paddingVertical:9,marginBottom:16},
+ backLabel:{flexDirection:'row',gap:8,alignItems:'center',alignSelf:'flex-start',paddingVertical:8,marginBottom:8},
  backText:{fontFamily:theme.font.heading,color:theme.colors.teal,fontSize:13,fontWeight:'800'},
  eyebrow:{fontFamily:theme.font.heading,fontSize:10,letterSpacing:1.2,fontWeight:'800',color:theme.colors.teal},
- heading:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.7,marginTop:6},
+ heading:{fontFamily:theme.font.heading,fontSize:23,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.7,marginTop:6},
  topTitle:{fontFamily:theme.font.heading,fontSize:20,fontWeight:'800',color:theme.colors.ink,marginTop:3},
- lead:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:13,lineHeight:20,marginTop:10,marginBottom:14},
+ lead:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:12,lineHeight:17,marginTop:6,marginBottom:10},
  tiles:{gap:12},
  tile:{flexDirection:'row',alignItems:'center',gap:13,minHeight:76,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:theme.colors.line,borderRadius:20,padding:12},
  tileIcon:{width:44,height:44,borderRadius:14,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
@@ -197,7 +199,7 @@ const sx=StyleSheet.create({
  group:{backgroundColor:'#FFFFFF',padding:17,borderRadius:21,borderWidth:1,borderColor:theme.colors.line},
  groupHead:{flexDirection:'row',gap:9,alignItems:'center',marginBottom:20},
  groupIndex:{paddingHorizontal:10,paddingVertical:7,backgroundColor:theme.colors.tealTint,color:theme.colors.teal,borderRadius:9,fontSize:11,fontWeight:'800'},
- groupTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:17,fontWeight:'800'},
+ groupTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:15,fontWeight:'800'},
  field:{marginBottom:14},fieldLabel:{color:theme.colors.ink,fontSize:12,fontWeight:'700',marginBottom:8},
  input:{borderWidth:1,borderColor:'#dce7e1',backgroundColor:'#fafcfb',borderRadius:12,minHeight:47,paddingHorizontal:13,paddingVertical:10,
   fontFamily:theme.font.body,fontSize:14,color:theme.colors.ink},

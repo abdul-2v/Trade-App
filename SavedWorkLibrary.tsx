@@ -186,7 +186,7 @@ export function DocumentPresetBar({ownerId,scope,documentKind='',snapshot,onAppl
  const [open,setOpen]=useState(initiallyOpen),[saving,setSaving]=useState(false),[name,setName]=useState(''),[rows,setRows]=useState<Preset[]>([]);
  const [busy,setBusy]=useState(false);
  const reload=async()=>{
-  if(!ownerId)return;
+  if(!ownerId){Alert.alert('Sign in required','Sign in or reconnect to access your saved setups.');return;}
   setBusy(true);
   let query=supabase.from('trade_document_presets').select('*').eq('owner_id',ownerId).eq('scope',scope).order('updated_at',{ascending:false}).limit(50);
   if(scope==='document')query=query.in('document_kind',presetKinds(documentKind));
@@ -206,6 +206,7 @@ export function DocumentPresetBar({ownerId,scope,documentKind='',snapshot,onAppl
   });
  },[open,ownerId,scope,documentKind]);
  const save=async()=>{
+  if(!ownerId){Alert.alert('Sign in required','Sign in or reconnect before saving a setup.');return;}
   if(!name.trim()){Alert.alert('Give this preset a name','For example, Standard radiator installation.');return;}
   setBusy(true);
   try{

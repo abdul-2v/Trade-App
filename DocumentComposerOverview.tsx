@@ -1,48 +1,49 @@
 import React,{useState} from 'react';
-import {Modal,SafeAreaView,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Modal,Pressable,SafeAreaView,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {ChevronRight,Clock3,Eye,FileCheck2,Files,X} from 'lucide-react-native';
-import {MotionPressable} from './Motion';
+
 import {theme} from './theme';
 
 type Section={title:string;label:string;detail:string;done?:boolean};
 const C=theme.colors;
 /** Compact document entry overview. State and persistence remain in parent tools. */
 export default function DocumentComposerOverview({title,description,sections,amount,onEdit,onPreview,onSave,
- saveLabel='Save',saving=false,renderWorkLibrary,renderSetups,children,note,hideIntro=false}:{
+ saveLabel='Save',saving=false,renderWorkLibrary,renderSetups,children,note,hideIntro=false,compact=false}:{
  title:string;description:string;sections:Section[];amount?:string;onEdit:(i:number)=>void;onPreview:()=>void;
  onSave?:()=>void;saveLabel?:string;saving?:boolean;
  renderWorkLibrary?:(close:()=>void)=>React.ReactNode;renderSetups?:(close:()=>void)=>React.ReactNode;
- children?:React.ReactNode;note?:string;hideIntro?:boolean;
+ children?:React.ReactNode;note?:string;hideIntro?:boolean;compact?:boolean;
 }){
  const [shortcut,setShortcut]=useState<'work'|'setups'|null>(null);
- const {width}=useWindowDimensions(),narrow=width<365;
+ const {width,fontScale}=useWindowDimensions(),narrow=width<365||fontScale>1.2;
  const done=sections.filter(x=>x.done).length;
  const missing=sections.findIndex(x=>!x.done),current=missing<0?sections.length-1:missing;
  const close=()=>setShortcut(null);
  return <View style={s.wrapper}>
   {!hideIntro&&<View><Text style={s.title}>{title}</Text><Text style={s.description}>{description}</Text></View>}
   <View style={s.progress} accessibilityLabel="Document completion">
-   <Text style={s.rowTitle}>{done} of {sections.length} sections complete</Text>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><Text style={[s.rowTitle,{flex:1}]}>{missing<0?'Ready for review':'Step '+(current+1)+' of '+sections.length}</Text><Text style={s.rowValue}>{done}/{sections.length} complete</Text></View>
    <View style={s.progressTrack}><View style={[s.progressFill,{width:(sections.length?done/sections.length*100:0)+'%' as `${number}%`}]}/></View>
-   <Text style={s.rowDetail}>{missing<0?'Ready for review':'Next: '+sections[current]?.title}</Text>
+   <Text style={s.rowDetail}>{missing<0?'All sections ready for review':'Next: '+sections[current]?.title}</Text>
+   {compact&&<View style={[s.sectionGrid,narrow&&{flexDirection:'column'}]}>{sections.map((section,i)=><Pressable key={section.title} onPress={()=>onEdit(i)} accessibilityRole="button" accessibilityLabel={'Edit '+section.title} accessibilityState={{selected:i===current}} style={({pressed})=>[s.sectionChip,!narrow&&{width:'48.5%'},i===current&&{backgroundColor:C.tealTint,borderColor:C.teal},pressed&&{opacity:.7}]}><View style={[s.chipNumber,i===current&&{backgroundColor:C.darkTeal}]}><Text style={[s.numberText,i===current&&{color:'#FFFFFF'}]}>{i+1}</Text></View><Text style={s.chipLabel}>{section.title}</Text></Pressable>)}</View>}
   </View>
   {(renderWorkLibrary||renderSetups)&&<View style={[s.shortcuts,narrow&&{flexDirection:'column'}]}>
-   {renderWorkLibrary&&<MotionPressable style={[s.shortcut,{flex:1}]}
+   {renderWorkLibrary&&<Pressable style={[s.shortcut,{flex:1}]}
       accessibilityRole="button" accessibilityLabel="Saved jobs" onPress={()=>setShortcut('work')}>
      <View style={s.shortcutIcon}><Clock3 color={C.teal} size={20}/></View>
      <View style={s.shortcutCopy}><Text style={s.shortcutTitle}>Saved jobs</Text>
       <Text style={s.shortcutSub}>Past prices</Text></View><ChevronRight color={C.teal} size={17}/>
-    </MotionPressable>}
-   {renderSetups&&<MotionPressable style={[s.shortcut,{flex:1}]}
+    </Pressable>}
+   {renderSetups&&<Pressable style={[s.shortcut,{flex:1}]}
       accessibilityRole="button" accessibilityLabel="Saved document setups" onPress={()=>setShortcut('setups')}>
      <View style={s.shortcutIcon}><Files color={C.teal} size={20}/></View>
      <View style={s.shortcutCopy}><Text style={s.shortcutTitle}>Saved setups</Text>
       <Text style={s.shortcutSub}>Reuse fields</Text></View><ChevronRight color={C.teal} size={17}/>
-    </MotionPressable>}
+    </Pressable>}
   </View>}
   {children}
   <View style={s.card}>
-   {sections.map((section,i)=><MotionPressable key={section.title} onPress={()=>onEdit(i)}
+   {sections.map((section,i)=>({section,i})).filter(({i})=>!compact||i===current).map(({section,i})=><Pressable key={section.title} onPress={()=>onEdit(i)}
        accessibilityRole="button" accessibilityLabel={'Edit '+section.title}
        style={[s.row,i>0&&s.rowLine,i===current&&!section.done&&{backgroundColor:C.tealTint}]}>
      <View style={[s.number,section.done&&s.numberDone]}>
@@ -51,20 +52,20 @@ export default function DocumentComposerOverview({title,description,sections,amo
       <Text style={s.rowDetail}>{section.detail}</Text>
       {!!section.label&&<Text style={s.rowValue}>{section.label}</Text>}
      </View><ChevronRight color={C.teal} size={19}/>
-    </MotionPressable>)}
+    </Pressable>)}
   </View>
   <View style={[s.summary,narrow&&s.summaryNarrow]}>
    <View style={s.summaryText}><Text style={s.totalLabel}>{amount?'DOCUMENT TOTAL':'SECTIONS COMPLETE'}</Text>
     <Text style={s.totalValue}>{amount||(done+' of '+sections.length)}</Text></View>
    {!narrow&&<View style={s.divider}/>}
    <View style={[s.buttons,narrow&&{flexWrap:'wrap'}]}>
-    <MotionPressable onPress={onPreview} style={s.preview} accessibilityRole="button" accessibilityLabel="Preview document">
+    <Pressable onPress={onPreview} style={s.preview} accessibilityRole="button" accessibilityLabel="Preview document">
      <Eye color={C.teal} size={17}/><Text style={s.previewText}>Preview</Text>
-    </MotionPressable>
-    {onSave&&<MotionPressable onPress={onSave} disabled={saving} style={[s.save,saving&&{opacity:.5}]}
+    </Pressable>
+    {onSave&&<Pressable onPress={onSave} disabled={saving} style={[s.save,saving&&{opacity:.5}]}
        accessibilityRole="button" accessibilityLabel={saveLabel} accessibilityState={{disabled:saving}}>
       <FileCheck2 color="#FFFFFF" size={17}/><Text style={s.saveText}>{saving?'Saving…':saveLabel}</Text>
-     </MotionPressable>}
+     </Pressable>}
    </View>
   </View>
   <Text style={s.note}>{note||'Tap any section to edit. Nothing is sent automatically.'}</Text>
@@ -72,8 +73,8 @@ export default function DocumentComposerOverview({title,description,sections,amo
    <SafeAreaView style={s.sheet}>
     <View style={s.sheetHead}><View style={{flex:1}}><Text style={s.sheetEyebrow}>DOCUMENT SHORTCUTS</Text>
      <Text style={s.sheetTitle}>{shortcut==='work'?'Saved jobs & prices':'Saved document setups'}</Text></View>
-     <MotionPressable onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Close shortcuts">
-      <X size={22} color={C.ink}/></MotionPressable>
+     <Pressable onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Close shortcuts">
+      <X size={22} color={C.ink}/></Pressable>
     </View>
     <ScrollView contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
      {shortcut==='work'?renderWorkLibrary?.(close):shortcut==='setups'?renderSetups?.(close):null}
@@ -84,8 +85,9 @@ export default function DocumentComposerOverview({title,description,sections,amo
  </View>;
 }
 const s=StyleSheet.create({
- progress:{padding:13,borderRadius:17,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:C.line,gap:7},progressTrack:{height:7,borderRadius:5,backgroundColor:'#D8E6E1'},progressFill:{height:7,borderRadius:5,backgroundColor:C.teal},
- wrapper:{gap:14,paddingBottom:12},
+ sectionGrid:{flexDirection:'row',flexWrap:'wrap',gap:5},sectionChip:{flexDirection:'row',alignItems:'center',gap:6,borderWidth:1,borderColor:C.line,backgroundColor:'#F7FAF8',borderRadius:10,minHeight:40,padding:5},chipNumber:{height:23,width:23,borderRadius:8,backgroundColor:'#E1EDE8',alignItems:'center',justifyContent:'center'},chipLabel:{flex:1,minWidth:0,color:C.ink,fontSize:11.5,lineHeight:15,fontWeight:'700'},
+ progress:{padding:11,borderRadius:17,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:C.line,gap:7},progressTrack:{height:7,borderRadius:5,backgroundColor:'#D8E6E1'},progressFill:{height:7,borderRadius:5,backgroundColor:C.teal},
+ wrapper:{gap:9,paddingBottom:8},
  title:{fontSize:23,fontWeight:'800',color:C.ink,letterSpacing:-.4},
  description:{fontSize:12,color:C.muted,lineHeight:18,marginTop:5},
  stepsOuter:{position:'relative',marginTop:3},
@@ -98,13 +100,13 @@ const s=StyleSheet.create({
  stepLabel:{fontSize:10.5,fontWeight:'700',color:C.muted,textAlign:'center',lineHeight:14,minHeight:29},
  stepLabelActive:{fontWeight:'800',color:C.teal},
  shortcuts:{flexDirection:'row',gap:9},
- shortcut:{minWidth:0,minHeight:77,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:9,paddingVertical:10,
+ shortcut:{minWidth:0,minHeight:51,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:9,paddingVertical:8,
   backgroundColor:'#FFFFFF',borderWidth:1,borderColor:C.line,borderRadius:17},
  shortcutIcon:{width:31,height:34,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:C.tealTint},
  shortcutCopy:{flex:1,minWidth:0,gap:3},shortcutTitle:{fontSize:11.5,fontWeight:'800',color:C.ink,lineHeight:15},
  shortcutSub:{fontSize:10,color:C.muted},
  card:{borderWidth:1,borderColor:C.line,borderRadius:19,backgroundColor:'#FFFFFF',overflow:'hidden'},
- row:{minHeight:69,paddingHorizontal:15,paddingVertical:11,flexDirection:'row',alignItems:'center',gap:13},
+ row:{minHeight:59,paddingHorizontal:12,paddingVertical:9,flexDirection:'row',alignItems:'center',gap:13},
  rowLine:{borderTopWidth:1,borderTopColor:C.line},
  number:{width:37,height:37,borderRadius:13,alignItems:'center',justifyContent:'center',backgroundColor:'#EFF3F0'},
  numberDone:{backgroundColor:C.tealTint},numberText:{fontSize:14,fontWeight:'800',color:C.muted},
@@ -112,7 +114,7 @@ const s=StyleSheet.create({
  rowCopy:{flex:1,minWidth:0},rowTitle:{fontSize:14,fontWeight:'800',color:C.ink,lineHeight:18},
  rowDetail:{fontSize:11,color:C.muted,lineHeight:16,marginTop:3},
  rowValue:{fontSize:10.5,color:C.teal,marginTop:4},
- summary:{minHeight:70,flexDirection:'row',alignItems:'center',gap:10,padding:12,
+ summary:{minHeight:60,flexDirection:'row',alignItems:'center',gap:10,padding:12,
   backgroundColor:'#FFFFFF',borderWidth:1,borderColor:C.line,borderRadius:18},
  summaryNarrow:{flexDirection:'column',alignItems:'stretch'},
  summaryText:{flex:1,minWidth:75,gap:4},totalLabel:{fontSize:9,fontWeight:'800',letterSpacing:1,color:C.muted},

@@ -1,7 +1,7 @@
 import React from 'react';
-import {StyleSheet,Text,View} from 'react-native';
+import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {ArrowLeft,ArrowRight,Eye} from 'lucide-react-native';
-import {MotionPressable} from './Motion';
+
 import {theme} from './theme';
 
 const C=theme.colors;
@@ -16,12 +16,12 @@ export function FormFlowSteps({labels,active,onSelect,subtitle}:{
   </View>
   <View style={s.progressTrack}><View style={[s.progressFill,{width:((active+1)/Math.max(1,labels.length)*100)+'%' as `${number}%`}]}/></View>
   <Text style={s.currentName}>{labels[active]}</Text>
-  <View style={s.steps}>{labels.map((label,i)=><MotionPressable key={i} onPress={()=>onSelect(i)}
+  <View style={s.steps}>{labels.map((label,i)=><Pressable key={i} onPress={()=>onSelect(i)}
     accessibilityRole="button" accessibilityLabel={'Go to '+label}
     accessibilityState={{selected:active===i}} style={[s.step,active===i&&{backgroundColor:C.tealTint}]}>
     <View style={[s.stepCircle,active===i&&s.stepCircleActive]}><Text style={[s.stepNumber,active===i&&s.stepNumberActive]}>{i+1}</Text></View>
     <Text style={[s.stepName,active===i&&s.stepNameActive]}>{label}</Text>
-   </MotionPressable>)}</View>
+   </Pressable>)}</View>
   {subtitle?<Text style={s.subtitle}>{subtitle}</Text>:null}
  </View>;
 }
@@ -32,26 +32,26 @@ export function FormFlowFooter({active,total,onPrevious,onNext,primaryLabel,next
  return <View style={s.footer}>
   {amount?<View style={s.footerTotal}><Text style={s.totalLabel}>RUNNING TOTAL</Text><Text style={s.totalAmount}>{amount}</Text></View>:null}
   <View style={s.actions}>
-   {active>0?<MotionPressable onPress={onPrevious} style={s.back}
+   {active>0?<Pressable onPress={onPrevious} style={s.back}
        accessibilityRole="button" accessibilityLabel="Previous step">
      <ArrowLeft color={C.teal} size={19}/><Text style={s.backText}>Back</Text>
-    </MotionPressable>:null}
-   <MotionPressable onPress={onNext} disabled={nextDisabled}
+    </Pressable>:null}
+   <Pressable onPress={onNext} disabled={nextDisabled}
      style={[s.next,nextDisabled&&{opacity:.55}]} accessibilityRole="button" accessibilityLabel={primaryLabel}>
     <Text style={s.nextText}>{primaryLabel}</Text><ArrowRight color="#FFFFFF" size={18}/>
-   </MotionPressable>
+   </Pressable>
   </View>
-  {preview?<MotionPressable style={s.previewInline} onPress={preview}
+  {preview?<Pressable style={s.previewInline} onPress={preview}
     accessibilityRole="button" accessibilityLabel="Preview document">
     <Eye size={17} color={C.teal}/><Text style={s.previewInlineText}>Preview document</Text>
-   </MotionPressable>:null}
+   </Pressable>:null}
  </View>;
 }
 export function FormFlowFloatingPreview({onPress,label='Preview'}:{onPress:()=>void;label?:string}){
- return <MotionPressable onPress={onPress} style={s.floating} accessibilityRole="button"
+ return <Pressable onPress={onPress} style={s.floating} accessibilityRole="button"
    accessibilityLabel={'Open '+label.toLowerCase()}>
    <Eye size={18} color={C.teal}/><Text style={s.floatingText}>{label}</Text>
- </MotionPressable>;
+ </Pressable>;
 }
 const s=StyleSheet.create({
  wrap:{padding:14,paddingBottom:12,borderRadius:18,backgroundColor:'#FFFFFF',borderColor:C.line,borderWidth:1,marginBottom:16},
