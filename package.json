@@ -12,7 +12,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "check:syntax": "node scripts/check-syntax.cjs",
-    "test:logic": "node scripts/test-marketplace-logic.cjs && npm run test:scheduling && npm run test:messaging-postcodes && npm run test:launch-security && npm run test:customer-home && npm run test:pulse && npm run test:compact-dashboard && npm run test:shared-email && npm run test:learned-work",
+    "test:logic": "node scripts/test-marketplace-logic.cjs && npm run test:scheduling && npm run test:messaging-postcodes && npm run test:launch-security && npm run test:customer-home && npm run test:pulse && npm run test:compact-dashboard && npm run test:shared-email && npm run test:learned-work && npm run test:history",
     "check:ux": "node scripts/check-ux.cjs",
     "test:account": "node scripts/test-account-registration.cjs",
     "dev:auto:tunnel": "TRADARR_EXPO_CONNECTION=tunnel bash scripts/dev-auto.sh",
@@ -24,7 +24,8 @@
     "test:compact-dashboard": "node scripts/test-compact-dashboard.cjs",
     "test:shared-email": "node scripts/test-shared-email.mjs && node scripts/test-auth-email-templates.mjs",
     "email:auth-config": "node scripts/render-auth-email-config.mjs",
-    "test:learned-work": "node scripts/test-learned-work.mjs"
+    "test:learned-work": "node scripts/test-learned-work.mjs",
+    "test:history": "node scripts/test-history-cursor.mjs"
   },
   "dependencies": {
     "expo": "~58.0.0",

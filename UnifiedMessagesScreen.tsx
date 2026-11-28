@@ -10,6 +10,7 @@ import ConversationJobCards from './ConversationJobCards';
 import {chatPhotoPath,decodeChatPhotoBase64,detectChatPhotoMime} from './lib/chatPhoto';
 import type {ChatPhotoMime} from './lib/chatPhoto';
 import {supabase} from './lib/supabase';
+import {historyBefore,compareHistory,mergeHistory} from './lib/historyCursor.mjs';
 import {theme} from './theme';
 import {MotionPressable} from './Motion';
 import InboxEmptyMotion from './InboxEmptyMotion';
@@ -192,23 +193,15 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
 
  const loadThread=useCallback(async(id:string,showSpinner=false)=>{
   const version=++threadLoadVersion.current;
+  setLoadingOlder(false);
   if(showSpinner)setLoadingThread(true);
   const {data, error:readError}=await supabase.from('messages')
    .select('id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime')
-   .eq('conversation_id',id).order('created_at',{ascending:false}).limit(50);
+   .eq('conversation_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50);
   if(selectedRef.current!==id||version!==threadLoadVersion.current)return;
   if(readError){setChatError(readError.message);setLoadingThread(false);return;}
   const next=((data||[]) as Message[]).reverse();
-  // Preserve realtime inserts that arrived while the latest page was loading.
-  setThread(previous=>{
-   const saved=new Map<number,Message>(next.map(m=>[m.id,m]));
-   const cutoff=next.length?Date.parse(next[0].created_at):0;
-   for(const m of previous){
-    if(m.conversation_id===id&&!saved.has(m.id)&&Date.parse(m.created_at)>=cutoff)
-     saved.set(m.id,m);
-   }
-   return [...saved.values()].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id-b.id);
-  });
+  setThread(previous=>mergeHistory(previous.filter(m=>m.conversation_id===id),next).rows);
   setHasOlder((data||[]).length===50);setLoadingThread(false);setChatError('');
   void signPhotos(next);
   const {data:{user}}=await supabase.auth.getUser();
@@ -222,8 +215,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   const first=thread[0],requestId=selectedId,version=threadLoadVersion.current;
   const {data,error:loadError}=await supabase.from('messages')
    .select('id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime')
-   .eq('conversation_id',selectedId).lt('created_at',first.created_at)
-   .order('created_at',{ascending:false}).limit(50);
+   .eq('conversation_id',selectedId).or(historyBefore(first))
+   .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50);
   if(selectedRef.current!==requestId||version!==threadLoadVersion.current)return;
   setLoadingOlder(false);
   if(loadError){setChatError(loadError.message);return;}
@@ -286,7 +279,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
      if(!active)return;
      const incoming=payload.new as Message;
      if(payload.eventType==='INSERT'){
-      setThread(old=>old.some(m=>m.id===incoming.id)?old:[...old,incoming]);
+      setThread(old=>old.some(m=>m.id===incoming.id)?old:[...old,incoming].sort(compareHistory));
       void signPhotos([incoming]);
       if(incoming.sender_id!==uid&&uid)void markRead(selectedId,uid);
      }else if(payload.eventType==='UPDATE'){
@@ -366,15 +359,15 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
    }
    if(sendError||!data)throw sendError||new Error('Could not confirm delivery. Tap Send to retry.');
    if(selectedRef.current===targetConversationId){
-     setThread(old=>old.some(m=>m.id===data.id)?old:[...old,data as Message]);
+     setThread(old=>old.some(m=>m.id===data.id)?old:[...old,data as Message].sort(compareHistory));
      stickToBottomRef.current=true;
      void signPhotos([data as Message]);
-     setDraft('');setPhoto(null);setDocument(null);
-     uploadedAttachmentRef.current=null;tokenRef.current=null;
+     if(tokenRef.current===token){setDraft('');setPhoto(null);setDocument(null);
+      uploadedAttachmentRef.current=null;tokenRef.current=null;}
    }
    void loadInbox();
   }catch(error:any){
-   setChatError(error?.message||'Could not send. Tap Send again to retry.');
+   if(selectedRef.current===targetConversationId&&tokenRef.current===token)setChatError(error?.message||'Could not send. Tap Send again to retry.');
    // Keep message, photo and unique retry token until successfully delivered.
   }finally{setBusy(false);}
  };
