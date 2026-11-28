@@ -77,9 +77,8 @@ assert.ok(messages.includes('<InboxEmptyMotion/>'),
  'Empty Inbox should show the animated message journey');
 assert.ok(inboxMotion.includes('reduceMotionChanged') && inboxMotion.includes("AppState.addEventListener('change'"),
  'Empty Inbox animation must respect Reduce Motion and pause in background');
-assert.ok(app.includes('<FadeSlideIn>\\n          <View style={styles.tradeHowPanel}>') ||
- app.includes('<FadeSlideIn>\n          <View style={styles.tradeHowPanel}>'),
- 'Expanded job guidance needs an entrance');
+assert.ok(app.includes('<Modal visible={showJobGuide} animationType="slide"') && app.includes('onRequestClose={()=>setShowJobGuide(false)}'),
+ 'Job guidance needs an animated, dismissible sheet');
 assert.ok(motion.includes('React.useLayoutEffect('),
  'Status and content transitions should set the animation starting state before paint');
 assert.ok(motion.includes('export function MapCardReveal('));

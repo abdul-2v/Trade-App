@@ -7928,7 +7928,7 @@ function TradeJobsScreen({
           <Text style={styles.tradeOfflineSub}>Tap to retry.</Text></View>
         </MotionPressable>:null}
 
-        <View style={styles.restoredJobContent}>
+        <ContentSwap value={jobsView+'|'+offerFilter+'|'+flexibleMode+'|'+currentPage} style={styles.restoredJobContent}>
         {pageJob?<View style={[styles.dashboardJobPreview,styles.restoredJobPreview]}>
           <MotionPressable style={styles.dashboardJobSummary} onPress={()=>setDetailKey(pageJob.key)} accessibilityRole="button" accessibilityLabel={'View '+pageJob.job.request.trade+' job details'}>
             <View style={styles.compactUtilityIcon}>{pageJob.source==='urgent'?<Zap size={20} color={theme.colors.coralDark}/>:<CalendarDays size={20} color={theme.colors.teal}/>}</View>
@@ -7941,7 +7941,7 @@ function TradeJobsScreen({
           <Text style={styles.dashboardPageText}>Job {currentPage+1} of {visibleJobs.length}</Text>
           <MotionPressable accessibilityRole="button" accessibilityLabel="Next job" disabled={currentPage===pageCount-1} onPress={()=>setJobPage(currentPage+1)} style={[styles.dashboardPageButton,currentPage===pageCount-1&&{opacity:.35}]}><ArrowRight size={19} color={theme.colors.teal}/></MotionPressable>
         </View>}
-        </View>
+        </ContentSwap>
         <View style={[styles.compactJobUtilities,styles.restoredJobUtilities]}>
           <MotionPressable style={[styles.compactJobUtility,styles.restoredJobUtility]} onPress={()=>setShowJobGuide(v=>!v)} accessibilityRole="button" accessibilityState={{expanded:showJobGuide}} accessibilityLabel="How getting jobs on Tradarr works">
             <CircleHelp size={19} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>Job guide</Text><ChevronRight size={15} color={theme.colors.teal} style={showJobGuide?{transform:[{rotate:'90deg'}]}:undefined}/>

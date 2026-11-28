@@ -271,7 +271,7 @@ export function StatusSwap({value,children}:React.PropsWithChildren<{value:strin
  * Only the content moves, never the scroll container or navigation header.
  * It does not unmount cards or replay when data refreshes in the same filter.
  */
-export function ContentSwap({value,children}:React.PropsWithChildren<{value:string}>){
+export function ContentSwap({value,children,style}:React.PropsWithChildren<{value:string;style?:StyleProp<ViewStyle>}>){
  const reduced=useReducedMotion();
  const previous=useRef(value);
  const motion=useRef(new Animated.Value(1)).current;
@@ -287,10 +287,10 @@ export function ContentSwap({value,children}:React.PropsWithChildren<{value:stri
    });
    animation.start();return()=>animation.stop();
  },[value,reduced,motion]);
- return <Animated.View style={{
+ return <Animated.View style={[style,{
    opacity:motion.interpolate({inputRange:[0,1],outputRange:[.62,1]}),
    transform:[{translateY:motion.interpolate({inputRange:[0,1],outputRange:[10,0]})}]
- }}>
+ }]}>
   {children}
  </Animated.View>;
 }
