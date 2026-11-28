@@ -9,7 +9,7 @@ import {supabase} from './lib/supabase';
 import {theme} from './theme';
 
 type AlertKind='message'|'job_offer'|'job_accepted'|'job_status'|'appointment'|
- 'appointment_change'|'route_match'|'quote_update'|'appointment_reminder'|'invoice_update'|'verification_update'|'support_update'|'admin_notice'|'crew_update';
+ 'appointment_change'|'route_match'|'quote_update'|'appointment_reminder'|'invoice_update'|'verification_update'|'support_update'|'admin_notice'|'crew_update'|'grid_update'|'scope_update'|'handover_update'|'review_update'|'payment_update'|'billing_update'|'safety_update'|'job_lifecycle'|'booking_lifecycle'|'support_ack';
 export type TradarrAlert={
  id:string;kind:AlertKind;title:string;body:string;
  data:{screen?:string;jobId?:string;conversationId?:string;invoiceId?:string;caseId?:string;credentialId?:string};
@@ -155,8 +155,8 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
  };
  const iconFor=(kind:AlertKind)=>{
    if(kind==='message')return MessageCircle;
-   if(kind==='appointment'||kind==='appointment_change'||kind==='appointment_reminder')return CalendarClock;
-   if(kind==='quote_update'||kind==='invoice_update'||kind==='verification_update')return FileText;
+   if(kind==='appointment'||kind==='appointment_change'||kind==='appointment_reminder'||kind==='grid_update'||kind==='booking_lifecycle')return CalendarClock;
+   if(kind==='quote_update'||kind==='invoice_update'||kind==='verification_update'||kind==='payment_update'||kind==='scope_update'||kind==='handover_update'||kind==='billing_update')return FileText;
     if(kind==='support_update')return MessageCircle;
    if(kind==='crew_update')return Users;
    if(kind==='admin_notice')return BellRing;

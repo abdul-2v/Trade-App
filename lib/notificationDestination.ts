@@ -22,7 +22,11 @@ export function resolveNotificationTarget(
     if(kind==='message')return {mode,screen:'messages',conversationId,activity:false};
     if(kind==='admin_notice')return {mode,screen:'messages',conversationId:null,activity:true};
     if(fields.screen==='accountSafety')return {mode,screen:'customerSafety',conversationId:null,activity:false};
-    if(kind==='support_update')return {mode,screen:'customerSupport',conversationId:null,activity:false};
+    if(kind==='grid_update')return {mode,screen:'grid',conversationId:null,activity:false};
+    if(kind==='scope_update'||kind==='handover_update')return {mode,screen:'assurance',conversationId:null,activity:false};
+    if(kind==='payment_update')return {mode,screen:'customerInvoices',conversationId:null,activity:false};
+    if(kind==='safety_update')return {mode,screen:'customerSafety',conversationId:null,activity:false};
+    if(kind==='support_ack'||kind==='support_update')return {mode,screen:'customerSupport',conversationId:null,activity:false};
     if(kind==='invoice_update')return {mode,screen:'customerInvoices',conversationId:null,activity:false};
     if(kind==='quote_update')return {mode,screen:'customerQuotes',conversationId:null,activity:false};
     return {mode,screen:'requests',conversationId:null,activity:false};
@@ -30,7 +34,14 @@ export function resolveNotificationTarget(
   if(kind==='message')return {mode,screen:'tradeMessages',conversationId,activity:false};
   if(kind==='admin_notice')return {mode,screen:'tradeMessages',conversationId:null,activity:true};
   if(fields.screen==='accountSafety')return {mode,screen:'tradeSafety',conversationId:null,activity:false};
-  if(kind==='support_update')return {mode,screen:'tradeSupport',conversationId:null,activity:false};
+  if(kind==='grid_update')return {mode,screen:'tradeGrid',conversationId:null,activity:false};
+  if(kind==='scope_update'||kind==='handover_update')return {mode,screen:'tradeAssurance',conversationId:null,activity:false};
+  if(kind==='review_update')return {mode,screen:'tradeProfile',conversationId:null,activity:false};
+  if(kind==='billing_update')return {mode,screen:'tradePro',conversationId:null,activity:false};
+  if(kind==='payment_update')return {mode,screen:'tradeInvoices',conversationId:null,activity:false};
+  if(kind==='safety_update')return {mode,screen:'tradeSafety',conversationId:null,activity:false};
+  if(kind==='booking_lifecycle')return {mode,screen:'tradeDiary',conversationId:null,activity:false};
+  if(kind==='support_ack'||kind==='support_update')return {mode,screen:'tradeSupport',conversationId:null,activity:false};
   if(kind==='verification_update')return {mode,screen:'tradeTrust',conversationId:null,activity:false};
   if(kind==='crew_update')return {mode,screen:'tradeCrew',conversationId:null,activity:false};
   if(kind==='invoice_update')return {mode,screen:'tradeInvoices',conversationId:null,activity:false};

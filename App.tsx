@@ -5545,9 +5545,8 @@ function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNa
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
     onOpenOther={notice=>{
-      if(notice.kind==='admin_notice')return;
-      if(notice.data?.screen==='accountSafety')return navigate('customerSafety');
-      navigate(notice.kind==='support_update'?'customerSupport':notice.kind==='invoice_update'?'customerInvoices':notice.kind==='quote_update'?'customerQuotes':'requests');
+      const target=resolveNotificationTarget('customer',notice.kind,notice.data);
+      if(!target.activity)navigate(target.screen as CustomerScreen);
     }}/>
  </CustomerShell>;
 }
@@ -8252,13 +8251,8 @@ function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNati
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}
      onOpenOther={notice=>{
-       if(notice.kind==='admin_notice')return;
-       if(notice.kind==='crew_update')return navigate('tradeCrew');
-        if(notice.data?.screen==='accountSafety')return navigate('tradeSafety');
-       navigate(notice.kind==='support_update'?'tradeSupport':
-        notice.kind==='verification_update'?'tradeTrust':
-        notice.kind==='quote_update'?'tradeQuotes':
-       notice.kind==='appointment'||notice.kind==='appointment_change'||notice.kind==='appointment_reminder'?'tradeDiary':'tradeJobs');
+       const target=resolveNotificationTarget('tradesperson',notice.kind,notice.data);
+       if(!target.activity)navigate(target.screen as TradeScreen);
      }}/>
  </TradeShell>;
 }

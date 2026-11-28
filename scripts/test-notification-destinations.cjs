@@ -30,6 +30,13 @@ eq(resolve('tradesperson','job_offer',{}).screen,'tradeJobs');
 eq(resolve('tradesperson','job_offer',{screen:'accountSafety'}).screen,'tradeSafety');
 eq(resolve('crew','crew_update',{conversationId:id}).screen,'crew');
 eq(resolve('crew','crew_update',{conversationId:id}).conversationId,null);
+for(const [kind,c,t] of [
+ ['grid_update','grid','tradeGrid'],['scope_update','assurance','tradeAssurance'],
+ ['handover_update','assurance','tradeAssurance'],['payment_update','customerInvoices','tradeInvoices'],
+ ['safety_update','customerSafety','tradeSafety'],['support_ack','customerSupport','tradeSupport'],
+ ['booking_lifecycle','requests','tradeDiary'],['billing_update','requests','tradePro'],
+ ['review_update','requests','tradeProfile'],['job_lifecycle','requests','tradeJobs']
+]){eq(resolve('customer',kind,{}).screen,c);eq(resolve('tradesperson',kind,{}).screen,t);}
 const inbox=fs.readFileSync('TradarrNotificationsScreen.tsx','utf8');
 assert(inbox.includes('const refreshVersion=useRef(0)'),
  'Newer notification refreshes must invalidate older results');
