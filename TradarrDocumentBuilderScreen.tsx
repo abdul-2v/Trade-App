@@ -11,8 +11,10 @@ import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
 import {DocumentPresetBar} from './SavedWorkLibrary';
 import DocumentComposerOverview from './DocumentComposerOverview';
 import {supabase} from './lib/supabase';
+import {watchWorkspace} from './lib/workspaceSync';
+import {listDrafts,readDraft,saveDraft,deleteDraft,type DraftMeta} from './lib/documentDrafts.mjs';
 
-import {templates,common,note,clauses,signatureLabels,restoreValues,validateDocument,documentCategories,documentCategory,documentFieldText,VERSION,type Role,type DocTemplate,type DocField} from './lib/professionalDocuments.mjs';
+import {templates,common,note,clauses,signatureLabels,restoreValues,validateDocument,documentCategories,documentCategory,documentFieldText,paymentProgress,cleanDraftValues,VERSION,type Role,type DocTemplate,type DocField} from './lib/professionalDocuments.mjs';
 const escape=(v:unknown)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const clean=(v:unknown)=>escape(v).replace(/\n/g,'<br/>');
 const localDate=()=>{const x=new Date();return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
@@ -67,7 +69,21 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  const [selectedId,setSelectedId]=useState('');
  const [category,setCategory]=useState('');
  const [ownerId,setOwnerId]=useState('');
- useEffect(()=>{supabase.auth.getUser().then(({data})=>setOwnerId(data.user?.id||'')).catch(()=>{});},[]);
+ const [showDrafts,setShowDrafts]=useState(false);
+ const [drafts,setDrafts]=useState<DraftMeta[]>([]);
+ const [draft,setDraft]=useState<DraftMeta|null>(null);
+ const [draftBusy,setDraftBusy]=useState(false);
+ const [draftNotice,setDraftNotice]=useState('');
+ const [dirty,setDirty]=useState(false);
+ const operation=useRef(false);
+ useEffect(()=>{let alive=true;supabase.auth.getUser().then(({data})=>{if(alive)setOwnerId(data.user?.id||'')}).catch(()=>{});return()=>{alive=false};},[]);
+ useEffect(()=>{
+  if(!ownerId||!showDrafts)return;
+  return watchWorkspace(ownerId,async(isActive)=>{
+   try{const rows=await listDrafts(supabase,ownerId,role);if(isActive()){setDrafts(rows);setDraftNotice('');}}
+   catch(e:any){if(isActive())setDraftNotice(e.message||'Could not load saved drafts.');}
+  });
+ },[ownerId,role,showDrafts]);
  const [fieldStep,setFieldStep]=useState(0);
  const formScrollRef=useRef<ScrollViewInstance>(null);
  useEffect(()=>{formScrollRef.current?.scrollTo({y:0,animated:false});},[fieldStep,selectedId]);
@@ -79,8 +95,33 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  const visible=role==='tradesperson'&&category?available.filter(t=>documentCategory(t.id)===category):available;
  const selected=available.find(template=>template.id===selectedId);
  const html=useMemo(()=>selected?tradarrDocumentHtml(selected,values):'', [selected,values]);
- const open=(id:string)=>{setSelectedId(id);setValues({date:localDate()});setError('');setPreview(false);setFieldStep(-1)};
- const update=(key:string,value:string)=>{setValues(v=>({...v,[key]:value}));setError('')};
+ const open=(id:string)=>{setDraft(null);setDirty(false);setDraftNotice('');setSelectedId(id);setValues({date:localDate()});setError('');setPreview(false);setFieldStep(-1)};
+ const update=(key:string,value:string)=>{setValues(v=>({...v,[key]:value}));setDirty(true);setDraftNotice('');setError('')};
+ const payment=paymentProgress(selected,values);
+ const saveCurrent=async(copy=false)=>{
+  if(!selected||!ownerId||operation.current)return;
+  operation.current=true;setDraftBusy(true);setDraftNotice('');
+  try{
+   const saved=await saveDraft(supabase,ownerId,role,selected,values,copy?null:draft);
+   setDraft(saved);setDirty(false);setDraftNotice('Private draft saved · revision '+saved.revision);
+  }catch(e:any){setDraftNotice(e.message||'Could not save draft. Your edits remain open.');}
+  finally{operation.current=false;setDraftBusy(false);}
+ };
+ const reopen=async(row:DraftMeta)=>{
+  if(!ownerId||operation.current)return;
+  operation.current=true;setDraftBusy(true);setDraftNotice('');
+  try{const saved=await readDraft(supabase,ownerId,role,row.id);const t=available.find(x=>x.id===saved.template_id);
+   if(!t)throw Error('This template is unavailable in this app version.');
+   setDraft(saved);setValues(cleanDraftValues(t,saved.payload));setSelectedId(t.id);setFieldStep(-1);setPreview(false);setDirty(false);setError('');
+   setDraftNotice(saved.template_version===VERSION?'Saved draft opened.':'Template updated — review all sections before exporting.');
+  }catch(e:any){setDraftNotice(e.message||'Could not open draft.');}
+  finally{operation.current=false;setDraftBusy(false);}
+ };
+ const removeDraft=(row:DraftMeta)=>Alert.alert('Delete private draft?','This removes the editable saved copy from your account. Exported PDFs are unaffected.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
+  if(operation.current)return;operation.current=true;setDraftBusy(true);
+  try{await deleteDraft(supabase,ownerId,role,row);setDrafts(old=>old.filter(x=>x.id!==row.id));setDraftNotice('Draft deleted.');}catch(e:any){setDraftNotice(e.message||'Unable to delete.');}
+  finally{operation.current=false;setDraftBusy(false);}
+ }}]);
  const validate=()=>{const issues=validateDocument(selected,values);setError(issues.join('\n'));return !issues.length;};
  const exportPdf=async()=>{
   if(!selected||working||!validate())return;
@@ -103,7 +144,14 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
   if(fieldStep<selected.groups.length-1)setFieldStep(v=>v+1);
   else if(validate())setPreview(true);
  };
- const goBackOne=()=>{if(preview)setPreview(false);else if(selectedId&&fieldStep>=0)setFieldStep(-1);else if(selectedId)setSelectedId('');else if(category)setCategory('');else goBack();};
+ const goBackOne=()=>{
+  if(operation.current)return;
+  if(preview){setPreview(false);return;}
+  if(selectedId&&fieldStep>=0){setFieldStep(-1);return;}
+  if(selectedId){const leave=()=>{setSelectedId('');setDraft(null);setDirty(false);setDraftNotice('');};
+   if(dirty)Alert.alert('Leave unsaved changes?','Save your private draft first if you want to keep these edits.',[{text:'Keep editing',style:'cancel'},{text:'Discard edits',style:'destructive',onPress:leave}]);else leave();return;}
+  if(showDrafts){setShowDrafts(false);setDraftNotice('');return;}if(category){setCategory('');return;}goBack();
+ };
  if(preview&&selected)return <View style={sx.root}>
   <View style={sx.top}><MotionPressable onPress={goBackOne} style={sx.back} accessibilityRole="button" accessibilityLabel="Back to editing"><ArrowLeft size={19} color={theme.colors.teal}/></MotionPressable>
    <View style={{flex:1}}><Text style={sx.eyebrow}>FULL DOCUMENT PREVIEW</Text><Text style={sx.topTitle}>{selected.title}</Text></View>
@@ -116,7 +164,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
     <Text style={sx.primaryText}>{working?'Preparing PDF…':'Save or share PDF'}</Text>
    </MotionPressable>
    <MotionPressable onPress={()=>setPreview(false)} style={sx.edit} accessibilityRole="button"><Text style={sx.editText}>Edit document</Text></MotionPressable>
-   <Text style={sx.fine}>Preview only — nothing is sent or saved to your account.</Text>
+   <Text style={sx.fine}>Preview only — nothing is sent. {draft?'Saved draft revision '+draft.revision+(dirty?' · unsaved edits':''):'Use Save private draft to keep an editable copy.'}</Text>
   </View>
  </View>;
  return <View style={sx.root}><ScrollView ref={formScrollRef} style={{flex:1}} contentContainerStyle={[sx.content,{paddingBottom:120}]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
@@ -126,13 +174,16 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
   <Text style={sx.eyebrow}>{role==='customer'?'CUSTOMER DOCUMENTS':'BUSINESS DOCUMENTS'}</Text>
   <Text style={sx.heading}>{selected?selected.title:'Create documents'}</Text>
   <Text style={sx.lead}>{selected?selected.intro:'Choose a document, fill in the sections and preview the A4 layout before export.'}</Text>
-  {!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category?documentCategories.map(name=><MotionPressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></MotionPressable>):visible.map(template=><MotionPressable key={template.id} onPress={()=>open(template.id)}
+  {!selected&&!showDrafts&&!category?<MotionPressable onPress={()=>setShowDrafts(true)} style={[sx.tile,{marginBottom:13}]} accessibilityRole="button"><View style={sx.tileIcon}><ClipboardCheck size={22} color={theme.colors.teal}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>My saved drafts</Text><Text style={sx.tileSubtitle}>Resume private documents on app or website</Text></View><ArrowRight size={18} color={theme.colors.teal}/></MotionPressable>:null}
+  {!selected&&showDrafts?<View style={sx.tiles}><Text style={sx.eyebrow}>RECENT SAVED DRAFTS · UP TO 100</Text>{!ownerId?<Text style={sx.noticeText}>Sign in to save documents.</Text>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}{drafts.map(row=><View key={row.id} style={sx.tile}><MotionPressable disabled={draftBusy} style={{flex:1}} onPress={()=>void reopen(row)} accessibilityRole="button"><Text style={sx.tileTitle}>{row.title}</Text><Text style={sx.tileSubtitle}>{available.find(t=>t.id===row.template_id)?.title||row.template_id} · Revision {row.revision}</Text></MotionPressable><MotionPressable disabled={draftBusy} onPress={()=>removeDraft(row)} accessibilityRole="button" accessibilityLabel={'Delete '+row.title}><Text style={{color:theme.colors.coralDark,fontWeight:'800',padding:8}}>Delete</Text></MotionPressable></View>)}{!drafts.length?<Text style={sx.noticeText}>No saved drafts yet. Create a document and choose Save private draft.</Text>:null}</View>:!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category?documentCategories.map(name=><MotionPressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></MotionPressable>):visible.map(template=><MotionPressable key={template.id} onPress={()=>open(template.id)}
    accessibilityRole="button" accessibilityLabel={'Create '+template.title} style={sx.tile}>
    <View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View>
    <View style={{flex:1}}><Text style={sx.tileTitle}>{template.title}</Text><Text style={sx.tileSubtitle}>{template.subtitle}</Text></View>
    <ArrowRight size={18} color={theme.colors.teal}/>
   </MotionPressable>)}</View>:
   <View style={{gap:13}}>
+   {fieldStep===-1?<View style={sx.group}><Text style={sx.groupTitle}>Private draft</Text><Text style={sx.progressHelper}>{draft?'Revision '+draft.revision+(dirty?' · unsaved edits':' · saved'):'Save your progress, even if sections are incomplete. Only you can reopen it.'}</Text><MotionPressable disabled={!ownerId||draftBusy} style={[sx.primary,(!ownerId||draftBusy)&&{opacity:.5}]} onPress={()=>void saveCurrent()} accessibilityRole="button"><Text style={sx.primaryText}>{draftBusy?'Saving…':'Save private draft'}</Text></MotionPressable>{draft?<MotionPressable disabled={draftBusy} style={[sx.secondary,{marginTop:7}]} onPress={()=>void saveCurrent(true)} accessibilityRole="button"><Text style={sx.secondaryText}>Save separate copy</Text></MotionPressable>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}</View>:null}
+   {payment?<View style={sx.group}><Text style={sx.groupTitle}>Payment reconciliation</Text><Text style={sx.progressHelper}>Total £{payment.total.toFixed(2)} · Allocated £{payment.allocated.toFixed(2)} · {payment.remaining<0?'Overallocated':'Unallocated'} £{Math.abs(payment.remaining).toFixed(2)}. {payment.fixed?'Fixed-price stages must reconcile.':'Estimated amounts may change only by agreement.'}</Text></View>:null}
    {fieldStep===-1?<DocumentComposerOverview title={selected.title}
     description={selected.intro}
     sections={selected.groups.map(group=>({
@@ -144,7 +195,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
     onSave={()=>{void exportPdf()}} saveLabel="Save PDF" saving={working}
     renderSetups={close=><DocumentPresetBar initiallyOpen ownerId={ownerId} scope="document"
      documentKind={selected.id} snapshot={values} onApply={payload=>{
-      if(payload&&typeof payload==='object'){setValues(restoreValues(selected,payload,localDate()));setFieldStep(-1);setError('');close();}
+      if(payload&&typeof payload==='object'){setValues(restoreValues(selected,payload,localDate()));setDirty(true);setDraft(null);setFieldStep(-1);setError('');close();}
      }}/>}
     note="Tap any section to edit. PDF export is separate from sharing with customers."/>:null}
    {fieldStep>=0&&(selected.groups.length<=5?<FormFlowSteps labels={selected.groups.map(g=>g.title.length>20?g.title.split(' ')[0]:g.title)} active={fieldStep} onSelect={setFieldStep} subtitle="Focus on one group of details at a time."/>:<View style={sx.group}><Text style={sx.eyebrow}>SECTION {fieldStep+1} OF {selected.groups.length}</Text><Text style={sx.groupTitle}>{selected.groups[fieldStep].title}</Text><MotionPressable onPress={()=>setFieldStep(-1)} accessibilityRole="button" style={sx.secondary}><Text style={sx.secondaryText}>All sections</Text></MotionPressable></View>)}
@@ -162,7 +213,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
    <Text style={sx.progressHelper}>Only the completed details appear in the final PDF. You can preview the document at any time.</Text>
   </View>}
   <View style={sx.notice}><ShieldCheck color={theme.colors.teal} size={18}/><Text style={sx.noticeText}>
-   {selected?note(selected.id)+' ':''}These documents are general records and do not replace official certificates. No electronic signature is implied, and drafts are not automatically saved to your account.
+   {selected?note(selected.id)+' ':''}These documents do not replace official certificates. No electronic signature is implied. Drafts are saved only when you choose Save private draft.
   </Text></View>
  </ScrollView>
  {selected?<>{fieldStep>=0&&<FormFlowFooter active={fieldStep} total={selected.groups.length}

@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {saveDraft,readDraft,deleteDraft,listDrafts} from '../lib/documentDrafts.mjs';
+import {templates} from '../lib/professionalDocuments.mjs';
+const t=templates.tradesperson.find(t=>t.id==='domestic-contract'),owner='owner';
+let writes=[],filters=[],response={data:null,error:null},identity=owner;
+const query={select(){return this},eq(k,v){filters.push([k,v]);return this},order(){return this},limit(){return this},insert(v){writes.push(v);return this},update(v){writes.push(v);return this},delete(){return this},maybeSingle(){return Promise.resolve(response)},then(resolve,reject){return Promise.resolve(response).then(resolve,reject)}};
+const db={auth:{getUser:async()=>({data:{user:{id:identity}},error:null})},from:()=>query};
+const meta={id:'draft',revision:1,workspace_role:'tradesperson',template_id:t.id};
+response={data:meta,error:null};
+assert.equal((await saveDraft(db,owner,'tradesperson',t,{title:'Test',unknown:'private'})).id,'draft');assert.deepEqual(writes[0].payload,{title:'Test'});
+filters=[];response={data:{...meta,revision:2},error:null};
+await saveDraft(db,owner,'tradesperson',t,{title:'Updated'},meta);
+assert.ok(filters.some(x=>x[0]==='revision'&&x[1]===1));assert.equal(writes.at(-1).revision,2);
+response={data:null,error:null};await assert.rejects(saveDraft(db,owner,'tradesperson',t,{},meta),/Another device/);
+await assert.rejects(readDraft(db,owner,'tradesperson','draft'),/no longer available/);
+await assert.rejects(deleteDraft(db,owner,'tradesperson',meta),/changed or was deleted/);
+identity='other';await assert.rejects(saveDraft(db,owner,'tradesperson',t,{}),/account changed/);
+console.log('PASS draft account checks, bounded payload, stale revision and deletion safeguards');

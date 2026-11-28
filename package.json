@@ -12,7 +12,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "check:syntax": "node scripts/check-syntax.cjs",
-    "test:logic": "node scripts/test-marketplace-logic.cjs && npm run test:scheduling && npm run test:messaging-postcodes && npm run test:launch-security && npm run test:customer-home && npm run test:pulse && npm run test:compact-dashboard && npm run test:shared-email && npm run test:learned-work && npm run test:history && npm run test:road-schedule && npm run test:professional-documents",
+    "test:logic": "node scripts/test-marketplace-logic.cjs && npm run test:scheduling && npm run test:messaging-postcodes && npm run test:launch-security && npm run test:customer-home && npm run test:pulse && npm run test:compact-dashboard && npm run test:shared-email && npm run test:learned-work && npm run test:history && npm run test:road-schedule && npm run test:professional-documents && npm run test:document-drafts",
     "check:ux": "node scripts/check-ux.cjs",
     "test:account": "node scripts/test-account-registration.cjs",
     "dev:auto:tunnel": "TRADARR_EXPO_CONNECTION=tunnel bash scripts/dev-auto.sh",
@@ -27,7 +27,8 @@
     "test:learned-work": "node scripts/test-learned-work.mjs",
     "test:history": "node scripts/test-history-cursor.mjs",
     "test:road-schedule": "node scripts/test-road-schedule.mjs",
-    "test:professional-documents": "node scripts/test-professional-documents.mjs"
+    "test:professional-documents": "node scripts/test-professional-documents.mjs",
+    "test:document-drafts": "node scripts/test-document-drafts.mjs"
   },
   "dependencies": {
     "expo": "~58.1.0",
