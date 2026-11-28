@@ -1,0 +1,10 @@
+export type MaterialItem={id:string;name:string;qty:number;unit:string;unit_cost:number;merchant:string;done:boolean;price_known?:boolean;quantity_confirmed?:boolean};
+type Summary={total:number;remaining:number;unknown:number;unconfirmed:number;ready:number;count:number;percent:number};
+export const jobTypes:{id:string;label:string;items:string[][]}[];
+export function knownPrice(i:MaterialItem):boolean;
+export function cleanItems(items:unknown):MaterialItem[];
+export function starterFor(id:string,makeId:()=>string):MaterialItem[];
+export function quoteItems(quote:unknown,makeId:()=>string):MaterialItem[];
+export function summarize(items?:MaterialItem[]):Summary;
+export function materialGroups(items?:MaterialItem[]):({name:string;items:MaterialItem[]}&Summary)[];
+export function priorMaterials(kits?:{name:string;items:MaterialItem[]}[],query?:string):{name:string;unit:string;unit_cost:number;merchant:string;source:string}[];
