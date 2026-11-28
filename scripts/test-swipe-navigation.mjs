@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {adjacentTabs,canStartSwipe,shouldFinishSwipe,swipeDirection} from '../lib/swipeNavigation.mjs';
+const tabs=['home','jobs','map','inbox','tools','profile'];let result='';
+const actions=adjacentTabs(tabs,'tools',next=>{result=next});
+actions.back();assert.equal(result,'inbox');actions.forward();assert.equal(result,'profile');
+assert.equal(adjacentTabs(tabs,'home',()=>{}).back,undefined);assert.equal(adjacentTabs(tabs,'profile',()=>{}).forward,undefined);assert.deepEqual(adjacentTabs(tabs,'nested',()=>{}),{});
+const input={dx:70,dy:8,touches:1,startX:200,width:390,actions};
+assert.equal(canStartSwipe(input),'back');assert.equal(canStartSwipe({...input,dx:-70}),'forward');
+assert.equal(canStartSwipe({...input,dy:100}),null);assert.equal(canStartSwipe({...input,touches:2}),null);assert.equal(canStartSwipe({...input,blocked:true}),null);
+assert.equal(canStartSwipe({...input,edgeOnly:true}),null);assert.equal(canStartSwipe({...input,edgeOnly:true,startX:10}),'back');assert.equal(canStartSwipe({...input,edgeOnly:true,dx:-70,startX:380}),'forward');
+assert.equal(canStartSwipe({...input,actions:{}}),null);assert.equal(swipeDirection(5,0),null);
+assert.equal(shouldFinishSwipe({dx:82,dy:4,vx:.2,width:390,direction:'back'}),true);
+assert.equal(shouldFinishSwipe({dx:20,dy:0,vx:.8,width:390,direction:'back'}),false);
+assert.equal(shouldFinishSwipe({dx:30,dy:0,vx:.8,width:390,direction:'back'}),true);
+assert.equal(shouldFinishSwipe({dx:82,dy:70,vx:.8,width:390,direction:'back'}),false);
+assert.equal(shouldFinishSwipe({dx:-82,dy:4,vx:-.8,width:390,direction:'back'}),false);
+console.log('PASS swipe direction, adjacent tabs, edge map protection, multitouch, vertical scrolling, cancellation and thresholds');

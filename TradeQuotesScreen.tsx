@@ -1,3 +1,4 @@
+import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Platform,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -513,6 +514,12 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
     }}]);
  };
  const back=()=>screen==='list'?goBack():screen==='draftPreview'?setScreen('new'):screen==='send'?setScreen('preview'):screen==='new'&&stage!=='overview'?setStage('overview'):setScreen('list');
+ const swipeStages=['scope','pricing','terms'] as const;
+ useSwipeActions(saving||creatingKit||sendingToApp?{}:{
+  back:()=>{if(screen==='new'&&stage==='overview'){Alert.alert('Leave quotation?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:back}]);return;}
+   if(screen==='new'&&stage!=='overview'){const i=swipeStages.indexOf(stage);setStage(i>0?swipeStages[i-1]:'overview');return;}back();},
+  forward:screen==='new'?()=>{if(stage==='overview')setStage('scope');else{const i=swipeStages.indexOf(stage);setStage(i<2?swipeStages[i+1]:'overview');}}:undefined
+ },20,screen==='preview'||screen==='draftPreview');
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text>

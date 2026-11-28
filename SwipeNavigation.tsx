@@ -1,5 +1,5 @@
 import React,{createContext,useContext,useLayoutEffect,useEffect,useRef,useState} from 'react';
-import {AccessibilityInfo,Animated,Keyboard,PanResponder,TextInput,useWindowDimensions} from 'react-native';
+import {AccessibilityInfo,Animated,Keyboard,PanResponder,TextInput,View,useWindowDimensions} from 'react-native';
 import {canStartSwipe,shouldFinishSwipe,type SwipeActions,type SwipeDirection} from './lib/swipeNavigation.mjs';
 type Registration={priority:number;actions:SwipeActions;edgeOnly?:boolean};
 type Registry=Map<symbol,Registration>;
@@ -59,5 +59,5 @@ export default function SwipeNavigation({children,actions,edgeOnly=false}:React.
   onPanResponderTerminate:restore,onPanResponderTerminationRequest:()=>true,
   onShouldBlockNativeResponder:()=>false
  })).current;
- return <Scope.Provider value={registry}><Animated.View style={{flex:1,transform:[{translateX:offset}]}} {...responder.panHandlers}>{children}</Animated.View></Scope.Provider>;
+ return <Scope.Provider value={registry}><View style={{flex:1,overflow:'hidden'}} {...responder.panHandlers}><Animated.View style={{flex:1,transform:[{translateX:offset}]}}>{children}</Animated.View></View></Scope.Provider>;
 }

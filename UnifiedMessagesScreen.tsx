@@ -1,3 +1,4 @@
+import {useSwipeActions} from './SwipeNavigation';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,
  StyleSheet,Text,TextInput,View,Image,Linking} from 'react-native';
@@ -411,6 +412,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   })();
   return()=>{alive=false;};
  },[targetConversationId,uid,loadingInbox,role,inbox]);
+ const closeThread=()=>{setSelectedId(null);setDraft('');setPhoto(null);setDocument(null);uploadedAttachmentRef.current=null;tokenRef.current=null;stickToBottomRef.current=true;};
+ useSwipeActions(selected?(busy?{}:{back:()=>{if(draft.trim()||photo||document)Alert.alert('Leave message?','Your unsent message or attachment will be discarded.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:closeThread}]);else closeThread();}}):null,30);
  return <KeyboardAvoidingView style={s.root} behavior={Platform.OS==='ios'?'padding':undefined}
    keyboardVerticalOffset={Platform.OS==='ios'?20:0}>
   {selected ? <>

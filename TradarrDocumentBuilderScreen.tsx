@@ -1,3 +1,4 @@
+import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -106,6 +107,10 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
    if(dirty)Alert.alert('Leave unsaved changes?','Save your private draft first if you want to keep these edits.',[{text:'Keep editing',style:'cancel'},{text:'Discard edits',style:'destructive',onPress:leave}]);else leave();return;}
   if(showDrafts){setShowDrafts(false);setDraftNotice('');return;}if(category){setCategory('');return;}goBack();
  };
+ useSwipeActions(draftBusy||working?{}:{
+  back:()=>{if(operation.current)return;if(!preview&&selected&&fieldStep>0){setError('');setFieldStep(v=>v-1);}else goBackOne();},
+  forward:!preview&&selected?(fieldStep<0?()=>{setError('');setFieldStep(Math.max(0,selected.groups.findIndex(g=>validateDocument(selected,values,g).length)))}:advance):undefined
+ },20,preview);
  if(preview&&selected)return <View style={sx.root}>
   <View style={sx.top}><Pressable onPress={goBackOne} style={sx.back} accessibilityRole="button" accessibilityLabel="Back to editing"><ArrowLeft size={19} color={theme.colors.teal}/></Pressable>
    <View style={{flex:1}}><Text style={sx.eyebrow}>FULL DOCUMENT PREVIEW</Text><Text style={sx.topTitle}>{selected.title}</Text></View>

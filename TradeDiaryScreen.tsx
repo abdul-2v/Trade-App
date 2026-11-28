@@ -1,3 +1,4 @@
+import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -116,6 +117,11 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
   v.status==='scheduled'&&new Date(v.ends_at).getTime()>=now:
   v.status!=='scheduled'||new Date(v.ends_at).getTime()<now
  ).sort((a,b)=>(view==='upcoming'?1:-1)*(new Date(a.starts_at).getTime()-new Date(b.starts_at).getTime()));
+ const nextBookingSection=()=>{if(bookingStep===0&&!title.trim()){Alert.alert('Add an appointment title','Describe the work before continuing.');return;}if(bookingStep<2)setBookingStep(v=>v+1);};
+ useSwipeActions(saving?{}:{
+  back:()=>{if(!editing){goBack();return;}if(bookingStep>0){setBookingStep(v=>v-1);return;}Alert.alert('Leave booking?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>setEditing(false)}]);},
+  forward:editing&&bookingStep<2?nextBookingSection:undefined
+ },20);
  return <View style={s.root}>
  <View style={s.header}>
  <MotionPressable style={s.back} onPress={editing?()=>setEditing(false):goBack}><ArrowLeft size={23} color={C.ink}/></MotionPressable>

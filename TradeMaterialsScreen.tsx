@@ -1,3 +1,4 @@
+import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Modal,Pressable,SafeAreaView,ScrollView,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {ArrowLeft,Bookmark,Check,CheckCheck,ChevronRight,Coins,FileText,Layers,MapPin,Package,Plus,Share2,ShoppingCart,Sparkles,Store,Trash2,Wrench,X} from 'lucide-react-native';
@@ -120,6 +121,12 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const useStarter=(id:string)=>{const job=jobTypes.find(t=>t.id===id);if(!job)return;setStarterItems(starterFor(id,makeId));setSourceLabel(job.label);if(!project.trim())setProject(job.label);setSourceMode(null);setNotice('');setCreating(true);};
  const openKit=(kit:Kit)=>{setSelectedId(kit.id);setEditing(null);setAdding(false);setCreating(false);setFilter('all');scroll.current?.scrollTo({y:0,animated:false});};
  const topSummary=useMemo(()=>({lists:kits.filter(k=>!k.items.length||k.items.some(i=>!i.done)).length,items:kits.reduce((n,k)=>n+k.items.filter(i=>!i.done).length,0),...summarize(kits.flatMap(k=>k.items))}),[kits]);
+ useSwipeActions(saving||busyId?{}:{
+  back:()=>{if(sourceMode||setupOpen){setSourceMode(null);setSetupOpen(false);return;}
+   if(adding){if(part.trim())Alert.alert('Leave material editor?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>{setAdding(false);setEditing(null)}}]);else{setAdding(false);setEditing(null);}return;}
+   if(selected){setSelectedId(null);setAdding(false);setCreating(true);return;}
+   if(project.trim()||starterItems.length||address.trim())Alert.alert('Leave materials planner?','The new list has not been saved.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else goBack();}
+ },20);
  return <View style={s.root}>
   <View style={s.header}><Pressable style={s.back} onPress={selected?()=>{setSelectedId(null);setAdding(false);setCreating(true)}:goBack} accessibilityRole="button" accessibilityLabel="Back"><ArrowLeft size={21} color={C.ink}/></Pressable>
    <View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text><Text style={s.title}>{selected?'Job materials':'Materials planner'}</Text></View>
