@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View,Pressable} from 'react-native';
 import {Bookmark,Check,ChevronRight,Clock3,Plus,Search,Trash2} from 'lucide-react-native';
 import {supabase} from './lib/supabase';
 import {watchWorkspace} from './lib/workspaceSync';
@@ -216,25 +216,25 @@ export function DocumentPresetBar({ownerId,scope,documentKind='',snapshot,onAppl
   }catch(e:any){Alert.alert('Could not save preset',e.message||String(e));}finally{setBusy(false);}
  };
  return <View style={s.shell}>
-   <MotionPressable style={s.header} onPress={()=>setOpen(x=>!x)} accessibilityRole="button"
+   <Pressable style={s.header} onPress={()=>setOpen(x=>!x)} accessibilityRole="button"
     accessibilityLabel="Saved document setups" accessibilityState={{expanded:open}}>
     <View style={s.symbol}><Bookmark color={C.teal} size={19}/></View>
     <View style={{flex:1}}><Text style={s.heading}>My saved {scope==='document'?'document':scope} setups</Text>
      <Text style={s.subheading}>Reuse all fields, then change anything you need</Text></View>
     <ChevronRight color={C.teal} size={18} style={open?{transform:[{rotate:'90deg'}]}:undefined}/>
-   </MotionPressable>
+   </Pressable>
    {open&&<View style={s.body}>
-    {rows.map(row=><MotionPressable key={row.id} style={s.row} onPress={()=>{onApply(row.payload);setOpen(false)}} accessibilityRole="button" accessibilityLabel={'Use '+row.name}>
+    {rows.map(row=><Pressable key={row.id} style={s.row} onPress={()=>{onApply(row.payload);setOpen(false)}} accessibilityRole="button" accessibilityLabel={'Use '+row.name}>
      <Bookmark color={C.teal} size={17}/><Text style={[s.name,{flex:1}]}>{row.name}</Text><Plus color={C.teal} size={17}/>
-    </MotionPressable>)}
+    </Pressable>)}
     {!rows.length&&!busy?<Text style={s.empty}>No saved setups yet. Save your current fields to reuse them next time.</Text>:null}
     {saving?<><TextInput style={s.saveInput} placeholder="Preset name" value={name} onChangeText={setName} maxLength={120}/>
       <View style={{flexDirection:'row',gap:8}}>
-       <MotionPressable style={s.cancel} onPress={()=>setSaving(false)}><Text style={s.saveText}>Cancel</Text></MotionPressable>
-       <MotionPressable style={s.confirm} onPress={()=>void save()} disabled={busy}><Text style={{color:'white',fontWeight:'800'}}>Save setup</Text></MotionPressable>
+       <Pressable style={s.cancel} onPress={()=>setSaving(false)}><Text style={s.saveText}>Cancel</Text></Pressable>
+       <Pressable style={s.confirm} onPress={()=>void save()} disabled={busy}><Text style={{color:'white',fontWeight:'800'}}>Save setup</Text></Pressable>
       </View></>:
-      <MotionPressable style={s.saveButton} onPress={()=>setSaving(true)} accessibilityRole="button">
-       <Plus color={C.teal} size={17}/><Text style={s.saveText}>Save current fields as preset</Text></MotionPressable>}
+      <Pressable style={s.saveButton} onPress={()=>setSaving(true)} accessibilityRole="button">
+       <Plus color={C.teal} size={17}/><Text style={s.saveText}>Save current fields as preset</Text></Pressable>}
    </View>}
   </View>;
 }

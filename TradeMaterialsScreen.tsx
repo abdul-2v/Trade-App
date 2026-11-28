@@ -31,7 +31,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const [sourceLoading,setSourceLoading]=useState(false);
  const [setupOpen,setSetupOpen]=useState(false);
  const [sourceLabel,setSourceLabel]=useState('');
- const projectRef=useRef<TextInput>(null);
+ const projectRef=useRef<React.ElementRef<typeof TextInput>>(null);
  const saveLock=useRef(false);
  const [showJobAddress,setShowJobAddress]=useState(true);
  const [showPartExtras,setShowPartExtras]=useState(false);
