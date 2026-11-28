@@ -20,7 +20,8 @@ try {
  const info=execFileSync('pdfinfo',[pdf],{encoding:'utf8'});
  const pages=Number(info.match(/^Pages:\s+(\d+)/m)?.[1]);
  assert.ok(pages>=3&&pages<30,info);
- assert.match(info,/Page size:\s+595(?:\.\d+)? x 841(?:\.\d+)? pts/);
+ const size=info.match(/Page size:\s+([\d.]+) x ([\d.]+) pts/);
+ assert.ok(size&&Math.abs(Number(size[1])-210*72/25.4)<1&&Math.abs(Number(size[2])-297*72/25.4)<1,info);
  const raw=execFileSync('pdftotext',[pdf,'-'],{encoding:'utf8'});
  const printed=raw.replace(/\s+/g,' ');
  for(const marker of ['SCOPEENDCHECK','FINALDETAILCHECK','Agreement acceptance','Business representative','Cancellation form (optional)','Consumer address','2026-11-28.3']) assert.ok(printed.includes(marker),marker);
