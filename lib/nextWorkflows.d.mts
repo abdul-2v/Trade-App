@@ -1,0 +1,14 @@
+type R=Record<string,any>;
+type D=Record<string,R[]|undefined>;
+export function ukDate(value?:string|number|Date):string;
+export function money(value:number|null|undefined):string;
+export function outstanding(invoices?:R[],payments?:R[]):Array<R&{balance:number}>;
+export function smartDay(data:D,now?:Date):{today:string;visits:R[];gaps:{start:string;end:string;minutes:number}[];collectionStops:{name:string;count:number}[];unassignedMaterials:number;openMaterials:number;outstanding:number};
+export function followUps(data:D,now?:Date):Array<{id:string;kind:string;title:string;detail:string;date:string;route:string}>;
+export function typicalDurations(appointments?:R[]):Array<{title:string;count:number;minutes:number}>;
+export function searchRecords(data:D,query:string):Array<{id:string;kind:string;route:string;title:string;detail:string}>;
+export function healthRecords(records?:R[],now?:Date):Array<R&{dueState:string}>;
+export function quoteComparison(proposals:R[],selectedId:string):Array<R>;
+export function basketComparison(items:R[],observations:R[]):Array<{merchant:string;total:number;priced:number;missing:string[];complete:boolean}>;
+export function invoiceFromDictation(text:string):{description:string;lines:Array<{kind:'labour'|'material'|'other';description:string;quantity:number;unit:string;unit_price:number}>;warnings:string[]};
+export function accountingCSV(invoices:R[],costs:R[],from:string,to:string):string;
