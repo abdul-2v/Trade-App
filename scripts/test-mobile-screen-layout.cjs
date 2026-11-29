@@ -113,3 +113,14 @@ assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'800'"),'Radius num
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
 assert.ok(map.includes('mapArea:{flex:1')&&map.includes("bottomPanel:{position:'absolute',bottom:11,left:12,right:12"),'Map and nearby sheet must retain their layout');
 console.log('PASS: matching supplier map typography, unchanged map and sheet geometry');
+
+// Tapping a selected bottom tab resets its local drill-down without remounting
+// the entire screen or making it depend on an unchanged route state.
+assert.equal((app.match(/if\(route===current&&onTabReselect\)onTabReselect\(\);else navigate\(route\);/g)||[]).length,2,'Both tab bars must handle reselect separately from navigation');
+assert.ok(screen.includes("onTabReselect={()=>{setCategory('');setToolPage(0)}}"),'Tools tab must reset both category and pagination');
+assert.ok(app.includes("onTabReselect={()=>setCategory('')}"),'Discover tab must reset categories');
+assert.ok(app.includes("setProfilePage('overview')}}>")&&app.includes("if(!saving&&!sendingSupport)setEditMode(null)"),'Profile tabs must return to overview');
+assert.ok(app.includes("onTabReselect={()=>setView('merchants')}"),'Map tab must return from demand without remounting merchants on repeat taps');
+assert.ok(app.includes("setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobPage(0);setDetailKey(null)"),'Jobs tab must clear detail and filter state');
+assert.ok(read('UnifiedMessagesScreen.tsx').includes('if(selected)requestCloseThread();else setQuery(\'\')')&&read('UnifiedMessagesScreen.tsx').includes('Your unsent message or attachment will be discarded.'),'Inbox tab reset must guard unsent messages');
+console.log('PASS: both bottom bars reset local sections, preserve map and protect unsent messages');
