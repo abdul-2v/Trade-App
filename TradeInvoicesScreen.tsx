@@ -15,6 +15,7 @@ import {invoiceHtml} from './lib/tradarrInvoicePdf';
 import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
 import {SavedWorkLibrary,SaveWorkPreset,DocumentPresetBar,type WorkHistory,type WorkLine} from './SavedWorkLibrary';
 import InvoiceComposerOverview from './InvoiceComposerOverview';
+import type {VoiceDraft} from './NextWorkflowScreen';
 
 type InvoiceLineKind = 'labour' | 'material' | 'other';
 type LineItem = { kind?: InvoiceLineKind; description: string; quantity: number; unit_price: number; unit?: string };
@@ -86,8 +87,9 @@ function Pill({ label, active, onPress }: { label: string; active: boolean; onPr
   </MotionPressable>;
 }
 
-export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialCreate=false, onCreateOpened }: { goBack: () => void; initialPreviewId?: string | null; initialCreate?:boolean; onCreateOpened?:()=>void }) {
+export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialCreate=false, initialVoiceDraft, onCreateOpened }: { goBack: () => void; initialPreviewId?: string | null; initialCreate?:boolean; initialVoiceDraft?:VoiceDraft|null; onCreateOpened?:()=>void }) {
   const handledCreate=useRef(false);
+  const preserveVoiceLines=useRef(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState<string | null>(null);
@@ -253,10 +255,11 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     setCustomerName(job.customerName || '');
     setCustomerAddress(job.address || '');
     setWorkAddress(job.address || '');
-    setDescription(job.issue);
-    setLines([{ kind: 'labour', description: job.issue, quantity: '1', unit_price: job.suggestedPrice ? String(job.suggestedPrice) : '', unit: 'job' }]);
+    if(!preserveVoiceLines.current){setDescription(job.issue);
+    setLines([{ kind: 'labour', description: job.issue, quantity: '1', unit_price: job.suggestedPrice ? String(job.suggestedPrice) : '', unit: 'job' }]);}
   };
   const startNew = () => {
+    preserveVoiceLines.current=false;
     setEditingDraftId(null);
     setSource('external'); setSelectedJob(null); setSelectedCustomerId(null); setCustomerBookOpen(false); setCustomerName(''); setCustomerAddress('');
     setCustomerEmail(''); setDescription(''); setNotes('');
@@ -272,9 +275,12 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   useEffect(()=>{
     if(!initialCreate||loading||!userId||handledCreate.current)return;
     handledCreate.current=true;
-    if(!initialPreviewId&&screen==='list')startNew();
+    if(!initialPreviewId&&screen==='list'){
+      startNew();
+      if(initialVoiceDraft?.lines.length){preserveVoiceLines.current=true;setDescription(initialVoiceDraft.description);setLines(initialVoiceDraft.lines.map(line=>({kind:line.kind,description:line.description,quantity:String(line.quantity),unit_price:String(line.unit_price),unit:line.unit})));}
+    }
     onCreateOpened?.();
-  },[initialCreate,loading,userId,initialPreviewId,screen]);
+  },[initialCreate,loading,userId,initialPreviewId,screen,initialVoiceDraft]);
   const changeLine = (index: number, patch: Partial<EditableLine>) =>
     setLines(existing => existing.map((item, i) => i === index ? { ...item, ...patch } : item));
   const addLine = (kind: InvoiceLineKind, description = '') => {
@@ -290,6 +296,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   };
 
   const editableFrom=(doc:Invoice)=>{
+    preserveVoiceLines.current=false;
     const locked=doc.status!=='draft'||!!doc.quote_id;
     setEditingDraftId(locked?null:doc.id);
     setSelectedInvoiceId(null);
