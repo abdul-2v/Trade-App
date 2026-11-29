@@ -10,7 +10,7 @@ const allRegions=Object.values(registry).flatMap(batch=>batch.regions);
 assert.equal(allRegions.length,47,'All 47 published England extract areas must be covered');
 assert.equal(new Set(allRegions).size,47,'No repeated extract area');
 for(const region of regions)assert.ok(importer.includes("'"+region+"'"));
-assert.ok(app.includes('convertResults(directoryElements, near, radiusMiles)'));
+assert.ok(app.includes('localDirectorySuppliers(centre, radius)')&&app.includes('distance<=radiusMiles'));
 assert.ok(!app.includes('.slice(0, 180)'));
 assert.ok(app.includes('seenIds')&&app.includes('byName')&&app.includes('deltaLat'));
 assert.ok(rules.shopTypes.includes('trade')&&rules.shopTypes.includes('hardware')&&rules.shopTypes.includes('building_materials'));
@@ -37,7 +37,7 @@ if(process.argv.includes('--logic')){
  const ts=require('typescript');
  const prefix=app.slice(app.indexOf('type TradeName ='),app.indexOf('const UK_POSTCODE ='));
  const groups=app.slice(app.indexOf('const merchantGroups:'),app.indexOf('async function getFreshDeviceLocation'));
- const logic=app.slice(app.indexOf('function haversine('),app.indexOf('async function loadSuppliers('));
+ const logic=app.slice(app.indexOf('function haversine('),app.indexOf('function loadSuppliers('));
  const merge=app.slice(app.indexOf('function mergeMerchantSources('),app.indexOf('const merchantGroups:'));
  const source=prefix+groups+merge+logic+'\nreturn {classifyShop,convertResults,overpassQuery,mergeMerchantSources,supplierMatchesFilter,supplierFilterLabel};';
  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.None}}).outputText;
@@ -57,6 +57,9 @@ if(process.argv.includes('--logic')){
  const nearby=f.convertResults(pts,centre,10);
  assert.equal(nearby.length,250,'No silent cap, duplicate or out-of-radius point');
  assert.equal(f.mergeMerchantSources(nearby,nearby).length,250,'Live and snapshot ID dedup');
+ const work={deduped:[],byName:new Map(),seenIds:new Set()};
+ for(let i=0;i<pts.length;i+=17)f.convertResults(pts.slice(i,i+17),centre,10,work);
+ assert.deepEqual(work.deduped.sort((a,b)=>a.distance-b.distance),nearby,'Chunked conversion must preserve all records, ordering and cross-batch dedup');
  assert.ok(f.overpassQuery(centre,10).includes('["brand"~'));
  const general={general:true,kinds:['Builder']};
  const plumber={general:false,kinds:['Plumber','Heating']};
@@ -100,7 +103,10 @@ for(const [name,batch] of Object.entries(registry)){
 if(selectedBatch)assert.ok(registry[selectedBatch]&&selectedBatch!=='Midlands','Unknown expansion batch');
 const aggregator=fs.readFileSync('data/TradeSupplierDirectoryEngland.ts','utf8');
 assert.ok(aggregator.includes('for(const batch of [midlands,north,eastSouth,outer])')&&aggregator.includes('seen.has(id)'));
-assert.ok(app.includes("from './data/TradeSupplierDirectoryEngland'")&&app.includes('convertResults(directoryElements,LEICESTER,400)'));
+for(const snapshot of ['TradeSupplierDirectory','TradeSupplierDirectoryNorth','TradeSupplierDirectoryEastSouth','TradeSupplierDirectoryOuter'])assert.ok(app.includes("require('./data/"+snapshot+"')"),'Lazy-load each existing regional snapshot');
+assert.ok(app.includes('convertResults(elements.slice(i,i+240),LEICESTER,400,work)')&&app.includes('regionalCache=work.deduped.sort')&&app.includes('if(regionalWork)return regionalWork'),'National index is built once, in batches');
+assert.ok(app.includes('if(existing)return existing')&&app.includes('IN_FLIGHT.set(key,request)'),'Coalesce concurrent live queries');
+assert.ok(app.includes('[mapReady,encodedSuppliers]')&&app.includes('type:\'map_ready\'')&&!app.includes('onLoadEnd={()=>'),'Only send changed pins to a ready canvas');
 
 assert.ok(app.includes('ALL_TRADES.map(trade=>')&&app.includes("chooseTrade('specialist')"),'Dropdown must expose every supported trade and specialist');
 assert.ok(app.includes("(['general','all'] as const).map")&&!app.includes("['specialist','Specialist']"),'Only General and All shops should remain standalone filters');
