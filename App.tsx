@@ -1447,7 +1447,7 @@ function CustomerShell({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.customerTabBar }}>
       <StatusBar barStyle="dark-content" />
-      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
+      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')} staticSurface={current==='map'} routeTransition={!swipeActions}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
       {current && navigate ? <CustomerNav current={current} navigate={navigate} /> : null}
     </SafeAreaView>
   );
@@ -3402,9 +3402,10 @@ function MapMock({
     preferCanvas: true
   }).setView(centre, ${compact ? 13.1 : mapTrades.length > 20 ? 12.65 : 13.75});
 
-  L.maplibreGL({
-    style: 'https://tiles.openfreemap.org/styles/liberty'
-  }).addTo(map);
+  if(L.maplibreGL){
+    try{L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty'}).addTo(map);}
+    catch(e){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);}
+  }else{L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);}
 
   map.attributionControl.setPrefix('');
   map.attributionControl.addAttribution('OpenFreeMap © OpenMapTiles · Data from OpenStreetMap');
@@ -3609,27 +3610,33 @@ function MapMock({
     scan.classList.remove('play');void scan.offsetWidth;scan.classList.add('play');
   };
   window.tradarrSetMarkers=function(next){
-    markers=Array.isArray(next)?next:[];scheduleTradeRender();playScan();
+    const value=Array.isArray(next)?next:[];
+    if(JSON.stringify(value)===JSON.stringify(markers))return;
+    markers=value;scheduleTradeRender();
   };
   window.tradarrSetUser=function(next){
     const wasVisible=Boolean(user.visible);
     const prev=user.visible?[user.lat,user.lng]:null;
     updateUserLocation(next);
-    if(next&&next.visible&&(!wasVisible||(prev&&map.distance(prev,[next.lat,next.lng])>3200))){
-      map.flyTo([next.lat,next.lng],Math.max(13.8,map.getZoom()),{duration:.72,easeLinearity:.23});
+    if(!activeFocus&&next&&next.visible&&(!wasVisible||(prev&&map.distance(prev,[next.lat,next.lng])>3200))){
+      map.stop();map.flyTo([next.lat,next.lng],Math.max(13.8,map.getZoom()),{duration:.48,easeLinearity:.23});
     }
     scheduleTradeRender();
   };
   window.tradarrSetFocus=function(next){
-    activeFocus=Array.isArray(next)&&next.length===2?next:null;
+    const focus=Array.isArray(next)&&next.length===2?next:null;
+    if(!focus&&!activeFocus)return;
+    if(focus&&activeFocus&&map.distance(focus,activeFocus)<2)return;
+    activeFocus=focus;
     const target=activeFocus || (user.visible?[user.lat,user.lng]:centre);
-    map.flyTo(target,Math.max(13.8,map.getZoom()),{
-      duration:.65,easeLinearity:.23
+    if(map.distance(map.getCenter(),target)<2)return;
+    map.stop();map.flyTo(target,Math.max(13.8,map.getZoom()),{
+      duration:.48,easeLinearity:.23
     });
   };
   window.tradarrRecenter=function(){
     const target=activeFocus || (user.visible?[user.lat,user.lng]:null);
-    if(target)map.flyTo(target,Math.max(14.4,map.getZoom()),{duration:.66,easeLinearity:.23});
+    if(target){map.stop();map.flyTo(target,Math.max(14.4,map.getZoom()),{duration:.48,easeLinearity:.23});}
   };
   map.on('zoomend moveend resize', scheduleTradeRender);
   // Keep the initial camera on the user's selected SEARCH AREA. Fitting every
@@ -6102,7 +6109,7 @@ function TradeShell({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.white }}>
       <StatusBar barStyle="dark-content" />
-      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
+      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)} staticSurface={current==='tradeMap'} routeTransition={!swipeActions}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
       <View style={styles.premiumTabBar}>
         {items.map(({ label, Icon, route }) => {
           const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradePro'].includes(current));
