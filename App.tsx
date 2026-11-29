@@ -1446,20 +1446,21 @@ function CustomerShell({
   navigate,
   swipeActions,
   swipeEdgeOnly,
+  onTabReselect,
   dark = false,
 }: {
   children: React.ReactNode;
   current?: CustomerScreen;
   navigate?: (screen: CustomerScreen) => void;
   dark?: boolean;
-  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;
+  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??(current&&navigate?adjacentTabs(customerSwipeTabs,current,navigate):{});
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.customerTabBar }}>
       <StatusBar barStyle="dark-content" />
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
-      {current && navigate ? <CustomerNav current={current} navigate={navigate} /> : null}
+      {current && navigate ? <CustomerNav current={current} navigate={navigate} onTabReselect={onTabReselect} /> : null}
     </SafeAreaView>
   );
 }
@@ -1467,9 +1468,11 @@ function CustomerShell({
 function CustomerNav({
   current,
   navigate,
+  onTabReselect,
 }: {
   current: CustomerScreen;
   navigate: (screen: CustomerScreen) => void;
+  onTabReselect?:()=>void;
 }) {
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'home' as CustomerScreen },
@@ -1484,7 +1487,7 @@ function CustomerNav({
       {items.map(({ label, Icon, route }) => {
         const active = current === route || (current === 'profile' && route === 'map');
         return (
-          <MotionPressable key={route} onPress={() => navigate(route)} style={styles.customerNavItem}
+          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={styles.customerNavItem}
             pressScale={0.985} disableFlash
             accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}>
             <View style={styles.customerNavIcon}>
@@ -1530,7 +1533,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  ];
  const selected=groups.find(g=>g.id===category);
  const shortcuts=[{route:'firstFix',Icon:Camera,label:'Repair brief'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
- return <CustomerShell current="discover" navigate={navigate} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
+ return <CustomerShell current="discover" navigate={navigate} onTabReselect={()=>setCategory('')} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
  <ScrollView key={category||'all'} style={styles.customerHome} showsVerticalScrollIndicator={false} contentContainerStyle={styles.customerDiscoverPage}>
    {selected?<MotionPressable onPress={()=>setCategory('')} accessibilityRole="button" accessibilityLabel="Back to tool categories"
       style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
@@ -1660,7 +1663,7 @@ function MarketplaceHomeScreen({
   };
 
   return (
-    <CustomerShell current="home" navigate={navigate}>
+    <CustomerShell current="home" navigate={navigate} onTabReselect={()=>{setFlowOpen(false);setFlowStep(1)}}>
       <ScrollView style={styles.customerHome} contentContainerStyle={styles.mapHomeContent} showsVerticalScrollIndicator={false} directionalLockEnabled bounces={false}>
         <View style={styles.mapHomeHeader}>
           <View style={{flex:1,minWidth:0}}>
@@ -2625,7 +2628,7 @@ function MapScreen({
   };
 
   return (
-    <CustomerShell current="map" navigate={navigate}>
+    <CustomerShell current="map" navigate={navigate} onTabReselect={()=>{setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false)}}>
       <View style={styles.mapTop}>
         <View style={styles.mapSearchRow}>
           <View style={styles.mapSearch}>
@@ -4896,7 +4899,7 @@ function RequestsScreen({
 
 
   return (
-    <CustomerShell current="requests" navigate={navigate}>
+    <CustomerShell current="requests" navigate={navigate} onTabReselect={()=>setView('active')}>
       <ScrollView style={styles.customerActivityScreen} contentContainerStyle={styles.customerActivityContent} showsVerticalScrollIndicator={false}>
         <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12}}>
           <View style={{flex:1}}><Text style={styles.premiumEyebrow}>Your home projects</Text><Text style={styles.customerActivityTitle}>Activity</Text></View>
@@ -5584,8 +5587,9 @@ function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNa
  initialConversationId?:string|null;openActivity?:boolean;
  onNativeIntentConsumed?:()=>void;
 }){
- return <CustomerShell current="messages" navigate={navigate}>
-   <TradarrInboxScreen role="customer"
+ const [resetRequest,setResetRequest]=useState(0);
+ return <CustomerShell current="messages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
+   <TradarrInboxScreen role="customer" resetRequest={resetRequest}
     initialConversationId={initialConversationId}
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
@@ -5815,7 +5819,7 @@ function CustomerProfileScreen({
   const initial = (profile.first_name || profile.last_name || 'T').charAt(0).toUpperCase();
 
   return (
-    <CustomerShell current="customerProfile" navigate={navigate}>
+    <CustomerShell current="customerProfile" navigate={navigate} onTabReselect={()=>{if(!saving&&!sendingSupport)setEditMode(null)}}>
       <ScrollView style={styles.customerAccountScreen} contentContainerStyle={styles.customerAccountContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.premiumEyebrow}>Your personal space</Text>
         <Text style={styles.customerAccountTitle}>Account</Text>
@@ -6121,11 +6125,12 @@ function TradeShell({
   navigate,
   swipeActions,
   swipeEdgeOnly,
+  onTabReselect,
 }: {
   children: React.ReactNode;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
-  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;
+  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
   const items = [
@@ -6146,7 +6151,7 @@ function TradeShell({
           return (
             <MotionPressable
               key={route}
-              onPress={() => navigate(route)}
+              onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}}
               pressScale={0.985}
               disableFlash
               style={styles.premiumTab}
@@ -6295,7 +6300,7 @@ function TradeToolsScreen({navigate,openBusinessSuite,openNext}:{
   {title:'New quote',Icon:FileText,onPress:()=>navigate('tradeQuotes',true),hint:'Start a new editable quotation'},
   {title:'Upload file',Icon:FolderLock,onPress:()=>openBusinessSuite('documentVault'),hint:'Open the document vault to upload a file'},
  ];
- return <TradeShell current="tradeTools" navigate={navigate} swipeActions={selected?{back:()=>{if(currentPage>0)setToolPage(currentPage-1);else{setCategory('');setToolPage(0)}},forward:currentPage<pages-1?()=>setToolPage(currentPage+1):undefined}:undefined}>
+ return <TradeShell current="tradeTools" navigate={navigate} onTabReselect={()=>{setCategory('');setToolPage(0)}} swipeActions={selected?{back:()=>{if(currentPage>0)setToolPage(currentPage-1);else{setCategory('');setToolPage(0)}},forward:currentPage<pages-1?()=>setToolPage(currentPage+1):undefined}:undefined}>
   <CompactDashboardFrame key={category||'categories'} onViewport={setViewport} contentStyle={[styles.premiumPage,styles.tradeToolsUnifiedPage,styles.restoredToolsPage,!selected&&styles.restoredToolsFill]}>
    {selected?<MotionPressable onPress={()=>{setCategory('');setToolPage(0)}} accessibilityRole="button"
      accessibilityLabel="Back to tool categories" style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
@@ -6755,7 +6760,7 @@ function TradeHomeScreen({
   const [greetingFirst, greetingSecond] = greeting.split(' ');
 
   return (
-    <TradeShell current="tradeHome" navigate={navigate}>
+    <TradeShell current="tradeHome" navigate={navigate} onTabReselect={()=>{setShowHomeMore(false);setShowHomeExtras(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false)}}>
       <CompactDashboardFrame onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage]}>
         <View style={[styles.premiumTopRow,styles.refinedHomeHeader]}>
           <View style={{ flex: 1 }}>
@@ -7855,7 +7860,7 @@ function TradeJobsScreen({
   useEffect(()=>{if(detailKey&&!selectedJob)setDetailKey(null)},[detailKey,selectedJob]);
   const filterName=flexibleMode==='normal'?'Bookings':flexibleMode==='route'?'On My Way':flexibleMode==='street_run'?'Street Run':'All flexible';
   return (
-    <TradeShell current="tradeJobs" navigate={navigate}>
+    <TradeShell current="tradeJobs" navigate={navigate} onTabReselect={()=>{if(busyId)return;setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobPage(0);setDetailKey(null);setShowJobFilters(false);setShowJobGuide(false);setMarketEtaPickerJobId(null)}}>
       <CompactDashboardFrame contentStyle={[styles.premiumPage,styles.tradeJobsDashboardPage,styles.restoredJobsPage]}>
         <View style={[styles.premiumScreenHeading,{marginBottom:10}]}>
           <View style={{ flex: 1 }}>
@@ -8287,7 +8292,7 @@ function TradeJobsScreen({
 function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void }) {
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
   return (
-    <TradeShell current="tradeMap" navigate={navigate}>
+    <TradeShell current="tradeMap" navigate={navigate} onTabReselect={()=>setView('merchants')}>
       <View style={{flexDirection:'row',gap:8,paddingHorizontal:15,paddingVertical:6,backgroundColor:theme.colors.proBackground}}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={{flex:1,padding:11,borderRadius:13,backgroundColor:view===v?theme.colors.darkTeal:theme.colors.white}}><Text style={{fontWeight:'700',textAlign:'center',color:view===v?theme.colors.white:theme.colors.ink}}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
@@ -8301,8 +8306,9 @@ function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNati
  initialConversationId?:string|null;openActivity?:boolean;
  onNativeIntentConsumed?:()=>void;
 }){
- return <TradeShell current="tradeMessages" navigate={navigate}>
-   <TradarrInboxScreen role="tradesperson"
+ const [resetRequest,setResetRequest]=useState(0);
+ return <TradeShell current="tradeMessages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
+   <TradarrInboxScreen role="tradesperson" resetRequest={resetRequest}
      initialConversationId={initialConversationId}
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}
@@ -8752,7 +8758,7 @@ function TradeSettingsScreen({
   };
 
   return (
-    <TradeShell current="tradeProfile" navigate={navigate}>
+    <TradeShell current="tradeProfile" navigate={navigate} onTabReselect={()=>{if(!savingProfile&&!uploadingAvatar&&!savingCoverage&&!savingLocation)setProfilePage('overview')}}>
       <ScrollView contentContainerStyle={styles.premiumPage} showsVerticalScrollIndicator={false}>
         {profilePage === 'overview' ? (
           <>
