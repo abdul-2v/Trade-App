@@ -8,7 +8,7 @@ import type { DirectoryElement } from './data/TradeSupplierDirectory';
 import supplierRules from './data/supplier-query-rules.json';
 import { theme } from './theme';
 import { MotionPressable } from './Motion';
-import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check } from 'lucide-react-native';
+import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin } from 'lucide-react-native';
 
 type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer';
 type Coordinates = { latitude: number; longitude: number };
@@ -956,7 +956,7 @@ export default function TradeSuppliersMap() {
           </MotionPressable>
           <MotionPressable style={S.radiusButton} onPress={()=>setRadius(r=>r===5?10:r===10?20:5)}
             accessibilityRole="button" accessibilityLabel={'Change radius. Currently '+radius+' miles'}>
-            <Text style={S.radiusNumber}>{radius}</Text><Text style={S.radiusCaption}>miles</Text>
+            <MapPin size={16} strokeWidth={2.2} color={theme.colors.coralDark}/><Text style={S.radiusNumber}>{radius} mi</Text>
           </MotionPressable>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={S.filters}>
@@ -1062,7 +1062,7 @@ export default function TradeSuppliersMap() {
           <Crosshair size={23} color={INK} strokeWidth={2} />
         </MotionPressable>
         <View pointerEvents="none" style={S.counter}>
-          <Text style={S.counterText}>{loading&&!onScreenSupplierCount ? 'Finding shops…' : onScreenSupplierCount + ' shops on map'}</Text>
+          <Store size={15} strokeWidth={2} color={theme.colors.coralDark}/><Text style={S.counterText}>{loading&&!onScreenSupplierCount ? 'Finding shops…' : onScreenSupplierCount + ' shops on map'}</Text>
         </View>
         {(!mapReady||!directoryReady||loading) && !onScreenSupplierCount ? (
           <View style={S.loading}>
@@ -1131,7 +1131,7 @@ export default function TradeSuppliersMap() {
                   </Text>
                 </View>
                 <View style={S.sheetExpandIcon}>
-                  {nearbyExpanded?<ChevronDown size={20} color={INK}/>:<ChevronUp size={20} color={INK}/>}
+                  {nearbyExpanded?<ChevronDown size={20} color={LIGHT}/>:<ChevronUp size={20} color={LIGHT}/>}
                 </View>
               </MotionPressable>
               {nearbyExpanded?<ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -1158,25 +1158,21 @@ export default function TradeSuppliersMap() {
 }
 
 const S = StyleSheet.create({
-  root:{flex:1,backgroundColor:'#F6F8F6',paddingBottom:0},
-  header:{backgroundColor:'#FAFCFA',paddingTop:9,paddingHorizontal:14,paddingBottom:8,
-    borderBottomColor:'#DEE7E0',borderBottomWidth:1},
+  root:{flex:1,backgroundColor:theme.colors.proBackground,paddingBottom:4},
+  header:{backgroundColor:theme.colors.proBackground,paddingTop:8,paddingHorizontal:16,paddingBottom:10},
   headerRow:{flexDirection:'row',alignItems:'center',gap:8},
-  eyebrow:{fontFamily:theme.font.heading,fontSize:9,fontWeight:'800',letterSpacing:1.3,color:'#617D71',marginBottom:3},
-  title:{fontFamily:theme.font.editorial,fontSize:25,fontWeight:theme.type.titleWeight,color:INK,letterSpacing:-.7},
-  subtitle:{marginTop:2,color:'#667A70',fontFamily:theme.font.body,fontSize:11,fontWeight:'500'},
-  searchToggle:{width:45,height:45,borderRadius:16,backgroundColor:'#E9EFEB',
-    borderWidth:1,borderColor:'#DCE7E0',alignItems:'center',justifyContent:'center'},
+  eyebrow:{fontFamily:theme.font.heading,fontSize:10,fontWeight:'700',letterSpacing:1.3,color:theme.colors.teal,marginBottom:3},
+  title:{fontFamily:theme.font.editorial,fontSize:27,fontWeight:theme.type.titleWeight,color:INK,letterSpacing:-.8},
+  subtitle:{marginTop:2,color:theme.colors.muted,fontFamily:theme.font.body,fontSize:10,fontWeight:'500'},
+  searchToggle:{width:46,height:46,borderRadius:24,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
   searchToggleActive:{backgroundColor:'#D8E8DC'},
-  radiusButton:{width:50,height:45,backgroundColor:'#EEF2EE',borderWidth:1,
-    borderColor:'#DCE7E0',borderRadius:16,alignItems:'center',justifyContent:'center'},
-  radiusNumber:{color:INK,fontFamily:theme.font.numeric,fontSize:17,lineHeight:20,fontWeight:'800'},
+  radiusButton:{minWidth:78,minHeight:46,paddingHorizontal:10,gap:4,flexDirection:'row',backgroundColor:theme.colors.white,borderRadius:24,alignItems:'center',justifyContent:'center'},
+  radiusNumber:{color:INK,fontFamily:theme.font.numeric,fontSize:13,fontWeight:'700'},
   radiusCaption:{color:'#658075',fontFamily:theme.font.body,fontSize:9,fontWeight:'500'},
   radiusCaptionRow:{flexDirection:'row',alignItems:'center',gap:4},
-  filters:{paddingTop:9,paddingRight:14,paddingBottom:2},
-  chip:{backgroundColor:'#F0F4F0',borderWidth:1,borderColor:'#DDE8DF',borderRadius:20,
-    minHeight:35,paddingHorizontal:13,paddingVertical:8,marginRight:7,justifyContent:'center'},
-  chipActive:{backgroundColor:INK,borderColor:INK},
+  filters:{paddingTop:12,paddingRight:4,paddingBottom:2},
+  chip:{backgroundColor:theme.colors.white,borderRadius:24,minHeight:42,paddingHorizontal:16,paddingVertical:9,marginRight:8,justifyContent:'center'},
+  chipActive:{backgroundColor:theme.colors.darkTeal},
   tradeChip:{flexDirection:'row',alignItems:'center',gap:5},
   tradeMenuOverlay:{flex:1,backgroundColor:'#0C1F2426'},
   tradeMenu:{position:'absolute',backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,borderRadius:19,padding:6,...theme.shadow},
@@ -1188,7 +1184,7 @@ const S = StyleSheet.create({
   tradeMenuOptionText:{fontFamily:theme.font.heading,fontSize:13,fontWeight:'700',color:INK},
   tradeMenuHint:{fontFamily:theme.font.body,fontSize:11,color:theme.colors.muted,marginTop:2},
   tradeMenuDivider:{height:1,backgroundColor:theme.colors.line,marginHorizontal:10,marginVertical:5},
-  chipText:{color:'#5F756B',fontFamily:theme.font.heading,fontSize:11,fontWeight:'700'},
+  chipText:{color:theme.colors.darkTeal,fontFamily:theme.font.heading,fontSize:13,fontWeight:'600'},
   chipTextActive:{color:'#FFFFFF',fontWeight:'800'},
   searchExpandedArea:{paddingTop:4,paddingBottom:6},
   areaSearch:{flexDirection:'row',alignItems:'center',marginTop:8,gap:7},
@@ -1198,13 +1194,11 @@ const S = StyleSheet.create({
     justifyContent:'center',alignItems:'center',paddingHorizontal:10},
   areaButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
   areaError:{marginTop:6,color:'#A94332',fontSize:11},
-  mapArea:{flex:1,backgroundColor:'#F3F5F3',overflow:'hidden'},
+  mapArea:{flex:1,minHeight:0,marginHorizontal:16,borderRadius:26,borderWidth:1,borderColor:'#D8E2DF',backgroundColor:'#F3F5F3',overflow:'hidden'},
   webView:{flex:1,backgroundColor:'#F3F5F3'},
-  counter:{position:'absolute',top:14,left:13,borderRadius:16,minHeight:37,
-    paddingHorizontal:12,justifyContent:'center',backgroundColor:'#FFFFFFEE',
-    borderWidth:1,borderColor:'#E1E9E1',...theme.shadow},
-  counterText:{fontSize:11,color:INK,fontFamily:theme.font.heading},
-  locationLegend:{position:'absolute',top:58,left:13,borderRadius:15,minHeight:33,
+  counter:{position:'absolute',top:12,left:11,borderRadius:22,minHeight:37,maxWidth:'72%',paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:7,justifyContent:'center',backgroundColor:'#FFFFFF',...theme.shadow},
+  counterText:{fontSize:12,fontWeight:'600',color:INK,fontFamily:theme.font.heading,flexShrink:1},
+  locationLegend:{position:'absolute',top:56,left:11,borderRadius:15,minHeight:29,
     backgroundColor:'#FFFFFFEC',borderWidth:1,borderColor:'#E1E9E1',flexDirection:'row',
     alignItems:'center',paddingVertical:8,paddingHorizontal:10,maxWidth:172},
   youDot:{width:10,height:10,borderRadius:5,backgroundColor:'#34786C',
@@ -1212,7 +1206,7 @@ const S = StyleSheet.create({
   workDot:{width:10,height:10,borderRadius:5,backgroundColor:'#96A7A2',
     borderColor:'#FFFFFF',borderWidth:1.5,marginRight:7},
   legendText:{fontSize:10,fontFamily:theme.font.heading,color:INK,flexShrink:1},
-  recenterButton:{position:'absolute',top:14,right:13,width:46,height:46,
+  recenterButton:{position:'absolute',top:12,right:11,width:44,height:44,
     backgroundColor:'#FFFFFF',borderRadius:23,alignItems:'center',
     justifyContent:'center',...theme.shadow},
   recenterText:{color:INK,fontSize:13,fontWeight:'800'},
@@ -1226,12 +1220,12 @@ const S = StyleSheet.create({
     marginTop:11,minHeight:44},
   noticeActions:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
   noticeButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
-  bottomPanel:{position:'absolute',bottom:11,left:12,right:12,borderRadius:21,
-    paddingHorizontal:15,paddingTop:17,paddingBottom:11,backgroundColor:'#FFFFFF',
+  bottomPanel:{position:'absolute',bottom:8,left:8,right:8,borderRadius:24,
+    paddingHorizontal:16,paddingTop:20,paddingBottom:12,backgroundColor:'#FFFFFF',
     shadowColor:'#1A3229',shadowOpacity:.10,shadowRadius:17,
     shadowOffset:{width:0,height:5},elevation:4},
-  collapsedSheetHeader:{minHeight:47,flexDirection:'row',alignItems:'center',gap:11},
-  sheetExpandIcon:{width:36,height:36,borderRadius:18,backgroundColor:'#EDF2EE',
+  collapsedSheetHeader:{minHeight:48,flexDirection:'row',alignItems:'center',gap:11},
+  sheetExpandIcon:{width:44,height:44,borderRadius:23,backgroundColor:theme.colors.coralDark,
     alignItems:'center',justifyContent:'center'},
   storeHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   storeGlyph: { width: 44, height: 44, borderRadius: 15, backgroundColor: theme.colors.tealTint, alignItems: 'center', justifyContent: 'center' },
@@ -1245,8 +1239,8 @@ const S = StyleSheet.create({
   secondaryButton: { minHeight: 48, backgroundColor: theme.colors.soft, paddingHorizontal: 14, borderRadius: 24, justifyContent: 'center' },
   secondaryText: { color: theme.colors.ink, fontSize: 13, fontWeight: '800' },
   panelHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  panelTitle: { color: INK, fontSize: 18, fontFamily: theme.font.heading, fontWeight: theme.type.sectionWeight, letterSpacing: -0.4 },
-  panelHint: { color: theme.colors.muted, marginTop: 4, fontFamily: theme.font.body, fontSize: 11, fontWeight: '500', lineHeight: 15 },
+  panelTitle: { color: INK, fontSize: 21, fontFamily: theme.font.heading, fontWeight: theme.type.sectionWeight, letterSpacing: -0.6 },
+  panelHint: { color: theme.colors.muted, marginTop: 3, fontFamily: theme.font.body, fontSize: 12, fontWeight: '500', lineHeight: 16 },
   sheetHandle: { position: 'absolute', top: 6, width: 32, height: 4, borderRadius: 2, backgroundColor: '#D5DEDB', alignSelf: 'center' },
   nearbyScroll: { flexGrow: 0 },
   nearbyRow: { paddingTop: 10, paddingBottom: 1 },

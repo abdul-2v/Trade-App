@@ -13,7 +13,11 @@ assert(mainHome.includes('WorkAreaMapPreview')&&mainHome.includes('changeAvailab
 assert(mainHome.includes('setShowHomeExtras(true)')&&moreHome.includes('setShowHomeExtras(false)'));
 assert(mainHome.includes('incomingOffers.length')&&moreHome.includes('setOffersRefreshKey'),'Urgent matches and refresh remain accessible');
 assert(mainHome.includes("openJobs('offers', 'all')")&&mainHome.includes("openJobs('offers', 'urgent')")&&mainHome.includes("openJobs('offers', 'flexible')")&&mainHome.includes("openJobs('active', 'all')")&&mainHome.includes("navigate('tradeMap')"));
-assert(a.includes("refinedHomePage:{paddingHorizontal:16,paddingTop:20,paddingBottom:20,flexGrow:1,justifyContent:'space-between'}"));
+assert(a.includes("refinedHomePage:{paddingHorizontal:16,paddingTop:10,paddingBottom:10,flexGrow:1,gap:10,justifyContent:'space-between'}"));
+assert(mainHome.includes('styles.referenceAvailabilityStrip')&&mainHome.includes('styles.premiumAvailabilityButton,styles.referenceAvailabilityButton'),'Keep existing availability button in status strip');
+assert(mainHome.includes('styles.referenceHomeQuickGrid')&&mainHome.includes('styles.referenceActiveJobs')&&mainHome.includes('onPress={openActivity}'),'Home shortcuts, active jobs and notification action must be present');
+assert(mainHome.indexOf('styles.referenceHomeMapCard')<mainHome.indexOf('Find your next job')&&mainHome.indexOf('styles.referenceHomeQuickGrid')<mainHome.indexOf('styles.referenceActiveJobs'),'Reference home layout order');
+assert(mainHome.includes("navigate('tradeRoutes')"),'Route jobs shortcut opens journey tools');
 assert(home.includes('homeViewport||680')&&home.includes('homeMapHeight'),'Map size follows actual safe-area height');
 assert(tools.includes('groups.map')&&tools.includes('selected.tools.slice')&&tools.includes('styles.tradeToolsTileGrid')&&tools.includes('styles.tradeToolsTileWide')&&tools.includes('index===groups.length-1')&&tools.includes('onViewport={setViewport}'));for(const title of ['Quotes & finance','Jobs & scheduling','Documents & reports','Materials & suppliers','Customers & team','New invoice','New booking','New quote','Upload file'])assert(tools.includes(title));
 assert.equal((tools.match(/\{(?:route|feature):'/g)||[]).length,25);

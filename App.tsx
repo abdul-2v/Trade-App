@@ -1064,7 +1064,7 @@ function TradarrApp() {
       staffAccess={session?.user.app_metadata?.tradarr_staff===true}
       onTradeProfileActivated={()=>setAccountType('tradesperson')}
       signOut={() => signOutFromTradarr()} />;
-    return <TradeHomeScreen {...tradeProps} />;
+    return <TradeHomeScreen {...tradeProps} openActivity={()=>{setNativeActivity(true);navigateTrade('tradeMessages');}} />;
   }
 
   if (customerScreen === 'map') {
@@ -6133,6 +6133,8 @@ function TradeShell({
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
+  const {width:tabWidth,fontScale:tabFontScale}=useWindowDimensions();
+  const compactTabs=tabWidth<365||tabFontScale>1.25;
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'tradeHome' as TradeScreen },
     { label: 'Jobs', Icon: BriefcaseBusiness, route: 'tradeJobs' as TradeScreen },
@@ -6142,29 +6144,25 @@ function TradeShell({
     { label: 'Profile', Icon: UserRound, route: 'tradeProfile' as TradeScreen },
   ];
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.white }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.proBackground }}>
       <StatusBar barStyle="dark-content" />
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
       <View style={styles.premiumTabBar}>
         {items.map(({ label, Icon, route }) => {
-          const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradePro'].includes(current));
+          const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeNext'].includes(current));
           return (
             <MotionPressable
               key={route}
               onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}}
               pressScale={0.985}
               disableFlash
-              style={styles.premiumTab}
+              style={[styles.premiumTab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded]}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
             >
-              <View style={styles.premiumTabIcon}>
-                <NavPill active={active} background={theme.colors.darkTeal}>
-                  <Icon size={23} strokeWidth={2} color={active ? theme.colors.white : theme.colors.muted} />
-                </NavPill>
-              </View>
-              <Text style={[styles.premiumTabLabel, active && styles.premiumTabLabelActive]}>{label}</Text>
+              <Icon size={22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
+              {active&&!compactTabs?<Text numberOfLines={1} style={styles.referenceTabLabel}>{label}</Text>:null}
             </MotionPressable>
           );
         })}
@@ -6366,11 +6364,13 @@ function TradeHomeScreen({
   navigate,
   switchToCustomer,
   openJobs,
+  openActivity,
 }: {
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
   openJobs: (view: TradeJobsEntry['view'], filter?: TradeJobsEntry['filter']) => void;
+  openActivity:()=>void;
 }) {
   const [available, setAvailable] = useState(false);
   const [duration, setDuration] = useState('2 hours');
@@ -6385,7 +6385,7 @@ function TradeHomeScreen({
   const [homeViewport,setHomeViewport]=useState(0);
   const [showHomeExtras,setShowHomeExtras]=useState(false);
   const shortHome=homeViewport>0&&homeViewport<630;
-  const homeMapHeight=Math.min(270,Math.max(158,Math.round((homeViewport||680)*.32)));
+  const homeMapHeight=Math.min(270,Math.max(145,Math.round((homeViewport||680)*(shortHome ? .28 : .32))));
   const stackHomeChoices=homeWidth<345||homeFontScale>1.25;
   const [offersRefreshKey, setOffersRefreshKey] = useState(0);
   const [activeJobCount, setActiveJobCount] = useState<number | null>(null);
@@ -6763,122 +6763,99 @@ function TradeHomeScreen({
     <TradeShell current="tradeHome" navigate={navigate} onTabReselect={()=>{setShowHomeMore(false);setShowHomeExtras(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false)}}>
       <CompactDashboardFrame onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage]}>
         <View style={[styles.premiumTopRow,styles.refinedHomeHeader]}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.premiumEyebrow}>Good {greetingSecond.toLowerCase()}</Text>
-            <Text style={styles.premiumPageTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{firstName}</Text>
-          </View>
-          <MotionPressable style={styles.premiumHeaderAvatar} onPress={() => navigate('tradeProfile')}
+          <MotionPressable style={[styles.premiumHeaderAvatar,styles.referenceHomeAvatar]} onPress={() => navigate('tradeProfile')}
             accessibilityRole="button" accessibilityLabel="Open your profile">
             {profileAvatar
               ? <Image source={{ uri: profileAvatar }} style={styles.premiumHeaderAvatarImage} />
               : <Text style={styles.premiumHeaderAvatarText}>{(profileName || firstName || 'T').charAt(0).toUpperCase()}</Text>}
           </MotionPressable>
-        </View>
-
-        <View style={[styles.premiumHomeMap,styles.refinedHomeMap,{height:homeFontScale>1.25?Math.max(225,homeMapHeight):homeMapHeight}]}>
-          <View style={styles.premiumMapPreview} pointerEvents="none">
-            <WorkAreaMapPreview
-              latitude={previewArea?.latitude ?? 52.6369}
-              longitude={previewArea?.longitude ?? -1.1398}
-              showPin={Boolean(previewArea)}
-              trade={profileTrade}
-            />
-          </View>
-          <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
-            accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
-          <View style={[styles.premiumMapStatus,styles.refinedHomeMapStatus]}>
-            <StatusSwap value={available}>
-              <LiveStatusDot online={available} style={styles.premiumOnlineDot} />
-              <Text style={styles.premiumMapStatusText}>
-                {available ? 'Online · receiving offers' : 'Offline · go online for work'}
-              </Text>
-            </StatusSwap>
-          </View>
-          <MotionPressable style={[styles.premiumMapLocate,styles.refinedHomeMapLocate]} onPress={() => navigate('tradeMap')}
-            accessibilityRole="button" accessibilityLabel="Find your location on the map">
-            <Crosshair size={21} color={theme.colors.white} strokeWidth={2} />
-          </MotionPressable>
-          <MotionPressable style={[styles.premiumAvailabilityButton,styles.refinedHomeAvailability]}
-            onPress={() => changeAvailable(!available)}
-            disabled={savingAvailability}
-            accessibilityRole="button" accessibilityLabel={available ? 'Go offline' : 'Go online'}>
-            {savingAvailability ? <ActivityIndicator color={theme.colors.darkTeal} /> : (
-              <StatusSwap value={available}>
-                <Power size={20} strokeWidth={2.2} color={theme.colors.darkTeal} />
-                <Text style={styles.premiumAvailabilityText}>{available ? 'Go offline' : 'Go online'}</Text>
-              </StatusSwap>
-            )}
-          </MotionPressable>
-        </View>
-
-        <View style={[styles.tradeDiscoverIntro,styles.refinedHomeIntro]}>
           <View style={{flex:1,minWidth:0}}>
-            <Text style={styles.tradeDiscoverTitle}>Find your next job</Text>
+            <Text style={styles.referenceGreeting}>Good {greetingSecond.toLowerCase()}</Text>
+            <Text style={styles.referenceHomeName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{firstName}</Text>
           </View>
+          <MotionPressable style={styles.referenceHomeBell} onPress={openActivity} accessibilityRole="button" accessibilityLabel="Open notifications">
+            <Bell size={23} strokeWidth={1.9} color={theme.colors.ink}/>
+          </MotionPressable>
+        </View>
+
+        <View style={styles.referenceHomeMapCard}>
+          <View style={[styles.referenceHomeMapCanvas,{height:homeFontScale>1.25?Math.max(180,homeMapHeight):homeMapHeight}]}>
+            <View style={styles.premiumMapPreview} pointerEvents="none">
+              <WorkAreaMapPreview
+                latitude={previewArea?.latitude ?? 52.6369}
+                longitude={previewArea?.longitude ?? -1.1398}
+                showPin={Boolean(previewArea)}
+                trade={profileTrade}
+              />
+            </View>
+            <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
+              accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
+            <View pointerEvents="none" style={[styles.referenceMapStatus,available&&styles.referenceMapStatusOnline]}>
+              <LiveStatusDot online={available} style={styles.premiumOnlineDot}/>
+              <Text style={[styles.referenceMapStatusText,available&&{color:theme.colors.ink}]}>{available?'Online · receiving offers':'Offline'}</Text>
+            </View>
+            <MotionPressable style={styles.referenceMapLocate} onPress={() => navigate('tradeMap')}
+              accessibilityRole="button" accessibilityLabel="Find your location on the map">
+              <Crosshair size={21} color={theme.colors.ink} strokeWidth={2}/>
+            </MotionPressable>
+          </View>
+          <View style={[styles.referenceAvailabilityStrip,stackHomeChoices&&{flexWrap:'wrap'}]}>
+            <View style={{flex:1,minWidth:stackHomeChoices?145:0}}>
+              <Text style={styles.referenceAvailabilityTitle}>{available?"You're online":"You're offline"}</Text>
+              <Text style={styles.referenceAvailabilityHint}>{available?'New offers will pop up here':'Go online to get job offers'}</Text>
+            </View>
+            <MotionPressable style={[styles.premiumAvailabilityButton,styles.referenceAvailabilityButton,stackHomeChoices&&{width:'100%'}]}
+              onPress={() => changeAvailable(!available)}
+              disabled={savingAvailability}
+              accessibilityRole="button" accessibilityLabel={available ? 'Go offline' : 'Go online'}>
+              {savingAvailability ? <ActivityIndicator color={theme.colors.darkTeal} /> : (
+                <StatusSwap value={available}>
+                  <Power size={20} strokeWidth={2.2} color={theme.colors.darkTeal} />
+                  <Text style={styles.premiumAvailabilityText}>{available ? 'Go offline' : 'Go online'}</Text>
+                </StatusSwap>
+              )}
+            </MotionPressable>
+          </View>
+        </View>
+
+        <View style={[styles.tradeDiscoverIntro,styles.referenceHomeIntro]}>
+          <Text style={[styles.tradeDiscoverTitle,{flex:1}]}>Find your next job</Text>
           <MotionPressable style={styles.refinedHomeMoreButton} onPress={()=>setShowHomeExtras(true)}
             accessibilityRole="button" accessibilityLabel="More business tools, opportunities and work preferences">
             <Text style={styles.refinedHomeMoreText}>More</Text><ChevronRight size={15} color={theme.colors.teal}/>
           </MotionPressable>
         </View>
-        <FadeSlideIn delay={80}>
-        <MotionPressable style={[styles.tradeDiscoverMain,styles.refinedHomeMain]} onPress={() => openJobs('offers', 'all')}
+        <MotionPressable style={[styles.tradeDiscoverMain,styles.referenceJobOffer]} onPress={() => openJobs('offers', 'all')}
           accessibilityRole="button" accessibilityLabel="View all matched job offers">
-          <View style={[styles.tradeDiscoverMainIcon,styles.refinedHomeMainIcon]}><Search size={23} color={theme.colors.white} strokeWidth={2.2} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.tradeDiscoverMainTitle}>View job offers</Text>
-            <Text style={styles.tradeDiscoverMainSub}>Review work matched to your trade and area</Text>
+          <View style={styles.referenceOfferGlyph}><Search size={23} color={theme.colors.white} strokeWidth={2.2}/></View>
+          <View style={{flex:1,minWidth:0}}>
+            <Text style={styles.referenceOfferTitle}>View job offers</Text>
+            <Text style={styles.referenceOfferHint}>Matched to your trade and area</Text>
           </View>
-          <ArrowRight size={20} color={theme.colors.white} strokeWidth={2.4} />
+          <View style={styles.referenceOfferArrow}><ArrowRight size={20} color={theme.colors.white} strokeWidth={2.4}/></View>
         </MotionPressable>
-        <View style={[styles.tradeDiscoverChoices,styles.refinedHomeChoices,stackHomeChoices&&{flexDirection:'column'}]}>
-          <MotionPressable style={[styles.tradeDiscoverChoice,styles.refinedHomeChoice,shortHome&&styles.refinedHomeChoiceShort]} onPress={() => openJobs('offers', 'urgent')}
-            accessibilityRole="button" accessibilityLabel="View urgent nearby call-out offers">
-            <View style={[styles.tradeDiscoverChoiceIcon,{width:35,height:35,borderRadius:12,backgroundColor:theme.colors.coralTint}]}>
-              <Zap size={23} color={theme.colors.coralDark} strokeWidth={2.2}/>
-            </View>
-            <View style={{minWidth:0,flex:1}}>
-              <Text style={styles.tradeDiscoverChoiceTitle}>Urgent call-outs</Text>
-              <Text style={styles.tradeDiscoverChoiceSub}>{incomingOffers.length?incomingOffers.length+' ready to review':'Quick response'}</Text>
-            </View>
-            {homeWidth>=365&&homeFontScale<=1.15?<ChevronRight size={14} color={theme.colors.teal}/>:null}
-          </MotionPressable>
-          <MotionPressable style={[styles.tradeDiscoverChoice,styles.refinedHomeChoice,shortHome&&styles.refinedHomeChoiceShort]} onPress={() => openJobs('offers', 'flexible')}
-            accessibilityRole="button" accessibilityLabel="View scheduled and route-based job offers">
-            <View style={[styles.tradeDiscoverChoiceIcon,{width:35,height:35,borderRadius:12,backgroundColor:theme.colors.tealTint}]}>
-              <Route size={23} color={theme.colors.teal} strokeWidth={2.2}/>
-            </View>
-            <View style={{minWidth:0,flex:1}}>
-              <Text style={styles.tradeDiscoverChoiceTitle}>Flexible jobs</Text>
-              <Text style={styles.tradeDiscoverChoiceSub}>Bookings & route work</Text>
-            </View>
-            {homeWidth>=365&&homeFontScale<=1.15?<ChevronRight size={14} color={theme.colors.teal}/>:null}
-          </MotionPressable>
-        </View>
-        </FadeSlideIn>
 
-        <View style={[styles.premiumShortcuts,styles.refinedHomeShortcuts,stackHomeChoices&&{flexDirection:'column'}]}>
-          <MotionPressable style={[styles.premiumShortcut,styles.refinedHomeShortcut,shortHome&&styles.refinedHomeShortcutShort]} onPress={() => openJobs('active', 'all')}
-            accessibilityRole="button" accessibilityLabel="View accepted active jobs">
-            <View style={[styles.premiumShortcutIcon, { width:38,height:38,borderRadius:12,marginBottom:7,backgroundColor: theme.colors.tealTint }]}>
-              <BriefcaseBusiness size={22} strokeWidth={2} color={theme.colors.teal} />
+        <View style={[styles.referenceHomeQuickGrid,stackHomeChoices&&{flexWrap:'wrap'}]}>
+          {([
+            {label:'Urgent call-outs',Icon:Zap,orange:true,hint:incomingOffers.length?incomingOffers.length+' ready to review':'View urgent nearby call-out offers',action:()=>openJobs('offers', 'urgent')},
+            {label:'Flexible jobs',Icon:CalendarDays,orange:false,hint:'View scheduled and flexible job offers',action:()=>openJobs('offers', 'flexible')},
+            {label:'Route jobs',Icon:Route,orange:false,hint:'Open On My Way and Street Run',action:()=>navigate('tradeRoutes')},
+            {label:'Merchants nearby',Icon:MapPin,orange:true,hint:'Find nearby trade suppliers',action:()=>navigate('tradeMap')},
+          ]).map(({label,Icon,orange,hint,action})=><MotionPressable key={label}
+            style={[styles.referenceHomeQuickTile,shortHome&&{minHeight:87,paddingVertical:8},stackHomeChoices&&{flexBasis:'46%'}]}
+            onPress={action} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}>
+            <View style={[styles.referenceQuickGlyph,orange&&{backgroundColor:theme.colors.coralTint}]}>
+              <Icon size={22} strokeWidth={2} color={orange?theme.colors.coralDark:theme.colors.darkTeal}/>
             </View>
-            <View style={styles.refinedHomeShortcutBody}><Text style={styles.premiumShortcutTitle}>Active jobs</Text><Text style={styles.premiumShortcutSub}>{activeJobCount === null ? 'Your jobs' : activeJobCount + ' active'}</Text></View>
-          </MotionPressable>
-          <MotionPressable style={[styles.premiumShortcut,styles.refinedHomeShortcut,shortHome&&styles.refinedHomeShortcutShort]} onPress={() => navigate('tradeMap')}
-            accessibilityRole="button" accessibilityLabel="Find merchants">
-            <View style={[styles.premiumShortcutIcon, { width:38,height:38,borderRadius:12,marginBottom:7,backgroundColor: theme.colors.coralTint }]}>
-              <MapPin size={22} strokeWidth={2} color={theme.colors.coralDark} />
-            </View>
-            <View style={styles.refinedHomeShortcutBody}><Text style={styles.premiumShortcutTitle}>Merchants</Text><Text style={styles.premiumShortcutSub}>Find supplies nearby</Text></View>
-          </MotionPressable>
-          <MotionPressable style={[styles.premiumShortcut,styles.refinedHomeShortcut,shortHome&&styles.refinedHomeShortcutShort]} onPress={() => openJobs('offers', 'flexible')}
-            accessibilityRole="button" accessibilityLabel="View On My Way and Street Run job offers">
-            <View style={[styles.premiumShortcutIcon, { width:38,height:38,borderRadius:12,marginBottom:7,backgroundColor: '#E8EDF3' }]}>
-              <Route size={22} strokeWidth={2} color="#365875" />
-            </View>
-            <View style={styles.refinedHomeShortcutBody}><Text style={styles.premiumShortcutTitle}>Route jobs</Text><Text style={styles.premiumShortcutSub}>On My Way & Street Run</Text></View>
-          </MotionPressable>
+            <Text style={styles.referenceQuickLabel}>{label}</Text>
+          </MotionPressable>)}
         </View>
+
+        <MotionPressable style={styles.referenceActiveJobs} onPress={()=>openJobs('active', 'all')} accessibilityRole="button" accessibilityLabel="View accepted active jobs">
+          <View style={styles.referenceActiveGlyph}><BriefcaseBusiness size={21} strokeWidth={2} color={theme.colors.darkTeal}/></View>
+          <Text style={styles.referenceActiveTitle}>Active jobs</Text>
+          <View style={styles.referenceActiveCount}><Text style={styles.referenceActiveCountText}>{activeJobCount===null?'View jobs':activeJobCount+' active'}</Text></View>
+        </MotionPressable>
 
       </CompactDashboardFrame>
       <Modal visible={showHomeExtras} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowHomeExtras(false)}>
@@ -8293,8 +8270,8 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
   return (
     <TradeShell current="tradeMap" navigate={navigate} onTabReselect={()=>setView('merchants')}>
-      <View style={{flexDirection:'row',gap:8,paddingHorizontal:15,paddingVertical:6,backgroundColor:theme.colors.proBackground}}>
-       {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={{flex:1,padding:11,borderRadius:13,backgroundColor:view===v?theme.colors.darkTeal:theme.colors.white}}><Text style={{fontWeight:'700',textAlign:'center',color:view===v?theme.colors.white:theme.colors.ink}}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
+      <View style={styles.referenceMapSegment}>
+       {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
       {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>}
     </TradeShell>
@@ -11286,8 +11263,15 @@ const styles = StyleSheet.create({
   tradeToolsRowTitle: { fontSize: 15, fontWeight: '800', color: theme.colors.ink },
   tradeToolsRowDesc: { fontSize: 12, lineHeight: 18, color: theme.colors.muted, marginTop: 4 },
   tradeToolsFooter: { fontSize: 11, color: theme.colors.muted, lineHeight: 17, marginTop: 22, marginHorizontal: 3 },
-  premiumTabBar: { height: 78, backgroundColor: theme.colors.white, borderTopWidth: 0, flexDirection: 'row', paddingHorizontal: 7, paddingTop: 6, paddingBottom: 4 },
-  premiumTab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  premiumTabBar: { height: 64, marginHorizontal:12,marginTop:7,marginBottom:6,borderRadius:34,backgroundColor: theme.colors.darkTeal,flexDirection:'row',padding:6,alignItems:'center',gap:2,shadowColor:theme.colors.ink,shadowOffset:{width:0,height:5},shadowOpacity:.15,shadowRadius:10,elevation:5 },
+  premiumTab: { flex:1,minWidth:36,height:50,borderRadius:26,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5 },
+  referenceTabActive:{backgroundColor:theme.colors.white},
+  referenceTabExpanded:{flex:2.12},
+  referenceTabLabel:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:12,fontWeight:'700',flexShrink:1},
+  referenceMapSegment:{flexDirection:'row',marginHorizontal:16,marginTop:8,marginBottom:6,padding:4,gap:4,borderRadius:28,backgroundColor:theme.colors.tealTint},
+  referenceMapSegmentItem:{flex:1,minHeight:40,paddingVertical:8,paddingHorizontal:5,borderRadius:23,alignItems:'center',justifyContent:'center'},
+  referenceMapSegmentActive:{backgroundColor:theme.colors.darkTeal},
+  referenceMapSegmentText:{fontSize:14,fontWeight:'700',color:theme.colors.darkTeal,textAlign:'center'},
   premiumTabIcon: { width: 43, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 19 },
   premiumTabIconActive: { backgroundColor: theme.colors.darkTeal },
   premiumTabLabel: { marginTop: 3, color: theme.colors.muted, fontSize: 10.5, fontWeight: '500' },
@@ -11297,9 +11281,38 @@ const styles = StyleSheet.create({
   // Compact tradesperson dashboard overrides. Existing detail screens keep their original styles.
   // Map-led Home: the main six actions fit the measured safe-area viewport.
   // Secondary controls live in a separate sheet, not additional dashboard rows.
-  refinedHomePage:{paddingHorizontal:16,paddingTop:20,paddingBottom:20,flexGrow:1,justifyContent:'space-between'},
-  refinedHomeShortPage:{paddingTop:12,paddingBottom:12},
-  refinedHomeHeader:{marginBottom:8,gap:9},
+  refinedHomePage:{paddingHorizontal:16,paddingTop:10,paddingBottom:10,flexGrow:1,gap:10,justifyContent:'space-between'},
+  refinedHomeShortPage:{paddingTop:7,paddingBottom:7,gap:7},
+  refinedHomeHeader:{marginBottom:0,gap:10},
+  referenceHomeAvatar:{width:54,height:54,borderWidth:2,borderColor:theme.colors.white,overflow:'hidden',backgroundColor:'#2C494F'},
+  referenceGreeting:{fontSize:13,fontFamily:theme.font.body,color:theme.colors.muted,marginBottom:1},
+  referenceHomeName:{fontFamily:theme.font.editorial,fontSize:27,lineHeight:31,letterSpacing:-.8,fontWeight:'800',color:theme.colors.ink},
+  referenceHomeBell:{width:46,height:46,borderRadius:24,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
+  referenceHomeMapCard:{borderRadius:27,overflow:'hidden',backgroundColor:theme.colors.darkTeal},
+  referenceHomeMapCanvas:{position:'relative',overflow:'hidden',backgroundColor:theme.colors.tealTint},
+  referenceMapStatus:{position:'absolute',top:12,left:12,maxWidth:'76%',minHeight:36,paddingHorizontal:12,borderRadius:22,flexDirection:'row',alignItems:'center',gap:7,backgroundColor:'#243D43'},
+  referenceMapStatusOnline:{backgroundColor:theme.colors.white},
+  referenceMapStatusText:{color:theme.colors.white,fontSize:12,fontWeight:'700',flexShrink:1},
+  referenceMapLocate:{position:'absolute',top:12,right:12,width:44,height:44,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
+  referenceAvailabilityStrip:{minHeight:76,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:15,paddingVertical:10,backgroundColor:theme.colors.darkTeal},
+  referenceAvailabilityTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
+  referenceAvailabilityHint:{fontSize:12,lineHeight:16,color:'#D3E3E1',marginTop:3},
+  referenceAvailabilityButton:{position:'relative',bottom:undefined,left:undefined,right:undefined,minWidth:132,paddingHorizontal:15},
+  referenceHomeIntro:{alignItems:'center',marginTop:0,marginBottom:0,gap:6},
+  referenceJobOffer:{minHeight:70,borderRadius:21,paddingHorizontal:12,paddingVertical:10,gap:10,marginBottom:0},
+  referenceOfferGlyph:{width:44,height:44,borderRadius:14,backgroundColor:'#2C494F',alignItems:'center',justifyContent:'center'},
+  referenceOfferTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
+  referenceOfferHint:{fontSize:12,color:'#D3E3E1',marginTop:2,lineHeight:16},
+  referenceOfferArrow:{width:36,height:36,borderRadius:19,backgroundColor:theme.colors.coralDark,alignItems:'center',justifyContent:'center'},
+  referenceHomeQuickGrid:{flexDirection:'row',gap:9},
+  referenceHomeQuickTile:{flex:1,minWidth:0,minHeight:103,paddingHorizontal:5,paddingVertical:10,borderRadius:20,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',gap:7},
+  referenceQuickGlyph:{width:42,height:42,borderRadius:13,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
+  referenceQuickLabel:{fontFamily:theme.font.heading,fontSize:12,lineHeight:16,fontWeight:'700',color:theme.colors.ink,textAlign:'center'},
+  referenceActiveJobs:{minHeight:57,borderRadius:21,backgroundColor:theme.colors.tealTint,padding:8,flexDirection:'row',alignItems:'center',gap:11},
+  referenceActiveGlyph:{width:40,height:40,borderRadius:13,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
+  referenceActiveTitle:{flex:1,minWidth:0,fontSize:16,fontWeight:'800',color:theme.colors.ink},
+  referenceActiveCount:{paddingHorizontal:12,paddingVertical:7,borderRadius:20,backgroundColor:theme.colors.white},
+  referenceActiveCountText:{fontSize:12,color:theme.colors.ink,fontWeight:'600'},
   refinedHomeMap:{borderRadius:26,marginBottom:0},
   refinedHomeMapStatus:{top:12,left:12,right:68,minHeight:40,paddingHorizontal:11},
   refinedHomeMapLocate:{top:12,right:12},
