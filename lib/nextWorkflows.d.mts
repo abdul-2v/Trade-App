@@ -12,3 +12,4 @@ export function quoteComparison(proposals:R[],selectedId:string):Array<R>;
 export function basketComparison(items:R[],observations:R[]):Array<{merchant:string;total:number;priced:number;missing:string[];complete:boolean}>;
 export function invoiceFromDictation(text:string):{description:string;lines:Array<{kind:'labour'|'material'|'other';description:string;quantity:number;unit:string;unit_price:number}>;warnings:string[]};
 export function accountingCSV(invoices:R[],costs:R[],from:string,to:string):string;
+export function calendarICS(appointments:R[],now?:Date):string;
