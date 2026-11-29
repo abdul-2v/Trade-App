@@ -349,7 +349,6 @@ html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#F3F5F
 .you-pin:before,.you-pin:after{content:"";position:absolute;inset:-5px;border:2px solid #E0704C;border-radius:50%;pointer-events:none;animation:sonar 2.6s ease-out infinite}
 .you-pin:after{animation-delay:1.3s}
 
-body.map-hidden *,body.map-hidden *:before,body.map-hidden *:after{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){.pin,.cluster,.you-pin:before,.you-pin:after,#shop-sweep,.pin.is-selected:after,.focus-halo,.focus-halo:after,.merchant-distance-line{animation:none!important}.pin{transition:none!important}}
 </style></head><body><div id="map"></div><div id="shop-sweep"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -368,8 +367,7 @@ map.attributionControl.setPrefix('');
 map.attributionControl.addAttribution('© OpenStreetMap contributors · OpenFreeMap');
 var layer=L.layerGroup().addTo(map);
 var activeShops=new Map();
-var shops=[],selectedShopId=null,lastViewportCount=-1,drawFrame=null,lastArea=null,lastLocationPayload='';
-function scheduleDraw(){if(document.body.classList.contains('map-hidden')||drawFrame!==null)return;drawFrame=requestAnimationFrame(function(){drawFrame=null;draw();});}
+var shops=[],selectedShopId=null,lastViewportCount=-1;
 function playShopSweep(){
  var el=document.getElementById('shop-sweep');
  if(!el||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -394,7 +392,6 @@ function refreshShopLine(){
  }).addTo(map);
 }
 window.updateLocations=function(points){
-  var payload=JSON.stringify(points);if(payload===lastLocationPayload)return;lastLocationPayload=payload;
   removeFeature(userMarker);removeFeature(userLabelMarker);removeFeature(workMarker);removeFeature(accuracyArea);
   userMarker=null;userLabelMarker=null;workMarker=null;accuracyArea=null;
   var current=points&&points.current, work=points&&points.workArea;
@@ -424,16 +421,10 @@ window.updateLocations=function(points){
   refreshShopLine();
 };
 window.centerOnMe=function(){
-  if(userPoint){map.stop();map.flyTo([userPoint.lat,userPoint.lng],Math.max(14,map.getZoom()),{duration:reducedMotion.matches?0:.45,easeLinearity:.22});}
+  if(userPoint)map.flyTo([userPoint.lat,userPoint.lng],Math.max(14,map.getZoom()),{duration:.67,easeLinearity:.22});
 };
 window.moveMapArea=function(lat,lng){
-  if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
-  var next=[lat,lng];if(lastArea&&map.distance(lastArea,next)<2)return;
-  var initial=lastArea===null;lastArea=next;
-  if(map.distance(map.getCenter(),next)<2)return;
-  map.stop();
-  if(initial||reducedMotion.matches)map.setView(next,Math.max(12.6,map.getZoom()),{animate:false});
-  else map.flyTo(next,Math.max(12.6,map.getZoom()),{duration:.45,easeLinearity:.22});
+  if(Number.isFinite(lat)&&Number.isFinite(lng))map.flyTo([lat,lng],Math.max(12.6,map.getZoom()),{duration:.72,easeLinearity:.22});
 };
 window.clearShopLine=function(){
   stopFocusAnimation();
@@ -502,9 +493,7 @@ function draw(){
  }
 }
 window.showSuppliers=function(list){
-  var next=Array.isArray(list)?list:[];
-  if(JSON.stringify(next)===JSON.stringify(shops))return;
-  shops=next;scheduleDraw();refreshShopLine();
+  shops=Array.isArray(list)?list:[];draw();refreshShopLine();playShopSweep();
 };
 window.focusSupplier=function(lat,lng){
   window.clearShopLine();
@@ -520,6 +509,7 @@ window.focusSupplier=function(lat,lng){
     // Keep the focus ring beneath the actual supplier pin.
     interactive:false,zIndexOffset:-80
   }).addTo(map);
+  playShopSweep();
   // The previous flyToBounds zoomed OUT to fit the user's location, which
   // clustered or hid the selected supplier behind the lower info panel.
   // Keep the selected shop as the camera's focal point, at a zoom that
@@ -534,25 +524,16 @@ window.focusSupplier=function(lat,lng){
   // route. No artificial moving straight-line dot to imply live journey data.
   map.stop();
   map.flyTo(cameraCentre,focusZoom,
-    {duration:reducedMotion.matches?0:.45,easeLinearity:.22});
+    {duration:reducedMotion.matches?0:.70,easeLinearity:.22});
 };
-window.setMapVisible=function(visible){
-  document.body.classList.toggle('map-hidden',!visible);
-  if(!visible){map.stop();if(drawFrame!==null){cancelAnimationFrame(drawFrame);drawFrame=null;}}
-  else{map.invalidateSize({pan:false,debounceMoveend:true});scheduleDraw();}
-};
-map.on('moveend zoomend resize',scheduleDraw);
-map.whenReady(function(){if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({type:'map_ready'}));});
+map.on('moveend zoomend resize',draw);
 </script></body></html>`;
 }
 
-export default function TradeSuppliersMap({active:screenActive=true}:{active?:boolean}={}) {
+export default function TradeSuppliersMap() {
   const mapRef = useRef<any>(null);
-  const [mapReady,setMapReady]=useState(false);
   const [centre, setCentre] = useState<Coordinates>(LEICESTER);
   const [positionReady, setPositionReady] = useState(false);
-  const locatedOnce=useRef(false);
-  const lastSearchKey=useRef('');
   const [positionName, setPositionName] = useState('Finding your position…');
   const [gpsPosition, setGpsPosition] = useState<Coordinates | null>(null);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
@@ -634,11 +615,9 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
   };
 
   useEffect(() => {
-    if(!screenActive)return;
     let active = true;
     let watch: Location.LocationSubscription | null = null;
-    const firstVisit=!locatedOnce.current;
-    let queryOrigin = centre;
+    let queryOrigin = LEICESTER;
 
     const onPosition = (position: Location.LocationObject, changeMapArea: boolean) => {
       if (!active) return;
@@ -680,10 +659,9 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
       }
 
       if (!active) return;
-      if(firstVisit&&!manualAreaActive.current){
-        queryOrigin=area;setCentre(area);setPositionName(label);
-      }
-      locatedOnce.current=true;
+      queryOrigin = area;
+      setCentre(area);
+      setPositionName(label);
       setPositionReady(true);
 
       try {
@@ -691,14 +669,13 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
         if (!permission.granted) permission = await Location.requestForegroundPermissionsAsync();
         if (!active) return;
         if (!permission.granted) {
-          setGpsPosition(null);setGpsAccuracy(null);setGpsState('disabled');
-          if(!manualAreaActive.current&&haversine(centre,area)>0.1){setCentre(area);setPositionName(label);}
+          setGpsState('disabled');
           return;
         }
 
         const fix = await getFreshDeviceLocation();
         if (!active) return;
-        if (fix) onPosition(fix, firstVisit);
+        if (fix) onPosition(fix, true);
         else setGpsState('unavailable');
 
         const subscription = await Location.watchPositionAsync(
@@ -717,18 +694,17 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
       active = false;
       watch?.remove();
     };
-  }, [screenActive]);
+  }, []);
 
   useEffect(() => {
-    if (!positionReady||!screenActive) return;
+    if (!positionReady) return;
     let active = true;
     const nearbyDirectory = localDirectorySuppliers(centre, radius);
 
     // Show the bundled directory immediately; live results enrich it when available.
-    const searchKey=[centre.latitude,centre.longitude,radius,refreshIndex].join(':');
-    const sameSearch=lastSearchKey.current===searchKey;
-    lastSearchKey.current=searchKey;
-    if(!sameSearch){setShops(nearbyDirectory);setSelected(null);setLoading(nearbyDirectory.length===0);}
+    setShops(nearbyDirectory);
+    setSelected(null);
+    setLoading(nearbyDirectory.length === 0);
     setProblem(null);
     setSourceNote(nearbyDirectory.length
       ? 'Directory locations shown · checking latest map records…'
@@ -760,7 +736,7 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
       });
 
     return () => { active = false; };
-  }, [screenActive,positionReady, centre.latitude, centre.longitude, radius, refreshIndex]);
+  }, [positionReady, centre.latitude, centre.longitude, radius, refreshIndex]);
 
   // When location permission is granted, distances and the dashed line both
   // start at the user's device, even when browsing merchants near a postcode.
@@ -792,7 +768,7 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
     mapRef.current?.injectJavaScript('if(window.showSuppliers){window.showSuppliers(' + encoded + ')};true;');
   };
 
-  useEffect(()=>{if(mapReady)sendToMap();}, [mapReady,mapVisible]);
+  useEffect(sendToMap, [mapVisible]);
 
   const sendPositionToMap = () => {
     const payload = {
@@ -809,8 +785,8 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
       'if(window.updateLocations){window.updateLocations(' + JSON.stringify(payload) + ')};true;'
     );
   };
-  useEffect(()=>{if(mapReady)sendPositionToMap();}, [
-    mapReady,gpsPosition?.latitude, gpsPosition?.longitude, gpsAccuracy,
+  useEffect(sendPositionToMap, [
+    gpsPosition?.latitude, gpsPosition?.longitude, gpsAccuracy,
     savedWorkArea?.latitude, savedWorkArea?.longitude,
     manualArea?.latitude, manualArea?.longitude, centre.latitude, centre.longitude,
   ]);
@@ -818,13 +794,12 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
   // Keep the merchant canvas and camera mounted when GPS finds a better position.
   const mapHtml=useMemo(()=>createMapHtml(centre),[]);
   const mapSource=useRef<{html:string}>({html:mapHtml});
-  useEffect(()=>{if(mapReady)mapRef.current?.injectJavaScript('if(window.setMapVisible){window.setMapVisible('+screenActive+')}true;');},[mapReady,screenActive]);
   useEffect(()=>{
-    if(!mapReady||!positionReady)return;
+    if(!positionReady)return;
     mapRef.current?.injectJavaScript(
       'if(window.moveMapArea){window.moveMapArea('+centre.latitude+','+centre.longitude+')}true;'
     );
-  },[mapReady,positionReady,centre.latitude,centre.longitude]);
+  },[positionReady,centre.latitude,centre.longitude]);
 
   const centreOnMyLocation = async () => {
     try {
@@ -852,25 +827,24 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
       setGpsState('ready');
       setCentre(current);
       setPositionName('Near your current location');
-      // Area effect owns camera movement; recenter only when the area is unchanged.
-      if(mapReady&&haversine(centre,current)<0.001){mapRef.current?.injectJavaScript('if(window.centerOnMe){window.centerOnMe()};true;');}
+      mapRef.current?.injectJavaScript(
+        'if(window.centerOnMe){window.centerOnMe()};true;'
+      );
     } catch {
       setGpsState('unavailable');
     }
   };
 
   useEffect(() => {
-    if(!mapReady)return;
     const javascript = selected
       ? 'if(window.focusSupplier){window.focusSupplier(' + selected.latitude + ',' + selected.longitude + ')};true;'
       : 'if(window.clearShopLine){window.clearShopLine()};true;';
     mapRef.current?.injectJavaScript(javascript);
-  }, [mapReady,selected?.id]);
+  }, [selected?.id]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
       const data = JSON.parse(event.nativeEvent.data) as { type?: string; id?: string; count?:number };
-      if(data.type==='map_ready'){setMapReady(true);return;}
       if(data.type==='viewportCount'&&typeof data.count==='number'&&Number.isSafeInteger(data.count)&&data.count>=0){setViewportCount(data.count);return;}
       if (data.type === 'supplier' && data.id) {
         const item = mapVisibleById.get(data.id);
@@ -998,8 +972,12 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
           javaScriptEnabled
           domStorageEnabled
           onMessage={handleMessage}
-          onLoadStart={()=>setMapReady(false)}
-          bounces={false}
+          onLoadEnd={() => {
+            sendToMap();sendPositionToMap();
+            mapRef.current?.injectJavaScript(
+              'if(window.moveMapArea){window.moveMapArea('+centre.latitude+','+centre.longitude+')}true;'
+            );
+          }}
           scrollEnabled={false}
         />
         <View pointerEvents="none" style={S.locationLegend}>
@@ -1093,6 +1071,7 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
                   style={S.nearbyShop} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'}
                   onPress={()=>{
                     setSelected(shop);setNearbyExpanded(false);
+                    mapRef.current?.injectJavaScript('window.focusSupplier('+shop.latitude+','+shop.longitude+');true;');
                   }}>
                   <Text style={S.nearbyRank}>#{index+1} NEAREST</Text>
                   <Text style={S.nearbyTitle} numberOfLines={2}>{shop.name}</Text>
