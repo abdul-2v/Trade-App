@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import SwipeNavigation from './SwipeNavigation';
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
 import type { Session } from '@supabase/supabase-js';
@@ -1435,7 +1435,7 @@ function TradarrApp() {
  */
 function TradeMainTabHost({mapActive,map,page}:{mapActive:boolean;map:React.ReactNode;page:React.ReactNode}){
   const [visited,setVisited]=useState(mapActive);
-  useEffect(()=>{if(mapActive&&!visited)setVisited(true);},[mapActive,visited]);
+  useLayoutEffect(()=>{if(mapActive&&!visited)setVisited(true);},[mapActive,visited]);
   return <View style={{flex:1,backgroundColor:theme.colors.white}}>
     {(visited||mapActive)?<View key="merchant-map" pointerEvents={mapActive?'auto':'none'}
       accessibilityElementsHidden={!mapActive} importantForAccessibility={mapActive?'auto':'no-hide-descendants'}
@@ -8272,7 +8272,7 @@ function TradeMapScreen({ navigate,active=true }: { screen: TradeScreen; navigat
       <View style={{flexDirection:'row',gap:8,paddingHorizontal:15,paddingVertical:6,backgroundColor:theme.colors.proBackground}}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={{flex:1,padding:11,borderRadius:13,backgroundColor:view===v?theme.colors.darkTeal:theme.colors.white}}><Text style={{fontWeight:'700',textAlign:'center',color:view===v?theme.colors.white:theme.colors.ink}}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
-      {view==='merchants'?<TradeSuppliersMap active={active}/>:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>}
+      {view==='merchants'?<TradeSuppliersMap active={active}/>:active?<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>:null}
     </TradeShell>
   );
 }
