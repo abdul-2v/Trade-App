@@ -6385,7 +6385,7 @@ function TradeHomeScreen({
   const [homeViewport,setHomeViewport]=useState(0);
   const [showHomeExtras,setShowHomeExtras]=useState(false);
   const shortHome=homeViewport>0&&homeViewport<630;
-  const homeMapHeight=Math.min(270,Math.max(145,Math.round((homeViewport||680)*(shortHome?.28:.32))));
+  const homeMapHeight=Math.min(270,Math.max(145,Math.round((homeViewport||680)*(shortHome ? .28 : .32))));
   const stackHomeChoices=homeWidth<345||homeFontScale>1.25;
   const [offersRefreshKey, setOffersRefreshKey] = useState(0);
   const [activeJobCount, setActiveJobCount] = useState<number | null>(null);
@@ -6791,10 +6791,8 @@ function TradeHomeScreen({
             <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
             <View pointerEvents="none" style={[styles.referenceMapStatus,available&&styles.referenceMapStatusOnline]}>
-              <StatusSwap value={available}>
-                <LiveStatusDot online={available} style={styles.premiumOnlineDot}/>
-                <Text style={[styles.referenceMapStatusText,available&&{color:theme.colors.ink}]}>{available?'Online · visible to customers':'Offline'}</Text>
-              </StatusSwap>
+              <LiveStatusDot online={available} style={styles.premiumOnlineDot}/>
+              <Text style={[styles.referenceMapStatusText,available&&{color:theme.colors.ink}]}>{available?'Online · receiving offers':'Offline'}</Text>
             </View>
             <MotionPressable style={styles.referenceMapLocate} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Find your location on the map">
@@ -11292,7 +11290,7 @@ const styles = StyleSheet.create({
   referenceHomeBell:{width:46,height:46,borderRadius:24,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
   referenceHomeMapCard:{borderRadius:27,overflow:'hidden',backgroundColor:theme.colors.darkTeal},
   referenceHomeMapCanvas:{position:'relative',overflow:'hidden',backgroundColor:theme.colors.tealTint},
-  referenceMapStatus:{position:'absolute',top:12,left:12,maxWidth:'76%',minHeight:36,paddingHorizontal:12,borderRadius:22,flexDirection:'row',alignItems:'center',backgroundColor:'#243D43'},
+  referenceMapStatus:{position:'absolute',top:12,left:12,maxWidth:'76%',minHeight:36,paddingHorizontal:12,borderRadius:22,flexDirection:'row',alignItems:'center',gap:7,backgroundColor:'#243D43'},
   referenceMapStatusOnline:{backgroundColor:theme.colors.white},
   referenceMapStatusText:{color:theme.colors.white,fontSize:12,fontWeight:'700',flexShrink:1},
   referenceMapLocate:{position:'absolute',top:12,right:12,width:44,height:44,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
