@@ -552,6 +552,7 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
   const [centre, setCentre] = useState<Coordinates>(LEICESTER);
   const [positionReady, setPositionReady] = useState(false);
   const locatedOnce=useRef(false);
+  const lastSearchKey=useRef('');
   const [positionName, setPositionName] = useState('Finding your position…');
   const [gpsPosition, setGpsPosition] = useState<Coordinates | null>(null);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
@@ -690,7 +691,8 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
         if (!permission.granted) permission = await Location.requestForegroundPermissionsAsync();
         if (!active) return;
         if (!permission.granted) {
-          setGpsState('disabled');
+          setGpsPosition(null);setGpsAccuracy(null);setGpsState('disabled');
+          if(!manualAreaActive.current&&haversine(centre,area)>0.1){setCentre(area);setPositionName(label);}
           return;
         }
 
@@ -723,8 +725,10 @@ export default function TradeSuppliersMap({active:screenActive=true}:{active?:bo
     const nearbyDirectory = localDirectorySuppliers(centre, radius);
 
     // Show the bundled directory immediately; live results enrich it when available.
-    setShops(previous=>previous.length&&previous.every(s=>haversine(centre,{latitude:s.latitude,longitude:s.longitude})<=radius+1)?previous:nearbyDirectory);
-    setLoading(nearbyDirectory.length === 0);
+    const searchKey=[centre.latitude,centre.longitude,radius,refreshIndex].join(':');
+    const sameSearch=lastSearchKey.current===searchKey;
+    lastSearchKey.current=searchKey;
+    if(!sameSearch){setShops(nearbyDirectory);setSelected(null);setLoading(nearbyDirectory.length===0);}
     setProblem(null);
     setSourceNote(nearbyDirectory.length
       ? 'Directory locations shown · checking latest map records…'
