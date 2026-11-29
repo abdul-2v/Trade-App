@@ -178,12 +178,11 @@ const customerTabs:Record<string,number>={home:0,map:1,discover:2,requests:3,mes
 const tradeTabs:Record<string,number>={tradeHome:0,tradeJobs:1,tradeMap:2,tradeMessages:3,
  tradeTools:4,tradeProfile:5,tradeGrid:4,tradeCollective:4,tradeQuotes:4,
  tradeInvoices:4,tradeCustomers:4,tradeDiary:4,tradeProfit:4,tradeMaterials:4,tradeAssurance:1};
-export function ScreenReveal({children,scope='customer',route=''}:
- React.PropsWithChildren<{scope?:'customer'|'trade';route?:string}>){
+export function ScreenReveal({children,scope='customer',route='',active=true}:
+ React.PropsWithChildren<{scope?:'customer'|'trade';route?:string;active?:boolean}>){
   const reduced=useReducedMotion();
   const tabs=scope==='customer'?customerTabs:tradeTabs;
   const index=tabs[route]??-1;
-  // Never fade, scale or translate a WebView during its initial layout.
   const heavyMap=route==='map'||route==='tradeMap';
   const transition=useRef({route:'',scope:'',direction:0});
   if(transition.current.route!==route||transition.current.scope!==scope){
@@ -191,23 +190,23 @@ export function ScreenReveal({children,scope='customer',route=''}:
     transition.current={route,scope,direction:previous<0||index<0||previous===index?0:index>previous?1:-1};
   }
   const direction=transition.current.direction;
-  const progress=useRef(new Animated.Value(reduced||heavyMap||direction===0?1:0)).current;
+  const [progress]=React.useState(()=>new Animated.Value(reduced||heavyMap||direction===0?1:0));
   useLayoutEffect(()=>{
+    if(!active)return;
     if(index>=0)lastTabIndex[scope]=index;
-    progress.stopAnimation();
     if(reduced||heavyMap||direction===0){progress.setValue(1);return;}
     progress.setValue(0);
     const animation=Animated.timing(progress,{
-      toValue:1,duration:165,easing:Easing.out(Easing.cubic),
+      toValue:1,duration:135,easing:Easing.out(Easing.cubic),
       useNativeDriver:true,isInteraction:false
     });
     animation.start();
     return ()=>animation.stop();
-  },[route,index,progress,scope,reduced,heavyMap,direction]);
+  },[route,index,progress,scope,reduced,heavyMap,direction,active]);
   if(heavyMap)return <View style={{flex:1}}>{children}</View>;
+  // One direction, one transform, no opacity, scale, spring or outgoing reset.
   return <Animated.View style={{flex:1,
-   opacity:progress.interpolate({inputRange:[0,1],outputRange:[.94,1]}),
-   transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*26,0]})}]
+   transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*16,0]})}]
   }}>{children}</Animated.View>;
 }
 
@@ -224,17 +223,13 @@ export function FlowStep({
  useEffect(()=>{
   if(reduced){progress.stopAnimation();progress.setValue(1);return;}
   const animation=Animated.timing(progress,{
-   toValue:1,duration:255,easing:Easing.out(Easing.cubic),
-   useNativeDriver:true
+   toValue:1,duration:150,easing:Easing.out(Easing.cubic),
+   useNativeDriver:true,isInteraction:false
   });
   animation.start();return()=>animation.stop();
  },[progress,reduced]);
  return <Animated.View style={{
-  opacity:progress.interpolate({inputRange:[0,1],outputRange:[.55,1]}),
-  transform:[
-   {translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*22,0]})},
-   {translateY:progress.interpolate({inputRange:[0,1],outputRange:[7,0]})},
-  ],
+  transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*16,0]})}],
  }}>
   {children}
  </Animated.View>;
