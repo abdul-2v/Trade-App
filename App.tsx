@@ -1039,22 +1039,24 @@ function TradarrApp() {
     </TradeShell>;
     if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
       <TradeGridScreen goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
-    if (tradeScreen === 'tradeTools') return <TradeToolsScreen navigate={navigateTrade}
-      openBusinessSuite={feature=>{setBusinessFeature(feature);navigateTrade('tradeBusinessSuite');}} />;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
     </TradeShell>;
     if (tradeScreen === 'tradePulse') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}><ScrollView contentContainerStyle={styles.premiumPage}><MotionPressable style={styles.dispatchBackButton} onPress={()=>navigateTrade('tradeJobs')} accessibilityRole="button" accessibilityLabel="Back to Jobs"><ArrowLeft size={22} color={theme.colors.ink}/></MotionPressable><TradarrPulse mode="board" onProfile={()=>navigateTrade('tradeProfile')}/></ScrollView></TradeShell>;
-    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} />;
-    if (tradeScreen === 'tradeMap') return <TradeMapScreen {...tradeProps} />;
-    if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps}
-      initialConversationId={nativeConversationId} openActivity={nativeActivity}
-      onNativeIntentConsumed={consumeNativeInbox}/>;
-    if (tradeScreen === 'tradeProfile') return <TradeSettingsScreen {...tradeProps}
-      staffAccess={session?.user.app_metadata?.tradarr_staff===true}
-      onTradeProfileActivated={()=>setAccountType('tradesperson')}
-      signOut={() => signOutFromTradarr()} />;
-    return <TradeHomeScreen {...tradeProps} />;
+    const mainPage=tradeScreen==='tradeMap'?null:
+      tradeScreen==='tradeTools'?<TradeToolsScreen navigate={navigateTrade}
+        openBusinessSuite={feature=>{setBusinessFeature(feature);navigateTrade('tradeBusinessSuite');}} />:
+      tradeScreen==='tradeJobs'?<TradeJobsScreen {...tradeProps} />:
+      tradeScreen==='tradeMessages'?<TradeMessagesScreen {...tradeProps}
+        initialConversationId={nativeConversationId} openActivity={nativeActivity}
+        onNativeIntentConsumed={consumeNativeInbox}/>:
+      tradeScreen==='tradeProfile'?<TradeSettingsScreen {...tradeProps}
+        staffAccess={session?.user.app_metadata?.tradarr_staff===true}
+        onTradeProfileActivated={()=>setAccountType('tradesperson')}
+        signOut={() => signOutFromTradarr()} />:
+      <TradeHomeScreen {...tradeProps} />;
+    return <TradeMainTabHost key={session.user.id} mapActive={tradeScreen==='tradeMap'}
+      map={<TradeMapScreen {...tradeProps} active={tradeScreen==='tradeMap'}/>} page={mainPage}/>;
   }
 
   if (customerScreen === 'map') {
@@ -1427,6 +1429,21 @@ function TradarrApp() {
   );
 }
 
+/** Retain only the visited merchant map between primary tabs. Other screens still
+ * unmount normally; hidden location subscriptions are paused in TradeSuppliersMap.
+ * Account changes and nested routes tear down the host and its map.
+ */
+function TradeMainTabHost({mapActive,map,page}:{mapActive:boolean;map:React.ReactNode;page:React.ReactNode}){
+  const [visited,setVisited]=useState(mapActive);
+  useEffect(()=>{if(mapActive&&!visited)setVisited(true);},[mapActive,visited]);
+  return <View style={{flex:1,backgroundColor:theme.colors.white}}>
+    {(visited||mapActive)?<View key="merchant-map" pointerEvents={mapActive?'auto':'none'}
+      accessibilityElementsHidden={!mapActive} importantForAccessibility={mapActive?'auto':'no-hide-descendants'}
+      style={[StyleSheet.absoluteFillObject,{opacity:mapActive?1:0}]}>{map}</View>:null}
+    {!mapActive?<View key="active-page" style={{flex:1}}>{page}</View>:null}
+  </View>;
+}
+
 const customerSwipeTabs:CustomerScreen[]=['home','map','discover','requests','messages','customerProfile'];
 const tradeSwipeTabs:TradeScreen[]=['tradeHome','tradeJobs','tradeMap','tradeMessages','tradeTools','tradeProfile'];
 function CustomerShell({
@@ -1447,7 +1464,7 @@ function CustomerShell({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.customerTabBar }}>
       <StatusBar barStyle="dark-content" />
-      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')} staticSurface={current==='map'} routeTransition={!swipeActions}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
+      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
       {current && navigate ? <CustomerNav current={current} navigate={navigate} /> : null}
     </SafeAreaView>
   );
@@ -6091,11 +6108,12 @@ function TradeShell({
   navigate,
   swipeActions,
   swipeEdgeOnly,
+  active=true,
 }: {
   children: React.ReactNode;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
-  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;
+  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;active?:boolean;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
   const items = [
@@ -6109,7 +6127,7 @@ function TradeShell({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.white }}>
       <StatusBar barStyle="dark-content" />
-      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)} staticSurface={current==='tradeMap'} routeTransition={!swipeActions}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
+      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade" active={active}>{children}</ScreenReveal></SwipeNavigation>
       <View style={styles.premiumTabBar}>
         {items.map(({ label, Icon, route }) => {
           const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradePro'].includes(current));
@@ -8247,14 +8265,14 @@ function TradeJobsScreen({
   );
 }
 
-function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void }) {
+function TradeMapScreen({ navigate,active=true }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void;active?:boolean }) {
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
   return (
-    <TradeShell current="tradeMap" navigate={navigate}>
+    <TradeShell current="tradeMap" navigate={navigate} active={active}>
       <View style={{flexDirection:'row',gap:8,paddingHorizontal:15,paddingVertical:6,backgroundColor:theme.colors.proBackground}}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={{flex:1,padding:11,borderRadius:13,backgroundColor:view===v?theme.colors.darkTeal:theme.colors.white}}><Text style={{fontWeight:'700',textAlign:'center',color:view===v?theme.colors.white:theme.colors.ink}}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
-      {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>}
+      {view==='merchants'?<TradeSuppliersMap active={active}/>:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>}
     </TradeShell>
   );
 }
