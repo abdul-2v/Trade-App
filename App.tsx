@@ -2246,6 +2246,22 @@ function HomeScreen({
 }
 
 let marketplaceChannelNonce = 0;
+// The directory and its canvas share a single permission-checked location request.
+// Prefer a recent OS fix; never persist customer coordinates in app storage.
+let exploreLocationRequest:Promise<Location.LocationObject|null>|null=null;
+function getExploreLocation():Promise<Location.LocationObject|null>{
+  if(exploreLocationRequest)return exploreLocationRequest;
+  exploreLocationRequest=(async()=>{
+    const permission=await Location.getForegroundPermissionsAsync();
+    if(permission.status!=='granted')return null;
+    const recent=await Location.getLastKnownPositionAsync({maxAge:120000,requiredAccuracy:500}).catch(()=>null);
+    if(recent)return recent;
+    let timeout:ReturnType<typeof setTimeout>|undefined;
+    try{return await Promise.race([Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),new Promise<null>(resolve=>{timeout=setTimeout(()=>resolve(null),5000);})]);}
+    catch{return null;}finally{if(timeout)clearTimeout(timeout);}
+  })().catch(()=>null).finally(()=>{exploreLocationRequest=null;});
+  return exploreLocationRequest;
+}
 
 function MapScreen({
   selectedCategory,
@@ -2334,7 +2350,7 @@ function MapScreen({
   // Reset showDemoProfiles to false when the demo should be removed.
   const marketplaceTrades = showDemoProfiles ? trades : liveTrades;
 
-  const filtered = marketplaceTrades.filter(trade => {
+  const filtered = useMemo(()=>marketplaceTrades.filter(trade => {
     const query = searchQuery.trim().toLowerCase();
     if (query && !trade.name.toLowerCase().includes(query) && !trade.role.toLowerCase().includes(query)) return false;
     if (selectedCategory !== 'All' && trade.role !== selectedCategory) return false;
@@ -2355,11 +2371,15 @@ function MapScreen({
     if (marketMode !== 'all') return Number(Boolean(b.nearbyNow))-Number(Boolean(a.nearbyNow)) ||
       (a.coverageDistanceMiles ?? a.distance)-(b.coverageDistanceMiles ?? b.distance);
     return (a.coverageDistanceMiles ?? a.distance)-(b.coverageDistanceMiles ?? b.distance);
-  });
+  }),[marketplaceTrades,searchQuery,selectedCategory,maxDistance,minRating,verifiedOnly,insuredOnly,minReviews,nearbyNowOnly,marketMode,showDemoProfiles,sortBy]);
 
   useEffect(() => {
     let active = true;
     const channels: any[] = [];
+    let running=false,dirty=false;
+    let refreshDebounce:ReturnType<typeof setTimeout>|undefined;
+    let requestController:AbortController|null=null;
+    let referenceCache:{latitude:number;longitude:number;at:number}|null=null;
 
     const loadMarketplace = async () => {
       let reference = manualArea
@@ -2368,16 +2388,15 @@ function MapScreen({
       if (active) setDistanceOrigin(manualArea ? manualArea.label : 'Leicester centre');
 
       try {
-        const permission = manualArea ? null : await Location.getForegroundPermissionsAsync();
-        if (permission?.status === 'granted') {
-          const position = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
-          reference = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          };
-          if (active) setDistanceOrigin('your current location');
+        if(!manualArea){
+          const permission=await Location.getForegroundPermissionsAsync();
+          if(permission.status==='granted'){
+            if(!referenceCache||Date.now()-referenceCache.at>60000){
+              const position=await getExploreLocation();
+              referenceCache=position?{latitude:position.coords.latitude,longitude:position.coords.longitude,at:Date.now()}:null;
+            }
+            if(referenceCache){reference={latitude:referenceCache.latitude,longitude:referenceCache.longitude};if(active)setDistanceOrigin('your current location');}
+          }else referenceCache=null;
         }
       } catch {
         // Fall back to Leicester centre for distance ordering.
@@ -2385,7 +2404,9 @@ function MapScreen({
 
       // A failed network call must not be mistaken for zero local tradespeople.
       // Give the user a retry action instead of a permanent loading indicator.
+      if(!active)return;
       let timeout: ReturnType<typeof setTimeout> | undefined;
+      const controller=new AbortController();requestController=controller;
       let profiles: any[] | null = null;
       let availability: any[] | null = null;
       let presence: any[] | null = null;
@@ -2395,9 +2416,9 @@ function MapScreen({
         const {data: results, error: lookupError} = await Promise.race([
           supabase.rpc('tradarr_public_marketplace_search',{
             p_lat: reference.latitude, p_lon: reference.longitude, p_limit: 350,
-          }),
+          }).abortSignal(controller.signal),
           new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(new Error('Marketplace search timed out.')), 15000);
+            timeout = setTimeout(() => {controller.abort();reject(new Error('Marketplace search timed out.'));}, 15000);
           }),
         ]);
         if (lookupError) throw lookupError;
@@ -2419,6 +2440,7 @@ function MapScreen({
         return;
       } finally {
         if (timeout) clearTimeout(timeout);
+        if(requestController===controller)requestController=null;
       }
 
       if (!active) return;
@@ -2512,6 +2534,18 @@ function MapScreen({
       setMarketLoading(false);
     };
 
+    // Coalesce bursts of presence/availability updates into one request and
+    // at most one trailing refresh. Avoid stale responses and GPS work per event.
+    const scheduleRefresh=()=>{
+      if(!active)return;dirty=true;
+      if(running||refreshDebounce||AppState.currentState!=='active')return;
+      refreshDebounce=setTimeout(()=>{refreshDebounce=undefined;void runRefresh();},350);
+    };
+    const runRefresh=async()=>{
+      if(!active||running||AppState.currentState==='background')return;
+      running=true;dirty=false;
+      try{await loadMarketplace();}finally{running=false;if(active&&dirty)scheduleRefresh();}
+    };
     // Register new callbacks before subscribing. A distinct channel for each
     // effect run avoids trying to mutate an already subscribed Realtime channel
     // when focus area changes or Fast Refresh remounts this screen.
@@ -2519,16 +2553,20 @@ function MapScreen({
     for (const table of ['tradesperson_profiles', 'trade_availability', 'trade_map_presence'] as const) {
       const channel = supabase.channel('marketplace-' + table + '-' + channelRun)
         .on('postgres_changes', {event:'*',schema:'public',table}, () => {
-          if (active) void loadMarketplace();
+          if (active) scheduleRefresh();
         });
       channels.push(channel);
       channel.subscribe();
     }
 
-    void loadMarketplace();
-    const refreshTimer = setInterval(() => { if (active) void loadMarketplace(); }, 60 * 1000);
+    void runRefresh();
+    const refreshTimer = setInterval(scheduleRefresh,60*1000);
+    const foreground=AppState.addEventListener('change',state=>{if(state==='active'){referenceCache=null;scheduleRefresh();}});
     return () => {
       active = false;
+      requestController?.abort();
+      foreground.remove();
+      if(refreshDebounce)clearTimeout(refreshDebounce);
       clearInterval(refreshTimer);
       channels.forEach(channel => { void supabase.removeChannel(channel).catch(() => {}); });
     };
@@ -3056,26 +3094,9 @@ function MapMock({
         return;
       }
       try {
-        const permission = await Location.getForegroundPermissionsAsync();
-
-        if (permission.status !== 'granted') {
-          if (mounted) {setCentre(fallback);setLocationStatus('denied');}
-          return;
-        }
-
-        const cached=await Location.getLastKnownPositionAsync({
-          maxAge:120000,requiredAccuracy:200
-        });
-        if(mounted&&cached){
-          setCentre({latitude:cached.coords.latitude,longitude:cached.coords.longitude});
-          setLocationStatus('ready');
-        }
-        const position = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
-        });
-
-        if (!mounted) return;
-
+        const position=await getExploreLocation();
+        if(!mounted)return;
+        if(!position){setCentre(fallback);setLocationStatus('denied');return;}
         setCentre({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
@@ -3113,7 +3134,7 @@ function MapMock({
     { lat: 0.008, lng: 0.005 },
   ];
 
-  const markers = mapTrades.map((trade, index) => {
+  const markers = useMemo(()=>mapTrades.map((trade, index) => {
     const offset = offsets[index % offsets.length] ?? { lat: 0, lng: 0 };
     return {
       id: trade.id,
@@ -3129,9 +3150,9 @@ function MapMock({
       lat: trade.mapLatitude ?? centre.latitude + offset.lat + Math.floor(index / offsets.length) * 0.0014,
       lng: trade.mapLongitude ?? centre.longitude + offset.lng - Math.floor(index / offsets.length) * 0.0011,
     };
-  });
+  }),[mapTrades,centre.latitude,centre.longitude]);
 
-  const escapedMarkers = JSON.stringify(markers).replace(/</g, '\\u003c');
+  const escapedMarkers = useMemo(()=>JSON.stringify(markers).replace(/</g, '\\u003c'),[markers]);
   const userPosition = JSON.stringify({
     lat: centre.latitude,
     lng: centre.longitude,
@@ -3676,6 +3697,7 @@ function MapMock({
         source={sourceRef.current}
         javaScriptEnabled
         domStorageEnabled
+        onLoadStart={()=>setMapReady(false)}
         onMessage={event => {
           try {
             const message = JSON.parse(event.nativeEvent.data);
