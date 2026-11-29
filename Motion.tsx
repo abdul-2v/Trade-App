@@ -87,13 +87,13 @@ export function MotionPressable({
     scale.stopAnimation();lift.stopAnimation();
     Animated.parallel([
       Animated.timing(scale,{
-        toValue:pressed?pressScale:1,duration:pressed?105:192,
+        toValue:pressed?pressScale:1,duration:pressed?80:115,
         easing:pressed?Easing.out(Easing.quad):Easing.out(Easing.cubic),
-        useNativeDriver:true
+        useNativeDriver:true,isInteraction:false
       }),
       Animated.timing(lift,{
-        toValue:pressed?1.4:0,duration:pressed?98:205,
-        easing:Easing.out(Easing.cubic),useNativeDriver:true
+        toValue:pressed?1.4:0,duration:pressed?80:115,
+        easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false
       }),
     ]).start();
   };
@@ -103,10 +103,10 @@ export function MotionPressable({
       flash.stopAnimation();
       flash.setValue(0);
       Animated.sequence([
-        Animated.timing(flash,{toValue:1,duration:105,
-          easing:Easing.out(Easing.quad),useNativeDriver:true}),
-        Animated.timing(flash,{toValue:0,duration:275,
-          easing:Easing.out(Easing.cubic),useNativeDriver:true}),
+        Animated.timing(flash,{toValue:1,duration:80,
+          easing:Easing.out(Easing.quad),useNativeDriver:true,isInteraction:false}),
+        Animated.timing(flash,{toValue:0,duration:170,
+          easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}),
       ]).start();
     }
     onPress?.(event);
@@ -131,13 +131,13 @@ export function MotionPressable({
       {typeof children === 'function' ? children : (
         <>
           {children}
-          <Animated.View pointerEvents="none" style={{
+          {!disableFlash?<Animated.View pointerEvents="none" style={{
             position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
             borderRadius: flashRadius, borderWidth: 1.5, borderColor: '#73C5B1',
             backgroundColor: '#3F927D22',
             opacity: flash.interpolate({inputRange:[0,1],outputRange:[0,.88]}),
             transform: [{scale:flash.interpolate({inputRange:[0,1],outputRange:[.975,1.018]})}],
-          }} />
+          }} />:null}
         </>
       )}
     </AnimatedPressable>
@@ -197,7 +197,7 @@ export function ScreenReveal({children,scope='customer',route='',active=true}:
     if(reduced||heavyMap||direction===0){progress.setValue(1);return;}
     progress.setValue(0);
     const animation=Animated.timing(progress,{
-      toValue:1,duration:135,easing:Easing.out(Easing.cubic),
+      toValue:1,duration:100,easing:Easing.out(Easing.cubic),
       useNativeDriver:true,isInteraction:false
     });
     animation.start();
