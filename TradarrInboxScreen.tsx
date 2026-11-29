@@ -14,11 +14,12 @@ type Props={
  onOpenOther:(notice:TradarrAlert)=>void;
  initialConversationId?:string|null;
  openActivity?:boolean;
+ resetRequest?:number;
  onNativeIntentConsumed?:()=>void;
 };
 
 export default function TradarrInboxScreen({role,onOpenOther,
- initialConversationId=null,openActivity=false,onNativeIntentConsumed}:Props){
+ initialConversationId=null,openActivity=false,onNativeIntentConsumed,resetRequest=0}:Props){
  const [tab,setTab]=useState<Tab>('messages');
  const switchMotion=useRef(new Animated.Value(1)).current;
  useEffect(()=>{
@@ -116,6 +117,12 @@ export default function TradarrInboxScreen({role,onOpenOther,
   onOpenOther(notice);
  },[onOpenOther]);
 
+ const lastReset=useRef(resetRequest);
+ useEffect(()=>{
+  if(lastReset.current===resetRequest)return;
+  lastReset.current=resetRequest;
+  if(tab==='notifications'){setTargetConversationId(null);threadWasOpenedRef.current=false;setThreadOpen(false);setTab('messages');}
+ },[resetRequest,tab]);
  const select=(next:Tab)=>{
   if(next===tab)return;
   setTargetConversationId(null);
@@ -160,7 +167,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
      transform:[{translateY:switchMotion.interpolate({inputRange:[0,1],outputRange:[9,0]})}]
    }}>
    {tab==='messages'?
-      <UnifiedMessagesScreen role={role} embedded
+      <UnifiedMessagesScreen role={role} embedded resetRequest={resetRequest}
        onThreadChange={handleThreadChange}
        onUnreadCountChange={setUnreadMessages}
        targetConversationId={targetConversationId}

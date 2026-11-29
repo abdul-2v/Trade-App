@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SwipeNavigation from './SwipeNavigation';
+import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflowScreen';
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './AuthScreen';
@@ -153,9 +154,10 @@ type CustomerScreen =
   | 'customerProfile'
   | 'savedTrades'
   | 'addressSettings'
-  | 'assurance';
+  | 'assurance'
+  | 'homeHealth' | 'warranties' | 'timeline' | 'quoteIntelligence';
 
-type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse';
+type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
 type TradeJobsEntry = { view: 'offers' | 'active'; filter: 'all' | 'urgent' | 'flexible' };
 
@@ -632,6 +634,8 @@ function TradarrApp() {
     return outcome;
   };
   const [businessFeature,setBusinessFeature]=useState<BusinessFeature>('radar');
+  const [nextFeature,setNextFeature]=useState<NextFeature>('smartDay');
+  const [voiceInvoiceDraft,setVoiceInvoiceDraft]=useState<VoiceDraft|null>(null);
   const [businessQuoteDraft,setBusinessQuoteDraft]=useState<QuoteDraftFromSuite|null>(null);
   const [invoicePreviewId,setInvoicePreviewId]=useState<string|null>(null);
   const [tradeCreateEntry,setTradeCreateEntry]=useState<TradeScreen|null>(null);
@@ -642,7 +646,7 @@ function TradarrApp() {
     setTradeCreateEntry(create?screen:null);
     if(create&&screen==='tradeQuotes')setBusinessQuoteDraft(null);
     if (screen === 'tradeJobs') setTradeJobsEntry({ view: 'offers', filter: 'all' });
-    if (screen === 'tradeInvoices') setInvoicePreviewId(null);
+    if (screen === 'tradeInvoices') {setInvoicePreviewId(null);setVoiceInvoiceDraft(null);}
     if (screen === 'tradeMaterials') setMaterialKitPreviewId(null);
     setTradeScreen(screen);
   };
@@ -986,7 +990,7 @@ function TradarrApp() {
     };
 
     if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeInvoicesScreen
-      initialPreviewId={invoicePreviewId} initialCreate={tradeCreateEntry==='tradeInvoices'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={() => navigateTrade('tradeTools')} /></TradeShell>;
+      initialPreviewId={invoicePreviewId} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={() => navigateTrade('tradeTools')} /></TradeShell>;
     if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeQuotesScreen
       goBack={() => {setBusinessQuoteDraft(null);navigateTrade('tradeTools');}}
       initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
@@ -1039,7 +1043,13 @@ function TradarrApp() {
     </TradeShell>;
     if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
       <TradeGridScreen goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
+    if (tradeScreen === 'tradeNext') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
+      <NextWorkflowScreen key={nextFeature} role="tradesperson" feature={nextFeature} goBack={()=>navigateTrade('tradeTools')}
+        openVoiceDraft={draft=>{navigateTrade('tradeInvoices',true);setVoiceInvoiceDraft(draft);}}
+        openTool={route=>{const routes:Record<string,TradeScreen>={invoices:'tradeInvoices',quotes:'tradeQuotes',customers:'tradeCustomers',bookings:'tradeDiary',jobs:'tradeJobs',materials:'tradeMaterials',routes:'tradeRoutes',suppliers:'tradeMap',profit:'tradeProfit',documents:'tradeDocuments',credentials:'tradeTrust'};if(route==='reminders'){setBusinessFeature('repeatEngine');navigateTrade('tradeBusinessSuite');}else if(routes[route])navigateTrade(routes[route]);}}/>
+      </TradeShell>;
     if (tradeScreen === 'tradeTools') return <TradeToolsScreen navigate={navigateTrade}
+      openNext={feature=>{setNextFeature(feature);navigateTrade('tradeNext');}}
       openBusinessSuite={feature=>{setBusinessFeature(feature);navigateTrade('tradeBusinessSuite');}} />;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
@@ -1341,6 +1351,7 @@ function TradarrApp() {
         goToTradesperson={() => {setMode('tradesperson');setTradeScreen('tradeHome');}}/>
     </CustomerShell>;
   }
+  if (customerScreen==='homeHealth'||customerScreen==='warranties'||customerScreen==='timeline'||customerScreen==='quoteIntelligence') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><NextWorkflowScreen key={customerScreen} feature={customerScreen} role="customer" goBack={()=>setCustomerScreen('discover')} openTool={route=>{if(route==='properties'){setHomeBackScreen('discover');setCustomerScreen('myHome');}else if(route==='jobs')setCustomerScreen('requests');else if(route==='proposals')setCustomerScreen('customerQuotes');}}/></CustomerShell>;
   if (customerScreen === 'customerDocuments') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="customer" goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'myHome') {
     return <CustomerShell current={homeBackScreen} navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen(homeBackScreen)}} swipeEdgeOnly={false}>
@@ -1435,20 +1446,21 @@ function CustomerShell({
   navigate,
   swipeActions,
   swipeEdgeOnly,
+  onTabReselect,
   dark = false,
 }: {
   children: React.ReactNode;
   current?: CustomerScreen;
   navigate?: (screen: CustomerScreen) => void;
   dark?: boolean;
-  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;
+  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??(current&&navigate?adjacentTabs(customerSwipeTabs,current,navigate):{});
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.customerTabBar }}>
       <StatusBar barStyle="dark-content" />
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
-      {current && navigate ? <CustomerNav current={current} navigate={navigate} /> : null}
+      {current && navigate ? <CustomerNav current={current} navigate={navigate} onTabReselect={onTabReselect} /> : null}
     </SafeAreaView>
   );
 }
@@ -1456,9 +1468,11 @@ function CustomerShell({
 function CustomerNav({
   current,
   navigate,
+  onTabReselect,
 }: {
   current: CustomerScreen;
   navigate: (screen: CustomerScreen) => void;
+  onTabReselect?:()=>void;
 }) {
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'home' as CustomerScreen },
@@ -1473,7 +1487,7 @@ function CustomerNav({
       {items.map(({ label, Icon, route }) => {
         const active = current === route || (current === 'profile' && route === 'map');
         return (
-          <MotionPressable key={route} onPress={() => navigate(route)} style={styles.customerNavItem}
+          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={styles.customerNavItem}
             pressScale={0.985} disableFlash
             accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}>
             <View style={styles.customerNavIcon}>
@@ -1505,17 +1519,21 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
   {route:'myHome' as CustomerScreen,Icon:HomeIcon,title:'Home passport',subtitle:'Property and service records',detail:'Keep maintenance history organised.'},
   {route:'customerBudget' as CustomerScreen,Icon:HandCoins,title:'Budget planner',subtitle:'Plan and track costs',detail:'Add expected costs, spending and a contingency.'},
   {route:'customerHireCheck' as CustomerScreen,Icon:ShieldCheck,title:'Hire checklist',subtitle:'Know what to check',detail:'Review insurance, qualifications, scope and payment terms.'},
-  {route:'customerSnags' as CustomerScreen,Icon:ClipboardCheck,title:'Snag list',subtitle:'Track outstanding work',detail:'Record issues, mark fixes and share a handover list.'}
+  {route:'customerSnags' as CustomerScreen,Icon:ClipboardCheck,title:'Snag list',subtitle:'Track outstanding work',detail:'Record issues, mark fixes and share a handover list.'},
+  {route:'homeHealth' as CustomerScreen,Icon:CalendarClock,title:'Home Health',subtitle:'Maintenance dates',detail:'Upcoming maintenance and overdue service records.'},
+  {route:'warranties' as CustomerScreen,Icon:ShieldCheck,title:'Digital Warranty',subtitle:'Guarantees and expiry dates',detail:'Review warranty records stored in Home Passport.'},
+  {route:'timeline' as CustomerScreen,Icon:Clock3,title:'Job Timeline',subtitle:'Job progress',detail:'See current status, booked visits and shared arrival estimates.'},
+  {route:'quoteIntelligence' as CustomerScreen,Icon:BarChart3,title:'Quote Intelligence',subtitle:'Compare same-job proposals',detail:'Compare scope, materials, payment terms and warranties.'}
  ];
  const groups=[
-  {id:'planning',title:'Plan & price work',detail:'Projects, repair briefs, quotes and budgets',Icon:ClipboardList,ids:['oneJob','firstFix','priceLens','customerBudget']},
-  {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective']},
-  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerDocuments','myHome']},
+  {id:'planning',title:'Plan & price work',detail:'Projects, repair briefs, quotes and budgets',Icon:ClipboardList,ids:['oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
+  {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective','timeline']},
+  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerDocuments','myHome','homeHealth','warranties']},
   {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['customerHireCheck','customerSnags']}
  ];
  const selected=groups.find(g=>g.id===category);
  const shortcuts=[{route:'firstFix',Icon:Camera,label:'Repair brief'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
- return <CustomerShell current="discover" navigate={navigate} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
+ return <CustomerShell current="discover" navigate={navigate} onTabReselect={()=>setCategory('')} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
  <ScrollView key={category||'all'} style={styles.customerHome} showsVerticalScrollIndicator={false} contentContainerStyle={styles.customerDiscoverPage}>
    {selected?<MotionPressable onPress={()=>setCategory('')} accessibilityRole="button" accessibilityLabel="Back to tool categories"
       style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
@@ -1645,7 +1663,7 @@ function MarketplaceHomeScreen({
   };
 
   return (
-    <CustomerShell current="home" navigate={navigate}>
+    <CustomerShell current="home" navigate={navigate} onTabReselect={()=>{setFlowOpen(false);setFlowStep(1)}}>
       <ScrollView style={styles.customerHome} contentContainerStyle={styles.mapHomeContent} showsVerticalScrollIndicator={false} directionalLockEnabled bounces={false}>
         <View style={styles.mapHomeHeader}>
           <View style={{flex:1,minWidth:0}}>
@@ -2610,7 +2628,7 @@ function MapScreen({
   };
 
   return (
-    <CustomerShell current="map" navigate={navigate}>
+    <CustomerShell current="map" navigate={navigate} onTabReselect={()=>{setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false)}}>
       <View style={styles.mapTop}>
         <View style={styles.mapSearchRow}>
           <View style={styles.mapSearch}>
@@ -4881,7 +4899,7 @@ function RequestsScreen({
 
 
   return (
-    <CustomerShell current="requests" navigate={navigate}>
+    <CustomerShell current="requests" navigate={navigate} onTabReselect={()=>setView('active')}>
       <ScrollView style={styles.customerActivityScreen} contentContainerStyle={styles.customerActivityContent} showsVerticalScrollIndicator={false}>
         <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:12}}>
           <View style={{flex:1}}><Text style={styles.premiumEyebrow}>Your home projects</Text><Text style={styles.customerActivityTitle}>Activity</Text></View>
@@ -5569,8 +5587,9 @@ function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNa
  initialConversationId?:string|null;openActivity?:boolean;
  onNativeIntentConsumed?:()=>void;
 }){
- return <CustomerShell current="messages" navigate={navigate}>
-   <TradarrInboxScreen role="customer"
+ const [resetRequest,setResetRequest]=useState(0);
+ return <CustomerShell current="messages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
+   <TradarrInboxScreen role="customer" resetRequest={resetRequest}
     initialConversationId={initialConversationId}
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
@@ -5800,7 +5819,7 @@ function CustomerProfileScreen({
   const initial = (profile.first_name || profile.last_name || 'T').charAt(0).toUpperCase();
 
   return (
-    <CustomerShell current="customerProfile" navigate={navigate}>
+    <CustomerShell current="customerProfile" navigate={navigate} onTabReselect={()=>{if(!saving&&!sendingSupport)setEditMode(null)}}>
       <ScrollView style={styles.customerAccountScreen} contentContainerStyle={styles.customerAccountContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.premiumEyebrow}>Your personal space</Text>
         <Text style={styles.customerAccountTitle}>Account</Text>
@@ -6106,11 +6125,12 @@ function TradeShell({
   navigate,
   swipeActions,
   swipeEdgeOnly,
+  onTabReselect,
 }: {
   children: React.ReactNode;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
-  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;
+  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
   const items = [
@@ -6131,7 +6151,7 @@ function TradeShell({
           return (
             <MotionPressable
               key={route}
-              onPress={() => navigate(route)}
+              onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}}
               pressScale={0.985}
               disableFlash
               style={styles.premiumTab}
@@ -6212,18 +6232,20 @@ function CompactDashboardFrame({children,contentStyle,onViewport}:{children:Reac
   onContentSizeChange={(_,h)=>setContent(h)}>{children}</ScrollView>;
 }
 
-function TradeToolsScreen({navigate,openBusinessSuite}:{
- navigate:(screen:TradeScreen,startCreate?:boolean)=>void;openBusinessSuite:(feature:BusinessFeature)=>void;
+function TradeToolsScreen({navigate,openBusinessSuite,openNext}:{
+ navigate:(screen:TradeScreen,startCreate?:boolean)=>void;openBusinessSuite:(feature:BusinessFeature)=>void;openNext:(feature:NextFeature)=>void;
 }){
  const [category,setCategory]=useState('');
- type ToolEntry={title:string;detail:string;Icon:typeof FileText;route?:TradeScreen;feature?:BusinessFeature};
+ type ToolEntry={title:string;detail:string;Icon:typeof FileText;route?:TradeScreen;feature?:BusinessFeature;next?:NextFeature};
  const groups:Array<{id:string;title:string;detail:string;Icon:typeof FileText;tools:ToolEntry[]}>= [
   {id:'essentials',title:'Quotes & finance',detail:'Invoices, quotes, payments and profit',Icon:FileText,tools:[
    {route:'tradeInvoices',title:'Invoices & payments',detail:'Create PDF invoices and track money due',Icon:ClipboardList},
    {route:'tradeQuotes',title:'Create a quote',detail:'Estimate and share a job price',Icon:FileText},
    {feature:'moneyHub',title:'Money Hub',detail:'See costs, invoices and outstanding amounts',Icon:HandCoins},
    {route:'tradeProfit',title:'Job profit & expenses',detail:'Track spending and profit margins',Icon:TrendingUp},
-   {feature:'insights',title:'Business Insights',detail:'Review performance and key figures',Icon:BarChart3}
+   {feature:'insights',title:'Business Insights',detail:'Review performance and key figures',Icon:BarChart3},
+   {next:'voice',title:'Tradarr Voice',detail:'Dictate into an editable invoice',Icon:MessageCircle},
+   {next:'accounting',title:'Accounting Centre',detail:'Export invoice and expense records',Icon:HandCoins}
   ]},
   {id:'work',title:'Jobs & scheduling',detail:'Bookings, routes and active jobs',Icon:CalendarDays,tools:[
    {route:'tradeDiary',title:'Add a booking',detail:'Plan an appointment in your diary',Icon:CalendarDays},
@@ -6232,21 +6254,26 @@ function TradeToolsScreen({navigate,openBusinessSuite}:{
    {feature:'smartDiary',title:'Smart Diary',detail:'Review gaps in your schedule',Icon:CalendarClock},
    {route:'tradeHours',title:'Working hours & availability',detail:'Set and manage bookable hours',Icon:Clock3},
    {route:'tradeRoutes',title:'On My Way & Street Run',detail:'Plan journeys and route-friendly jobs',Icon:Route},
-   {route:'tradeGrid',title:'Grid availability',detail:'Publish openings and manage enquiries',Icon:CalendarDays}
+   {route:'tradeGrid',title:'Grid availability',detail:'Publish openings and manage enquiries',Icon:CalendarDays},
+   {next:'smartDay',title:'Smart Day',detail:'Today’s visits, gaps and open materials',Icon:Compass}
   ]},
   {id:'documents',title:'Documents & reports',detail:'Job paperwork, files and templates',Icon:FolderLock,tools:[
    {route:'tradeDocuments',title:'Create job documents',detail:'Job sheets, inspections, completion and extra work',Icon:FileText},
    {feature:'documentVault',title:'Document Vault',detail:'Store and find private business files',Icon:FolderLock},
    {feature:'quoteStudio',title:'Smart Quote Studio',detail:'Reusable scope and estimate templates',Icon:ClipboardCheck},
-   {feature:'growthKit',title:'Business templates',detail:'Reusable customer message templates',Icon:Megaphone}
+   {feature:'growthKit',title:'Business templates',detail:'Reusable customer message templates',Icon:Megaphone},
+   {next:'search',title:'Search business records',detail:'Find jobs, invoices, documents and contacts',Icon:Search}
   ]},
   {id:'materials',title:'Materials & suppliers',detail:'Purchases, stock and suppliers',Icon:Package,tools:[
    {route:'tradeMaterials',title:'Materials planner',detail:'Shopping lists and local trade suppliers',Icon:Package},
-   {feature:'assistant',title:'Business Assistant',detail:'Suggestions based on your business records',Icon:Bot}
+   {feature:'assistant',title:'Business Assistant',detail:'Suggestions based on your business records',Icon:Bot},
+   {next:'supply',title:'Merchant comparison',detail:'Compare confirmed prices for your material basket',Icon:Package},
+   {next:'memory',title:'Business Memory',detail:'Learned prices and typical planned durations',Icon:Sparkles}
   ]},
   {id:'people',title:'Customers & team',detail:'Customers, crews and follow-ups',Icon:Users,tools:[
    {route:'tradeCustomers',title:'Customer book',detail:'Contacts, notes and previous jobs',Icon:Users},
    {feature:'repeatEngine',title:'Repeat Customer Engine',detail:'Reminders and follow-ups',Icon:Repeat},
+   {next:'followUps',title:'Autopilot review',detail:'Due invoices, service reminders and renewals',Icon:Bell},
    {feature:'bookingProfile',title:'Business Booking Profile',detail:'Shareable business contact details',Icon:Globe},
    {route:'tradeCollective',title:'Collective group offers',detail:'Local group enquiries and offers',Icon:Users},
    {route:'tradeCrew',title:'Tradarr Crew',detail:'Local helpers and extra hands',Icon:Users},
@@ -6273,7 +6300,7 @@ function TradeToolsScreen({navigate,openBusinessSuite}:{
   {title:'New quote',Icon:FileText,onPress:()=>navigate('tradeQuotes',true),hint:'Start a new editable quotation'},
   {title:'Upload file',Icon:FolderLock,onPress:()=>openBusinessSuite('documentVault'),hint:'Open the document vault to upload a file'},
  ];
- return <TradeShell current="tradeTools" navigate={navigate} swipeActions={selected?{back:()=>{if(currentPage>0)setToolPage(currentPage-1);else{setCategory('');setToolPage(0)}},forward:currentPage<pages-1?()=>setToolPage(currentPage+1):undefined}:undefined}>
+ return <TradeShell current="tradeTools" navigate={navigate} onTabReselect={()=>{setCategory('');setToolPage(0)}} swipeActions={selected?{back:()=>{if(currentPage>0)setToolPage(currentPage-1);else{setCategory('');setToolPage(0)}},forward:currentPage<pages-1?()=>setToolPage(currentPage+1):undefined}:undefined}>
   <CompactDashboardFrame key={category||'categories'} onViewport={setViewport} contentStyle={[styles.premiumPage,styles.tradeToolsUnifiedPage,styles.restoredToolsPage,!selected&&styles.restoredToolsFill]}>
    {selected?<MotionPressable onPress={()=>{setCategory('');setToolPage(0)}} accessibilityRole="button"
      accessibilityLabel="Back to tool categories" style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
@@ -6321,7 +6348,7 @@ function TradeToolsScreen({navigate,openBusinessSuite}:{
    </FadeSlideIn>:<FadeSlideIn><View style={styles.tradeToolsUnifiedList}>
      {selected.tools.slice(currentPage*pageSize,(currentPage+1)*pageSize).map((item,index)=>{const Icon=item.Icon;return <MotionPressable key={item.title}
        accessibilityRole="button" accessibilityLabel={'Open '+item.title} accessibilityHint={item.detail}
-       onPress={()=>item.route?navigate(item.route):item.feature?openBusinessSuite(item.feature):undefined}
+       onPress={()=>item.route?navigate(item.route):item.feature?openBusinessSuite(item.feature):item.next?openNext(item.next):undefined}
        style={[styles.tradeToolsUnifiedRow,styles.restoredToolItem,index>0&&styles.tradeToolsRowDivider]}>
        <View style={styles.tradeToolsRowIcon}><Icon size={21} color={theme.colors.teal} strokeWidth={1.9}/></View>
        <View style={{flex:1}}>
@@ -6733,7 +6760,7 @@ function TradeHomeScreen({
   const [greetingFirst, greetingSecond] = greeting.split(' ');
 
   return (
-    <TradeShell current="tradeHome" navigate={navigate}>
+    <TradeShell current="tradeHome" navigate={navigate} onTabReselect={()=>{setShowHomeMore(false);setShowHomeExtras(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false)}}>
       <CompactDashboardFrame onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage]}>
         <View style={[styles.premiumTopRow,styles.refinedHomeHeader]}>
           <View style={{ flex: 1 }}>
@@ -7833,7 +7860,7 @@ function TradeJobsScreen({
   useEffect(()=>{if(detailKey&&!selectedJob)setDetailKey(null)},[detailKey,selectedJob]);
   const filterName=flexibleMode==='normal'?'Bookings':flexibleMode==='route'?'On My Way':flexibleMode==='street_run'?'Street Run':'All flexible';
   return (
-    <TradeShell current="tradeJobs" navigate={navigate}>
+    <TradeShell current="tradeJobs" navigate={navigate} onTabReselect={()=>{if(busyId)return;setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobPage(0);setDetailKey(null);setShowJobFilters(false);setShowJobGuide(false);setMarketEtaPickerJobId(null)}}>
       <CompactDashboardFrame contentStyle={[styles.premiumPage,styles.tradeJobsDashboardPage,styles.restoredJobsPage]}>
         <View style={[styles.premiumScreenHeading,{marginBottom:10}]}>
           <View style={{ flex: 1 }}>
@@ -8265,7 +8292,7 @@ function TradeJobsScreen({
 function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void }) {
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
   return (
-    <TradeShell current="tradeMap" navigate={navigate}>
+    <TradeShell current="tradeMap" navigate={navigate} onTabReselect={()=>setView('merchants')}>
       <View style={{flexDirection:'row',gap:8,paddingHorizontal:15,paddingVertical:6,backgroundColor:theme.colors.proBackground}}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={{flex:1,padding:11,borderRadius:13,backgroundColor:view===v?theme.colors.darkTeal:theme.colors.white}}><Text style={{fontWeight:'700',textAlign:'center',color:view===v?theme.colors.white:theme.colors.ink}}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
@@ -8279,8 +8306,9 @@ function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNati
  initialConversationId?:string|null;openActivity?:boolean;
  onNativeIntentConsumed?:()=>void;
 }){
- return <TradeShell current="tradeMessages" navigate={navigate}>
-   <TradarrInboxScreen role="tradesperson"
+ const [resetRequest,setResetRequest]=useState(0);
+ return <TradeShell current="tradeMessages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
+   <TradarrInboxScreen role="tradesperson" resetRequest={resetRequest}
      initialConversationId={initialConversationId}
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}
@@ -8730,7 +8758,7 @@ function TradeSettingsScreen({
   };
 
   return (
-    <TradeShell current="tradeProfile" navigate={navigate}>
+    <TradeShell current="tradeProfile" navigate={navigate} onTabReselect={()=>{if(!savingProfile&&!uploadingAvatar&&!savingCoverage&&!savingLocation)setProfilePage('overview')}}>
       <ScrollView contentContainerStyle={styles.premiumPage} showsVerticalScrollIndicator={false}>
         {profilePage === 'overview' ? (
           <>

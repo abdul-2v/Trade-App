@@ -8,7 +8,7 @@ const app=read('App.tsx');
 const theme=read('theme.ts');
 const map=read('TradeSuppliersMap.tsx');
 const inbox=read('InboxEmptyMotion.tsx');
-const start=app.indexOf('function TradeToolsScreen({navigate,openBusinessSuite}:{');
+const start=app.indexOf('function TradeToolsScreen(');
 const end=app.indexOf('\nfunction TradeHomeScreen(',start);
 assert.ok(start>=0&&end>start,'Tools screen must exist');
 const screen=app.slice(start,end);
@@ -62,7 +62,7 @@ assert.ok(!inbox.includes('recipientAura')&&!inbox.includes('receiveGlow'),
  'Keep unwanted receiver orange glow removed');
 // Shortcuts use the real existing composers, rather than opening a list.
 for(const [route,file,guard] of [
- ['tradeInvoices','TradeInvoicesScreen.tsx',"if(!initialPreviewId&&screen==='list')startNew()"],
+ ['tradeInvoices','TradeInvoicesScreen.tsx',"if(!initialPreviewId&&screen==='list'){\n      startNew()"],
  ['tradeQuotes','TradeQuotesScreen.tsx',"if(!initialDraft&&screen==='list')newQuote()"],
  ['tradeDiary','TradeDiaryScreen.tsx',"if(!editing)startNew()"],
 ]){
@@ -72,7 +72,9 @@ for(const [route,file,guard] of [
  assert.ok(composer.includes('handledCreate.current=true')&&composer.includes(guard)&&composer.includes('onCreateOpened?.()'),
   'Create mode must wait, open the original composer and consume its intent: '+route);
 }
-assert.equal((screen.match(/(?:route|feature):'/g)||[]).length,25,'All 25 tools must be retained');
+assert.equal((screen.match(/(?:route|feature):'/g)||[]).length,25,'All 25 existing tools must be retained');
+for(const next of ['voice','accounting','smartDay','search','supply','memory','followUps'])assert.equal((screen.match(new RegExp("next:'"+next+"'",'g'))||[]).length,1,'One working entry for '+next);
+assert.ok(screen.includes('item.next?openNext(item.next)')&&app.includes("tradeScreen === 'tradeNext'"),'New tools must open the real workflow screen');
 assert.ok(screen.includes('fontScale>1.2')&&screen.includes('wide=compact||index===groups.length-1'),'Large text must switch to wide cards');
 assert.ok(app.includes('tradeToolsTileBody:{flex:1,minWidth:0,justifyContent:'),'Card content must flex without truncation');
 const orbit=app.slice(app.indexOf('function TradeToolsOrbit'),start);
@@ -111,3 +113,14 @@ assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'800'"),'Radius num
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
 assert.ok(map.includes('mapArea:{flex:1')&&map.includes("bottomPanel:{position:'absolute',bottom:11,left:12,right:12"),'Map and nearby sheet must retain their layout');
 console.log('PASS: matching supplier map typography, unchanged map and sheet geometry');
+
+// Tapping a selected bottom tab resets its local drill-down without remounting
+// the entire screen or making it depend on an unchanged route state.
+assert.equal((app.match(/if\(route===current&&onTabReselect\)onTabReselect\(\);else navigate\(route\);/g)||[]).length,2,'Both tab bars must handle reselect separately from navigation');
+assert.ok(screen.includes("onTabReselect={()=>{setCategory('');setToolPage(0)}}"),'Tools tab must reset both category and pagination');
+assert.ok(app.includes("onTabReselect={()=>setCategory('')}"),'Discover tab must reset categories');
+assert.ok(app.includes("setProfilePage('overview')}}>")&&app.includes("if(!saving&&!sendingSupport)setEditMode(null)"),'Profile tabs must return to overview');
+assert.ok(app.includes("onTabReselect={()=>setView('merchants')}"),'Map tab must return from demand without remounting merchants on repeat taps');
+assert.ok(app.includes("setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobPage(0);setDetailKey(null)"),'Jobs tab must clear detail and filter state');
+assert.ok(read('UnifiedMessagesScreen.tsx').includes('if(selected)requestCloseThread();else setQuery(\'\')')&&read('UnifiedMessagesScreen.tsx').includes('Your unsent message or attachment will be discarded.'),'Inbox tab reset must guard unsent messages');
+console.log('PASS: both bottom bars reset local sections, preserve map and protect unsent messages');

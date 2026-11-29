@@ -17,6 +17,7 @@ assert(a.includes("refinedHomePage:{paddingHorizontal:16,paddingTop:20,paddingBo
 assert(home.includes('homeViewport||680')&&home.includes('homeMapHeight'),'Map size follows actual safe-area height');
 assert(tools.includes('groups.map')&&tools.includes('selected.tools.slice')&&tools.includes('styles.tradeToolsTileGrid')&&tools.includes('styles.tradeToolsTileWide')&&tools.includes('index===groups.length-1')&&tools.includes('onViewport={setViewport}'));for(const title of ['Quotes & finance','Jobs & scheduling','Documents & reports','Materials & suppliers','Customers & team','New invoice','New booking','New quote','Upload file'])assert(tools.includes(title));
 assert.equal((tools.match(/\{(?:route|feature):'/g)||[]).length,25);
+assert.equal((tools.match(/\{next:'/g)||[]).length,7,'All seven new trade tools have separate rows');
 assert(frame.includes('scrollEnabled={overflow}')&&tools.includes('<CompactDashboardFrame')&&jobs.includes('<CompactDashboardFrame'));
 assert(jobs.includes('visibleJobs[currentPage]')&&jobs.includes('Job {currentPage+1} of {visibleJobs.length}'));for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
 for(const list of ['selectedActive','selectedMarketActive','selectedOffered','selectedMarketOffered'])assert(jobs.includes(list+'.map(job'));
@@ -32,4 +33,4 @@ assert(a.includes('restoredJobsPage:{paddingHorizontal:18,paddingTop:14,paddingB
 assert(a.includes("restoredJobContent:{flexGrow:1,justifyContent:'center',paddingVertical:2}"),'Use available space without extra empty-state padding');
 assert(a.includes('restoredJobUtility:{minHeight:54'),'Keep bottom cards full-sized');
 assert(a.includes('tradeJobsEmptyArt:{width:146,height:95'),'Preserve the original animation size');
-console.log('Restored dashboard cards, all 25 tools, job paging, spacing and detail actions passed');
+console.log('Restored dashboard cards, all 25 original tools and seven new tools, job paging, spacing and detail actions passed');

@@ -23,7 +23,7 @@ type Message={id:number;conversation_id:string;sender_id:string;body:string;
  read_at:string|null;created_at:string;client_token?:string|null;
  attachment_path?:string|null;attachment_mime?:string|null};
 type Props={role:Role;onClose?:()=>void;embedded?:boolean;
- onThreadChange?:(open:boolean)=>void;onUnreadCountChange?:(count:number)=>void;
+ onThreadChange?:(open:boolean)=>void;onUnreadCountChange?:(count:number)=>void;resetRequest?:number;
  targetConversationId?:string|null;onOpenJob?:(jobId:string)=>void;};
 
 const fmt=(iso:string)=>new Date(iso).toLocaleString('en-GB',
@@ -41,7 +41,7 @@ const makeToken=()=>{
 };
 
 export default function UnifiedMessagesScreen({role,onClose,embedded=false,
- onThreadChange,onUnreadCountChange,targetConversationId,onOpenJob}:Props){
+ onThreadChange,onUnreadCountChange,targetConversationId,onOpenJob,resetRequest=0}:Props){
  const [uid,setUid]=useState('');
  const [inbox,setInbox]=useState<Inbox[]>([]);
  const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -413,7 +413,10 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   return()=>{alive=false;};
  },[targetConversationId,uid,loadingInbox,role,inbox]);
  const closeThread=()=>{setSelectedId(null);setDraft('');setPhoto(null);setDocument(null);uploadedAttachmentRef.current=null;tokenRef.current=null;stickToBottomRef.current=true;};
- useSwipeActions(selected?(busy?{}:{back:()=>{if(draft.trim()||photo||document)Alert.alert('Leave message?','Your unsent message or attachment will be discarded.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:closeThread}]);else closeThread();}}):null,30);
+ const requestCloseThread=()=>{if(busy)return;if(draft.trim()||photo||document)Alert.alert('Leave message?','Your unsent message or attachment will be discarded.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:closeThread}]);else closeThread();};
+ const lastReset=useRef(resetRequest);
+ useEffect(()=>{if(lastReset.current===resetRequest)return;lastReset.current=resetRequest;if(selected)requestCloseThread();else setQuery('');},[resetRequest]);
+ useSwipeActions(selected?(busy?{}:{back:requestCloseThread}):null,30);
  return <KeyboardAvoidingView style={s.root} behavior={Platform.OS==='ios'?'padding':undefined}
    keyboardVerticalOffset={Platform.OS==='ios'?20:0}>
   {selected ? <>
