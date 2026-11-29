@@ -29,6 +29,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  const [draftNotice,setDraftNotice]=useState('');
  const [dirty,setDirty]=useState(false);
  const operation=useRef(false);
+ const [autoPaused,setAutoPaused]=useState(false);
  useEffect(()=>{let alive=true;supabase.auth.getUser().then(({data})=>{if(alive)setOwnerId(data.user?.id||'')}).catch(()=>{});return()=>{alive=false};},[]);
  useEffect(()=>{
   if(!ownerId||!showDrafts)return;
@@ -49,7 +50,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  const visible=role==='tradesperson'&&category?available.filter(t=>documentCategory(t.id)===category):available;
  const selected=available.find(template=>template.id===selectedId);
  const html=useMemo(()=>selected?tradarrDocumentHtml(selected,values):'', [selected,values]);
- const open=(id:string)=>{setDraft(null);setDirty(false);setDraftNotice('');setSelectedId(id);setValues({date:localDate()});setError('');setPreview(false);setFieldStep(-1)};
+ const open=(id:string)=>{setDraft(null);setDirty(false);setAutoPaused(false);setDraftNotice('');setSelectedId(id);setValues({date:localDate()});setError('');setPreview(false);setFieldStep(-1)};
  const update=(key:string,value:string)=>{setValues(v=>({...v,[key]:value}));setDirty(true);setDraftNotice('');setError('')};
  const payment=paymentProgress(selected,values);
  const saveCurrent=async(copy=false)=>{
@@ -58,16 +59,22 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
   operation.current=true;setDraftBusy(true);setDraftNotice('');
   try{
    const saved=await saveDraft(supabase,ownerId,role,selected,values,copy?null:draft);
-   setDraft(saved);setDirty(valuesRef.current!==values);setDraftNotice('Private draft saved · revision '+saved.revision+(valuesRef.current!==values?' · later edits still unsaved':''));
-  }catch(e:any){setDraftNotice(e.message||'Could not save draft. Your edits remain open.');}
+   setDraft(saved);setAutoPaused(false);setDirty(valuesRef.current!==values);setDraftNotice('Private draft saved · revision '+saved.revision+(valuesRef.current!==values?' · later edits still unsaved':''));
+  }catch(e:any){setAutoPaused(true);setDraftNotice(e.message||'Could not save draft. Your edits remain open.');}
   finally{operation.current=false;setDraftBusy(false);}
  };
+ // Auto-save only after the user first creates a private cloud draft. Revision checks prevent overwrites.
+ useEffect(()=>{
+  if(!draft||!dirty||draftBusy||autoPaused||!ownerId||!selected)return;
+  const timer=setTimeout(()=>{void saveCurrent()},1200);
+  return()=>clearTimeout(timer);
+ },[draft,dirty,draftBusy,autoPaused,ownerId,values,selectedId]);
  const reopen=async(row:DraftMeta)=>{
   if(!ownerId||operation.current)return;
   operation.current=true;setDraftBusy(true);setDraftNotice('');
   try{const saved=await readDraft(supabase,ownerId,role,row.id);const t=available.find(x=>x.id===saved.template_id);
    if(!t)throw Error('This template is unavailable in this app version.');
-   setDraft(saved);setValues(cleanDraftValues(t,saved.payload));setSelectedId(t.id);setFieldStep(-1);setPreview(false);setDirty(false);setError('');
+   setDraft(saved);setAutoPaused(false);setValues(cleanDraftValues(t,saved.payload));setSelectedId(t.id);setFieldStep(-1);setPreview(false);setDirty(false);setError('');
    setDraftNotice(saved.template_version===VERSION?'Saved draft opened.':'Template updated — review all sections before exporting.');
   }catch(e:any){setDraftNotice(e.message||'Could not open draft.');}
   finally{operation.current=false;setDraftBusy(false);}
@@ -142,6 +149,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
   </Pressable>)}</View>:
   <View style={{gap:9}}>
    {fieldStep===-1?<View style={sx.draftPanel}><View style={{flex:1,minWidth:0}}><Text style={sx.groupTitle}>Private draft</Text><Text style={sx.draftHint}>{draft?'Revision '+draft.revision+(dirty?' · unsaved edits':' · saved'):'Save progress and resume later.'}</Text></View><Pressable disabled={draftBusy} style={[sx.draftButton,draftBusy&&{opacity:.6}]} onPress={()=>void saveCurrent()} accessibilityRole="button"><Text style={sx.primaryText}>{draftBusy?'Saving…':'Save private draft'}</Text></Pressable>{draft?<Pressable disabled={draftBusy} style={sx.copyButton} onPress={()=>void saveCurrent(true)} accessibilityRole="button"><Text style={sx.secondaryText}>Save separate copy</Text></Pressable>:null}{draftNotice?<Text accessibilityRole="alert" style={[sx.noticeText,{flexBasis:'100%'}]}>{draftNotice}</Text>:null}</View>:null}
+   {fieldStep>=0&&draft?<Text accessibilityRole="alert" style={sx.progressHelper}>{autoPaused?'Auto-save paused. Return to All sections to retry or save a separate copy.':draftBusy?'Saving private draft…':dirty?'Changes pending auto-save.':'Private draft saved automatically.'}</Text>:null}
    {payment?<View style={sx.group}><Text style={sx.groupTitle}>Payment reconciliation</Text><Text style={sx.progressHelper}>Total £{payment.total.toFixed(2)} · Allocated £{payment.allocated.toFixed(2)} · {payment.remaining<0?'Overallocated':'Unallocated'} £{Math.abs(payment.remaining).toFixed(2)}. {payment.fixed?'Fixed-price stages must reconcile.':'Estimated amounts may change only by agreement.'}</Text></View>:null}
    {fieldStep===-1?<DocumentComposerOverview title={selected.title} hideIntro compact
     description={selected.intro}
@@ -172,7 +180,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
    <Text style={sx.progressHelper}>Only the completed details appear in the final PDF. You can preview the document at any time.</Text>
   </View>}
   <View style={sx.notice}><ShieldCheck color={theme.colors.teal} size={18}/><Text style={sx.noticeText}>
-   {selected?note(selected.id)+' ':''}These documents do not replace official certificates. No electronic signature is implied. Drafts are saved only when you choose Save private draft.
+   {selected?note(selected.id)+' ':''}These documents do not replace official certificates. No electronic signature is implied. Choose Save private draft once to enable automatic revision saving. PDF export does not send anything.
   </Text></View>
  </ScrollView>
  {selected?<>{fieldStep>=0&&<FormFlowFooter active={fieldStep} total={selected.groups.length}
