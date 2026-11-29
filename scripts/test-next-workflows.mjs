@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {ukDate,smartDay,outstanding,followUps,typicalDurations,searchRecords,healthRecords,quoteComparison,basketComparison,invoiceFromDictation,accountingCSV} from '../lib/nextWorkflows.mjs';
+import {ukDate,smartDay,outstanding,followUps,typicalDurations,searchRecords,healthRecords,quoteComparison,basketComparison,invoiceFromDictation,accountingCSV,calendarICS} from '../lib/nextWorkflows.mjs';
 const now=new Date('2026-07-01T09:00:00Z');
 assert.equal(ukDate('2026-06-30T23:30:00Z'),'2026-07-01');
 const invoices=[{id:'a',status:'sent',total:120,due_date:'2026-06-30',invoice_date:'2026-06-01',subtotal:100,vat_amount:20,description:'=cmd'}, {id:'b',status:'void',total:500}];
@@ -30,4 +30,10 @@ assert.equal(followUps({credentials:[{id:'no-date',valid_until:null},{id:'bad-da
 assert.equal(healthRecords([{id:'invalid',next_due:'2026-02-30'}],now).length,0);
 assert.equal(invoiceFromDictation('labour £180.999').lines.length,0);
 assert.throws(()=>accountingCSV([],[],'2026-02-30','2026-06-30'),/valid date/);
+const calendar=calendarICS([{...visits[0],title:'Service, test;\nLOCATION:private',address:'Private address'},{...visits[1],status:'cancelled'},visits[0]],now);
+assert.equal((calendar.match(/BEGIN:VEVENT/g)||[]).length,1);
+assert.ok(calendar.includes('DTSTART:20260701T080000Z'));
+assert.ok(calendar.includes('SUMMARY:Service\\, test\\;\\nLOCATION:private'));
+assert.ok(!calendar.includes('Private address'));
+assert.ok(!calendar.includes('\r\nLOCATION:'));
 console.log('Next workflow logic: PASS');
