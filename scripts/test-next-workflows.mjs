@@ -26,4 +26,8 @@ assert.equal(invoiceFromDictation('Fitted a radiator').lines.length,0);
 assert.equal(invoiceFromDictation('£100 labour plus VAT').warnings.length,1);
 assert.ok(accountingCSV(invoices,[],'2026-06-01','2026-06-30').includes("'=cmd"));
 assert.ok(!accountingCSV(invoices,[],'2026-06-01','2026-06-30').includes('500'));
+assert.equal(followUps({credentials:[{id:'no-date',valid_until:null},{id:'bad-date',valid_until:'2026-02-30'}]},now).length,0);
+assert.equal(healthRecords([{id:'invalid',next_due:'2026-02-30'}],now).length,0);
+assert.equal(invoiceFromDictation('labour £180.999').lines.length,0);
+assert.throws(()=>accountingCSV([],[],'2026-02-30','2026-06-30'),/valid date/);
 console.log('Next workflow logic: PASS');
