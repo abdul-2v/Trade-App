@@ -88,7 +88,10 @@ function localDirectorySuppliers(near: Coordinates, radiusMiles: number): Suppli
     .sort((a, b) => a.distance - b.distance);
   // Raw directory is not parsed on the first render. Once the shared index is
   // ready, nearby lookups only scan its preclassified entries.
+  const deltaLat=radiusMiles/69+.01;
+  const deltaLon=radiusMiles/(69*Math.max(.15,Math.cos(near.latitude*Math.PI/180)))+.01;
   const nearby=(regionalCache||EMPTY_REGIONAL).flatMap(shop=>{
+    if(Math.abs(shop.latitude-near.latitude)>deltaLat||Math.abs(shop.longitude-near.longitude)>deltaLon)return [];
     const distance=haversine(near,shop);
     return distance<=radiusMiles?[{...shop,distance}]:[];
   });
@@ -738,19 +741,19 @@ export default function TradeSuppliersMap() {
         const cached=await Location.getLastKnownPositionAsync({maxAge:120000,requiredAccuracy:500}).catch(()=>null);
         if(!active)return;
         if(cached)onPosition(cached,true);
-        const fresh=getFreshDeviceLocation();
+        void getFreshDeviceLocation().then(fix=>{
+          if(!active)return;
+          if(fix)onPosition(fix,!cached);
+          else if(!cached)setGpsState(previous=>previous==='ready'?'ready':'unavailable');
+        });
         const subscription = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.Balanced, distanceInterval: 25, timeInterval: 12000 },
           pos => onPosition(pos, false)
         );
         if (active) watch = subscription;
         else subscription.remove();
-        const fix=await fresh;
-        if(!active)return;
-        if(fix)onPosition(fix,!cached);
-        else if(!cached)setGpsState(previous=>previous==='ready'?'ready':'unavailable');
       } catch {
-        if (active) setGpsState('unavailable');
+        if(active)setGpsState(previous=>previous==='ready'?'ready':'unavailable');
       }
     }
 
@@ -768,7 +771,6 @@ export default function TradeSuppliersMap() {
 
     // Show the bundled directory immediately; live results enrich it when available.
     setShops(nearbyDirectory);
-    setSelected(null);
     setLoading(nearbyDirectory.length === 0);
     setProblem(null);
     setSourceNote(nearbyDirectory.length
@@ -802,6 +804,8 @@ export default function TradeSuppliersMap() {
 
     return () => { active = false; };
   }, [positionReady, centre.latitude, centre.longitude, radius, refreshIndex,directoryReady]);
+
+  useEffect(()=>{setSelected(null);},[centre.latitude,centre.longitude,radius,refreshIndex]);
 
   // When location permission is granted, distances and the dashed line both
   // start at the user's device, even when browsing merchants near a postcode.
@@ -857,8 +861,13 @@ export default function TradeSuppliersMap() {
   // Keep the merchant canvas and camera mounted when GPS finds a better position.
   const mapHtml=useMemo(()=>createMapHtml(centre),[]);
   const mapSource=useRef<{html:string}>({html:mapHtml});
+  const lastCamera=useRef('');
   useEffect(()=>{
-    if(!positionReady||!mapReady)return;
+    if(!mapReady){lastCamera.current='';return;}
+    if(!positionReady)return;
+    const key=centre.latitude.toFixed(5)+':'+centre.longitude.toFixed(5);
+    if(key===lastCamera.current)return;
+    lastCamera.current=key;
     mapRef.current?.injectJavaScript(
       'if(window.moveMapArea){window.moveMapArea('+centre.latitude+','+centre.longitude+')}true;'
     );
