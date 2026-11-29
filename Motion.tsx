@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -6,6 +6,7 @@ import {
   Easing,
   Pressable,
   StyleSheet,
+  View,
   type PressableProps,
   type StyleProp,
   type ViewStyle,
@@ -182,30 +183,32 @@ export function ScreenReveal({children,scope='customer',route=''}:
   const reduced=useReducedMotion();
   const tabs=scope==='customer'?customerTabs:tradeTabs;
   const index=tabs[route]??-1;
-  // Maps render a native WebView: move its surface less than a text screen
-  // to avoid a large expensive compositing animation during map load.
+  // Never fade, scale or translate a WebView during its initial layout.
   const heavyMap=route==='map'||route==='tradeMap';
-  const previous=lastTabIndex[scope];
-  const direction=useRef(previous<0||index<0||previous===index?0:index>previous?1:-1).current;
-  const progress=useRef(new Animated.Value(reduced?1:0)).current;
-  useEffect(()=>{
+  const transition=useRef({route:'',scope:'',direction:0});
+  if(transition.current.route!==route||transition.current.scope!==scope){
+    const previous=lastTabIndex[scope];
+    transition.current={route,scope,direction:previous<0||index<0||previous===index?0:index>previous?1:-1};
+  }
+  const direction=transition.current.direction;
+  const progress=useRef(new Animated.Value(reduced||heavyMap||direction===0?1:0)).current;
+  useLayoutEffect(()=>{
     if(index>=0)lastTabIndex[scope]=index;
-    if(reduced){progress.stopAnimation();progress.setValue(1);return;}
+    progress.stopAnimation();
+    if(reduced||heavyMap||direction===0){progress.setValue(1);return;}
+    progress.setValue(0);
     const animation=Animated.timing(progress,{
-      toValue:1,duration:heavyMap?210:285,
-      easing:Easing.out(Easing.cubic),useNativeDriver:true
+      toValue:1,duration:165,easing:Easing.out(Easing.cubic),
+      useNativeDriver:true,isInteraction:false
     });
     animation.start();
     return ()=>animation.stop();
-  },[index,progress,scope,reduced,heavyMap]);
+  },[route,index,progress,scope,reduced,heavyMap,direction]);
+  if(heavyMap)return <View style={{flex:1}}>{children}</View>;
   return <Animated.View style={{flex:1,
-   opacity:progress.interpolate({inputRange:[0,1],outputRange:[heavyMap?.82:.65,1]}),
-   transform:[
-    {translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*(heavyMap?12:31),0]})},
-    {scale:progress.interpolate({inputRange:[0,1],outputRange:[heavyMap?.995:.986,1]})}
-   ]}}>
-   {children}
-  </Animated.View>;
+   opacity:progress.interpolate({inputRange:[0,1],outputRange:[.94,1]}),
+   transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*26,0]})}]
+  }}>{children}</Animated.View>;
 }
 
 /**
