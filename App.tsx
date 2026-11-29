@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SwipeNavigation from './SwipeNavigation';
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
 import type { Session } from '@supabase/supabase-js';
@@ -1039,24 +1039,22 @@ function TradarrApp() {
     </TradeShell>;
     if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
       <TradeGridScreen goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
+    if (tradeScreen === 'tradeTools') return <TradeToolsScreen navigate={navigateTrade}
+      openBusinessSuite={feature=>{setBusinessFeature(feature);navigateTrade('tradeBusinessSuite');}} />;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
     </TradeShell>;
     if (tradeScreen === 'tradePulse') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}><ScrollView contentContainerStyle={styles.premiumPage}><MotionPressable style={styles.dispatchBackButton} onPress={()=>navigateTrade('tradeJobs')} accessibilityRole="button" accessibilityLabel="Back to Jobs"><ArrowLeft size={22} color={theme.colors.ink}/></MotionPressable><TradarrPulse mode="board" onProfile={()=>navigateTrade('tradeProfile')}/></ScrollView></TradeShell>;
-    const mainPage=tradeScreen==='tradeMap'?null:
-      tradeScreen==='tradeTools'?<TradeToolsScreen navigate={navigateTrade}
-        openBusinessSuite={feature=>{setBusinessFeature(feature);navigateTrade('tradeBusinessSuite');}} />:
-      tradeScreen==='tradeJobs'?<TradeJobsScreen {...tradeProps} />:
-      tradeScreen==='tradeMessages'?<TradeMessagesScreen {...tradeProps}
-        initialConversationId={nativeConversationId} openActivity={nativeActivity}
-        onNativeIntentConsumed={consumeNativeInbox}/>:
-      tradeScreen==='tradeProfile'?<TradeSettingsScreen {...tradeProps}
-        staffAccess={session?.user.app_metadata?.tradarr_staff===true}
-        onTradeProfileActivated={()=>setAccountType('tradesperson')}
-        signOut={() => signOutFromTradarr()} />:
-      <TradeHomeScreen {...tradeProps} />;
-    return <TradeMainTabHost key={session.user.id} mapActive={tradeScreen==='tradeMap'}
-      map={<TradeMapScreen {...tradeProps} active={tradeScreen==='tradeMap'}/>} page={mainPage}/>;
+    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} />;
+    if (tradeScreen === 'tradeMap') return <TradeMapScreen {...tradeProps} />;
+    if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps}
+      initialConversationId={nativeConversationId} openActivity={nativeActivity}
+      onNativeIntentConsumed={consumeNativeInbox}/>;
+    if (tradeScreen === 'tradeProfile') return <TradeSettingsScreen {...tradeProps}
+      staffAccess={session?.user.app_metadata?.tradarr_staff===true}
+      onTradeProfileActivated={()=>setAccountType('tradesperson')}
+      signOut={() => signOutFromTradarr()} />;
+    return <TradeHomeScreen {...tradeProps} />;
   }
 
   if (customerScreen === 'map') {
@@ -1427,21 +1425,6 @@ function TradarrApp() {
       }}
     />
   );
-}
-
-/** Retain only the visited merchant map between primary tabs. Other screens still
- * unmount normally; hidden location subscriptions are paused in TradeSuppliersMap.
- * Account changes and nested routes tear down the host and its map.
- */
-function TradeMainTabHost({mapActive,map,page}:{mapActive:boolean;map:React.ReactNode;page:React.ReactNode}){
-  const [visited,setVisited]=useState(mapActive);
-  useLayoutEffect(()=>{if(mapActive&&!visited)setVisited(true);},[mapActive,visited]);
-  return <View style={{flex:1,backgroundColor:theme.colors.white}}>
-    {(visited||mapActive)?<View key="merchant-map" pointerEvents={mapActive?'auto':'none'}
-      accessibilityElementsHidden={!mapActive} importantForAccessibility={mapActive?'auto':'no-hide-descendants'}
-      style={[StyleSheet.absoluteFillObject,{opacity:mapActive?1:0}]}>{map}</View>:null}
-    {!mapActive?<View key="active-page" style={{flex:1}}>{page}</View>:null}
-  </View>;
 }
 
 const customerSwipeTabs:CustomerScreen[]=['home','map','discover','requests','messages','customerProfile'];
@@ -3419,10 +3402,9 @@ function MapMock({
     preferCanvas: true
   }).setView(centre, ${compact ? 13.1 : mapTrades.length > 20 ? 12.65 : 13.75});
 
-  if(L.maplibreGL){
-    try{L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty'}).addTo(map);}
-    catch(e){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);}
-  }else{L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);}
+  L.maplibreGL({
+    style: 'https://tiles.openfreemap.org/styles/liberty'
+  }).addTo(map);
 
   map.attributionControl.setPrefix('');
   map.attributionControl.addAttribution('OpenFreeMap © OpenMapTiles · Data from OpenStreetMap');
@@ -3627,33 +3609,27 @@ function MapMock({
     scan.classList.remove('play');void scan.offsetWidth;scan.classList.add('play');
   };
   window.tradarrSetMarkers=function(next){
-    const value=Array.isArray(next)?next:[];
-    if(JSON.stringify(value)===JSON.stringify(markers))return;
-    markers=value;scheduleTradeRender();
+    markers=Array.isArray(next)?next:[];scheduleTradeRender();playScan();
   };
   window.tradarrSetUser=function(next){
     const wasVisible=Boolean(user.visible);
     const prev=user.visible?[user.lat,user.lng]:null;
     updateUserLocation(next);
-    if(!activeFocus&&next&&next.visible&&(!wasVisible||(prev&&map.distance(prev,[next.lat,next.lng])>3200))){
-      map.stop();map.flyTo([next.lat,next.lng],Math.max(13.8,map.getZoom()),{duration:.48,easeLinearity:.23});
+    if(next&&next.visible&&(!wasVisible||(prev&&map.distance(prev,[next.lat,next.lng])>3200))){
+      map.flyTo([next.lat,next.lng],Math.max(13.8,map.getZoom()),{duration:.72,easeLinearity:.23});
     }
     scheduleTradeRender();
   };
   window.tradarrSetFocus=function(next){
-    const focus=Array.isArray(next)&&next.length===2?next:null;
-    if(!focus&&!activeFocus)return;
-    if(focus&&activeFocus&&map.distance(focus,activeFocus)<2)return;
-    activeFocus=focus;
+    activeFocus=Array.isArray(next)&&next.length===2?next:null;
     const target=activeFocus || (user.visible?[user.lat,user.lng]:centre);
-    if(map.distance(map.getCenter(),target)<2)return;
-    map.stop();map.flyTo(target,Math.max(13.8,map.getZoom()),{
-      duration:.48,easeLinearity:.23
+    map.flyTo(target,Math.max(13.8,map.getZoom()),{
+      duration:.65,easeLinearity:.23
     });
   };
   window.tradarrRecenter=function(){
     const target=activeFocus || (user.visible?[user.lat,user.lng]:null);
-    if(target){map.stop();map.flyTo(target,Math.max(14.4,map.getZoom()),{duration:.48,easeLinearity:.23});}
+    if(target)map.flyTo(target,Math.max(14.4,map.getZoom()),{duration:.66,easeLinearity:.23});
   };
   map.on('zoomend moveend resize', scheduleTradeRender);
   // Keep the initial camera on the user's selected SEARCH AREA. Fitting every
@@ -6108,12 +6084,11 @@ function TradeShell({
   navigate,
   swipeActions,
   swipeEdgeOnly,
-  active=true,
 }: {
   children: React.ReactNode;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
-  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;active?:boolean;
+  swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
   const items = [
@@ -6127,7 +6102,7 @@ function TradeShell({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.white }}>
       <StatusBar barStyle="dark-content" />
-      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade" active={active}>{children}</ScreenReveal></SwipeNavigation>
+      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
       <View style={styles.premiumTabBar}>
         {items.map(({ label, Icon, route }) => {
           const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradePro'].includes(current));
@@ -8265,14 +8240,14 @@ function TradeJobsScreen({
   );
 }
 
-function TradeMapScreen({ navigate,active=true }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void;active?:boolean }) {
+function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void }) {
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
   return (
-    <TradeShell current="tradeMap" navigate={navigate} active={active}>
+    <TradeShell current="tradeMap" navigate={navigate}>
       <View style={{flexDirection:'row',gap:8,paddingHorizontal:15,paddingVertical:6,backgroundColor:theme.colors.proBackground}}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={{flex:1,padding:11,borderRadius:13,backgroundColor:view===v?theme.colors.darkTeal:theme.colors.white}}><Text style={{fontWeight:'700',textAlign:'center',color:view===v?theme.colors.white:theme.colors.ink}}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
-      {view==='merchants'?<TradeSuppliersMap active={active}/>:active?<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>:null}
+      {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>}
     </TradeShell>
   );
 }
