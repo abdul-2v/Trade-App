@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SwipeNavigation from './SwipeNavigation';
+import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflowScreen';
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './AuthScreen';
@@ -153,9 +154,10 @@ type CustomerScreen =
   | 'customerProfile'
   | 'savedTrades'
   | 'addressSettings'
-  | 'assurance';
+  | 'assurance'
+  | 'homeHealth' | 'warranties' | 'timeline' | 'quoteIntelligence';
 
-type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse';
+type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
 type TradeJobsEntry = { view: 'offers' | 'active'; filter: 'all' | 'urgent' | 'flexible' };
 
@@ -632,6 +634,8 @@ function TradarrApp() {
     return outcome;
   };
   const [businessFeature,setBusinessFeature]=useState<BusinessFeature>('radar');
+  const [nextFeature,setNextFeature]=useState<NextFeature>('smartDay');
+  const [voiceInvoiceDraft,setVoiceInvoiceDraft]=useState<VoiceDraft|null>(null);
   const [businessQuoteDraft,setBusinessQuoteDraft]=useState<QuoteDraftFromSuite|null>(null);
   const [invoicePreviewId,setInvoicePreviewId]=useState<string|null>(null);
   const [tradeCreateEntry,setTradeCreateEntry]=useState<TradeScreen|null>(null);
@@ -642,7 +646,7 @@ function TradarrApp() {
     setTradeCreateEntry(create?screen:null);
     if(create&&screen==='tradeQuotes')setBusinessQuoteDraft(null);
     if (screen === 'tradeJobs') setTradeJobsEntry({ view: 'offers', filter: 'all' });
-    if (screen === 'tradeInvoices') setInvoicePreviewId(null);
+    if (screen === 'tradeInvoices') {setInvoicePreviewId(null);setVoiceInvoiceDraft(null);}
     if (screen === 'tradeMaterials') setMaterialKitPreviewId(null);
     setTradeScreen(screen);
   };
@@ -986,7 +990,7 @@ function TradarrApp() {
     };
 
     if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeInvoicesScreen
-      initialPreviewId={invoicePreviewId} initialCreate={tradeCreateEntry==='tradeInvoices'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={() => navigateTrade('tradeTools')} /></TradeShell>;
+      initialPreviewId={invoicePreviewId} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={() => navigateTrade('tradeTools')} /></TradeShell>;
     if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeQuotesScreen
       goBack={() => {setBusinessQuoteDraft(null);navigateTrade('tradeTools');}}
       initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
@@ -1039,7 +1043,13 @@ function TradarrApp() {
     </TradeShell>;
     if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
       <TradeGridScreen goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
+    if (tradeScreen === 'tradeNext') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
+      <NextWorkflowScreen key={nextFeature} role="tradesperson" feature={nextFeature} goBack={()=>navigateTrade('tradeTools')}
+        openVoiceDraft={draft=>{navigateTrade('tradeInvoices',true);setVoiceInvoiceDraft(draft);}}
+        openTool={route=>{const routes:Record<string,TradeScreen>={invoices:'tradeInvoices',quotes:'tradeQuotes',customers:'tradeCustomers',bookings:'tradeDiary',jobs:'tradeJobs',materials:'tradeMaterials',routes:'tradeRoutes',suppliers:'tradeMap',profit:'tradeProfit',documents:'tradeDocuments',credentials:'tradeTrust'};if(route==='reminders'){setBusinessFeature('repeatEngine');navigateTrade('tradeBusinessSuite');}else if(routes[route])navigateTrade(routes[route]);}}/>
+      </TradeShell>;
     if (tradeScreen === 'tradeTools') return <TradeToolsScreen navigate={navigateTrade}
+      openNext={feature=>{setNextFeature(feature);navigateTrade('tradeNext');}}
       openBusinessSuite={feature=>{setBusinessFeature(feature);navigateTrade('tradeBusinessSuite');}} />;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
@@ -1341,6 +1351,7 @@ function TradarrApp() {
         goToTradesperson={() => {setMode('tradesperson');setTradeScreen('tradeHome');}}/>
     </CustomerShell>;
   }
+  if (customerScreen==='homeHealth'||customerScreen==='warranties'||customerScreen==='timeline'||customerScreen==='quoteIntelligence') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><NextWorkflowScreen key={customerScreen} feature={customerScreen} role="customer" goBack={()=>setCustomerScreen('discover')} openTool={route=>{if(route==='properties'){setHomeBackScreen('discover');setCustomerScreen('myHome');}else if(route==='jobs')setCustomerScreen('requests');else if(route==='proposals')setCustomerScreen('customerQuotes');}}/></CustomerShell>;
   if (customerScreen === 'customerDocuments') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="customer" goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'myHome') {
     return <CustomerShell current={homeBackScreen} navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen(homeBackScreen)}} swipeEdgeOnly={false}>
@@ -1505,12 +1516,16 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
   {route:'myHome' as CustomerScreen,Icon:HomeIcon,title:'Home passport',subtitle:'Property and service records',detail:'Keep maintenance history organised.'},
   {route:'customerBudget' as CustomerScreen,Icon:HandCoins,title:'Budget planner',subtitle:'Plan and track costs',detail:'Add expected costs, spending and a contingency.'},
   {route:'customerHireCheck' as CustomerScreen,Icon:ShieldCheck,title:'Hire checklist',subtitle:'Know what to check',detail:'Review insurance, qualifications, scope and payment terms.'},
-  {route:'customerSnags' as CustomerScreen,Icon:ClipboardCheck,title:'Snag list',subtitle:'Track outstanding work',detail:'Record issues, mark fixes and share a handover list.'}
+  {route:'customerSnags' as CustomerScreen,Icon:ClipboardCheck,title:'Snag list',subtitle:'Track outstanding work',detail:'Record issues, mark fixes and share a handover list.'},
+  {route:'homeHealth' as CustomerScreen,Icon:CalendarClock,title:'Home Health',subtitle:'Maintenance dates',detail:'Upcoming maintenance and overdue service records.'},
+  {route:'warranties' as CustomerScreen,Icon:ShieldCheck,title:'Digital Warranty',subtitle:'Guarantees and expiry dates',detail:'Review warranty records stored in Home Passport.'},
+  {route:'timeline' as CustomerScreen,Icon:Clock3,title:'Job Timeline',subtitle:'Job progress',detail:'See current status, booked visits and shared arrival estimates.'},
+  {route:'quoteIntelligence' as CustomerScreen,Icon:BarChart3,title:'Quote Intelligence',subtitle:'Compare same-job proposals',detail:'Compare scope, materials, payment terms and warranties.'}
  ];
  const groups=[
-  {id:'planning',title:'Plan & price work',detail:'Projects, repair briefs, quotes and budgets',Icon:ClipboardList,ids:['oneJob','firstFix','priceLens','customerBudget']},
-  {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective']},
-  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerDocuments','myHome']},
+  {id:'planning',title:'Plan & price work',detail:'Projects, repair briefs, quotes and budgets',Icon:ClipboardList,ids:['oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
+  {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective','timeline']},
+  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerDocuments','myHome','homeHealth','warranties']},
   {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['customerHireCheck','customerSnags']}
  ];
  const selected=groups.find(g=>g.id===category);
@@ -6190,18 +6205,20 @@ function CompactDashboardFrame({children,contentStyle,onViewport}:{children:Reac
   onContentSizeChange={(_,h)=>setContent(h)}>{children}</ScrollView>;
 }
 
-function TradeToolsScreen({navigate,openBusinessSuite}:{
- navigate:(screen:TradeScreen,startCreate?:boolean)=>void;openBusinessSuite:(feature:BusinessFeature)=>void;
+function TradeToolsScreen({navigate,openBusinessSuite,openNext}:{
+ navigate:(screen:TradeScreen,startCreate?:boolean)=>void;openBusinessSuite:(feature:BusinessFeature)=>void;openNext:(feature:NextFeature)=>void;
 }){
  const [category,setCategory]=useState('');
- type ToolEntry={title:string;detail:string;Icon:typeof FileText;route?:TradeScreen;feature?:BusinessFeature};
+ type ToolEntry={title:string;detail:string;Icon:typeof FileText;route?:TradeScreen;feature?:BusinessFeature;next?:NextFeature};
  const groups:Array<{id:string;title:string;detail:string;Icon:typeof FileText;tools:ToolEntry[]}>= [
   {id:'essentials',title:'Quotes & finance',detail:'Invoices, quotes, payments and profit',Icon:FileText,tools:[
    {route:'tradeInvoices',title:'Invoices & payments',detail:'Create PDF invoices and track money due',Icon:ClipboardList},
    {route:'tradeQuotes',title:'Create a quote',detail:'Estimate and share a job price',Icon:FileText},
    {feature:'moneyHub',title:'Money Hub',detail:'See costs, invoices and outstanding amounts',Icon:HandCoins},
    {route:'tradeProfit',title:'Job profit & expenses',detail:'Track spending and profit margins',Icon:TrendingUp},
-   {feature:'insights',title:'Business Insights',detail:'Review performance and key figures',Icon:BarChart3}
+   {feature:'insights',title:'Business Insights',detail:'Review performance and key figures',Icon:BarChart3},
+   {next:'voice',title:'Tradarr Voice',detail:'Dictate into an editable invoice',Icon:MessageCircle},
+   {next:'accounting',title:'Accounting Centre',detail:'Export invoice and expense records',Icon:HandCoins}
   ]},
   {id:'work',title:'Jobs & scheduling',detail:'Bookings, routes and active jobs',Icon:CalendarDays,tools:[
    {route:'tradeDiary',title:'Add a booking',detail:'Plan an appointment in your diary',Icon:CalendarDays},
@@ -6210,21 +6227,26 @@ function TradeToolsScreen({navigate,openBusinessSuite}:{
    {feature:'smartDiary',title:'Smart Diary',detail:'Review gaps in your schedule',Icon:CalendarClock},
    {route:'tradeHours',title:'Working hours & availability',detail:'Set and manage bookable hours',Icon:Clock3},
    {route:'tradeRoutes',title:'On My Way & Street Run',detail:'Plan journeys and route-friendly jobs',Icon:Route},
-   {route:'tradeGrid',title:'Grid availability',detail:'Publish openings and manage enquiries',Icon:CalendarDays}
+   {route:'tradeGrid',title:'Grid availability',detail:'Publish openings and manage enquiries',Icon:CalendarDays},
+   {next:'smartDay',title:'Smart Day',detail:'Today’s visits, gaps and open materials',Icon:Compass}
   ]},
   {id:'documents',title:'Documents & reports',detail:'Job paperwork, files and templates',Icon:FolderLock,tools:[
    {route:'tradeDocuments',title:'Create job documents',detail:'Job sheets, inspections, completion and extra work',Icon:FileText},
    {feature:'documentVault',title:'Document Vault',detail:'Store and find private business files',Icon:FolderLock},
    {feature:'quoteStudio',title:'Smart Quote Studio',detail:'Reusable scope and estimate templates',Icon:ClipboardCheck},
-   {feature:'growthKit',title:'Business templates',detail:'Reusable customer message templates',Icon:Megaphone}
+   {feature:'growthKit',title:'Business templates',detail:'Reusable customer message templates',Icon:Megaphone},
+   {next:'search',title:'Search business records',detail:'Find jobs, invoices, documents and contacts',Icon:Search}
   ]},
   {id:'materials',title:'Materials & suppliers',detail:'Purchases, stock and suppliers',Icon:Package,tools:[
    {route:'tradeMaterials',title:'Materials planner',detail:'Shopping lists and local trade suppliers',Icon:Package},
-   {feature:'assistant',title:'Business Assistant',detail:'Suggestions based on your business records',Icon:Bot}
+   {feature:'assistant',title:'Business Assistant',detail:'Suggestions based on your business records',Icon:Bot},
+   {next:'supply',title:'Merchant comparison',detail:'Compare confirmed prices for your material basket',Icon:Package},
+   {next:'memory',title:'Business Memory',detail:'Learned prices and typical planned durations',Icon:Sparkles}
   ]},
   {id:'people',title:'Customers & team',detail:'Customers, crews and follow-ups',Icon:Users,tools:[
    {route:'tradeCustomers',title:'Customer book',detail:'Contacts, notes and previous jobs',Icon:Users},
    {feature:'repeatEngine',title:'Repeat Customer Engine',detail:'Reminders and follow-ups',Icon:Repeat},
+   {next:'followUps',title:'Autopilot review',detail:'Due invoices, service reminders and renewals',Icon:Bell},
    {feature:'bookingProfile',title:'Business Booking Profile',detail:'Shareable business contact details',Icon:Globe},
    {route:'tradeCollective',title:'Collective group offers',detail:'Local group enquiries and offers',Icon:Users},
    {route:'tradeCrew',title:'Tradarr Crew',detail:'Local helpers and extra hands',Icon:Users},
@@ -6299,7 +6321,7 @@ function TradeToolsScreen({navigate,openBusinessSuite}:{
    </FadeSlideIn>:<FadeSlideIn><View style={styles.tradeToolsUnifiedList}>
      {selected.tools.slice(currentPage*pageSize,(currentPage+1)*pageSize).map((item,index)=>{const Icon=item.Icon;return <MotionPressable key={item.title}
        accessibilityRole="button" accessibilityLabel={'Open '+item.title} accessibilityHint={item.detail}
-       onPress={()=>item.route?navigate(item.route):item.feature?openBusinessSuite(item.feature):undefined}
+       onPress={()=>item.route?navigate(item.route):item.feature?openBusinessSuite(item.feature):item.next?openNext(item.next):undefined}
        style={[styles.tradeToolsUnifiedRow,styles.restoredToolItem,index>0&&styles.tradeToolsRowDivider]}>
        <View style={styles.tradeToolsRowIcon}><Icon size={21} color={theme.colors.teal} strokeWidth={1.9}/></View>
        <View style={{flex:1}}>
