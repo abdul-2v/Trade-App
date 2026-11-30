@@ -16,3 +16,14 @@ assert.equal(HOME_MAP_DURATION,6800);assert.equal(HOME_MAP_SIGNALS.length,3);
 for(const signal of HOME_MAP_SIGNALS){assert(signal.start>0&&signal.start+.18+.16<1);assert(signal.x>=0&&signal.x<=360&&signal.y>=0&&signal.y<=165);}
 assert.equal(HOME_MAP_ORIGIN.x,173);
 console.log('Decorative network animation, scroll isolation and clear homepage actions contract passed.');
+
+const extract=name=>{const start=app.indexOf('function '+name+'(');return app.slice(start,app.indexOf('\nfunction ',start+1));};
+const home=extract('MarketplaceHomeScreen'),nav=extract('CustomerNav'),map=extract('MapScreen'),discover=extract('CustomerDiscoverScreen');
+assert(home.includes('onViewport={setCustomerViewport}')&&home.includes('mapHeight={heroMapHeight}')&&home.includes('mapHomeRecentTight'));
+assert(home.includes('CompactDashboardFrame')&&hero.includes('{height:mapHeight}'));
+for(const label of ['Help ASAP','Plan it around you','Saved trades','Messages','Recent activity','Track requests','No requests yet'])assert(home.includes(label));
+assert(nav.includes('styles.premiumTabBar')&&nav.includes('styles.referenceTabActive')&&nav.includes('onTabReselect()'));
+assert(discover.includes('CompactDashboardFrame')&&discover.includes('minHeight:138'));
+assert(map.includes('styles.customerMapReferenceFrame')&&map.includes('styles.customerMapTradeChips')&&map.includes('Choose from all trades')&&map.includes('<MapMock trades={filtered}'));
+assert(!map.includes('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>'));
+console.log('Customer compact Home, Discover, matching navigation and preserved Explore map contract passed.');

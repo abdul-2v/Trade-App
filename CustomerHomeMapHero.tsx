@@ -9,7 +9,7 @@ import {HOME_MAP_DURATION,HOME_MAP_ORIGIN,HOME_MAP_SIGNALS} from './lib/homeMapM
 const roads=['M-15 140 L125 65 L365 12','M-10 100 L365 155','M20 -10 L95 185','M82 -10 L185 185','M160 -10 L265 185','M235 -10 L330 185','M-10 32 L365 100','M-10 67 L365 130','M-10 167 L365 57','M-5 185 L365 110','M115 -10 L25 185','M275 -10 L188 185'];
 const icons={Plumber:Wrench,Electrician:PlugZap,Builder:Hammer};
 const {x:cx,y:cy}=HOME_MAP_ORIGIN;
-export default function CustomerHomeMapHero({onPost,onExplore,compact=false}:{onPost:()=>void;onExplore:()=>void;compact?:boolean}){
+export default function CustomerHomeMapHero({onPost,onExplore,compact=false,mapHeight=154,tight=false}:{onPost:()=>void;onExplore:()=>void;compact?:boolean;mapHeight?:number;tight?:boolean}){
  const pulse=useRef(new Animated.Value(0)).current;
  const [reduce,setReduce]=useState(true);
  const [foreground,setForeground]=useState(AppState.currentState!=='background');
@@ -20,8 +20,8 @@ export default function CustomerHomeMapHero({onPost,onExplore,compact=false}:{on
  const lerp=(inputRange:number[],outputRange:number[])=>pulse.interpolate({inputRange,outputRange,extrapolate:'clamp'});
  const locationStyle={opacity:reduce ? .14 : lerp([0,.05,.45,.9,1],[0,.28,.12,0,0]),transform:[{scale:reduce?1:lerp([0,.9,1],[.65,2.65,2.65])}]};
  return <View style={S.hero}>
-  <View style={S.header}><Text style={S.title}>Find help near you</Text><Text style={S.subtitle}>Search local trades or post a job.</Text></View>
-  <View style={S.map} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0)setSize({width,height})}}>
+  <View style={[S.header,tight&&{paddingTop:10}]}><Text style={[S.title,tight&&{fontSize:22}]}>Find help near you</Text><Text style={S.subtitle}>Search local trades or post a job.</Text></View>
+  <View style={[S.map,{height:mapHeight}]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0)setSize({width,height})}}>
    <View style={S.overscan}>
    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
    <Svg width="100%" height="100%" viewBox="-108 -33 576 231" preserveAspectRatio="none">
@@ -61,7 +61,7 @@ export default function CustomerHomeMapHero({onPost,onExplore,compact=false}:{on
    })}
    <View pointerEvents="none" style={[StyleSheet.absoluteFill,{zIndex:3}]}><Svg width="100%" height="100%" viewBox="0 0 360 165" preserveAspectRatio="none"><Path d="M0 0 H360 V0 Q339 -2 316 3 Q260 7 210 26 Q182 32 144 31 H42 Q10 31 0 49 Z" fill="#0F2A30"/></Svg></View>
   </View>
-  <View style={[S.actions,compact&&{flexDirection:'column'}]}>
+  <View style={[S.actions,tight&&{padding:8},compact&&{flexDirection:'column'}]}>
    <MotionPressable style={[S.button,{backgroundColor:'#D9633C'}]} onPress={onPost} accessibilityRole="button" accessibilityLabel="Post a job"><Zap size={19} color="#fff"/><Text style={[S.actionText,{color:'#fff'}]}>Post a job</Text><ArrowRight size={18} color="#fff"/></MotionPressable>
    <MotionPressable style={[S.button,{backgroundColor:'#E1EFED'}]} onPress={onExplore} accessibilityRole="button" accessibilityLabel="Explore map"><MapIcon size={19} color={theme.colors.teal}/><Text style={S.actionText}>Explore map</Text><ArrowRight size={18} color={theme.colors.ink}/></MotionPressable>
   </View>
