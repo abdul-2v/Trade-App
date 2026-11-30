@@ -1457,7 +1457,7 @@ function CustomerShell({
 }) {
   const actions=swipeActions??(current&&navigate?adjacentTabs(customerSwipeTabs,current,navigate):{});
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.customerTabBar }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.customerBackground }}>
       <StatusBar barStyle="dark-content" />
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
       {current && navigate ? <CustomerNav current={current} navigate={navigate} onTabReselect={onTabReselect} /> : null}
@@ -1474,6 +1474,8 @@ function CustomerNav({
   navigate: (screen: CustomerScreen) => void;
   onTabReselect?:()=>void;
 }) {
+  const {width:tabWidth,fontScale:tabFontScale}=useWindowDimensions();
+  const compactTabs=tabWidth<365||tabFontScale>1.25;
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'home' as CustomerScreen },
     { label: 'Explore', Icon: MapIcon, route: 'map' as CustomerScreen },
@@ -1483,19 +1485,15 @@ function CustomerNav({
     { label: 'Account', Icon: UserRound, route: 'customerProfile' as CustomerScreen },
   ];
   return (
-    <View style={styles.customerNav}>
+    <View style={styles.premiumTabBar}>
       {items.map(({ label, Icon, route }) => {
         const active = current === route || (current === 'profile' && route === 'map');
         return (
-          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={styles.customerNavItem}
+          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={[styles.premiumTab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded]}
             pressScale={0.985} disableFlash
             accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}>
-            <View style={styles.customerNavIcon}>
-              <NavPill active={active} background={theme.colors.darkTeal}>
-                <Icon size={22} strokeWidth={2} color={active ? '#FFFFFF' : theme.colors.muted} />
-              </NavPill>
-            </View>
-            <Text style={[styles.customerNavText, active && styles.customerNavTextActive]}>{label}</Text>
+            <Icon size={22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
+            {active&&!compactTabs?<Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.85} style={styles.referenceTabLabel}>{label}</Text>:null}
           </MotionPressable>
         );
       })}
@@ -1508,6 +1506,8 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const [category,setCategory]=useState('');
  const {width,fontScale}=useWindowDimensions();
  const compact=width<350||fontScale>1.2;
+ const [viewport,setViewport]=useState(0);
+ const tight=!compact&&(viewport||650)<700;
  const features=[
   {route:'grid' as CustomerScreen,Icon:Route,title:'Grid',subtitle:'Nearby appointment gaps',detail:'Request available appointments from local tradespeople.'},
   {route:'oneJob' as CustomerScreen,Icon:Users,title:'OneJob',subtitle:'One project, multiple trades',detail:'Plan a kitchen, bathroom or renovation by stage.'},
@@ -1534,7 +1534,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const selected=groups.find(g=>g.id===category);
  const shortcuts=[{route:'firstFix',Icon:Camera,label:'Repair brief'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
  return <CustomerShell current="discover" navigate={navigate} onTabReselect={()=>setCategory('')} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
- <ScrollView key={category||'all'} style={styles.customerHome} showsVerticalScrollIndicator={false} contentContainerStyle={styles.customerDiscoverPage}>
+ <CompactDashboardFrame key={category||'all'} backgroundColor={theme.colors.customerBackground} onViewport={setViewport} contentStyle={[styles.customerDiscoverPage,tight&&{paddingTop:12,paddingBottom:10}]}>
    {selected?<MotionPressable onPress={()=>setCategory('')} accessibilityRole="button" accessibilityLabel="Back to tool categories"
       style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
      <ArrowLeft size={18} color={theme.colors.teal}/><Text style={{color:theme.colors.teal,fontSize:13,fontWeight:'800'}}>All categories</Text>
@@ -1561,7 +1561,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
     <View style={styles.tradeToolsTileGrid}>
      {groups.map(group=><MotionPressable key={group.id} onPress={()=>setCategory(group.id)}
       accessibilityRole="button" accessibilityLabel={'Open '+group.title+', '+group.ids.length+' tools'}
-      style={[styles.tradeToolsTile,compact&&styles.tradeToolsTileWide]} pressScale={.975}>
+      style={[styles.tradeToolsTile,compact&&styles.tradeToolsTileWide,tight&&{minHeight:138,padding:11}]} pressScale={.975}>
       <View pointerEvents="none" style={styles.tradeToolsTileAccent}/>
       <View style={[styles.tradeToolsTileGlyph,compact&&{marginBottom:0}]}><group.Icon size={25} color={theme.colors.teal}/></View>
       <View style={styles.tradeToolsTileBody}>
@@ -1574,13 +1574,13 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
    </FadeSlideIn>:<FadeSlideIn><View style={styles.tradeToolsUnifiedList}>
     {features.filter(feature=>selected.ids.includes(feature.route)).map(({route,Icon,title,subtitle,detail})=>
      <MotionPressable key={route} onPress={()=>navigate(route)}
-       style={styles.customerDiscoverToolRow} accessibilityRole="button" accessibilityLabel={title+': '+subtitle}>
+       style={[styles.customerDiscoverToolRow,tight&&{minHeight:62,paddingVertical:9}]} accessibilityRole="button" accessibilityLabel={title+': '+subtitle}>
       <View style={styles.tradeToolsRowIcon}><Icon size={22} color={theme.colors.teal}/></View>
       <View style={{flex:1,minWidth:0}}><Text style={styles.tradeToolsRowTitle}>{title}</Text><Text style={styles.tradeToolsRowDesc}>{detail}</Text></View>
       <ChevronRight size={19} color={theme.colors.teal}/>
      </MotionPressable>)}
    </View></FadeSlideIn>}
- </ScrollView>
+ </CompactDashboardFrame>
  </CustomerShell>;
 }
 
@@ -1602,6 +1602,9 @@ function MarketplaceHomeScreen({
 }) {
   const {width,fontScale}=useWindowDimensions();
   const compact=width<350||fontScale>1.25;
+  const [customerViewport,setCustomerViewport]=useState(0);
+  const tightHome=!compact&&(customerViewport||660)<690;
+  const heroMapHeight=compact?154:Math.max(105,Math.min(154,Math.round((customerViewport||660)*.21)));
   const [savedCount,setSavedCount]=useState<number|null>(null);
   const [unreadCount,setUnreadCount]=useState<number|null>(null);
   const [firstName, setFirstName] = useState('');
@@ -1664,8 +1667,8 @@ function MarketplaceHomeScreen({
 
   return (
     <CustomerShell current="home" navigate={navigate} onTabReselect={()=>{setFlowOpen(false);setFlowStep(1)}}>
-      <ScrollView style={styles.customerHome} contentContainerStyle={styles.mapHomeContent} showsVerticalScrollIndicator={false} directionalLockEnabled bounces={false}>
-        <View style={styles.mapHomeHeader}>
+      <CompactDashboardFrame backgroundColor={theme.colors.customerBackground} onViewport={setCustomerViewport} contentStyle={[styles.mapHomeContent,tightHome&&styles.mapHomeTight]}>
+        <View style={[styles.mapHomeHeader,tightHome&&{marginBottom:7}]}>
           <View style={{flex:1,minWidth:0}}>
             <Text style={styles.mapHomeGreeting}>{firstName?'Hi '+firstName:'Welcome to Tradarr'}</Text>
             <Text style={styles.mapHomeSubtitle}>Find the right help, without the hassle.</Text>
@@ -1674,42 +1677,42 @@ function MarketplaceHomeScreen({
             <Text style={styles.customerHomeAvatarText}>{(firstName||'T').charAt(0).toUpperCase()}</Text>
           </MotionPressable>
         </View>
-        <MotionPressable style={styles.mapHomeAddress} onPress={()=>navigate('addressSettings')} accessibilityRole="button" accessibilityLabel="Choose or update your address">
+        <MotionPressable style={[styles.mapHomeAddress,tightHome&&{marginBottom:8,minHeight:48,paddingVertical:5}]} onPress={()=>navigate('addressSettings')} accessibilityRole="button" accessibilityLabel="Choose or update your address">
           <View style={styles.mapHomeGlyph}><Navigation2 color={theme.colors.teal} size={22}/></View>
           <View style={{flex:1,minWidth:0}}><Text style={styles.mapHomeEyebrow}>WHERE YOU NEED HELP</Text><Text style={styles.mapHomeAddressText} numberOfLines={2}>{address||'Choose an address'}</Text></View>
           <ChevronRight size={19} color={theme.colors.muted}/>
         </MotionPressable>
-        <CustomerHomeMapHero onPost={()=>beginFlow()} onExplore={()=>onExploreTrade()} compact={compact}/>
-        <Text style={styles.mapHomeSection}>Choose your route</Text>
+        <CustomerHomeMapHero onPost={()=>beginFlow()} onExplore={()=>onExploreTrade()} compact={compact} mapHeight={heroMapHeight} tight={tightHome}/>
+        <Text style={[styles.mapHomeSection,tightHome&&styles.mapHomeSectionTight]}>Choose your route</Text>
         <View style={[styles.mapHomeRouteRow,compact&&{flexDirection:'column'}]}>
-          <MotionPressable style={[styles.mapHomeRoute,styles.mapHomeUrgent]} onPress={()=>beginFlow(undefined,true)} accessibilityRole="button" accessibilityLabel="Help ASAP">
+          <MotionPressable style={[styles.mapHomeRoute,styles.mapHomeUrgent,tightHome&&styles.mapHomeRouteTight]} onPress={()=>beginFlow(undefined,true)} accessibilityRole="button" accessibilityLabel="Help ASAP">
             <View style={[styles.mapHomeGlyph,{backgroundColor:'#E77C58'}]}><Zap size={24} color="#fff"/></View>
             <View style={{flex:1,minWidth:0}}><Text style={[styles.mapHomeRouteTitle,{color:'#fff'}]}>Help ASAP</Text><Text style={[styles.mapHomeRouteCopy,{color:'#FFF5EF'}]}>Get urgent help from available trades.</Text></View>
             <ArrowRight size={17} color="#fff"/>
           </MotionPressable>
-          <MotionPressable style={[styles.mapHomeRoute,{backgroundColor:'#DCECEB'}]} onPress={onOpenRoute} accessibilityRole="button" accessibilityLabel="Plan it around you">
+          <MotionPressable style={[styles.mapHomeRoute,{backgroundColor:'#DCECEB'},tightHome&&styles.mapHomeRouteTight]} onPress={onOpenRoute} accessibilityRole="button" accessibilityLabel="Plan it around you">
             <View style={[styles.mapHomeGlyph,{backgroundColor:'#C9E0DE'}]}><CalendarDays size={23} color={theme.colors.teal}/></View>
             <View style={{flex:1,minWidth:0}}><Text style={styles.mapHomeRouteTitle}>Plan it around you</Text><Text style={styles.mapHomeRouteCopy}>Find flexible local appointments.</Text></View>
             <ArrowRight size={17} color={theme.colors.ink}/>
           </MotionPressable>
         </View>
-        <Text style={styles.mapHomeSection}>Quick access</Text>
+        <Text style={[styles.mapHomeSection,tightHome&&styles.mapHomeSectionTight]}>Quick access</Text>
         {[
           [{label:'Saved trades',sub:savedCount===null?'Your shortlist':savedCount+' saved',Icon:Bookmark,action:()=>navigate('savedTrades')},{label:'Messages',sub:'',Icon:MessageCircle,action:()=>navigate('messages'),count:unreadCount}],
           [{label:'Recent activity',sub:'Your job history',Icon:Clock3,action:()=>navigate('requests')},{label:'Track requests',sub:syncError?'View requests':requests.filter(r=>!['Completed','Cancelled','Expired'].includes(r.status)).length+' active',Icon:Layers,action:()=>navigate('requests')}]
-        ].map((row,index)=><View key={index} style={[styles.mapHomeShortcutRow,compact&&{flexDirection:'column'}]}>{row.map(({label,sub,Icon,action,count})=><MotionPressable key={label} style={styles.mapHomeShortcut} onPress={action} accessibilityRole="button" accessibilityLabel={label+(sub?', '+sub:'')}>
+        ].map((row,index)=><View key={index} style={[styles.mapHomeShortcutRow,compact&&{flexDirection:'column'}]}>{row.map(({label,sub,Icon,action,count})=><MotionPressable key={label} style={[styles.mapHomeShortcut,tightHome&&styles.mapHomeShortcutTight]} onPress={action} accessibilityRole="button" accessibilityLabel={label+(sub?', '+sub:'')}>
           <View style={styles.mapHomeShortcutGlyph}><Icon size={21} color={theme.colors.teal}/></View>
           <View style={{flex:1,minWidth:0}}><Text style={styles.mapHomeShortcutTitle}>{label}</Text>{sub?<Text style={styles.mapHomeShortcutCopy}>{sub}</Text>:null}</View>
           {typeof count==='number'&&count>0?<View style={styles.mapHomeCount}><Text style={styles.mapHomeCountText}>{count>99?'99+':count}</Text></View>:null}
           <ChevronRight size={17} color={theme.colors.muted}/>
         </MotionPressable>)}</View>)}
-        <MotionPressable style={styles.mapHomeRecent} onPress={()=>requests[0]?onOpenRequest(requests[0]):navigate('requests')} accessibilityRole="button" accessibilityLabel={requests[0]?'Open recent request':'View your requests'}>
+        <MotionPressable style={[styles.mapHomeRecent,tightHome&&styles.mapHomeRecentTight]} onPress={()=>requests[0]?onOpenRequest(requests[0]):navigate('requests')} accessibilityRole="button" accessibilityLabel={requests[0]?'Open recent request':'View your requests'}>
           <View style={[styles.mapHomeGlyph,{backgroundColor:'#31565B'}]}><Wrench size={22} color="#fff"/></View>
           <View style={{flex:1,minWidth:0}}><Text style={[styles.mapHomeEyebrow,{color:'#DCECEB',fontSize:9}]}>{requests[0]?'RECENT REQUEST':'YOUR REQUESTS'}</Text><Text style={styles.mapHomeRecentTitle} numberOfLines={2}>{requests[0]?requests[0].trade+' – '+requests[0].issue:'No requests yet'}</Text><Text style={styles.mapHomeRecentSub}>{syncError?'Last saved activity':requests[0]?.status||'Your posted jobs will appear here.'}</Text></View>
           {requests[0]&&!['Completed','Cancelled','Expired'].includes(requests[0].status)?<View style={styles.mapHomeActive}><Text style={{color:'#DCECEB',fontWeight:'700',fontSize:10}}>Active</Text></View>:null}
           <ChevronRight color="#fff" size={19}/>
         </MotionPressable>
-      </ScrollView>
+      </CompactDashboardFrame>
 
       <Modal visible={flowOpen} transparent animationType="slide" onRequestClose={() => setFlowOpen(false)}>
         <View style={styles.marketFlowRoot}>
@@ -2629,7 +2632,7 @@ function MapScreen({
 
   return (
     <CustomerShell current="map" navigate={navigate} onTabReselect={()=>{setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false)}}>
-      <View style={styles.mapTop}>
+      <View style={[styles.mapTop,styles.customerMapTopReference]}>
         <View style={styles.mapSearchRow}>
           <View style={styles.mapSearch}>
             <Search size={20} strokeWidth={2} color={theme.colors.muted} />
@@ -2674,16 +2677,19 @@ function MapScreen({
           </MotionPressable>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          <Chip label="All trades" active={selectedCategory === 'All'} onPress={() => setSelectedCategory('All')} />
-          <Chip label="Plumber" active={selectedCategory === 'Plumber'} onPress={()=>{setSelectedCategory('Plumber');if(manualArea)recordPulseSearch('Plumber',manualArea.latitude,manualArea.longitude)}} />
-          <Chip label="Electrician" active={selectedCategory === 'Electrician'} onPress={()=>{setSelectedCategory('Electrician');if(manualArea)recordPulseSearch('Electrician',manualArea.latitude,manualArea.longitude)}} />
-          <Chip label="Builder" active={selectedCategory === 'Builder'} onPress={()=>{setSelectedCategory('Builder');if(manualArea)recordPulseSearch('Builder',manualArea.latitude,manualArea.longitude)}} />
-          <Chip label="Heating" active={selectedCategory === 'Heating'} onPress={()=>{setSelectedCategory('Heating');if(manualArea)recordPulseSearch('Heating',manualArea.latitude,manualArea.longitude)}} />
-          <Chip label="Locksmith" active={selectedCategory === 'Locksmith'} onPress={()=>{setSelectedCategory('Locksmith');if(manualArea)recordPulseSearch('Locksmith',manualArea.latitude,manualArea.longitude)}} />
-          <Chip label="Carpenter" active={selectedCategory === 'Carpenter'} onPress={()=>{setSelectedCategory('Carpenter');if(manualArea)recordPulseSearch('Carpenter',manualArea.latitude,manualArea.longitude)}} />
-          <Chip label="Roofer" active={selectedCategory === 'Roofer'} onPress={()=>{setSelectedCategory('Roofer');if(manualArea)recordPulseSearch('Roofer',manualArea.latitude,manualArea.longitude)}} />
-        </ScrollView>
+        <View style={styles.customerMapTradeChips}>
+          {(['All','Plumber','Electrician'] as const).map(trade=><MotionPressable key={trade}
+            style={[styles.customerMapTradeChip,selectedCategory===trade&&styles.chipActive]}
+            onPress={()=>{setSelectedCategory(trade);if(trade!=='All'&&manualArea)recordPulseSearch(trade,manualArea.latitude,manualArea.longitude)}}
+            accessibilityRole="button" accessibilityState={{selected:selectedCategory===trade}}>
+            <Text numberOfLines={1} style={[styles.chipText,selectedCategory===trade&&{color:'#fff'}]}>{trade==='All'?'All trades':trade}</Text>
+          </MotionPressable>)}
+          <MotionPressable style={[styles.customerMapTradeChip,styles.customerMapOtherTrade,!['All','Plumber','Electrician'].includes(selectedCategory)&&styles.chipActive]}
+            onPress={()=>setShowFilters(true)} accessibilityRole="button" accessibilityLabel="Choose from all trades">
+            <Text numberOfLines={1} style={[styles.chipText,!['All','Plumber','Electrician'].includes(selectedCategory)&&{color:'#fff'}]}>{['All','Plumber','Electrician'].includes(selectedCategory)?'More':selectedCategory}</Text>
+            <ChevronDown size={13} color={!['All','Plumber','Electrician'].includes(selectedCategory)?'#fff':theme.colors.ink}/>
+          </MotionPressable>
+        </View>
         <View style={styles.mapCompactControls}>
           <MotionPressable onPress={() => setShowAreaSearch(v=>!v)}
             accessibilityRole="button" accessibilityLabel="Search by postcode or change location"
@@ -2797,7 +2803,7 @@ function MapScreen({
           )}
         </ScrollView>
       ) : (
-        <View style={{ flex: 1 }}>
+        <View style={styles.customerMapReferenceFrame}>
           <MapMock trades={filtered} onTrade={setSelectedMapTrade}
             focusArea={manualArea} locationRefreshNonce={locationRefreshNonce} />
           {!showDemoProfiles ? (
@@ -6221,10 +6227,10 @@ function TradeToolsOrbit({customer=false}:{customer?:boolean}={}){
  </View>;
 }
 
-function CompactDashboardFrame({children,contentStyle,onViewport}:{children:React.ReactNode;contentStyle:any;onViewport?:(height:number)=>void}){
+function CompactDashboardFrame({children,contentStyle,onViewport,backgroundColor=theme.colors.proBackground}:{children:React.ReactNode;contentStyle:any;onViewport?:(height:number)=>void;backgroundColor?:string}){
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
  const overflow=viewport>0&&content>viewport+2;
- return <ScrollView style={{flex:1,backgroundColor:theme.colors.proBackground}}
+ return <ScrollView style={{flex:1,backgroundColor}}
   contentContainerStyle={contentStyle} scrollEnabled={overflow} bounces={false}
   showsVerticalScrollIndicator={overflow} onLayout={e=>{const h=e.nativeEvent.layout.height;setViewport(h);onViewport?.(h)}}
   onContentSizeChange={(_,h)=>setContent(h)}>{children}</ScrollView>;
@@ -11631,7 +11637,17 @@ const styles = StyleSheet.create({
   customerNavText: { fontSize: 10, fontWeight: '600', color: theme.colors.muted, marginTop: 3 },
   customerNavTextActive: { fontWeight: '800', color: theme.colors.ink },
   customerHome: { flex: 1, backgroundColor: theme.colors.customerBackground },
-  mapHomeContent:{paddingHorizontal:15,paddingTop:18,paddingBottom:16,gap:0},
+  mapHomeContent:{paddingHorizontal:15,paddingTop:12,paddingBottom:10,flexGrow:1,gap:0,justifyContent:'space-between'},
+  mapHomeTight:{paddingTop:7,paddingBottom:5},
+  mapHomeSectionTight:{fontSize:18,marginTop:8,marginBottom:6},
+  mapHomeRouteTight:{minHeight:65,padding:7,gap:5},
+  mapHomeShortcutTight:{minHeight:46,padding:6,gap:5},
+  mapHomeRecentTight:{minHeight:52,padding:8,marginTop:2},
+  customerMapTopReference:{paddingTop:7,paddingBottom:7},
+  customerMapTradeChips:{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:8},
+  customerMapTradeChip:{minHeight:36,borderRadius:21,paddingHorizontal:10,paddingVertical:8,backgroundColor:'#fff',justifyContent:'center',alignItems:'center',flexGrow:1,minWidth:0},
+  customerMapOtherTrade:{flexDirection:'row',gap:4,maxWidth:'100%'},
+  customerMapReferenceFrame:{flex:1,minHeight:0,marginHorizontal:13,marginBottom:3,borderRadius:25,overflow:'hidden',borderWidth:1,borderColor:theme.colors.line,backgroundColor:theme.colors.tealTint},
   mapHomeHeader:{flexDirection:'row',alignItems:'center',gap:10,marginBottom:14},
   mapHomeGreeting:{fontFamily:theme.font.heading,fontSize:27,fontWeight:'800',letterSpacing:-.8,color:theme.colors.ink},
   mapHomeSubtitle:{fontSize:13,color:theme.colors.muted,marginTop:4,lineHeight:18},
