@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,KeyboardAvoidingView,Linking,Platform,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,BriefcaseBusiness,CalendarDays,Check,ChevronRight,Clock3,GraduationCap,Heart,MapPin,MessageCircle,Plus,RefreshCw,Send,ShieldCheck,Users,UserRound,Wallet} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
@@ -222,18 +222,21 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
     if(e)throw e;
    })}
   ]);
+ const threadSequence=useRef(0);
  const loadMessages=useCallback(async(id:string)=>{
+  const sequence=++threadSequence.current;
   const {data,error:e}=await supabase.from('crew_messages').select('*')
-    .eq('application_id',id).order('created_at',{ascending:true}).limit(150);
-  if(e)setError(e.message);else setMessages((data||[]) as CrewMessage[]);
+    .eq('application_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(150);
+  if(sequence!==threadSequence.current)return;
+  if(e)setError(e.message);else setMessages((data||[]).slice().reverse() as CrewMessage[]);
  },[]);
  useEffect(()=>{
   if(!threadId)return;
-  void loadMessages(threadId);
+  setMessages([]);void loadMessages(threadId);
   const channel=supabase.channel('crew-thread-'+threadId)
    .on('postgres_changes',{event:'INSERT',schema:'public',table:'crew_messages',
     filter:'application_id=eq.'+threadId},()=>{void loadMessages(threadId)}).subscribe();
-  return()=>{void supabase.removeChannel(channel);};
+  return()=>{threadSequence.current++;void supabase.removeChannel(channel);};
  },[threadId,loadMessages]);
  const sendMessage=()=>void run(async()=>{
   if(!threadId||!messageDraft.trim())return;
