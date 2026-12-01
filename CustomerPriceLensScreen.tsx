@@ -3,6 +3,7 @@ import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Switch,Text
 import {ArrowLeft,BarChart3,CheckCircle,ChevronRight,FileText,Plus,Scale,ShieldCheck,Trash2,TrendingUp} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
 const C=theme.colors;
 type Trade='Plumber'|'Electrician'|'Builder'|'Heating'|'Locksmith'|'Carpenter'|'Roofer';
@@ -54,6 +55,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre}:{goBack
   setLoading(false);setRefreshing(false);
  },[]);
  useEffect(()=>{void load();},[load]);
+ useWorkspaceRefresh(uid,'price-lens',()=>load(true),saving||loading||refreshing);
  const loadBand=async(t:string)=>{
   setBandLoading(true);setBand(null);
   const {data,error}=await supabase.rpc('tradarr_observed_job_prices',{p_trade:t});
