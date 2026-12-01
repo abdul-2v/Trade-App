@@ -37,3 +37,15 @@ assert.ok(calendar.includes('SUMMARY:Service\\, test\\;\\nLOCATION:private'));
 assert.ok(!calendar.includes('Private address'));
 assert.ok(!calendar.includes('\r\nLOCATION:'));
 console.log('Next workflow logic: PASS');
+
+import fs from 'node:fs';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const workspace=read('lib/useWorkspaceRefresh.ts');
+assert.ok(workspace.includes("filter:'user_id=eq.'+uid")&&workspace.includes("filter:'recipient_id=eq.'+uid"));
+assert.ok(workspace.includes('running||timer||paused.current')&&workspace.includes("AppState.currentState!=='active'")&&workspace.includes('supabase.removeChannel(channel)'));
+for(const [name,scope] of [['TradarrCrewScreen.tsx','crew'],['CustomerHomePassportScreen.tsx','home-passport'],['CustomerPriceLensScreen.tsx','price-lens'],['TradeCollectiveScreen.tsx','trade-collectives'],['CustomerCollectiveScreen.tsx','customer-collectives']])assert.ok(read(name).includes("useWorkspaceRefresh(uid,'"+scope+"'"),name+' must listen to private workspace changes');
+assert.ok(read('NextWorkflowScreen.tsx').includes("()=>load(true),loading")&&read('NextWorkflowScreen.tsx').includes('if(!silent)setLoading(true)'));
+console.log('Native private workspace refresh guards: PASS');
+
+assert.ok(read('TradarrCrewScreen.tsx').includes(".order('created_at',{ascending:false}).order('id',{ascending:false}).limit(150)")&&read('TradarrCrewScreen.tsx').includes('if(sequence!==threadSequence.current)return;'));
+console.log('Crew message history and stale thread guards: PASS');

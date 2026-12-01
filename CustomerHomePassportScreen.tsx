@@ -3,6 +3,7 @@ import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextIn
 import {ArrowLeft,CalendarClock,Check,ChevronRight,Home,Plus,ShieldCheck,Trash2,Wrench} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
 const C=theme.colors;
 type Property={id:string;customer_id:string;label:string;address:string;created_at:string};
@@ -46,6 +47,7 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
   setBusy(false);setRefreshing(false);
  },[]);
  useEffect(()=>{void load();},[load]);
+ useWorkspaceRefresh(uid,'home-passport',()=>load(true),saving||busy||refreshing);
  const createProperty=async()=>{
   if(saving||!uid)return;
   if(!propertyName.trim()||!address.trim()){Alert.alert('Property details needed','Enter a name and address.');return;}
