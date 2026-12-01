@@ -1,8 +1,9 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Linking,Platform,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,KeyboardAvoidingView,Linking,Platform,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,BriefcaseBusiness,CalendarDays,Check,ChevronRight,Clock3,GraduationCap,Heart,MapPin,MessageCircle,Plus,RefreshCw,Send,ShieldCheck,Users,UserRound,Wallet} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
 
 type Kind='helper'|'skilled'|'apprentice';
@@ -117,18 +118,8 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
   }
   setLoading(false);
  },[]);
- useEffect(()=>{
-  void refresh();
-  const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});
-  return()=>sub.remove();
- },[refresh]);
- useEffect(()=>{
-  if(!uid||viewerRole!=='crew')return;
-  const ch=supabase.channel('crew-activity-'+uid)
-    .on('postgres_changes',{event:'INSERT',schema:'public',table:'tradarr_notifications',filter:'recipient_id=eq.'+uid},
-      ()=>{void refresh();}).subscribe();
-  return()=>{void supabase.removeChannel(ch);};
- },[uid,viewerRole,refresh]);
+ useEffect(()=>{void refresh();},[refresh]);
+ useWorkspaceRefresh(uid,'crew',refresh,busy||loading,true);
  useEffect(()=>{
   if(!myProfile||hasProfile)return;
   setName(myProfile.display_name);setHeadline(myProfile.headline);
