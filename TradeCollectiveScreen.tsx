@@ -3,6 +3,7 @@ import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Switch,Text
 import {ArrowLeft,CalendarDays,ChevronRight,MapPin,Send,Users,XCircle} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
 const C=theme.colors;
 type Group={id:string;organiser_id:string;trade:string;service:string;area_label:string;desired_window:string|null;target_homes:number;member_count:number;status:string;closes_at:string};
@@ -28,6 +29,7 @@ export default function TradeCollectiveScreen({goBack}:{goBack:()=>void}){
   setLoading(false);setRefreshing(false);
  },[]);
  useEffect(()=>{void load();},[load]);
+ useWorkspaceRefresh(uid,'trade-collectives',()=>load(true),saving||loading||refreshing);
  const submit=async()=>{
   if(!selected||!uid||saving)return;
   const amt=Number(price.trim().replace(',','.'));
