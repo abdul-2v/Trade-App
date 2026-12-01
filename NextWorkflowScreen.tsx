@@ -4,6 +4,7 @@ import {ArrowLeft,ArrowRight,Check,RefreshCw} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
 import {supabase} from './lib/supabase';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
 import {ukDate,money,smartDay,followUps,typicalDurations,searchRecords,healthRecords,quoteComparison,basketComparison,invoiceFromDictation,accountingCSV,calendarICS} from './lib/nextWorkflows.mjs';
 import {learnedWork} from './lib/learnedWork.mjs';
@@ -34,11 +35,12 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const [from,setFrom]=useState(ukDate().slice(0,4)+'-01-01'),[to,setTo]=useState(ukDate());
  const [selected,setSelected]=useState(''),[merchant,setMerchant]=useState(''),[prices,setPrices]=useState<Record<string,string>>({}),[observations,setObservations]=useState<Array<{merchant:string;itemId:string;unitPrice:number}>>([]);
  const serial=useRef(0);
- const load=useCallback(async()=>{
-  const version=++serial.current;setLoading(true);setError('');
+ const [workspaceUid,setWorkspaceUid]=useState('');
+ const load=useCallback(async(silent=false)=>{
+  const version=++serial.current;if(!silent)setLoading(true);setError('');
   try{
    const {data:a,error:e}=await supabase.auth.getUser();if(e||!a.user)throw Error('Sign in to view your records.');
-   const uid=a.user.id;const definitions=role==='tradesperson'?tradeTables:customerTables;
+   const uid=a.user.id;if(version===serial.current)setWorkspaceUid(uid);const definitions=role==='tradesperson'?tradeTables:customerTables;
    const entries=await Promise.all(needs[feature].map(async key=>{
     const d=definitions[key];if(!d)throw Error('This tool is not available for your account.');
     const {data:r,error}=await supabase.from(d[0]).select('*').eq(d[1],uid).limit(500);
@@ -54,6 +56,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
   finally{if(version===serial.current)setLoading(false);}
  },[role,feature]);
  useEffect(()=>{if(feature!=='voice')void load();return()=>{serial.current++;};},[load,feature]);
+ useWorkspaceRefresh(feature==='voice'?'':workspaceUid,'next-'+feature,()=>load(true),loading);
  const leave=()=>{if(feature==='voice'&&voice.trim())Alert.alert('Leave voice note?','Your current note has not been transferred to an invoice.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else if(feature==='supply'&&observations.length)Alert.alert('Leave comparison?','Price observations on this screen are not saved.',[{text:'Keep comparing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else goBack();};
  useSwipeActions({back:leave},20);
  const day=useMemo(()=>smartDay({...data,appointments:data.appointments||[],kits:data.kits||[]}),[data]);
