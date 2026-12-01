@@ -3,6 +3,7 @@ import {ActivityIndicator,Alert,RefreshControl,ScrollView,Share,StyleSheet,Switc
 import {ArrowLeft,Check,ChevronRight,Copy,MapPin,MessageCircle,Plus,ShieldCheck,Users,UserPlus,XCircle} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
 const C=theme.colors;
 type Group={id:string;organiser_id:string;trade:string;service:string;area_label:string;desired_window:string|null;target_homes:number;member_count:number;status:'open'|'closed';created_at:string;closes_at:string};
@@ -50,6 +51,7 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
   setLoading(false);setRefreshing(false);
  },[]);
  useEffect(()=>{void load()},[load]);
+ useWorkspaceRefresh(uid,'customer-collectives',()=>load(true),saving||loading||refreshing);
  const filtered=useMemo(()=>groups.filter(g=>(g.status==='open'&&new Date(g.closes_at)>new Date()||g.organiser_id===uid||members.some(m=>m.collective_id===g.id)) &&
    (!filter.trim()||(g.area_label+' '+g.trade+' '+g.service).toLowerCase().includes(filter.trim().toLowerCase()))),[groups,filter,uid,members]);
  const create=async()=>{
