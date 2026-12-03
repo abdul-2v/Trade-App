@@ -30,7 +30,7 @@ Deno.serve(async (req:Request)=>{
     return json({error:'Unable to claim pending notifications'},503);
   }
   const rows=(claimed||[]) as Pending[];
-  let sent=0,skipped=0,retry=0,failed=0;
+  const counts={sent:0,skipped:0,retry:0,failed:0,settlementErrors:0};
   const accessToken=Deno.env.get('EXPO_ACCESS_TOKEN');
   async function settle(row:Pending,status:'sent'|'skipped'|'retry'|'failed',
     lastError?:string,details?:unknown){
@@ -41,16 +41,27 @@ Deno.serve(async (req:Request)=>{
     };
     if(status==='retry')patch.next_attempt_at=pause(row.attempts);
     if(details)patch.ticket_details=details;
-    const {error}=await admin.from('tradarr_push_outbox')
-      .update(patch).eq('id',row.outbox_id).eq('status','processing');
-    if(error)console.error('push settlement failed',row.outbox_id,error.code);
+    // attempts is returned atomically by the claim RPC: the old worker must
+    // not overwrite a newer claim after the processing lease expires.
+    try{
+      const {error,data}=await admin.from('tradarr_push_outbox')
+        .update(patch).eq('id',row.outbox_id).eq('status','processing')
+        .eq('attempts',row.attempts).select('id').maybeSingle();
+      if(error||data?.id!==row.outbox_id){
+        counts.settlementErrors++;
+        console.error('push settlement not confirmed',error?.code||'stale_claim');
+      }else counts[status]++;
+    }catch{
+      counts.settlementErrors++;
+      console.error('push settlement not confirmed');
+    }
   }
   for(const row of rows){
     try{
       // Read notifications even when push is disabled. Respect the preference
       // only for the *remote* delivery.
       if(row.read_at){
-        skipped++;
+
         await settle(row,'skipped','Notification already read');
         continue;
       }
@@ -58,7 +69,7 @@ Deno.serve(async (req:Request)=>{
         .select('notifications_enabled').eq('id',row.recipient_id).maybeSingle();
       if(prefError)throw new Error('Cannot check recipient preferences');
       if(pref?.notifications_enabled===false){
-        skipped++;
+
         await settle(row,'skipped','User disabled push');
         continue;
       }
@@ -68,7 +79,7 @@ Deno.serve(async (req:Request)=>{
       const tokens=[...new Set((devices||[]).map(d=>d.expo_token)
         .filter((t):t is string=>typeof t==='string'&&EXPO_TOKEN.test(t)))];
       if(!tokens.length){
-        skipped++;
+
         await settle(row,'skipped','No registered enabled devices');
         continue;
       }
@@ -94,46 +105,47 @@ Deno.serve(async (req:Request)=>{
       const output=await response.json() as {data?:Ticket[];errors?:unknown[]};
       if(!Array.isArray(output.data)||output.data.length!==tokens.length)
         throw new Error('Unexpected Expo push response');
-      const tickets=output.data.map((ticket,i)=>({
-        token:tokens[i],ticketId:ticket.id||null,
-        status:ticket.status,
-        error:ticket.details?.error||ticket.message||null
-      }));
+      const tickets=output.data.map((ticket,i)=>{
+        const ok=ticket?.status==='ok'&&typeof ticket.id==='string'&&ticket.id.trim()===ticket.id&&ticket.id.length>0;
+        return {token:tokens[i],ticketId:ok?ticket.id:null,status:ok?'ok':'error',
+          error:ok?null:(ticket?.details?.error||(ticket?.status==='ok'
+            ?'Missing usable push ticket ID':'Provider rejected or returned a malformed ticket'))};
+      });
       for(const ticket of tickets){
         if(ticket.error==='DeviceNotRegistered'){
           const {error}=await admin.from('tradarr_push_devices')
-            .update({enabled:false}).eq('expo_token',ticket.token);
+            .update({enabled:false}).eq('user_id',row.recipient_id).eq('expo_token',ticket.token);
           if(error)console.error('Could not disable stale push token',error.code);
         }
       }
       const accepted=tickets.filter(ticket=>ticket.status==='ok').length;
       const permanent=tickets.every(ticket=>ticket.error==='DeviceNotRegistered');
       if(accepted){
-        sent++;
+
         await settle(row,'sent',undefined,tickets);
       }else if(permanent){
-        skipped++;
+
         await settle(row,'skipped','All devices unregistered',tickets);
       }else if(row.attempts>=maxAttempts){
-        failed++;
+
         await settle(row,'failed','Expo rejected delivery after retries',tickets);
       }else{
-        retry++;
+
         await settle(row,'retry','Expo did not accept any device notifications',tickets);
       }
     }catch(err){
       const message=err instanceof Error?err.message:String(err);
       console.error('push dispatch failure',row.outbox_id,message);
       if(row.attempts>=maxAttempts){
-        failed++;await settle(row,'failed',message);
+        await settle(row,'failed',message);
       }else{
-        retry++;await settle(row,'retry',message);
+        await settle(row,'retry',message);
       }
     }
   }
   // Ticket acceptance is not delivery. Run the receipt poll after the send
   // batch; the existing five-minute cron also invokes this on quiet periods.
-  let receiptsChecked=0,receiptsPending=0,receiptErrors=0;
+  let receiptsChecked=0,receiptsPending=0,receiptErrors=0,receiptPollErrors=0;
   try {
     type ReceiptClaim={outbox_id:string;recipient_id:string;tickets:Array<{
       ticketId?:string|null;token?:string;status?:string;error?:string|null
@@ -148,6 +160,7 @@ Deno.serve(async (req:Request)=>{
        .map(t=>t.ticketId!)))];
     let results:Record<string,Receipt>={};
     if(ids.length){
+     try{
       const receiptHeaders:Record<string,string>={'Content-Type':'application/json','Accept':'application/json'};
       if(accessToken)receiptHeaders.Authorization='Bearer '+accessToken;
       const response=await fetch('https://exp.host/--/api/v2/push/getReceipts',{
@@ -159,6 +172,12 @@ Deno.serve(async (req:Request)=>{
       if(!output.data||typeof output.data!=='object'||Array.isArray(output.data))
         throw new Error('Invalid Expo receipts response');
       results=output.data;
+     }catch{
+      // Keep unverified tickets pending; on the final bounded check record
+      // their unresolved terminal state rather than leaving them stranded.
+      receiptPollErrors++;
+      console.error('Expo receipt lookup unavailable');
+     }
     }
     for(const row of receiptRows){
       const tickets=Array.isArray(row.tickets)?row.tickets:[];
@@ -168,7 +187,7 @@ Deno.serve(async (req:Request)=>{
           error:t.error||'Push ticket not accepted'
         };
         const receipt=results[t.ticketId];
-        if(!receipt)return {ticketId:t.ticketId,status:'pending'};
+        if(receipt?.status!=='ok'&&receipt?.status!=='error')return {ticketId:t.ticketId,status:'pending'};
         return {
           ticketId:t.ticketId,status:receipt.status,
           error:receipt.details?.error||receipt.message||null
@@ -188,22 +207,23 @@ Deno.serve(async (req:Request)=>{
       // an unresolved status is explicitly NOT treated as delivered.
       const completed=!unfinished||row.check_attempts>=4;
       const hasErrors=statuses.some(x=>x.status==='error'||x.status==='rejected');
-      const {error:saveError}=await admin.from('tradarr_push_outbox').update({
+      const {error:saveError,data:saved}=await admin.from('tradarr_push_outbox').update({
         receipt_details:{results:statuses,provider:'Expo',complete:completed,
           checked_at:new Date().toISOString()},
         receipt_complete_at:completed?new Date().toISOString():null,
         ...(hasErrors?{last_error:'Expo push receipt reported delivery-service error'}:{})
-       }).eq('id',row.outbox_id).eq('status','sent');
-      if(saveError)throw saveError;
+       }).eq('id',row.outbox_id).eq('status','sent')
+         .eq('receipt_check_attempts',row.check_attempts).select('id').maybeSingle();
+      if(saveError||saved?.id!==row.outbox_id){receiptPollErrors++;continue;}
       receiptsChecked++;
       if(unfinished)receiptsPending++;
       if(hasErrors)receiptErrors++;
     }
-  }catch(err){
-    const message=err instanceof Error?err.message:String(err);
+  }catch{
+    receiptPollErrors++;
     // A failed receipt lookup must not prevent new notifications from sending.
-    console.error('push receipts unavailable',message);
+    console.error('push receipts unavailable');
   }
-  return json({claimed:rows.length,sent,skipped,retry,failed,
-    receiptsChecked,receiptsPending,receiptErrors});
+  return json({claimed:rows.length,...counts,receiptsChecked,receiptsPending,receiptErrors,receiptPollErrors},
+    counts.settlementErrors?503:200);
 });

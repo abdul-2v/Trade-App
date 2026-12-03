@@ -31,9 +31,9 @@ Deno.serve(async(req:Request)=>{
     body:JSON.stringify({from,to:[row.recipient_email],...template}),signal:AbortSignal.timeout(8000)
    });
    const result=await response.json().catch(()=>({}));
-   if(response.ok&&typeof result.id==='string'){status='accepted';code='provider_accepted';providerId=result.id;}
+   if(response.ok&&typeof result?.id==='string'&&result.id.trim()===result.id&&result.id.length>0&&result.id.length<=100){status='accepted';code='provider_accepted';providerId=result.id;}
    else if(response.ok){status='retry';code='ambiguous_provider_response';}
-   else {status=retryableStatus(response.status,result.name)?'retry':'failed';code='http_'+response.status;}
+   else {status=retryableStatus(response.status,result?.name)?'retry':'failed';code='http_'+response.status;}
   }catch{ /* retry with same idempotency key; no recipient data in logs */ }
   const settled=await admin.rpc('tradarr_settle_email',{p_id:row.outbox_id,p_token:row.claim_token,p_status:status,p_code:code,p_provider_id:providerId});
   if(settled.error||settled.data!==true)counts.settlementErrors++;
