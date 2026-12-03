@@ -47,7 +47,8 @@ import UnifiedMessagesScreen from './UnifiedMessagesScreen';
 import TradarrInboxScreen from './TradarrInboxScreen';
 import {isNativePushBuild,notificationIdFromResponse,unregisterPhoneBeforeSignOut} from './lib/pushNotifications';
 import {resolveNotificationTarget} from './lib/notificationDestination';
-import {runOptionalWrite} from './lib/confirmedWrite.mjs';
+import {confirmedWrite,createLatestRequest,createSingleFlight,runOptionalWrite} from './lib/confirmedWrite.mjs';
+import {createUrgentObservation,freshUrgentLocation,urgentLiveMaxAge,urgentStatusCanTrack,type FreshUrgentLocation} from './lib/urgentObservation.mjs';
 import {APPOINTMENT_TIMES,APPOINTMENT_LENGTHS,nextUKDays,ukSlotToISO,advanceISOByMinutes,formatUKDateTime} from './lib/scheduling';
 import {rankPublishedRoutes} from './lib/routeMatching';
 import {ARRIVAL_ETA_PRESETS,etaAgeLabel,shareJobArrivalEstimate} from './lib/jobJourney';
@@ -1122,9 +1123,10 @@ function TradarrApp() {
   if (customerScreen === 'urgent') {
     return (
       <UrgentScreen
+        viewerUserId={session?.user.id||''}
         back={() => setCustomerScreen('home')}
         openTrade={openTrade}
-        addRequest={request => setRequests(prev => [request, ...prev])}
+        addRequest={request => setRequests(prev => [request, ...prev.filter(item=>item.id!==request.id)])}
         navigate={setCustomerScreen}
         initialTrade={serviceIntent?.trade || (selectedCategory === 'All' ? 'Plumber' : selectedCategory)}
         initialIssue={serviceIntent?.service}
@@ -4031,6 +4033,7 @@ function TradeProfileScreen({
 
 function UrgentScreen({
   back,
+  viewerUserId,
   openTrade,
   addRequest,
   navigate,
@@ -4038,6 +4041,7 @@ function UrgentScreen({
   initialIssue,
 }: {
   back: () => void;
+  viewerUserId:string;
   openTrade: (trade: Trade) => void;
   addRequest: (request: RequestItem) => void;
   navigate: (screen: CustomerScreen) => void;
@@ -4058,6 +4062,20 @@ function UrgentScreen({
   const [matchStatus, setMatchStatus] = useState('searching');
   const [demoMode, setDemoMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [cancelling,setCancelling]=useState(false);
+  const [offerDistance,setOfferDistance]=useState<number|null>(null);
+  const [trackingPoint,setTrackingPoint]=useState<FreshUrgentLocation|null>(null);
+  const urgentWrite=useRef(createSingleFlight());
+  const activeRequest=useRef<string|null>(null);
+  const alive=useRef(false);
+  const activeMatch=useRef<string|null>(null);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;activeRequest.current=null;};},[]);
+  const clearRequest=useCallback(()=>{
+    activeRequest.current=null;activeMatch.current=null;
+    setRequestId(null);setMatchedTrade(null);setMatchedTradeUserId(null);
+    setTrackingPoint(null);setOfferDistance(null);setDemoMode(false);setStage('form');
+  },[]);
+
 
   const resolveCurrentLocation = async () => {
     setLocating(true);
@@ -4090,176 +4108,188 @@ function UrgentScreen({
     }
   };
 
-  const loadAcceptedTrade = async (userId: string, etaMinutes?: number | null) => {
-    const [{ data: profile }, { data: presenceRows }, { data: offerRows }] = await Promise.all([
-      supabase
-        .from('tradesperson_profiles')
-        .select(
-          'user_id, display_name, primary_trade, avatar_url, public_phone, is_verified, is_insured, rating, review_count, bio'
-        )
-        .eq('user_id', userId)
-        .single(),
-      supabase
-        .from('trade_locations')
-        .select('latitude, longitude')
-        .eq('user_id', userId)
-        .limit(1),
-      requestId
-        ? supabase
-            .from('urgent_request_offers')
-            .select('distance_miles, eta_minutes')
-            .eq('request_id', requestId)
-            .eq('tradesperson_id', userId)
-            .limit(1)
-        : Promise.resolve({ data: [] as any[] }),
-    ]);
-
-    if (!profile) return;
-
-    const presence = presenceRows?.[0];
-    const offer = offerRows?.[0];
-    const distance = Number(offer?.distance_miles) || 0;
-    const eta = Number(etaMinutes || offer?.eta_minutes) || estimatedDispatchEta(distance);
-
-    setMatchedTradeUserId(userId);
-    setMatchedTrade({
-      id: 'live-' + userId,
-      name: profile.display_name || 'Local tradesperson',
-      role: (profile.primary_trade || trade) as TradeCategory,
-      distance: Number(distance.toFixed(1)),
-      eta,
-      rating: Number(profile.rating) || 0,
-      reviews: Number(profile.review_count) || 0,
-      image: profile.avatar_url || '',
-      accent: C.blue,
-      callout: 0,
-      available: true,
-      verified: Boolean(profile.is_verified),
-      insured: Boolean(profile.is_insured),
-      response: eta,
-      years: 0,
-      phone: profile.public_phone || '',
-      about: profile.bio || 'Available nearby for urgent work.',
-      services: ['Urgent call-out'],
-      mapLatitude: presence ? Number(presence.latitude) : undefined,
-      mapLongitude: presence ? Number(presence.longitude) : undefined,
-    });
-    setDemoMode(false);
-    setStage('matched');
-  };
-
-  useEffect(() => {
-    if (!requestId) return;
-
+  useEffect(()=>{
+    if(!requestId)return;
     let active=true;
-    const applyRow=async(row:any)=>{if(!active||!row)return;
-          setMatchStatus(row.status || 'searching');
-
-          if (
-            row.accepted_tradesperson_id &&
-            ['matched', 'en_route', 'arrived', 'completed'].includes(row.status)
-          ) {
-            if (!matchedTradeUserId || matchedTradeUserId !== row.accepted_tradesperson_id) {
-              await loadAcceptedTrade(
-                row.accepted_tradesperson_id,
-                row.estimated_arrival_minutes
-              );
-            } else {
-              setStage('matched');
-            }
-          }
-
-          if (row.status === 'cancelled' || row.status === 'expired') {
-            setStage('form');
-            setRequestId(null);
-            setMatchedTrade(null);
-            setMatchedTradeUserId(null);
-          }
+    let profileLoad:{userId:string;promise:Promise<void>}|null=null;
+    const observations=createUrgentObservation(requestId);
+    const reads=createLatestRequest();
+    type StatusRow={id:string;status:string;updated_at:string;accepted_tradesperson_id:string|null;estimated_arrival_minutes:number|null};
+    const isOpen=()=>active&&activeRequest.current===requestId;
+    let latestTrader:string|null=null,latestEta:number|null=null;
+    const observe=(row:StatusRow|null)=>{
+      if(!isOpen()||!row||!observations.accept(row))return;
+      latestTrader=row.accepted_tradesperson_id;latestEta=row.estimated_arrival_minutes;
+      setMatchStatus(row.status);
+      if(row.status==='cancelled'||row.status==='expired'){
+        clearRequest();return;
+      }
+      const trader=row.accepted_tradesperson_id;
+      if(!trader||!['matched','en_route','arrived','completed'].includes(row.status)){
+        setSearchNote('Request sent to available nearby professionals.');return;
+      }
+      if(activeMatch.current===trader){
+        const eta=row.estimated_arrival_minutes;
+        if(typeof eta==='number'&&Number.isFinite(eta)&&eta>0)
+          setMatchedTrade(previous=>previous?{...previous,eta,response:eta}:previous);
+        setStage('matched');return;
+      }
+      setSearchNote('A tradesperson has accepted. Loading their details…');
+      // The same trader can be reported by both subscription and polling. Share
+      // one lookup and apply it only while the same request/assignment is current.
+      if(profileLoad?.userId===trader)return;
+      const promise=(async()=>{
+        const [{data:profile,error:profileError},{data:offers}]=await Promise.all([
+          supabase.from('tradesperson_profiles')
+           .select('user_id,display_name,primary_trade,avatar_url,public_phone,is_verified,is_insured,rating,review_count,bio')
+           .eq('user_id',trader).maybeSingle(),
+          supabase.from('urgent_request_offers').select('distance_miles,eta_minutes')
+           .eq('request_id',requestId).eq('tradesperson_id',trader).limit(1),
+        ]);
+        if(!isOpen()||latestTrader!==trader)return;
+        if(profileError||!profile)throw profileError||new Error('Trade profile unavailable');
+        const entry=offers?.[0];
+        const miles=entry?.distance_miles==null?null:Number(entry.distance_miles);
+        const distance=miles!==null&&Number.isFinite(miles)&&miles>=0?miles:null;
+        const rawEta=latestEta??entry?.eta_minutes;
+        const eta=typeof rawEta==='number'&&Number.isFinite(rawEta)&&rawEta>0?rawEta:0;
+        activeMatch.current=trader;
+        setMatchedTradeUserId(trader);setOfferDistance(distance);
+        setMatchedTrade({
+          id:'live-'+trader,name:profile.display_name||'Local tradesperson',
+          role:(profile.primary_trade||trade) as TradeCategory,
+          distance:distance??0,eta,rating:Number(profile.rating)||0,reviews:Number(profile.review_count)||0,
+          image:profile.avatar_url||'',accent:C.blue,callout:0,available:true,
+          verified:Boolean(profile.is_verified),insured:Boolean(profile.is_insured),response:eta,years:0,
+          phone:profile.public_phone||'',about:profile.bio||'Available nearby for urgent work.',services:['Urgent call-out']
+        });
+        setDemoMode(false);setStage('matched');
+      })().catch(()=>{
+        if(isOpen()&&latestTrader===trader)setSearchNote('A tradesperson accepted. Checking their details again shortly.');
+      }).finally(()=>{if(profileLoad?.promise===promise)profileLoad=null;});
+      profileLoad={userId:trader,promise};
     };
     const reconcile=async()=>{
-      const {data,error}=await supabase.from('urgent_requests').select('status,accepted_tradesperson_id,estimated_arrival_minutes').eq('id',requestId).maybeSingle();
-      if(!error&&active)await applyRow(data);
+      if(!isOpen()||AppState.currentState!=='active')return;
+      const current=reads.start();
+      try{
+        const {data,error}=await supabase.from('urgent_requests')
+          .select('id,status,updated_at,accepted_tradesperson_id,estimated_arrival_minutes')
+          .eq('id',requestId).eq('customer_id',viewerUserId).maybeSingle();
+        if(!isOpen()||!current())return;
+        if(error||!data)throw error||new Error('Request status unavailable');
+        observe(data as StatusRow);
+      }catch{
+        if(isOpen()&&current())setSearchNote('Could not check the latest status. Reconnecting without sending a new request.');
+      }
     };
     const channel=supabase.channel('urgent-request-'+requestId)
-      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'urgent_requests',filter:'id=eq.'+requestId},payload=>{void applyRow(payload.new)})
-      .subscribe(status=>{if(status==='SUBSCRIBED')void reconcile()});
+      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'urgent_requests',filter:'id=eq.'+requestId},payload=>{
+        reads.invalidate();observe(payload.new as StatusRow);
+      })
+      .subscribe(status=>{if(status==='SUBSCRIBED')void reconcile();});
     void reconcile();
-    const retry=setInterval(()=>{void reconcile()},15000);
-    return ()=>{active=false;clearInterval(retry);supabase.removeChannel(channel)};
-  }, [requestId, matchedTradeUserId]);
-
-  useEffect(() => {
-    if (!matchedTradeUserId || demoMode || !jobLocation || stage !== 'matched') return;
-
-    const channel = supabase
-      .channel('urgent-live-location-' + matchedTradeUserId)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'trade_locations',
-          filter: 'user_id=eq.' + matchedTradeUserId,
-        },
-        payload => {
-          const row = payload.new as any;
-          const latitude = Number(row.latitude);
-          const longitude = Number(row.longitude);
-          const distance = distanceMilesBetween(jobLocation, { latitude, longitude });
-          const eta = estimatedDispatchEta(distance);
-
-          setMatchedTrade(previous =>
-            previous
-              ? {
-                  ...previous,
-                  mapLatitude: latitude,
-                  mapLongitude: longitude,
-                  distance: Number(distance.toFixed(1)),
-                  eta,
-                }
-              : previous
-          );
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+    const retry=setInterval(()=>{void reconcile();},15000);
+    const foreground=AppState.addEventListener('change',state=>{if(state==='active')void reconcile();});
+    return ()=>{
+      active=false;observations.dispose();reads.invalidate();clearInterval(retry);foreground.remove();
+      void supabase.removeChannel(channel);
     };
-  }, [matchedTradeUserId, demoMode, jobLocation, stage]);
+  },[requestId,viewerUserId,clearRequest,trade]);
+
+  const trackingAllowed=urgentStatusCanTrack(matchStatus);
+  useEffect(()=>{
+    setTrackingPoint(null);
+    if(!requestId||!matchedTradeUserId||demoMode||stage!=='matched'||!trackingAllowed)return;
+    let active=true;
+    const reads=createLatestRequest();
+    let expiry:ReturnType<typeof setTimeout>|undefined,lastUpdated=-Infinity;
+    const isOpen=()=>active&&activeRequest.current===requestId&&activeMatch.current===matchedTradeUserId;
+    const clearPoint=()=>{
+      if(expiry)clearTimeout(expiry);
+      setTrackingPoint(null);
+    };
+    const apply=(row:Parameters<typeof freshUrgentLocation>[0])=>{
+      if(!isOpen()||AppState.currentState!=='active')return;
+      if(row?.user_id===matchedTradeUserId&&row.updated_at&&Date.parse(row.updated_at)<lastUpdated)return;
+      const point=freshUrgentLocation(row,matchedTradeUserId);
+      if(!point){clearPoint();return;}
+      lastUpdated=point.updatedAt;setTrackingPoint(point);
+      if(expiry)clearTimeout(expiry);
+      expiry=setTimeout(()=>{if(isOpen())setTrackingPoint(null);},
+        Math.max(0,point.updatedAt+urgentLiveMaxAge-Date.now()));
+    };
+    const refresh=async()=>{
+      if(!isOpen()||AppState.currentState!=='active')return;
+      const current=reads.start();
+      try{
+        const {data,error}=await supabase.from('trade_locations')
+          .select('user_id,latitude,longitude,updated_at').eq('user_id',matchedTradeUserId).maybeSingle();
+        if(isOpen()&&current())apply(error?null:data);
+      }catch{if(isOpen()&&current())clearPoint();}
+    };
+    const channel=supabase.channel('urgent-live-location-'+requestId)
+      .on('postgres_changes',{event:'*',schema:'public',table:'trade_locations',filter:'user_id=eq.'+matchedTradeUserId},payload=>{
+        if(payload.eventType==='INSERT'||payload.eventType==='UPDATE'){reads.invalidate();apply(payload.new);}
+      }).subscribe(status=>{if(status==='SUBSCRIBED')void refresh();});
+    const foreground=AppState.addEventListener('change',state=>{
+      if(state==='active')void refresh();else if(isOpen()){reads.invalidate();clearPoint();}
+    });
+    const poll=setInterval(()=>{void refresh();},30000);
+    void refresh();
+    return ()=>{active=false;reads.invalidate();if(expiry)clearTimeout(expiry);clearInterval(poll);
+      foreground.remove();void supabase.removeChannel(channel);};
+  },[requestId,matchedTradeUserId,demoMode,stage,trackingAllowed]);
 
   const find = async () => {
-    if(submitting)return;
+    if(urgentWrite.current.busy()||!viewerUserId)return;
     if(issue.trim().length<3){Alert.alert('Tell us what happened','Add a short description before searching.');return;}
+    const release=urgentWrite.current.start();
+    if(!release)return;
     setSubmitting(true);
     try{
       const coords=jobLocation ?? await resolveCurrentLocation();
-      if(!coords)return;
+      if(!coords||!alive.current)return;
       const searchRadius=urgency==='ASAP'?10:urgency==='Today'?15:20;
       const {data,error}=await supabase.rpc('tradarr_dispatch_urgent',{
         p_trade:trade,p_issue:issue.trim(),p_urgency:urgency,p_latitude:coords.latitude,p_longitude:coords.longitude,p_radius:searchRadius
       });
       if(error)throw error;
+      if(!alive.current)return;
       const result=data as {id:string|null;candidate_count:number}|null;
+      if(!result||typeof result.candidate_count!=='number')throw new Error('Could not confirm the dispatch result.');
       setMatchedTrade(null);setMatchedTradeUserId(null);setDemoMode(false);
       setCandidateCount(result?.candidate_count||0);
       if(!result?.id){setSearchNote('No available '+trade.toLowerCase()+'s found nearby at the moment.');setStage('unavailable');return;}
+      activeRequest.current=result.id;
       setRequestId(result.id);setMatchStatus('searching');setStage('searching');
       setSearchNote('Request sent to available nearby professionals.');
       addRequest({id:result.id,trade,issue:issue.trim(),urgency,status:'Searching',source:'urgent'});
     }catch(error:any){
-      setStage('form');Alert.alert('Could not start the search',error?.message||'Check your connection and try again.');
-    }finally{setSubmitting(false);}
+      if(alive.current){setStage('form');Alert.alert('Could not start the search',error?.message||'Check your connection and try again.');}
+    }finally{release();if(alive.current)setSubmitting(false);}
   };
 
-  const cancelSearch = async () => {
-    if(requestId){
-      const {data,error}=await supabase.from('urgent_requests')
-        .update({status:'cancelled',updated_at:new Date().toISOString()})
-        .eq('id',requestId).in('status',['searching','matched','en_route']).select('id').maybeSingle();
-      if(error||!data){Alert.alert('Could not cancel',error?.message||'This request may have changed. Check its latest status.');return;}
-    }
-    setRequestId(null);setMatchedTrade(null);setMatchedTradeUserId(null);setDemoMode(false);setStage('form');
+  const cancelSearch = async()=>{
+    const id=activeRequest.current;
+    if(!id||!viewerUserId)return;
+    const release=urgentWrite.current.start();
+    if(!release)return;
+    setCancelling(true);
+    try{
+      await confirmedWrite<{id:string;status:string}>({
+        write:()=>supabase.from('urgent_requests').update({status:'cancelled',updated_at:new Date().toISOString()})
+          .eq('id',id).eq('customer_id',viewerUserId).in('status',['searching','matched','en_route'])
+          .select('id,status').maybeSingle(),
+        verify:()=>supabase.from('urgent_requests').select('id,status').eq('id',id)
+          .eq('customer_id',viewerUserId).maybeSingle(),
+        matches:row=>Boolean(row&&row.id===id&&row.status==='cancelled'),
+      });
+      if(alive.current&&activeRequest.current===id)clearRequest();
+    }catch{
+      if(alive.current&&activeRequest.current===id)
+        Alert.alert('Could not confirm cancellation','Check your connection and the latest request status before trying again.');
+    }finally{release();if(alive.current)setCancelling(false);}
   };
 
   const messageMatchedTrade = async () => {
@@ -4304,7 +4334,7 @@ function UrgentScreen({
       <CustomerShell>
         <View style={styles.dispatchSearchingPage}>
           <View style={styles.dispatchTopBar}>
-            <MotionPressable style={styles.dispatchBackButton} onPress={cancelSearch}>
+            <MotionPressable style={styles.dispatchBackButton} onPress={cancelSearch} disabled={cancelling}>
               <AppIcon icon={{ ios: 'chevron.left', android: 'arrow_back' }} size={21} color={C.navy2} />
             </MotionPressable>
             <Text style={styles.dispatchTopTitle}>Finding someone now</Text>
@@ -4348,8 +4378,8 @@ function UrgentScreen({
             </View>
           </View>
 
-          <MotionPressable style={styles.dispatchCancelButton} onPress={cancelSearch}>
-            <Text style={styles.dispatchCancelText}>Cancel request</Text>
+          <MotionPressable style={styles.dispatchCancelButton} onPress={cancelSearch} disabled={cancelling}>
+            <Text style={styles.dispatchCancelText}>{cancelling?'Cancelling…':'Cancel request'}</Text>
           </MotionPressable>
         </View>
       </CustomerShell>
@@ -4388,6 +4418,12 @@ function UrgentScreen({
   }
 
   if (stage === 'matched' && matchedTrade) {
+    const currentLocation=urgentStatusCanTrack(matchStatus)&&trackingPoint&&
+      Date.now()-trackingPoint.updatedAt<urgentLiveMaxAge?trackingPoint:null;
+    const currentMileage=currentLocation&&jobLocation?distanceMilesBetween(jobLocation,currentLocation):null;
+    const distance=currentMileage??offerDistance;
+    const trackedTrade=currentLocation?{...matchedTrade,mapLatitude:currentLocation.latitude,mapLongitude:currentLocation.longitude,
+      distance:currentMileage??matchedTrade.distance}:null;
     const progress = ['matched', 'en_route', 'arrived', 'completed'];
     const progressIndex = Math.max(0, progress.indexOf(matchStatus));
 
@@ -4433,10 +4469,14 @@ function UrgentScreen({
             <View style={styles.dispatchTrackingLabelRow}>
               <View style={styles.dispatchTrackingDot} />
               <Text style={styles.dispatchTrackingLabel}>
-                {demoMode ? 'Demo position' : 'Live tradesperson location'}
+                {demoMode?'Demo position':trackedTrade?'Live tradesperson location':'Live location unavailable'}
               </Text>
             </View>
-            <MapMock trades={[matchedTrade]} onTrade={() => openTrade(matchedTrade)} compact />
+            {trackedTrade?<MapMock trades={[trackedTrade]} onTrade={()=>openTrade(matchedTrade)}
+              focusArea={jobLocation?{...jobLocation,label:'Job area'}:null} compact />:
+              <Text style={[styles.dispatchInfoSub,{paddingHorizontal:14,paddingBottom:14}]}>
+                Tradarr only shows a location the tradesperson is currently sharing for this visit.
+              </Text>}
           </View>
 
           <View style={styles.dispatchMatchCard}>
@@ -4455,15 +4495,15 @@ function UrgentScreen({
                 </Text>
               </View>
               <View style={styles.dispatchEtaBox}>
-                <Text style={styles.dispatchEtaNumber}>~{matchedTrade.eta}</Text>
-                <Text style={styles.dispatchEtaLabel}>min ETA</Text>
+                <Text style={styles.dispatchEtaNumber}>{matchedTrade.eta>0?'~'+matchedTrade.eta:'–'}</Text>
+                <Text style={styles.dispatchEtaLabel}>{matchedTrade.eta>0?'min estimate':'ETA pending'}</Text>
               </View>
             </View>
 
             <View style={styles.dispatchTrustRow}>
               {matchedTrade.verified ? <Badge text="Verified" blue /> : null}
               {matchedTrade.insured ? <Badge text="Insured" green /> : null}
-              <Badge text={matchedTrade.distance + ' mi away'} />
+              {distance!==null?<Badge text={distance.toFixed(1)+(currentMileage!==null?' mi straight-line':' mi at dispatch')} />:null}
             </View>
 
             <Text style={styles.dispatchAgreementNote}>
@@ -4500,8 +4540,8 @@ function UrgentScreen({
             <Text style={styles.dispatchSummaryIssue}>{issue}</Text>
           </View>
 
-          {matchStatus !== 'completed' ? (
-            <MotionPressable style={styles.dispatchCancelOutline} onPress={cancelSearch}>
+          {['matched','en_route'].includes(matchStatus) ? (
+            <MotionPressable style={styles.dispatchCancelOutline} onPress={cancelSearch} disabled={cancelling}>
               <Text style={styles.dispatchCancelOutlineText}>Cancel request</Text>
             </MotionPressable>
           ) : (
@@ -4518,7 +4558,7 @@ function UrgentScreen({
     <CustomerShell>
       <ScrollView contentContainerStyle={{ paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
         <View style={styles.urgentHeader}>
-          <MotionPressable onPress={back}><Text style={styles.urgentBack}>‹</Text></MotionPressable>
+          <MotionPressable onPress={back} disabled={submitting}><Text style={styles.urgentBack}>‹</Text></MotionPressable>
           <View style={styles.greenBoltCircle}>
             <AppIcon icon={{ ios: 'bolt.fill', android: 'bolt' }} size={25} color={C.white} />
           </View>
@@ -4587,7 +4627,7 @@ function UrgentScreen({
                   {locating ? 'Finding your location…' : jobLocation ? 'Current location confirmed' : 'Use my current location'}
                 </Text>
                 <Text style={styles.locationPrivacyText}>
-                  Only tradespeople offered this urgent job can see the exact location.
+                  Your exact job location is shared with the assigned tradesperson after acceptance.
                 </Text>
               </View>
               <Text style={{ color: jobLocation ? C.green : C.muted }}>{jobLocation ? '✓' : '›'}</Text>

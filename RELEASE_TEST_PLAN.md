@@ -9,6 +9,7 @@
 - [ ] New customer can register, verify email, sign in, sign out and sign back in
 - [ ] New tradesperson can register, select trade, verify email, and publish business profile
 - [ ] Correct role is restored after force-closing / restarting the app
+- [ ] With the same account signed in on phone and website, normal phone sign-out removes only that phone’s session and phone alerts; the website stays signed in after refresh. Repeat with website sign-out.
 - [ ] Forgot password email request works with a registered test account
 - [ ] Latest recovery link or six-digit code is accepted and new password works after sign-out
 - [ ] Old password is rejected after reset; expired/used links show clear errors
@@ -31,6 +32,7 @@
 - [ ] Tradesperson accepts or declines; customer sees correct status
 - [ ] Two attempted accepts cannot assign a job to two tradespeople
 - [ ] Both sides can message each other and see their own message history
+- [ ] Disconnect and reconnect the network during a send and during a reschedule decision. Confirm the app does not add duplicate messages or claim a failed booking was approved.
 - [ ] Database role can INSERT genuine messages but cannot UPDATE a sent message's author or text
 - [ ] Job moves through accepted, en_route, arrived and completed
 - [ ] Only assigned tradesperson can change job status
@@ -46,6 +48,8 @@
 - [ ] Customer can retry, browse or post flexible request
 - [ ] Tradesperson location tracking is authorised and limited to active matching jobs
 - [ ] Cancelling a live request stops further offers / progress
+- [ ] Delay the accepted trader’s profile response while the customer cancels. The cancelled request must not reopen when the profile response arrives.
+- [ ] Before any fresh authorized fix, and after tracking stops or expires, the urgent map shows location unavailable and never draws a fallback marker for that trader.
 
 ## E. Flexible / Street Run
 - [ ] A flexible request is stored in jobs and is visible to eligible tradespeople
