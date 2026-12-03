@@ -14,6 +14,8 @@ function validUK(value:unknown):value is Coords{
 const addressPoint=(address:string):Waypoint=>({address:address.trim()+', United Kingdom'});
 const coordPoint=(p:Coords):Waypoint=>({location:{latLng:{latitude:p.latitude,longitude:p.longitude}}});
 const mile=(meters:number)=>Number((meters/1609.344).toFixed(1));
+const planFields='id,mode,status,tradesperson_id,anchor_appointment_id,starts_at,ends_at,start_latitude,start_longitude,max_extra_visits,updated_at';
+const planSignature=(p:any)=>JSON.stringify([p.id,p.mode,p.status,p.tradesperson_id,p.anchor_appointment_id,p.starts_at,p.ends_at,p.start_latitude,p.start_longitude,p.max_extra_visits,p.updated_at]);
 const appointmentSignature=(a:any)=>JSON.stringify([a.id,a.status,a.starts_at,a.ends_at,a.address,a.job_id||null]);
 Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
@@ -30,7 +32,7 @@ Deno.serve(async(req:Request)=>{
  try{const raw=await req.text();if(raw.length>4096)return respond(413,{error:'Request too large'});body=JSON.parse(raw);}catch{return respond(400,{error:'Invalid route request'});}
  if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.planId!=='string'||!uuid.test(body.planId))return respond(400,{error:'Invalid journey'});
  if(body.origin!=null&&!validUK(body.origin))return respond(400,{error:'Invalid UK starting position'});
- const {data:plan,error:planError}=await client.from('trade_route_plans').select('id,mode,status,tradesperson_id,anchor_appointment_id,starts_at,ends_at,start_latitude,start_longitude,max_extra_visits,updated_at').eq('id',body.planId).eq('tradesperson_id',user.id).maybeSingle();
+ const {data:plan,error:planError}=await client.from('trade_route_plans').select(planFields).eq('id',body.planId).eq('tradesperson_id',user.id).maybeSingle();
  if(planError)return respond(503,{error:'Could not check your journey'});
  if(!plan||plan.status==='closed'||!['on_my_way','street_run'].includes(plan.mode))return respond(404,{error:'Journey not available'});
  const start=Date.parse(plan.starts_at),end=Date.parse(plan.ends_at),now=Date.now();
@@ -85,10 +87,12 @@ Deno.serve(async(req:Request)=>{
  const compute=async(from:Waypoint,to:Waypoint,at:number)=>{
   const cacheKey=JSON.stringify([from,to,at]);
   const prior=cache.get(cacheKey);if(prior)return prior;
-  const remaining=endBudget-Date.now();
-  if(remaining<1000||calls>=10)throw Error('Road comparison budget exhausted');
+  if(endBudget-Date.now()<1000||calls>=10)throw Error('Road comparison budget exhausted');
   const {data:allow,error}=await service.rpc('tradarr_consume_route_provider_call');
   if(error||allow!==true)throw Error('Road provider daily budget reached');
+  // The asynchronous quota check also spends time from the request budget.
+  const remaining=endBudget-Date.now();
+  if(remaining<1000)throw Error('Road comparison budget exhausted');
   calls++;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Math.min(6500,remaining));
   try{
@@ -116,15 +120,18 @@ Deno.serve(async(req:Request)=>{
    }catch{/* unavailable comparison: no claim */}
   }
   // Fail closed if the actual booked route changed while provider requests were in flight.
-  const [freshPlan,freshVisits,freshJobs]=await Promise.all([
-   client.from('trade_route_plans').select('id,status,updated_at,starts_at,ends_at').eq('id',plan.id).eq('tradesperson_id',user.id).maybeSingle(),
+  const [freshPlan,freshVisits,freshJobs,freshOffers]=await Promise.all([
+   client.from('trade_route_plans').select(planFields).eq('id',plan.id).eq('tradesperson_id',user.id).maybeSingle(),
    client.from('trade_appointments').select(appointmentFields).in('id',[anchor.id,...visitIds]).eq('tradesperson_id',user.id),
-   client.from('jobs').select(jobFields).in('id',ids).eq('accepted_tradesperson_id',user.id)
+   client.from('jobs').select(jobFields).in('id',ids).eq('accepted_tradesperson_id',user.id),
+   client.from('job_offers').select('job_id').eq('route_plan_id',plan.id).eq('tradesperson_id',user.id).eq('status','accepted').limit(6)
   ]);
   const expected=new Map([anchor,...visits].map(a=>[a.id,appointmentSignature(a)]));
   const jobSig=(j:any)=>JSON.stringify([j.id,j.status,j.appointment_id,j.updated_at]);
   const expectedJobs=new Map(jobs.map(j=>[j.id,jobSig(j)]));
-  if(freshPlan.error||freshVisits.error||freshJobs.error||!freshPlan.data||freshPlan.data.status==='closed'||freshPlan.data.updated_at!==plan.updated_at||freshPlan.data.starts_at!==plan.starts_at||freshPlan.data.ends_at!==plan.ends_at||
+  const freshIds=new Set((freshOffers.data||[]).map(o=>o.job_id));
+  if(freshPlan.error||freshVisits.error||freshJobs.error||freshOffers.error||!freshPlan.data||planSignature(freshPlan.data)!==planSignature(plan)||
+   freshIds.size!==ids.length||ids.some(id=>!freshIds.has(id))||
    freshVisits.data?.length!==expected.size||freshVisits.data?.some(a=>expected.get(a.id)!==appointmentSignature(a))||
    freshJobs.data?.length!==expectedJobs.size||freshJobs.data?.some(j=>expectedJobs.get(j.id)!==jobSig(j)))return respond(409,{error:'Your itinerary changed. Refresh and recalculate'});
   return respond(200,{trafficAware:true,roadDistanceMiles:mile(actual.meters),drivingMinutes:Math.ceil(actual.seconds/60),extraDrivingMinutes,extraRoadMiles,savedDrivingMinutes,savedRoadMiles,
