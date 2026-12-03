@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId,sameInstant} from '../lib/confirmedWrite.mjs';
+import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId,runOptionalWrite,sameInstant} from '../lib/confirmedWrite.mjs';
 import {appendOlderMessages,applyMessageUpdate,coalesceAsyncWork,createConversationJournal,messageMatchesRetry} from '../lib/messageSync.mjs';
 
+let lazyCalls=0;
+const lazyWrite={then(resolve){lazyCalls++;resolve({error:null});}};
+assert.equal(lazyCalls,0);
+await runOptionalWrite(lazyWrite);
+assert.equal(lazyCalls,1,'Lazy Supabase typing/read writes must attach a handler');
+await runOptionalWrite({then(_resolve,reject){reject(Error('offline'));}});
 const retryId=makeClientWriteId();
 assert.match(retryId,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i);
 const confirmed={id:retryId,job_id:'job-a',status:'accepted'};
@@ -102,6 +108,11 @@ assert.ok(app.includes("setSendError('Message not confirmed."));
 assert.ok(app.includes('onPress={requestCloseThread} disabled={busy}'));
 assert.ok(app.includes("status==='SUBSCRIBED'&&AppState.currentState==='active'"));
 assert.ok(app.includes('journalRef.current.reconcile(bookmark,previous,next)'));
+assert.ok(app.includes("runOptionalWrite(supabase.from('conversation_typing').upsert"));
+assert.ok(app.includes('thread.some(row=>messageMatchesRetry(row,pending))'));
+const startup=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+assert.ok(startup.indexOf("runOptionalWrite(supabase.from('tradarr_notifications').update")<
+ startup.indexOf("if(target.mode==='crew')"),'Crew notifications also dispatch the scoped read update');
 assert.ok(app.includes("payload.new.kind==='message'")&&app.includes("filter:'recipient_id=eq.'+user.id"));
 assert.ok(appointments.includes('key={props.jobId}')&&appointments.includes('writeFlight.current.start()'));
 assert.ok(appointments.includes("status==='SUBSCRIBED'&&live.current")&&appointments.includes('sameInstant(start,currentStart)'));

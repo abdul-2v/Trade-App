@@ -12,7 +12,7 @@ import {chatPhotoPath,decodeChatPhotoBase64,detectChatPhotoMime} from './lib/cha
 import type {ChatPhotoMime} from './lib/chatPhoto';
 import {supabase} from './lib/supabase';
 import {historyBefore} from './lib/historyCursor.mjs';
-import {confirmedWrite,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {confirmedWrite,createSingleFlight,makeClientWriteId,runOptionalWrite} from './lib/confirmedWrite.mjs';
 import {appendOlderMessages,applyMessageUpdate,coalesceAsyncWork,createConversationJournal,messageMatchesRetry} from './lib/messageSync.mjs';
 import {theme} from './theme';
 import {MotionPressable} from './Motion';
@@ -65,6 +65,15 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const threadLoadVersion=useRef(0);
  const inboxLoadVersion=useRef(0);
  const tokenRef=useRef<string|null>(null);
+ const pendingDelivery=useRef<{
+  conversation_id:string;sender_id:string;body:string;client_token:string;
+  attachment_path:string|null;attachment_mime:string|null;
+ }|null>(null);
+ const finishDelivery=useCallback((token:string)=>{
+  if(tokenRef.current!==token)return;
+  setDraft('');setPhoto(null);setDocument(null);
+  tokenRef.current=null;uploadedAttachmentRef.current=null;pendingDelivery.current=null;setSendError('');
+ },[]);
  const liveRef=useRef(false);
  const lastRows=useRef<Message[]>([]);
  const sendFlight=useRef(createSingleFlight());
@@ -116,7 +125,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       throw new Error('Choose a smaller photo to send.');
    setPhoto({uri:asset.uri,base64,mime:detectChatPhotoMime(base64)});
    setDocument(null);
-   tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');
+   tokenRef.current=null;uploadedAttachmentRef.current=null;pendingDelivery.current=null;setSendError('');
   }catch(error:any){
    if(liveRef.current&&epoch===conversationEpoch.current)Alert.alert('Photo unavailable',error?.message||'Could not choose the photo.');
   }
@@ -135,21 +144,21 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
    if((file.size||0)>8*1024*1024)throw new Error('Choose a document smaller than 8 MB.');
    const mime=chatDocumentMime(file.name);
    setDocument({uri:file.uri,name:safeChatDocumentName(file.name),mime,size:file.size||0});
-   setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');
+   setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null;pendingDelivery.current=null;setSendError('');
   }catch(e:any){if(liveRef.current&&epoch===conversationEpoch.current)Alert.alert('Document unavailable',e?.message||'Unable to select document.');}
  };
  const publishDraft=(value:string)=>{
   if(sendFlight.current.busy())return;
-  setDraft(value);tokenRef.current=null;setSendError('');
+  setDraft(value);tokenRef.current=null;pendingDelivery.current=null;setSendError('');
   if(!selectedId||!uid||!value.trim())return;
   const now=Date.now();
   if(now-lastTypingSentRef.current<2800)return;
   lastTypingSentRef.current=now;
-  void supabase.from('conversation_typing').upsert({
+  void runOptionalWrite(supabase.from('conversation_typing').upsert({
     conversation_id:selectedId,user_id:uid,
     expires_at:new Date(now+7000).toISOString(),
     updated_at:new Date(now).toISOString()
-  },{onConflict:'conversation_id,user_id'});
+  },{onConflict:'conversation_id,user_id'}));
  };
  const loadInbox=useCallback(async()=>{
   if(!liveRef.current)return;
@@ -321,8 +330,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   setMediaUrls({});expiresRef.current={};
   // Do not let a draft or retry token follow a notification to a new peer.
   setDraft('');setPhoto(null);setDocument(null);
-  tokenRef.current=null;uploadedAttachmentRef.current=null;
-  stickToBottomRef.current=true;
+  tokenRef.current=null;uploadedAttachmentRef.current=null;pendingDelivery.current=null;
+  lastTypingSentRef.current=0;stickToBottomRef.current=true;
   if(!selectedId){setLoadingThread(false);return;}
   setLoadingThread(true);
   void loadThread(selectedId,true);
@@ -412,6 +421,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
     conversation_id:targetConversationId,sender_id:uid,body,client_token:token,
     attachment_path:attachmentPath,attachment_mime:attachmentPath?photo?.mime||document?.mime||'image/jpeg':null,
    };
+   if(current())pendingDelivery.current=payload;
    const saved=await confirmedWrite<Message>({
     write:()=>supabase.from('messages').insert(payload).select(messageFields).single(),
     verify:()=>supabase.from('messages').select(messageFields)
@@ -423,8 +433,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
      setThread(old=>applyMessageUpdate(old,targetConversationId,'insert',saved));
      stickToBottomRef.current=true;
      void signPhotos([saved]);
-     if(tokenRef.current===token){setDraft('');setPhoto(null);setDocument(null);
-      uploadedAttachmentRef.current=null;tokenRef.current=null;}
+     finishDelivery(token);
    }
    queueInboxRefresh.current();
   }catch{
@@ -432,6 +441,15 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
    // Keep body, attachment and token until the server confirms delivery.
   }finally{release();if(liveRef.current)setBusy(false);}
  };
+
+ // An authoritative read after reconnect may prove the earlier send succeeded.
+ // Clear only that exact attempt, never a draft the user changed while offline.
+ useEffect(()=>{
+  const pending=pendingDelivery.current;
+  if(!sendError||busy||!pending||pending.conversation_id!==selectedId||
+     tokenRef.current!==pending.client_token)return;
+  if(thread.some(row=>messageMatchesRetry(row,pending)))finishDelivery(pending.client_token);
+ },[busy,sendError,selectedId,thread,finishDelivery]);
 
  const selected=inbox.find(x=>x.id===selectedId)||null;
  const visible=useMemo(()=>inbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+i.lastMessage)
@@ -472,7 +490,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   })();
   return()=>{alive=false;};
  },[targetConversationId,uid,loadingInbox,role,inbox]);
- const closeThread=()=>{setSelectedId(null);setDraft('');setPhoto(null);setDocument(null);uploadedAttachmentRef.current=null;tokenRef.current=null;stickToBottomRef.current=true;};
+ const closeThread=()=>{setSelectedId(null);setDraft('');setPhoto(null);setDocument(null);uploadedAttachmentRef.current=null;tokenRef.current=null;pendingDelivery.current=null;stickToBottomRef.current=true;};
  const requestCloseThread=()=>{if(sendFlight.current.busy())return;if(draft.trim()||photo||document)Alert.alert('Leave message?','Your unsent message or attachment will be discarded.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:closeThread}]);else closeThread();};
  const lastReset=useRef(resetRequest);
  useEffect(()=>{if(lastReset.current===resetRequest)return;lastReset.current=resetRequest;if(selected)requestCloseThread();else setQuery('');},[resetRequest]);
@@ -552,7 +570,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
         <Text style={{fontSize:11,color:theme.colors.muted}}>Private to this conversation · up to 8 MB</Text>
       </View>
       <MotionPressable accessibilityRole="button" accessibilityLabel="Remove attached photo" disabled={busy}
-        onPress={()=>{if(!sendFlight.current.busy()){setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');}}}>
+        onPress={()=>{if(!sendFlight.current.busy()){setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null;pendingDelivery.current=null;setSendError('');}}}>
         <X size={20} color={theme.colors.muted}/>
       </MotionPressable>
     </View>:null}
@@ -563,7 +581,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
        <Text style={{fontSize:11,color:theme.colors.muted}}>Private attachment · maximum 8 MB</Text>
       </View>
       <MotionPressable accessibilityRole="button" accessibilityLabel="Remove document" disabled={busy}
-        onPress={()=>{if(!sendFlight.current.busy()){setDocument(null);tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');}}}>
+        onPress={()=>{if(!sendFlight.current.busy()){setDocument(null);tokenRef.current=null;uploadedAttachmentRef.current=null;pendingDelivery.current=null;setSendError('');}}}>
         <X size={20} color={theme.colors.muted}/>
       </MotionPressable>
     </View>:null}

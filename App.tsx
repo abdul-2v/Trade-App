@@ -47,6 +47,7 @@ import UnifiedMessagesScreen from './UnifiedMessagesScreen';
 import TradarrInboxScreen from './TradarrInboxScreen';
 import {isNativePushBuild,notificationIdFromResponse,unregisterPhoneBeforeSignOut} from './lib/pushNotifications';
 import {resolveNotificationTarget} from './lib/notificationDestination';
+import {runOptionalWrite} from './lib/confirmedWrite.mjs';
 import {APPOINTMENT_TIMES,APPOINTMENT_LENGTHS,nextUKDays,ukSlotToISO,advanceISOByMinutes,formatUKDateTime} from './lib/scheduling';
 import {rankPublishedRoutes} from './lib/routeMatching';
 import {ARRIVAL_ETA_PRESETS,etaAgeLabel,shareJobArrivalEstimate} from './lib/jobJourney';
@@ -682,6 +683,10 @@ function TradarrApp() {
         if(error||!notice)return;
         const currentMode=accountType==='crew'?'crew':mode;
         const target=resolveNotificationTarget(currentMode,notice.kind,notice.data);
+        if(!notice.read_at){
+          void runOptionalWrite(supabase.from('tradarr_notifications').update({read_at:new Date().toISOString()})
+            .eq('id',notice.id).eq('recipient_id',userId).is('read_at',null));
+        }
         if(target.mode==='crew'){setMode('crew');return;}
         setNativeConversationId(target.conversationId);
         setNativeActivity(target.activity);
@@ -691,10 +696,6 @@ function TradarrApp() {
         }else{
           setMode('customer');
           setCustomerScreen(target.screen as CustomerScreen);
-        }
-        if(!notice.read_at){
-          void supabase.from('tradarr_notifications').update({read_at:new Date().toISOString()})
-            .eq('id',notice.id).eq('recipient_id',userId).is('read_at',null);
         }
       }catch{
         if(active)setNativeNotificationId(null);
