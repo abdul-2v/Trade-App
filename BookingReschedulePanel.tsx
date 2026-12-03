@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,StyleSheet,Text,View} from 'react-native';
 import {CalendarClock,Check,Clock3,X} from 'lucide-react-native';
 import {supabase} from './lib/supabase';
+import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId,sameInstant} from './lib/confirmedWrite.mjs';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
 import {APPOINTMENT_TIMES,formatUKDateTime,nextUKDays,ukSlotToISO,advanceISOByMinutes} from './lib/scheduling';
@@ -11,7 +12,12 @@ type Change={id:string;job_id:string;proposer_id:string;proposed_start:string;
 type Props={jobId:string;currentStart:string|null;currentEnd:string|null;
  onUpdated?:()=>void;};
 
-export default function BookingReschedulePanel({jobId,currentStart,currentEnd,onUpdated}:Props){
+export default function BookingReschedulePanel(props:Props){
+ // A different job must never inherit the previous job's pending request,
+ // selected time, route window, or in-flight mutations.
+ return <RescheduleContent key={props.jobId} {...props}/>;
+}
+function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
  const onUpdatedRef=useRef(onUpdated);
  onUpdatedRef.current=onUpdated;
  const [userId,setUserId]=useState('');
@@ -24,57 +30,87 @@ export default function BookingReschedulePanel({jobId,currentStart,currentEnd,on
  const [loading,setLoading]=useState(true);
  const [loadError,setLoadError]=useState('');
  const [routeWindow,setRouteWindow]=useState<{start:string;end:string;mode:string}|null>(null);
- const [routeMode,setRouteMode]=useState(false);
- useEffect(()=>{
-  let active=true;
-  setRouteWindow(null);setRouteMode(false);
- const loadWindow=async()=>{
-   const {data:job}=await supabase.from('jobs').select('job_mode,accepted_tradesperson_id').eq('id',jobId).maybeSingle();
-   if(!active||!job)return;
-   if(!['route','street_run'].includes(job.job_mode)){setRouteMode(false);return;}
-   setRouteMode(true);
-   const {data:offer}=await supabase.from('job_offers').select('route_plan_id')
-     .eq('job_id',jobId).eq('tradesperson_id',job.accepted_tradesperson_id)
-     .eq('status','accepted').maybeSingle();
-   if(!active||!offer?.route_plan_id)return;
-   const {data:plan}=await supabase.from('trade_route_plans').select('starts_at,ends_at,mode')
-     .eq('id',offer.route_plan_id).maybeSingle();
-   if(active&&plan)setRouteWindow({start:plan.starts_at,end:plan.ends_at,mode:plan.mode});
-  };
-  void loadWindow();
-  return()=>{active=false};
+ const [routeMode,setRouteMode]=useState(true);
+ const live=useRef(false);
+ const loadRequest=useRef(createLatestRequest());
+ const windowRequest=useRef(createLatestRequest());
+ const writeFlight=useRef(createSingleFlight());
+ const proposal=useRef<{key:string;id:string}|null>(null);
+ const loadWindow=useCallback(async()=>{
+  const current=windowRequest.current.start();
+  try{
+   const {data:job,error}=await supabase.from('jobs')
+    .select('job_mode,accepted_tradesperson_id').eq('id',jobId).maybeSingle();
+   if(error||!job)throw error||new Error('No appointment record');
+   if(!current())return;
+   const isRoute=['route','street_run'].includes(job.job_mode);
+   setRouteMode(isRoute);
+   if(!isRoute){setRouteWindow(null);return;}
+   const {data:offer,error:offerError}=await supabase.from('job_offers').select('route_plan_id')
+    .eq('job_id',jobId).eq('tradesperson_id',job.accepted_tradesperson_id)
+    .eq('status','accepted').maybeSingle();
+   if(offerError||!offer?.route_plan_id)throw offerError||new Error('No published journey');
+   if(!current())return;
+   const {data:plan,error:planError}=await supabase.from('trade_route_plans')
+    .select('starts_at,ends_at,mode').eq('id',offer.route_plan_id).maybeSingle();
+   if(planError||!plan)throw planError||new Error('No journey window');
+   if(current())setRouteWindow({start:plan.starts_at,end:plan.ends_at,mode:plan.mode});
+  }catch{
+   // Missing/failed route lookup never authorises a new out-of-window proposal.
+   if(current()){setRouteMode(true);setRouteWindow(null);}
+  }
  },[jobId]);
 
  const load=useCallback(async()=>{
-  const [{data:{user}},{data,error}]=await Promise.all([
-   supabase.auth.getUser(),
-   supabase.from('trade_appointment_changes').select('id,job_id,proposer_id,proposed_start,proposed_end,status,note')
+  const current=loadRequest.current.start();
+  try{
+   const [{data:{user},error:authError},{data,error}]=await Promise.all([
+    supabase.auth.getUser(),
+    supabase.from('trade_appointment_changes')
+     .select('id,job_id,proposer_id,proposed_start,proposed_end,status,note')
      .eq('job_id',jobId).eq('status','pending').order('created_at',{ascending:false}).limit(1)
-  ]);
-  setUserId(user?.id||'');
-  if(error){
-   setLoadError('Could not refresh appointment requests. Please try again.');
-  }else{
+   ]);
+   if(!current())return;
+   if(authError||!user||error)throw authError||error||new Error('Session unavailable');
+   setUserId(user.id);
    setChange((data?.[0]||null) as Change|null);
    setLoadError('');
+  }catch{
+   if(current()){
+    setUserId('');setLoadError('Could not refresh appointment requests. Please try again.');
+   }
+  }finally{
+   if(current())setLoading(false);
   }
-  setLoading(false);
  },[jobId]);
 
+ const refresh=useCallback(()=>{void load();void loadWindow();},[load,loadWindow]);
  useEffect(()=>{
-  void load();
+  live.current=true;
+  refresh();
+  let subscribed=false;
   const channel=supabase.channel('appointment-change-'+jobId)
     .on('postgres_changes',{event:'*',schema:'public',table:'trade_appointment_changes',
-     filter:'job_id=eq.'+jobId},()=>{void load();onUpdatedRef.current?.()})
-    .subscribe();
+     filter:'job_id=eq.'+jobId},()=>{
+      if(live.current){void load();onUpdatedRef.current?.();}
+    })
+    .subscribe(status=>{
+     if(status==='SUBSCRIBED'&&live.current){
+      // Catch events during the initial fetch or a connection interruption.
+      refresh();if(subscribed)onUpdatedRef.current?.();subscribed=true;
+     }
+    });
   const foreground=AppState.addEventListener('change',state=>{
-   if(state==='active'){void load();onUpdatedRef.current?.()}
+   if(state==='active'){refresh();onUpdatedRef.current?.();}
   });
-  return()=>{foreground.remove();void supabase.removeChannel(channel)};
- },[jobId,load]);
+  return()=>{
+   live.current=false;loadRequest.current.invalidate();windowRequest.current.invalidate();
+   foreground.remove();void supabase.removeChannel(channel);
+  };
+ },[jobId,load,refresh]);
 
  const propose=async()=>{
-  if(busy||!userId)return;
+  if(writeFlight.current.busy()||!userId)return;
   const start=ukSlotToISO(date,time);
   const end=start?advanceISOByMinutes(start,duration):null;
   if(!start||!end||Date.parse(start)<=Date.now()+10*60000){
@@ -92,38 +128,63 @@ export default function BookingReschedulePanel({jobId,currentStart,currentEnd,on
     'Refresh the appointment. You cannot propose a flexible route visit until its published time window can be checked.');
    return;
   }
-  if(start===currentStart&&end===currentEnd){
+  if(sameInstant(start,currentStart)&&sameInstant(end,currentEnd)){
    Alert.alert('Already booked','That is already the agreed appointment time.');return;
   }
+  const release=writeFlight.current.start();
+  if(!release)return;
+  const key=[jobId,userId,start,end].join('|');
+  if(proposal.current?.key!==key)proposal.current={key,id:makeClientWriteId()};
+  const id=proposal.current.id;
+  const fields='id,job_id,proposer_id,proposed_start,proposed_end,status';
+  const payload={
+    id,job_id:jobId,proposer_id:userId,proposed_start:start,proposed_end:end,
+    note:'Time change proposed in Tradarr'
+  };
   setBusy(true);
   try{
-   const {error}=await supabase.from('trade_appointment_changes').insert({
-    job_id:jobId,proposer_id:userId,proposed_start:start,proposed_end:end,
-    note:'Time change proposed in Tradarr'
+   await confirmedWrite<Pick<Change,'id'|'job_id'|'proposer_id'|'proposed_start'|'proposed_end'>>({
+    write:()=>supabase.from('trade_appointment_changes').insert(payload).select(fields).maybeSingle(),
+    verify:()=>supabase.from('trade_appointment_changes').select(fields)
+      .eq('id',id).eq('job_id',jobId).eq('proposer_id',userId).maybeSingle(),
+    matches:row=>Boolean(row&&row.id===id&&row.job_id===jobId&&row.proposer_id===userId&&
+      sameInstant(row.proposed_start,start)&&sameInstant(row.proposed_end,end))
    });
-   if(error)throw error;
-   setExpanded(false);
-   void load();
-  }catch(error:any){
-   Alert.alert('Could not propose a new time',error?.message||'Check your connection and retry.');
-  }finally{setBusy(false);}
+   if(live.current){proposal.current=null;setExpanded(false);void load();}
+  }catch{
+   if(live.current){
+    void load();
+    Alert.alert('Could not confirm the time request','Check your connection and the latest requests before trying again.');
+   }
+  }finally{
+   release();if(live.current)setBusy(false);
+  }
  };
 
  const decide=async(next:'accepted'|'declined'|'withdrawn')=>{
-  if(busy||!change)return;
+  if(!change||!userId)return;
+  if((next==='withdrawn')!==(change.proposer_id===userId))return;
+  const release=writeFlight.current.start();
+  if(!release)return;
+  const id=change.id;
   setBusy(true);
-  const {data,error}=await supabase.from('trade_appointment_changes')
-    .update({status:next})
-    .eq('id',change.id).eq('status','pending').select('id').maybeSingle();
-  setBusy(false);
-  if(error||!data){
-   Alert.alert('Could not update booking',
-    error?.message||'The booking has changed. Refreshing the latest status.');
-   void load();return;
+  try{
+   await confirmedWrite<Pick<Change,'id'|'job_id'|'status'>>({
+    write:()=>supabase.from('trade_appointment_changes').update({status:next})
+     .eq('id',id).eq('job_id',jobId).eq('status','pending').select('id,job_id,status').maybeSingle(),
+    verify:()=>supabase.from('trade_appointment_changes').select('id,job_id,status')
+     .eq('id',id).eq('job_id',jobId).maybeSingle(),
+    matches:row=>Boolean(row&&row.id===id&&row.job_id===jobId&&row.status===next)
+   });
+   if(live.current&&next==='accepted')Alert.alert('Appointment confirmed',
+    'Both sides can now see the agreed time in Tradarr.');
+  }catch{
+   if(live.current)Alert.alert('Could not confirm the booking update',
+    'Check your connection. The appointment may have changed, or the new time may no longer be available.');
+  }finally{
+   release();
+   if(live.current){setBusy(false);void load();onUpdatedRef.current?.();}
   }
-  void load();onUpdatedRef.current?.();
-  if(next==='accepted')Alert.alert('Appointment confirmed',
-   'Both sides can now see the agreed time in Tradarr.');
  };
 
  const confirmed=Boolean(currentStart&&currentEnd);
@@ -152,7 +213,7 @@ export default function BookingReschedulePanel({jobId,currentStart,currentEnd,on
   ):null}
   {loadError?<View style={s.request}>
    <Text style={s.note}>{loadError}</Text>
-   <MotionPressable style={s.secondary} onPress={()=>{setLoading(true);void load()}}>
+   <MotionPressable style={s.secondary} onPress={()=>{setLoading(true);refresh()}}>
     <Text style={s.secondaryText}>Retry loading requests</Text>
    </MotionPressable>
   </View>:null}

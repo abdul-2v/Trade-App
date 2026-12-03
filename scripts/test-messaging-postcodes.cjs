@@ -39,8 +39,8 @@ async function test(){
  assert(inbox.includes('inboxLoadVersion.current'));
  assert(inbox.includes('m.conversation_id===id'));
  assert(inbox.includes('selectedRef.current!==requestId'));
- assert(inbox.includes('prior.data.body!==body'));
- assert(inbox.includes('prior.data.conversation_id!==targetConversationId'));
+ assert(inbox.includes('matches:row=>messageMatchesRetry(row,payload)'));
+ assert(inbox.includes(".eq('conversation_id',targetConversationId).eq('client_token',token)"));
  assert(inbox.includes("setDraft('');setPhoto(null);setDocument(null)"));
  console.log('Tradarr native messaging and postcode resilience checks passed');
 }

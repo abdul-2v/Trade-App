@@ -11,7 +11,9 @@ import ConversationJobCards from './ConversationJobCards';
 import {chatPhotoPath,decodeChatPhotoBase64,detectChatPhotoMime} from './lib/chatPhoto';
 import type {ChatPhotoMime} from './lib/chatPhoto';
 import {supabase} from './lib/supabase';
-import {historyBefore,compareHistory,mergeHistory} from './lib/historyCursor.mjs';
+import {historyBefore} from './lib/historyCursor.mjs';
+import {confirmedWrite,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {appendOlderMessages,applyMessageUpdate,coalesceAsyncWork,createConversationJournal,messageMatchesRetry} from './lib/messageSync.mjs';
 import {theme} from './theme';
 import {MotionPressable} from './Motion';
 import InboxEmptyMotion from './InboxEmptyMotion';
@@ -31,14 +33,7 @@ const fmt=(iso:string)=>new Date(iso).toLocaleString('en-GB',
 const quickCustomer=['Could you confirm your availability?','Can you provide an estimate?','Can we arrange a visit?'];
 const quickTrade=['Thanks for reaching out. Can you send more details?',
  'What day works best for you?','I can discuss pricing after reviewing the job.'];
-const makeToken=()=>{
- // Uniqueness token for safe retry, not a secret or a proof of identity.
- const hex='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx';
- return hex.replace(/[xy]/g,ch=>{
-  const n=Math.floor(Math.random()*16);
-  return (ch==='x'?n:(n&3)|8).toString(16);
- });
-};
+const messageFields='id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime';
 
 export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  onThreadChange,onUnreadCountChange,targetConversationId,onOpenJob,resetRequest=0}:Props){
@@ -55,6 +50,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [chatError,setChatError]=useState('');
+ const [sendError,setSendError]=useState('');
+ const [oldestKnown,setOldestKnown]=useState<number|null>(null);
  const [photo,setPhoto]=useState<{uri:string;base64:string;mime:ChatPhotoMime}|null>(null);
  const [document,setDocument]=useState<{uri:string;name:string;mime:ChatDocumentMime;size:number}|null>(null);
  const [otherTyping,setOtherTyping]=useState(false);
@@ -68,33 +65,48 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const threadLoadVersion=useRef(0);
  const inboxLoadVersion=useRef(0);
  const tokenRef=useRef<string|null>(null);
+ const liveRef=useRef(false);
+ const lastRows=useRef<Message[]>([]);
+ const sendFlight=useRef(createSingleFlight());
+ const olderFlight=useRef(createSingleFlight());
+ const conversationEpoch=useRef(0);
+ const journalRef=useRef(createConversationJournal<Message>());
+ const queueInboxRefresh=useRef<()=>void>(()=>{});
+ const canLoadOlder=hasOlder&&thread.length>0&&thread[0].id!==oldestKnown;
+ lastRows.current=thread;
  selectedRef.current=selectedId;
 
  const signPhotos=useCallback(async(items:Message[])=>{
+  const id=selectedRef.current,epoch=conversationEpoch.current;
+  if(!id||!liveRef.current)return;
   const now=Date.now();
-  const paths=[...new Set(items.map(m=>m.attachment_path).filter((v):v is string=>Boolean(v)))]
+  const paths=[...new Set(items.filter(m=>m.conversation_id===id).map(m=>m.attachment_path)
+    .filter((v):v is string=>Boolean(v)))]
     .filter(path=>!expiresRef.current[path]||expiresRef.current[path]<now+60000);
   if(!paths.length)return;
-  const {data,error:signError}=await supabase.storage.from('tradarr-chat')
+  try{
+   const {data,error:signError}=await supabase.storage.from('tradarr-chat')
     .createSignedUrls(paths,1800);
-  if(signError||!data)return;
-  const next:Record<string,string>={};
-  data.forEach(row=>{
+   if(signError||!data||!liveRef.current||selectedRef.current!==id||conversationEpoch.current!==epoch)return;
+   const next:Record<string,string>={};
+   data.forEach(row=>{
     if(row.path&&row.signedUrl&&!row.error){
       next[row.path]=row.signedUrl;
       expiresRef.current[row.path]=Date.now()+25*60000;
     }
-  });
-  if(Object.keys(next).length)setMediaUrls(old=>({...old,...next}));
+   });
+   if(Object.keys(next).length)setMediaUrls(old=>({...old,...next}));
+  }catch{/* A foreground refresh can retry signing on reconnect. */}
  },[]);
 
  const pickPhoto=async()=>{
-  if(busy)return;
+  if(sendFlight.current.busy())return;
+  const epoch=conversationEpoch.current;
   try{
    const result=await ImagePicker.launchImageLibraryAsync({
      mediaTypes:['images'],quality:0.65,base64:true,exif:false,allowsEditing:false
    });
-   if(result.canceled||!result.assets?.length)return;
+   if(result.canceled||!result.assets?.length||!liveRef.current||epoch!==conversationEpoch.current||sendFlight.current.busy())return;
    const asset=result.assets[0];
    const base64=asset.base64;
    if(!base64)throw new Error('This photo could not be prepared. Choose a different image.');
@@ -104,29 +116,31 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       throw new Error('Choose a smaller photo to send.');
    setPhoto({uri:asset.uri,base64,mime:detectChatPhotoMime(base64)});
    setDocument(null);
-   tokenRef.current=null;uploadedAttachmentRef.current=null;
+   tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');
   }catch(error:any){
-   Alert.alert('Photo unavailable',error?.message||'Could not choose the photo.');
+   if(liveRef.current&&epoch===conversationEpoch.current)Alert.alert('Photo unavailable',error?.message||'Could not choose the photo.');
   }
  };
 
  const pickDocument=async()=>{
-  if(busy)return;
+  if(sendFlight.current.busy())return;
+  const epoch=conversationEpoch.current;
   try{
    const result=await DocumentPicker.getDocumentAsync({
     type:['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
     copyToCacheDirectory:true,multiple:false
    });
-   if(result.canceled||!result.assets.length)return;
+   if(result.canceled||!result.assets.length||!liveRef.current||epoch!==conversationEpoch.current||sendFlight.current.busy())return;
    const file=result.assets[0];
    if((file.size||0)>8*1024*1024)throw new Error('Choose a document smaller than 8 MB.');
    const mime=chatDocumentMime(file.name);
    setDocument({uri:file.uri,name:safeChatDocumentName(file.name),mime,size:file.size||0});
-   setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null;
-  }catch(e:any){Alert.alert('Document unavailable',e?.message||'Unable to select document.');}
+   setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');
+  }catch(e:any){if(liveRef.current&&epoch===conversationEpoch.current)Alert.alert('Document unavailable',e?.message||'Unable to select document.');}
  };
  const publishDraft=(value:string)=>{
-  setDraft(value);tokenRef.current=null;setChatError('');
+  if(sendFlight.current.busy())return;
+  setDraft(value);tokenRef.current=null;setSendError('');
   if(!selectedId||!uid||!value.trim())return;
   const now=Date.now();
   if(now-lastTypingSentRef.current<2800)return;
@@ -138,93 +152,120 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   },{onConflict:'conversation_id,user_id'});
  };
  const loadInbox=useCallback(async()=>{
+  if(!liveRef.current)return;
   const version=++inboxLoadVersion.current;
-  const {data:{user}}=await supabase.auth.getUser();
-  if(version!==inboxLoadVersion.current)return;
-  if(!user){setLoadingInbox(false);setError('Please sign in to view messages.');return;}
-  setUid(user.id);
-  const {data:rows,error:readError}=await supabase.from('conversations')
-   .select('id,customer_id,tradesperson_id,customer_display_name,tradesperson_display_name,tradesperson_trade,tradesperson_avatar_url,updated_at')
-   .eq(role==='customer'?'customer_id':'tradesperson_id',user.id)
-   .order('updated_at',{ascending:false}).limit(100);
-  if(version!==inboxLoadVersion.current)return;
-  if(readError){setError(readError.message);setLoadingInbox(false);return;}
-  const ids=(rows||[]).map(x=>x.id);
-  if(!ids.length){setInbox([]);setError('');setLoadingInbox(false);return;}
-  const [{data:latest,error:lastErr},{data:counts,error:countErr}]=await Promise.all([
-   supabase.from('messages').select('conversation_id,body,created_at')
-     .in('conversation_id',ids).order('created_at',{ascending:false}).limit(500),
-   supabase.rpc('tradarr_unread_conversation_counts')
-  ]);
-  if(version!==inboxLoadVersion.current)return;
-  if(lastErr){setError(lastErr.message);}
-  const last=new Map<string,{body:string;created_at:string}>();
-  (latest||[]).forEach(m=>{if(!last.has(m.conversation_id))last.set(m.conversation_id,m);});
-  if(version!==inboxLoadVersion.current)return;
-  const unread=new Map<string,number>();
-  if(!countErr)(counts||[]).forEach((v:any)=>unread.set(v.conversation_id,Number(v.unread_count)||0));
-  const next:Inbox[]=(rows||[]).map(row=>{
-   const mostRecent=last.get(row.id);
-   return {
-    id:row.id,
-    otherName:role==='customer'
-       ? row.tradesperson_display_name||'Tradesperson'
-       : row.customer_display_name||'Customer',
-    otherTrade:role==='customer'?row.tradesperson_trade||'Trade professional':'Customer conversation',
-    avatar:role==='customer'?row.tradesperson_avatar_url||null:null,
-    lastMessage:mostRecent?.body||'Conversation started · say hello',
-    updatedAt:mostRecent?.created_at||row.updated_at,
-    unread:unread.get(row.id)||0
-   };
-  }).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
-  setInbox(next);setLoadingInbox(false);setError(lastErr?.message||countErr?.message||'');
+  try{
+   const {data:{user},error:authError}=await supabase.auth.getUser();
+   if(authError)throw authError;
+   if(version!==inboxLoadVersion.current)return;
+   if(!user){setLoadingInbox(false);setError('Please sign in to view messages.');return;}
+   setUid(user.id);
+   const {data:rows,error:readError}=await supabase.from('conversations')
+    .select('id,customer_id,tradesperson_id,customer_display_name,tradesperson_display_name,tradesperson_trade,tradesperson_avatar_url,updated_at')
+    .eq(role==='customer'?'customer_id':'tradesperson_id',user.id)
+    .order('updated_at',{ascending:false}).limit(100);
+   if(version!==inboxLoadVersion.current)return;
+   if(readError){setError(readError.message);setLoadingInbox(false);return;}
+   const ids=(rows||[]).map(x=>x.id);
+   if(!ids.length){setInbox([]);setError('');setLoadingInbox(false);return;}
+   const [{data:latest,error:lastErr},{data:counts,error:countErr}]=await Promise.all([
+    supabase.from('messages').select('conversation_id,body,created_at')
+      .in('conversation_id',ids).order('created_at',{ascending:false}).limit(500),
+    supabase.rpc('tradarr_unread_conversation_counts')
+   ]);
+   if(version!==inboxLoadVersion.current)return;
+   const last=new Map<string,{body:string;created_at:string}>();
+   (latest||[]).forEach(m=>{if(!last.has(m.conversation_id))last.set(m.conversation_id,m);});
+   if(version!==inboxLoadVersion.current)return;
+   const unread=new Map<string,number>();
+   if(!countErr)(counts||[]).forEach((v:any)=>unread.set(v.conversation_id,Number(v.unread_count)||0));
+   const next:Inbox[]=(rows||[]).map(row=>{
+    const mostRecent=last.get(row.id);
+    return {
+     id:row.id,
+     otherName:role==='customer'
+        ? row.tradesperson_display_name||'Tradesperson'
+        : row.customer_display_name||'Customer',
+     otherTrade:role==='customer'?row.tradesperson_trade||'Trade professional':'Customer conversation',
+     avatar:role==='customer'?row.tradesperson_avatar_url||null:null,
+     lastMessage:mostRecent?.body||'Conversation started · say hello',
+     updatedAt:mostRecent?.created_at||row.updated_at,
+     unread:unread.get(row.id)||0
+    };
+   }).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+   setInbox(next);setLoadingInbox(false);setError(lastErr?.message||countErr?.message||'');
+  }catch{
+   if(version===inboxLoadVersion.current){setLoadingInbox(false);setError('Could not refresh your inbox. Check your connection.');}
+  }
  },[role]);
 
  const markRead=useCallback(async(conversationId:string,userId:string)=>{
-  if(!userId)return;
-  const {error:readError}=await supabase.from('messages')
+  if(!userId||!liveRef.current||selectedRef.current!==conversationId||AppState.currentState!=='active')return;
+  const epoch=conversationEpoch.current;
+  try{
+   const {error:readError}=await supabase.from('messages')
     .update({read_at:new Date().toISOString()})
     .eq('conversation_id',conversationId)
     .neq('sender_id',userId)
     .is('read_at',null);
-  if(!readError){
-   setInbox(previous=>previous.map(i=>i.id===conversationId?{...i,unread:0}:i));
-  }
+   if(!readError&&liveRef.current&&selectedRef.current===conversationId&&epoch===conversationEpoch.current){
+    setInbox(previous=>previous.map(i=>i.id===conversationId?{...i,unread:0}:i));
+   }
+  }catch{/* Leave as unread until a later confirmed receipt. */}
  },[]);
 
  const loadThread=useCallback(async(id:string,showSpinner=false)=>{
+  if(!liveRef.current||selectedRef.current!==id)return;
   const version=++threadLoadVersion.current;
-  setLoadingOlder(false);
+  const epoch=conversationEpoch.current,bookmark=journalRef.current.bookmark();
+  const current=()=>liveRef.current&&selectedRef.current===id&&version===threadLoadVersion.current&&epoch===conversationEpoch.current;
   if(showSpinner)setLoadingThread(true);
-  const {data, error:readError}=await supabase.from('messages')
-   .select('id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime')
-   .eq('conversation_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50);
-  if(selectedRef.current!==id||version!==threadLoadVersion.current)return;
-  if(readError){setChatError(readError.message);setLoadingThread(false);return;}
-  const next=((data||[]) as Message[]).reverse();
-  setThread(previous=>mergeHistory(previous.filter(m=>m.conversation_id===id),next).rows);
-  setHasOlder((data||[]).length===50);setLoadingThread(false);setChatError('');
-  void signPhotos(next);
-  const {data:{user}}=await supabase.auth.getUser();
-  if(user)void markRead(id,user.id);
+  try{
+   const {data,error:readError}=await supabase.from('messages').select(messageFields)
+    .eq('conversation_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50);
+   if(!current())return;
+   if(readError)throw readError;
+   const next=((data||[]) as Message[]).reverse().filter(m=>m.conversation_id===id);
+   setThread(previous=>journalRef.current.reconcile(bookmark,previous,next));
+   setHasOlder(next.length===50);setChatError('');setLoadingThread(false);
+   void signPhotos(next);
+   try{
+    const {data:{user}}=await supabase.auth.getUser();
+    if(current()&&user&&AppState.currentState==='active')void markRead(id,user.id);
+   }catch{/* Leave receipts unread until the next active refresh. */}
+  }catch{
+   if(current())setChatError('Could not refresh this conversation. Check your connection.');
+  }finally{
+   if(current())setLoadingThread(false);
+  }
  },[markRead,signPhotos]);
 
  const loadOlder=async()=>{
-  if(!selectedId||!hasOlder||loadingOlder||!thread.length)return;
+  if(!selectedId||!canLoadOlder)return;
+  const release=olderFlight.current.start();
+  if(!release)return;
   stickToBottomRef.current=false;
   setLoadingOlder(true);
-  const first=thread[0],requestId=selectedId,version=threadLoadVersion.current;
-  const {data,error:loadError}=await supabase.from('messages')
-   .select('id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime')
-   .eq('conversation_id',selectedId).or(historyBefore(first))
-   .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50);
-  if(selectedRef.current!==requestId||version!==threadLoadVersion.current)return;
-  setLoadingOlder(false);
-  if(loadError){setChatError(loadError.message);return;}
-  const older=((data||[]) as Message[]).reverse();
-  setThread(old=>[...older.filter(a=>a.conversation_id===requestId&&!old.some(b=>a.id===b.id)),
-   ...old.filter(a=>a.conversation_id===requestId)]);
-  setHasOlder(older.length===50);void signPhotos(older);
+  const first=thread[0],requestId=selectedId,epoch=conversationEpoch.current;
+  try{
+   const {data,error:loadError}=await supabase.from('messages').select(messageFields)
+    .eq('conversation_id',requestId).or(historyBefore(first))
+    .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50);
+   if(selectedRef.current!==requestId||epoch!==conversationEpoch.current||!liveRef.current)return;
+   if(loadError)throw loadError;
+   const older=((data||[]) as Message[]).reverse().filter(m=>m.conversation_id===requestId);
+   if(!lastRows.current.some(row=>row.conversation_id===requestId&&row.id===first.id))return;
+   setThread(previous=>appendOlderMessages(previous,older,requestId,first.id));
+   if(older.length<50)setOldestKnown(older[0]?.id??first.id);
+   setChatError('');
+   void signPhotos(older);
+  }catch{
+   if(selectedRef.current===requestId&&epoch===conversationEpoch.current&&liveRef.current)
+    setChatError('Could not load earlier messages. Select Load earlier messages to retry.');
+  }finally{
+   release();
+   if(selectedRef.current===requestId&&epoch===conversationEpoch.current&&liveRef.current)setLoadingOlder(false);
+  }
  };
 
  useEffect(()=>{
@@ -235,6 +276,9 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  },[role]);
  useEffect(()=>{
   let active=true;
+  liveRef.current=true;
+  const refreshQueue=coalesceAsyncWork(loadInbox);
+  queueInboxRefresh.current=refreshQueue.schedule;
   const start=async()=>{
    await loadInbox();
    const {data:{user}}=await supabase.auth.getUser();
@@ -242,11 +286,16 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
    const channel=supabase.channel('inbox-watch-'+role+'-'+user.id)
      .on('postgres_changes',{event:'*',schema:'public',table:'conversations',
        filter:(role==='customer'?'customer_id':'tradesperson_id')+'=eq.'+user.id},
-      ()=>{if(active)void loadInbox()}).subscribe();
+      ()=>{if(active)refreshQueue.schedule()})
+     .on('postgres_changes',{event:'INSERT',schema:'public',table:'tradarr_notifications',
+       filter:'recipient_id=eq.'+user.id},payload=>{
+        if(active&&payload.new.kind==='message')refreshQueue.schedule();
+       })
+     .subscribe(status=>{if(active&&status==='SUBSCRIBED')refreshQueue.schedule();});
    inboxChannel.current=channel;
   };
   const inboxChannel:{current:any}={current:null};
-  void start();
+  void start().catch(()=>{if(active)refreshQueue.schedule();});
   const onState=AppState.addEventListener('change',state=>{
    if(state==='active'){void loadInbox();if(selectedRef.current)void loadThread(selectedRef.current);}
   });
@@ -257,67 +306,87 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
    }
   },45000);
   return()=>{
-   active=false;clearInterval(interval);onState.remove();
+   active=false;liveRef.current=false;inboxLoadVersion.current++;threadLoadVersion.current++;
+   refreshQueue.dispose();queueInboxRefresh.current=()=>{};
+   clearInterval(interval);onState.remove();
    if(inboxChannel.current)void supabase.removeChannel(inboxChannel.current);
   };
  },[role,loadInbox,loadThread]);
 
  useEffect(()=>{
-  threadLoadVersion.current++;
-  setThread([]);setHasOlder(false);setLoadingOlder(false);setChatError('');
-  // Notification deep-links can switch directly between conversations.
-  // A message draft, attachment and retry token must never follow to a peer.
+  threadLoadVersion.current++;conversationEpoch.current++;
+  journalRef.current.reset(selectedId);
+  olderFlight.current=createSingleFlight();
+  setThread([]);setHasOlder(false);setOldestKnown(null);setLoadingOlder(false);setChatError('');setSendError('');
+  setMediaUrls({});expiresRef.current={};
+  // Do not let a draft or retry token follow a notification to a new peer.
   setDraft('');setPhoto(null);setDocument(null);
   tokenRef.current=null;uploadedAttachmentRef.current=null;
   stickToBottomRef.current=true;
   if(!selectedId){setLoadingThread(false);return;}
-  let active=true;
   setLoadingThread(true);
   void loadThread(selectedId,true);
+  return()=>{threadLoadVersion.current++;conversationEpoch.current++;journalRef.current.reset(null);};
+ },[selectedId,role,loadThread]);
+
+ useEffect(()=>{
+  if(!selectedId||!uid)return;
+  let active=true;
   const channel=supabase.channel('messages-watch-'+selectedId)
    .on('postgres_changes',{event:'*',schema:'public',table:'messages',
     filter:'conversation_id=eq.'+selectedId},payload=>{
-     if(!active)return;
+     if(!active||selectedRef.current!==selectedId)return;
      const incoming=payload.new as Message;
-     if(payload.eventType==='INSERT'){
-      setThread(old=>old.some(m=>m.id===incoming.id)?old:[...old,incoming].sort(compareHistory));
-      void signPhotos([incoming]);
-      if(incoming.sender_id!==uid&&uid)void markRead(selectedId,uid);
-     }else if(payload.eventType==='UPDATE'){
-      setThread(old=>old.map(m=>m.id===incoming.id?{...m,...incoming}:m));
+     if(payload.eventType==='INSERT'||payload.eventType==='UPDATE'){
+      const event=payload.eventType==='INSERT'?'insert':'update';
+      if(!journalRef.current.push(selectedId,event,incoming))return;
+      setThread(old=>applyMessageUpdate(old,selectedId,event,incoming));
+      if(event==='insert'){
+       void signPhotos([incoming]);
+       if(incoming.sender_id!==uid&&AppState.currentState==='active')void markRead(selectedId,uid);
+      }
      }
-     void loadInbox();
-   }).subscribe();
+     queueInboxRefresh.current();
+   }).subscribe(status=>{
+    if(active&&status==='SUBSCRIBED'&&AppState.currentState==='active')void loadThread(selectedId);
+   });
   return()=>{active=false;void supabase.removeChannel(channel);};
- },[selectedId,uid,loadInbox,loadThread,markRead,signPhotos]);
+ },[selectedId,uid,loadThread,markRead,signPhotos]);
 
  useEffect(()=>{
   if(!selectedId||!uid){setOtherTyping(false);return;}
   let alive=true;
   const check=async()=>{
-   const {data}=await supabase.from('conversation_typing').select('user_id,expires_at')
-    .eq('conversation_id',selectedId).neq('user_id',uid)
-    .gt('expires_at',new Date().toISOString()).limit(1);
-   if(alive)setOtherTyping(Boolean(data?.length));
+   if(!alive||AppState.currentState!=='active')return;
+   try{
+    const {data}=await supabase.from('conversation_typing').select('user_id,expires_at')
+     .eq('conversation_id',selectedId).neq('user_id',uid)
+     .gt('expires_at',new Date().toISOString()).limit(1);
+    if(alive)setOtherTyping(Boolean(data?.length));
+   }catch{if(alive)setOtherTyping(false);}
   };
   void check();
   const channel=supabase.channel('typing-watch-'+selectedId+'-'+uid)
    .on('postgres_changes',{event:'*',schema:'public',table:'conversation_typing',
     filter:'conversation_id=eq.'+selectedId},()=>{void check()}).subscribe();
-  const timer=setInterval(()=>{void check()},5000);
+  const timer=setInterval(()=>{if(AppState.currentState==='active')void check()},5000);
   return()=>{alive=false;clearInterval(timer);void supabase.removeChannel(channel)};
  },[selectedId,uid]);
 
  const send=async()=>{
   const body=draft.trim()||(photo?'📷 Photo':document?'📄 '+safeChatDocumentName(document.name):'');
-  if(!selectedId||!uid||!body||busy)return;
+  if(!selectedId||!uid||!body||sendFlight.current.busy())return;
   const targetConversationId=selectedId;
   if(body.length>4000){
    Alert.alert('Message too long','Keep messages under 4000 characters.');return;
   }
-  const token=tokenRef.current||makeToken();
+  const release=sendFlight.current.start();
+  if(!release)return;
+  const epoch=conversationEpoch.current;
+  const current=()=>liveRef.current&&selectedRef.current===targetConversationId&&conversationEpoch.current===epoch;
+  const token=tokenRef.current||makeClientWriteId();
   tokenRef.current=token;
-  setBusy(true);setChatError('');
+  setBusy(true);setSendError('');
   try{
    let attachmentPath:string|null=null;
    if(photo||document){
@@ -336,41 +405,32 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
           .createSignedUrl(attachmentPath,60);
         if(!verified?.signedUrl)throw uploadError;
       }
-      uploadedAttachmentRef.current={token,path:attachmentPath};
+      if(current())uploadedAttachmentRef.current={token,path:attachmentPath};
     }
    }
-   const payload:any={conversation_id:targetConversationId,sender_id:uid,body,client_token:token};
-   if(attachmentPath){
-     payload.attachment_path=attachmentPath;
-     payload.attachment_mime=photo?.mime||document?.mime||'image/jpeg';
-   }
-   let {data,error:sendError}=await supabase.from('messages').insert(payload)
-     .select('id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime')
-     .single();
-   if(sendError?.code==='23505'){
-     const prior=await supabase.from('messages')
-       .select('id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime')
-       .eq('sender_id',uid).eq('client_token',token).maybeSingle();
-     if(prior.error)throw prior.error;
-     if(!prior.data||prior.data.conversation_id!==targetConversationId||
-      prior.data.sender_id!==uid||prior.data.body!==body||
-      (prior.data.attachment_path||null)!==(attachmentPath||null))
-       throw new Error('A previous send used this retry token for different content. Edit and send again.');
-     data=prior.data;sendError=null;
-   }
-   if(sendError||!data)throw sendError||new Error('Could not confirm delivery. Tap Send to retry.');
-   if(selectedRef.current===targetConversationId){
-     setThread(old=>old.some(m=>m.id===data.id)?old:[...old,data as Message].sort(compareHistory));
+   const payload={
+    conversation_id:targetConversationId,sender_id:uid,body,client_token:token,
+    attachment_path:attachmentPath,attachment_mime:attachmentPath?photo?.mime||document?.mime||'image/jpeg':null,
+   };
+   const saved=await confirmedWrite<Message>({
+    write:()=>supabase.from('messages').insert(payload).select(messageFields).single(),
+    verify:()=>supabase.from('messages').select(messageFields)
+     .eq('sender_id',uid).eq('conversation_id',targetConversationId).eq('client_token',token).maybeSingle(),
+    matches:row=>messageMatchesRetry(row,payload),
+   });
+   if(current()){
+     journalRef.current.push(targetConversationId,'insert',saved);
+     setThread(old=>applyMessageUpdate(old,targetConversationId,'insert',saved));
      stickToBottomRef.current=true;
-     void signPhotos([data as Message]);
+     void signPhotos([saved]);
      if(tokenRef.current===token){setDraft('');setPhoto(null);setDocument(null);
       uploadedAttachmentRef.current=null;tokenRef.current=null;}
    }
-   void loadInbox();
-  }catch(error:any){
-   if(selectedRef.current===targetConversationId&&tokenRef.current===token)setChatError(error?.message||'Could not send. Tap Send again to retry.');
-   // Keep message, photo and unique retry token until successfully delivered.
-  }finally{setBusy(false);}
+   queueInboxRefresh.current();
+  }catch{
+   if(current()&&tokenRef.current===token)setSendError('Message not confirmed. Your draft is still here.');
+   // Keep body, attachment and token until the server confirms delivery.
+  }finally{release();if(liveRef.current)setBusy(false);}
  };
 
  const selected=inbox.find(x=>x.id===selectedId)||null;
@@ -413,7 +473,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   return()=>{alive=false;};
  },[targetConversationId,uid,loadingInbox,role,inbox]);
  const closeThread=()=>{setSelectedId(null);setDraft('');setPhoto(null);setDocument(null);uploadedAttachmentRef.current=null;tokenRef.current=null;stickToBottomRef.current=true;};
- const requestCloseThread=()=>{if(busy)return;if(draft.trim()||photo||document)Alert.alert('Leave message?','Your unsent message or attachment will be discarded.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:closeThread}]);else closeThread();};
+ const requestCloseThread=()=>{if(sendFlight.current.busy())return;if(draft.trim()||photo||document)Alert.alert('Leave message?','Your unsent message or attachment will be discarded.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:closeThread}]);else closeThread();};
  const lastReset=useRef(resetRequest);
  useEffect(()=>{if(lastReset.current===resetRequest)return;lastReset.current=resetRequest;if(selected)requestCloseThread();else setQuery('');},[resetRequest]);
  useSwipeActions(selected?(busy?{}:{back:requestCloseThread}):null,30);
@@ -421,8 +481,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
    keyboardVerticalOffset={Platform.OS==='ios'?20:0}>
   {selected ? <>
     <View style={s.chatHeader}>
-      <MotionPressable onPress={()=>{setSelectedId(null);setDraft('');setPhoto(null);setDocument(null);
-        uploadedAttachmentRef.current=null;tokenRef.current=null;stickToBottomRef.current=true;}}
+      <MotionPressable onPress={requestCloseThread} disabled={busy}
         style={s.back} accessibilityRole="button" accessibilityLabel="Back to inbox">
        <ArrowLeft size={21} color={theme.colors.ink}/>
       </MotionPressable>
@@ -436,8 +495,10 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       </View>
     </View>
     {onOpenJob?<ConversationJobCards conversationId={selected.id} role={role} onOpenJob={onOpenJob}/>:null}
-    {chatError ? <MotionPressable onPress={()=>{void loadThread(selected.id)}} style={s.errorBar}>
-     <Text style={s.errorText}>{chatError} · Tap to refresh</Text></MotionPressable> : null}
+    {sendError||chatError?<MotionPressable
+     onPress={()=>{if(sendError)void send();else void loadThread(selected.id);}} style={s.errorBar}>
+     <Text style={s.errorText}>{sendError?sendError+' Tap to retry.':chatError+' · Tap to refresh'}</Text>
+    </MotionPressable>:null}
     <ScrollView ref={scrollRef} style={s.messages} contentContainerStyle={s.messagesContent}
       keyboardShouldPersistTaps="handled" scrollEventThrottle={100}
       onScroll={(event:any)=>{
@@ -447,7 +508,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       onContentSizeChange={()=>{
         if(stickToBottomRef.current)scrollRef.current?.scrollToEnd({animated:true});
       }}>
-      {hasOlder?<MotionPressable disabled={loadingOlder} style={s.more} onPress={()=>{void loadOlder()}}>
+      {canLoadOlder?<MotionPressable disabled={loadingOlder} style={s.more} onPress={()=>{void loadOlder()}}>
        <Text style={s.moreText}>{loadingOlder?'Loading…':'Load earlier messages'}</Text>
       </MotionPressable>:null}
       {loadingThread?<ActivityIndicator color={theme.colors.teal}/>:
@@ -480,7 +541,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
     {otherTyping?<Text style={s.typing}>Typing…</Text>:null}
     <ScrollView horizontal style={s.quickScroller} contentContainerStyle={s.quickRow}
       showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-     {quick.map(t=><MotionPressable key={t} onPress={()=>{setDraft(t);tokenRef.current=null;setChatError('')}}
+     {quick.map(t=><MotionPressable key={t} disabled={busy} onPress={()=>publishDraft(t)}
       style={s.quickChip}><Text style={s.quickText} numberOfLines={1}>{t}</Text></MotionPressable>)}
     </ScrollView>
     {photo?<View style={{paddingHorizontal:12,paddingVertical:9,
@@ -490,8 +551,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
         <Text style={{fontSize:13,fontWeight:'800',color:theme.colors.ink}}>Photo ready to send</Text>
         <Text style={{fontSize:11,color:theme.colors.muted}}>Private to this conversation · up to 8 MB</Text>
       </View>
-      <MotionPressable accessibilityRole="button" accessibilityLabel="Remove attached photo"
-        onPress={()=>{setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null}}>
+      <MotionPressable accessibilityRole="button" accessibilityLabel="Remove attached photo" disabled={busy}
+        onPress={()=>{if(!sendFlight.current.busy()){setPhoto(null);tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');}}}>
         <X size={20} color={theme.colors.muted}/>
       </MotionPressable>
     </View>:null}
@@ -501,8 +562,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
        <Text style={{fontSize:13,fontWeight:'800',color:theme.colors.ink}} numberOfLines={1}>{document.name}</Text>
        <Text style={{fontSize:11,color:theme.colors.muted}}>Private attachment · maximum 8 MB</Text>
       </View>
-      <MotionPressable accessibilityRole="button" accessibilityLabel="Remove document"
-        onPress={()=>{setDocument(null);tokenRef.current=null;uploadedAttachmentRef.current=null}}>
+      <MotionPressable accessibilityRole="button" accessibilityLabel="Remove document" disabled={busy}
+        onPress={()=>{if(!sendFlight.current.busy()){setDocument(null);tokenRef.current=null;uploadedAttachmentRef.current=null;setSendError('');}}}>
         <X size={20} color={theme.colors.muted}/>
       </MotionPressable>
     </View>:null}
@@ -517,7 +578,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       style={{height:44,width:34,alignItems:'center',justifyContent:'center'}}>
       <Paperclip size={20} color={theme.colors.teal}/>
      </MotionPressable>
-     <TextInput value={draft} multiline maxLength={4000}
+     <TextInput value={draft} multiline maxLength={4000} editable={!busy}
       onChangeText={publishDraft}
       style={s.input} placeholder="Write your message…" placeholderTextColor={theme.colors.muted}
       accessibilityLabel="Message text" textAlignVertical="top"/>
