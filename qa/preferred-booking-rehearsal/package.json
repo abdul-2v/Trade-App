@@ -1,0 +1,17 @@
+{
+  "name": "tradarr-backend-contract-qa",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node tests/preferred-booking-contract.mjs && node tests/reminder-contract.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  },
+  "private": true
+}
