@@ -8,7 +8,7 @@ import {WebView} from 'react-native-webview';
 import {ArrowLeft,ArrowRight,ClipboardCheck,Eye,FileText,Printer,ShieldCheck} from 'lucide-react-native';
 
 import {theme} from './theme';
-import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
+import {FormFlowSteps,FormFlowFooter,useInlineDocumentFooter,DocumentPreviewRegion} from './PremiumFormFlow';
 import {DocumentPresetBar} from './SavedWorkLibrary';
 import DocumentComposerOverview from './DocumentComposerOverview';
 import {supabase} from './lib/supabase';
@@ -40,6 +40,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
  },[ownerId,role,showDrafts]);
  const [fieldStep,setFieldStep]=useState(0);
  const formScrollRef=useRef<ScrollViewInstance>(null);
+ const inlineFooter=useInlineDocumentFooter();
  useEffect(()=>{formScrollRef.current?.scrollTo({y:0,animated:false});},[fieldStep,selectedId,category,showDrafts]);
  const [values,setValues]=useState<Record<string,string>>({date:localDate()});
  const valuesRef=useRef(values);valuesRef.current=values;
@@ -119,11 +120,11 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
   forward:!preview&&selected?(fieldStep<0?()=>{setError('');setFieldStep(Math.max(0,selected.groups.findIndex(g=>validateDocument(selected,values,g).length)))}:advance):undefined
  },20,preview);
  if(preview&&selected)return <View style={sx.root}>
-  <View style={sx.top}><Pressable onPress={goBackOne} style={sx.back} accessibilityRole="button" accessibilityLabel="Back to editing"><ArrowLeft size={19} color={theme.colors.teal}/></Pressable>
+  <DocumentPreviewRegion kind="summary" style={sx.top}><Pressable onPress={goBackOne} style={sx.back} accessibilityRole="button" accessibilityLabel="Back to editing"><ArrowLeft size={19} color={theme.colors.teal}/></Pressable>
    <View style={{flex:1}}><Text style={sx.eyebrow}>FULL DOCUMENT PREVIEW</Text><Text style={sx.topTitle}>{selected.title}</Text></View>
-  </View>
+  </DocumentPreviewRegion>
   <View style={sx.paper}><WebView originWhitelist={['*']} source={{html}} javaScriptEnabled={false} style={{flex:1,backgroundColor:'#FFFFFF'}} /></View>
-  <View style={sx.bottom}>
+  <DocumentPreviewRegion kind="actions" style={sx.bottom}>
    {!!error&&<Text style={sx.error}>{error}</Text>}
    <Pressable onPress={()=>void exportPdf()} disabled={working} style={[sx.primary,working&&{opacity:.6}]} accessibilityRole="button" accessibilityLabel="Save or share PDF">
     {working?<ActivityIndicator color="#FFFFFF"/>:<Printer size={18} color="#FFFFFF"/>}
@@ -131,8 +132,13 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
    </Pressable>
    <Pressable onPress={()=>setPreview(false)} style={sx.edit} accessibilityRole="button"><Text style={sx.editText}>Edit document</Text></Pressable>
    <Text style={sx.fine}>Preview only — nothing is sent. {draft?'Saved draft revision '+draft.revision+(dirty?' · unsaved edits':''):'Use Save private draft to keep an editable copy.'}</Text>
-  </View>
+  </DocumentPreviewRegion>
  </View>;
+ const sectionFooter=selected&&fieldStep>=0&&<FormFlowFooter active={fieldStep} total={selected.groups.length}
+    onPrevious={()=>setFieldStep(v=>Math.max(0,v-1))}
+    onNext={advance} primaryLabel={fieldStep===selected.groups.length-1?'Preview document':'Continue'}
+    preview={()=>{if(validate())setPreview(true)}}
+    />;
  return <View style={sx.root}><ScrollView ref={formScrollRef} style={{flex:1}} contentContainerStyle={[sx.content,{paddingBottom:30}]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
   <Pressable onPress={goBackOne} style={sx.backLabel} accessibilityRole="button" accessibilityLabel={selected?'Back to documents':'Back to tools'}>
    <ArrowLeft color={theme.colors.teal} size={19}/><Text style={sx.backText}>{selected||category?'Documents':'Tools'}</Text>
@@ -182,13 +188,9 @@ export default function TradarrDocumentBuilderScreen({role,goBack}:{role:Role;go
   <View style={sx.notice}><ShieldCheck color={theme.colors.teal} size={18}/><Text style={sx.noticeText}>
    {selected?note(selected.id)+' ':''}These documents do not replace official certificates. No electronic signature is implied. Choose Save private draft once to enable automatic revision saving. PDF export does not send anything.
   </Text></View>
+ {inlineFooter&&sectionFooter}
  </ScrollView>
- {selected?<>{fieldStep>=0&&<FormFlowFooter active={fieldStep} total={selected.groups.length}
-    onPrevious={()=>setFieldStep(v=>Math.max(0,v-1))}
-    onNext={advance} primaryLabel={fieldStep===selected.groups.length-1?'Preview document':'Continue'}
-    preview={()=>{if(validate())setPreview(true)}}
-    />}
-  </>:null}
+ {!inlineFooter&&sectionFooter}
  </View>;
 }
 const sx=StyleSheet.create({

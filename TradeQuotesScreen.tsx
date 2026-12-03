@@ -12,7 +12,7 @@ import {supabase} from './lib/supabase';
 import {watchWorkspace} from './lib/workspaceSync';
 import {theme} from './theme';
 import {formatTradeQuantity,hasInvalidTradeQuantity,unitOptionLabel} from './lib/documentUnits';
-import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
+import {FormFlowSteps,FormFlowFooter,useInlineDocumentFooter,DocumentPreviewRegion} from './PremiumFormFlow';
 import {SavedWorkLibrary,SaveWorkPreset,DocumentPresetBar,type WorkHistory,type WorkLine} from './SavedWorkLibrary';
 import DocumentComposerOverview from './DocumentComposerOverview';
 
@@ -154,6 +154,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
 }){
  const handledCreate=useRef(false);
  const scrollRef=useRef<ScrollViewInstance>(null);
+ const inlineFooter=useInlineDocumentFooter();
  const bringBottomIntoView=()=>{setTimeout(()=>scrollRef.current?.scrollToEnd({animated:true}),360);};
  const [uid,setUid]=useState('');
  const [loading,setLoading]=useState(true);
@@ -520,6 +521,12 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    if(screen==='new'&&stage!=='overview'){const i=swipeStages.indexOf(stage);setStage(i>0?swipeStages[i-1]:'overview');return;}back();},
   forward:screen==='new'?()=>{if(stage==='overview')setStage('scope');else{const i=swipeStages.indexOf(stage);setStage(i<2?swipeStages[i+1]:'overview');}}:undefined
  },20,screen==='preview'||screen==='draftPreview');
+ const sectionFooter=stage!=='overview'&&<FormFlowFooter active={stage==='scope'?0:stage==='pricing'?1:2} total={3}
+    onPrevious={()=>setStage('overview')}
+    onNext={()=>setStage('overview')}
+    primaryLabel="Done · Back to overview" amount={money(total)}
+    preview={()=>setScreen('draftPreview')}
+    />;
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text>
@@ -559,12 +566,12 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      <Text style={s.intro}>{listFilter==='all'?'Start with your next repair or installation proposal.':'No proposals in this category yet.'}</Text></View>}
    </ScrollView>:
    screen==='draftPreview'?<View style={s.previewRoot}>
-  <View style={s.previewInfo}><View style={{flex:1}}><Text style={s.quoteNo}>DRAFT · NOT SAVED</Text>
+  <DocumentPreviewRegion kind="summary" style={s.previewInfo}><View style={{flex:1}}><Text style={s.quoteNo}>DRAFT · NOT SAVED</Text>
     <Text style={s.quoteName}>{customerName||'Customer name'}</Text></View><Text style={s.amount}>{money(total)}</Text>
-  </View>
+  </DocumentPreviewRegion>
   <View style={s.previewPaper}><WebView source={{html:makeQuoteHtml(draftQuote)}} originWhitelist={['*']}
    javaScriptEnabled={false} style={{flex:1,backgroundColor:'#FFFFFF'}}/></View>
-  <View style={s.previewBottom}>
+  <DocumentPreviewRegion kind="actions" style={s.previewBottom}>
    <MotionPressable style={s.primary} onPress={()=>{void saveQuote()}} disabled={saving} accessibilityRole="button" accessibilityLabel="Save quotation draft">
     {saving?<ActivityIndicator color="#FFFFFF"/>:<Check size={19} color="#FFFFFF"/>}
     <Text style={s.primaryText}>{saving?'Saving…':'Save quotation draft'}</Text>
@@ -573,7 +580,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
     <ArrowLeft size={18} color={C.teal}/><Text style={s.partsActionText}>Back to editing</Text>
    </MotionPressable>
    <Text style={s.previewHint}>Preview only. Nothing has been saved or sent. Private cost estimates and margins are not shown in the PDF.</Text>
-  </View>
+  </DocumentPreviewRegion>
  </View>:
  screen==='send'&&selected?<ScrollView contentContainerStyle={s.page}>
     <View style={s.stepBanner}><Text style={s.stepSmall}>SHARE INSIDE TRADARR</Text>
@@ -595,11 +602,11 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
     <Text style={s.helper}>Only select a job belonging to the customer this proposal was prepared for. Sending creates a read-only customer-facing snapshot; your estimated costs and margin are not shared.</Text>
    </ScrollView>:
    screen==='preview'&&selected?<View style={s.previewRoot}>
-    <View style={s.previewInfo}><View style={{flex:1}}><Text style={s.quoteNo}>{quoteNo(selected.quote_no)} · {statusName(selected.status)}</Text>
-      <Text style={s.quoteName}>{selected.customer_name}</Text></View><Text style={s.amount}>{money(selected.total)}</Text></View>
+    <DocumentPreviewRegion kind="summary" style={s.previewInfo}><View style={{flex:1}}><Text style={s.quoteNo}>{quoteNo(selected.quote_no)} · {statusName(selected.status)}</Text>
+      <Text style={s.quoteName}>{selected.customer_name}</Text></View><Text style={s.amount}>{money(selected.total)}</Text></DocumentPreviewRegion>
     <View style={s.previewPaper}><WebView source={{html:makeQuoteHtml(selected)}} originWhitelist={['*']}
       javaScriptEnabled={false} style={{flex:1,backgroundColor:'#FFFFFF'}}/></View>
-    <View style={s.previewBottom}>
+    <DocumentPreviewRegion kind="actions" style={s.previewBottom}>
       {selectedDelivery?<View style={s.deliveryStatus}>
         <Text style={s.deliveryStatusTitle}>Sent in Tradarr · {selectedDelivery.decision==='pending'?'Awaiting customer decision':
           selectedDelivery.decision==='accepted'?'Customer accepted':
@@ -636,9 +643,9 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
        {selected.status==='sent'?<MotionPressable style={s.partsAction} onPress={()=>followUp(selected)}>
          <Send size={16} color={C.teal}/><Text style={s.partsActionText}>Prepare follow-up message</Text></MotionPressable>:null}
        <Text style={s.previewHint}>Statuses are marked manually. Sharing a PDF does not mean the customer has accepted it.</Text>
-    </View>
+    </DocumentPreviewRegion>
    </View>:<View style={{flex:1}}><ScrollView ref={scrollRef} style={{flex:1}}
-     contentContainerStyle={[s.page,{paddingBottom:125}]}
+     contentContainerStyle={[s.page,{paddingBottom:inlineFooter?22:125}]}
      automaticallyAdjustKeyboardInsets={Platform.OS==='ios'}
      keyboardDismissMode={Platform.OS==='ios'?'interactive':'on-drag'}
      keyboardShouldPersistTaps="handled">
@@ -797,13 +804,9 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       </View>
       <Text style={[s.helper,{textAlign:'center',marginTop:8}]}>Preview your proposal before saving. Nothing is sent automatically.</Text>
     </>}
-   </ScrollView>
-   {stage!=='overview'&&<FormFlowFooter active={stage==='scope'?0:stage==='pricing'?1:2} total={3}
-    onPrevious={()=>setStage('overview')}
-    onNext={()=>setStage('overview')}
-    primaryLabel="Done · Back to overview" amount={money(total)}
-    preview={()=>setScreen('draftPreview')}
-    />}
+   {inlineFooter&&sectionFooter}
+ </ScrollView>
+   {!inlineFooter&&sectionFooter}
    </View>}
  </View>;
 }

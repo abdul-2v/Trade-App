@@ -12,7 +12,7 @@ import {watchWorkspace} from './lib/workspaceSync';
 import { theme } from './theme';
 import {formatTradeQuantity,hasInvalidTradeQuantity,unitOptionLabel} from './lib/documentUnits';
 import {invoiceHtml} from './lib/tradarrInvoicePdf';
-import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
+import {FormFlowSteps,FormFlowFooter,useInlineDocumentFooter,DocumentPreviewRegion} from './PremiumFormFlow';
 import {SavedWorkLibrary,SaveWorkPreset,DocumentPresetBar,type WorkHistory,type WorkLine} from './SavedWorkLibrary';
 import InvoiceComposerOverview from './InvoiceComposerOverview';
 import type {VoiceDraft} from './NextWorkflowScreen';
@@ -96,6 +96,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   const [screen, setScreen] = useState<'list' | 'create' | 'draftPreview' | 'preview'>('list');
   const [formStep,setFormStep]=useState(0);
   const formScrollRef=useRef<ScrollViewInstance>(null);
+ const inlineFooter=useInlineDocumentFooter();
   const [expandedUnitLine,setExpandedUnitLine]=useState<number|null>(null);
   const [showBusinessDetails,setShowBusinessDetails]=useState(false);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
@@ -523,6 +524,9 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     if(formStep>0)setFormStep(v=>v-1);else if(formStep===0)setFormStep(-1);else Alert.alert('Leave invoice?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>setScreen('list')}]);},
    forward:screen==='create'?(formStep<0?()=>setFormStep(0):goForward):undefined
   },20,screen==='draftPreview'||screen==='preview');
+ const sectionFooter=formStep>=0&&<FormFlowFooter active={formStep} total={4} onPrevious={()=>setFormStep(-1)}
+        onNext={()=>setFormStep(-1)} primaryLabel="Done · Back to overview"
+        amount={money(total)} preview={()=>setScreen('draftPreview')}/>;
   return <View style={s.root}>
     <View style={s.header}>
       <MotionPressable style={s.back} onPress={screen === 'draftPreview' ? () => setScreen('create') : screen === 'create' ? () => formStep>=0?setFormStep(-1):setScreen('list') : screen === 'preview' ? () => setScreen('list') : goBack}
@@ -580,7 +584,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           </View>)}
       </ScrollView> : screen === 'preview' ? (
         selectedInvoice ? <View style={s.previewRoot}>
-          <View style={s.previewInfo}>
+          <DocumentPreviewRegion kind="summary" style={s.previewInfo}>
             <View style={{ flex: 1 }}>
               <Text style={s.previewInvoiceNo}>{invoiceNumber(selectedInvoice.invoice_no)} · {invoiceStatusLabel(selectedInvoice.status)}</Text>
               <Text style={s.previewCustomer}>{selectedInvoice.customer_name}</Text>
@@ -588,7 +592,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
             <View><Text style={s.previewAmount}>{money(selectedInvoice.total)}</Text>
               {(paymentTotals[selectedInvoice.id]||0)>0?<Text style={s.invoiceMeta}>Balance {money(Math.max(0,Number(selectedInvoice.total)-(paymentTotals[selectedInvoice.id]||0)))}</Text>:null}
             </View>
-          </View>
+          </DocumentPreviewRegion>
           <View style={s.previewPaper}>
             <WebView
               source={{ html: invoiceHtml(selectedInvoice,paymentTotals[selectedInvoice.id]||0) }}
@@ -598,7 +602,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               showsVerticalScrollIndicator={false}
             />
           </View>
-          <View style={s.previewActions}>
+          <DocumentPreviewRegion kind="actions" style={s.previewActions}>
             <MotionPressable style={s.previewShare} onPress={() => sharePdf(selectedInvoice)}
               disabled={sharing === selectedInvoice.id} accessibilityRole="button" accessibilityLabel="Share invoice PDF">
               {sharing === selectedInvoice.id ? <ActivityIndicator color="#FFFFFF" /> : <Share2 size={20} color="#FFFFFF" />}
@@ -614,7 +618,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               <Check size={18} color={theme.colors.teal} /><Text style={s.previewMarkSentText}>Mark sent</Text>
             </MotionPressable> : null}
             <Text style={s.previewHint}>Mark sent after you actually deliver it to the customer.</Text>
-          </View>
+          </DocumentPreviewRegion>
         </View> : <View style={s.previewMissing}>
           <Text style={s.emptyTitle}>Invoice unavailable</Text>
           <MotionPressable onPress={() => setScreen('list')} style={s.heroButton}>
@@ -622,17 +626,17 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           </MotionPressable>
         </View>
       ) : screen==='draftPreview' ? <View style={s.previewRoot}>
-         <View style={s.previewInfo}>
+         <DocumentPreviewRegion kind="summary" style={s.previewInfo}>
           <View style={{flex:1}}>
            <Text style={s.previewInvoiceNo}>DRAFT · NOT SAVED</Text>
            <Text style={s.previewCustomer}>{customerName||'Customer name'}</Text>
           </View><Text style={s.previewAmount}>{money(total)}</Text>
-         </View>
+         </DocumentPreviewRegion>
          <View style={s.previewPaper}>
           <WebView source={{html:invoiceHtml(draftInvoice)}} style={s.previewWeb}
              originWhitelist={['*']} javaScriptEnabled={false} showsVerticalScrollIndicator={false}/>
          </View>
-         <View style={s.previewActions}>
+         <DocumentPreviewRegion kind="actions" style={s.previewActions}>
           <MotionPressable style={s.previewShare} onPress={createInvoice} disabled={saving}
             accessibilityRole="button" accessibilityLabel="Save invoice draft">
            {saving?<ActivityIndicator color="#FFFFFF"/>:<Check size={20} color="#FFFFFF"/>}
@@ -643,10 +647,10 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
             <ArrowLeft size={18} color={theme.colors.teal}/><Text style={s.previewMarkSentText}>Back to editing</Text>
           </MotionPressable>
           <Text style={s.previewHint}>Preview only. Nothing is saved or sent until you choose Save invoice draft.</Text>
-         </View>
+         </DocumentPreviewRegion>
         </View> : <View style={{flex:1}}>
         <ScrollView key={formStep===-1?'invoice-overview':`invoice-section-${formStep}`}
-         ref={formScrollRef} automaticallyAdjustKeyboardInsets contentContainerStyle={[s.page,{paddingBottom:135}]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+         ref={formScrollRef} automaticallyAdjustKeyboardInsets contentContainerStyle={[s.page,{paddingBottom:inlineFooter?22:135}]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {formStep===-1&&<InvoiceComposerOverview title={editingDraftId?'Edit your invoice':'Build your invoice'}
          description="Everything in one place. Add the details, preview and create your invoice."
          sections={[
@@ -888,10 +892,9 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         </View>
          <Text style={s.reviewMuted}>Your invoice number is assigned when you save the draft. Sharing is separate.</Text>
         </>}
-       </ScrollView>
-       {formStep>=0&&<FormFlowFooter active={formStep} total={4} onPrevious={()=>setFormStep(-1)}
-        onNext={()=>setFormStep(-1)} primaryLabel="Done · Back to overview"
-        amount={money(total)} preview={()=>setScreen('draftPreview')}/>}
+       {inlineFooter&&sectionFooter}
+ </ScrollView>
+       {!inlineFooter&&sectionFooter}
       </View>}
   </View>;
 }

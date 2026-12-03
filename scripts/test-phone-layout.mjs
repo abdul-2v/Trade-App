@@ -53,3 +53,22 @@ assert.ok(recovery.includes('<PhoneKeyboardFrame'));
 assert.ok(phone.includes('measureInWindow')&&phone.includes('keyboardVerticalOffset={offset}'));
 assert.ok(chat.includes('chatAttachmentLayout(viewport.width)')&&chat.includes('fittedImage'));
 assert.equal(config.expo.android.softwareKeyboardLayoutMode,'resize');
+
+const form=contents('PremiumFormFlow.tsx');
+assert.ok(form.includes('viewport.short||viewport.fontScale>1.4||keyboard.shown'));
+assert.ok(form.includes("kind==='summary'?'26%':'52%'"),'PDF summary and action blocks must leave room for the preview itself');
+assert.ok(form.includes('keyboardShouldPersistTaps="handled"'));
+for(const file of ['TradeInvoicesScreen.tsx','TradeQuotesScreen.tsx','TradarrDocumentBuilderScreen.tsx']){
+ const editor=contents(file);
+ assert.ok(editor.includes('const inlineFooter=useInlineDocumentFooter()'));
+ assert.match(editor,/\{inlineFooter&&sectionFooter\}\s*<\/ScrollView>\s*\{!inlineFooter&&sectionFooter\}/);
+ assert.ok(editor.includes('<DocumentPreviewRegion kind="summary"'));
+ assert.ok(editor.includes('<DocumentPreviewRegion kind="actions"'));
+}
+const merchants=contents('TradeSuppliersMap.tsx');
+assert.ok(merchants.includes('maxHeight:"88%"')&&merchants.includes('<ScrollView style={S.selectedScroll}'));
+assert.ok(merchants.includes('stackSupplierActions&&S.stackedActions'));
+assert.ok(merchants.includes('numberOfLines={stackSupplierActions?undefined:2}'));
+const appointment=contents('BookingReschedulePanel.tsx');
+assert.ok(appointment.includes('stackActions&&s.stackedButtons'));
+console.log('PASS document editors/preview, map details and appointment action fallbacks');

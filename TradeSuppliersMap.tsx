@@ -8,6 +8,7 @@ import type { DirectoryElement } from './data/TradeSupplierDirectory';
 import supplierRules from './data/supplier-query-rules.json';
 import { theme } from './theme';
 import { MotionPressable } from './Motion';
+import {usePhoneViewport} from './PhoneLayout';
 import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin } from 'lucide-react-native';
 
 type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer';
@@ -607,6 +608,8 @@ export default function TradeSuppliersMap() {
   const [tradeChoice,setTradeChoice]=useState<TradeName|'mine'|'specialist'>('mine');
   const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
   const [tradeMenuAnchor,setTradeMenuAnchor]=useState({x:14,y:150,width:100,height:35});
+  const viewport=usePhoneViewport();
+  const stackSupplierActions=viewport.fontScale>1.4||(viewport.width<350&&viewport.fontScale>1.15);
   const tradeAnchorRef=useRef<React.ComponentRef<typeof View>>(null);
   const {width:windowWidth,height:windowHeight}=useWindowDimensions();
   const menuWidth=Math.min(272,Math.max(0,windowWidth-28));
@@ -1094,31 +1097,10 @@ export default function TradeSuppliersMap() {
           ]
         }]}>
           {selected ? (
-            <>
-              <View style={S.storeHeader}>
-                <View style={S.storeGlyph}><Store size={22} color={theme.colors.teal} strokeWidth={2} /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={S.storeTitle} numberOfLines={2}>{selected.name}</Text>
-                  <Text style={S.storeMeta}>
-                    {haversine(referencePosition, { latitude: selected.latitude, longitude: selected.longitude }).toFixed(1)} mi {usingGps ? 'from you' : manualArea ? 'from searched postcode' : savedWorkArea ? 'from work area' : 'from Leicester'} · {selected.general ? 'General supplies' : selected.kinds.join(' / ')+' supplies'}
-                  </Text>
-                </View>
-                <MotionPressable onPress={() => setSelected(null)} style={S.close} accessibilityRole="button" accessibilityLabel="Close selected supplier"><X size={21} strokeWidth={2} color={theme.colors.ink} /></MotionPressable>
-              </View>
-              <Text style={S.address} numberOfLines={2}>{selected.address}</Text>
-                 <Text style={S.pinDisclaimer}>Dotted line shows straight-line distance · Directions opens the road route.</Text>
-              {selected.postcodeApproximate ? <Text style={S.pinDisclaimer}>Approximate map pin (postcode centre)</Text> : null}
-              <View style={S.actions}>
-                <MotionPressable style={S.primaryButton} onPress={() => openDirections(selected)}>
-                  <Navigation size={19} strokeWidth={2} color={theme.colors.white} /><Text style={S.primaryButtonText}>Get directions</Text>
-                </MotionPressable>
-                {selected.phone ? (
-                  <MotionPressable style={S.secondaryButton} onPress={() => Linking.openURL('tel:' + selected.phone!.replace(/[^+\d]/g, ''))}>
-                    <Text style={S.secondaryText}>Call shop</Text>
-                  </MotionPressable>
-                ) : null}
-              </View>
-            </>
+            <SelectedSupplierDetails selected={selected} stackSupplierActions={stackSupplierActions}
+              distance={haversine(referencePosition,{latitude:selected.latitude,longitude:selected.longitude})}
+              distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
+              close={()=>setSelected(null)} openDirections={()=>openDirections(selected)} />
           ) : (
             <>
               <MotionPressable style={S.collapsedSheetHeader} onPress={()=>setNearbyExpanded(v=>!v)}
@@ -1157,6 +1139,37 @@ export default function TradeSuppliersMap() {
   );
 }
 
+function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanceOrigin,close,openDirections}:{
+ selected:Supplier;stackSupplierActions:boolean;distance:number;distanceOrigin:string;close:()=>void;openDirections:()=>void;
+}){
+ return (
+  <ScrollView style={S.selectedScroll} keyboardShouldPersistTaps="handled">
+    <View style={S.storeHeader}>
+      <View style={S.storeGlyph}><Store size={22} color={theme.colors.teal} strokeWidth={2} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={S.storeTitle} numberOfLines={stackSupplierActions?undefined:2}>{selected.name}</Text>
+        <Text style={S.storeMeta}>
+          {distance.toFixed(1)} mi {distanceOrigin} · {selected.general ? 'General supplies' : selected.kinds.join(' / ')+' supplies'}
+        </Text>
+      </View>
+      <MotionPressable onPress={close} style={S.close} accessibilityRole="button" accessibilityLabel="Close selected supplier"><X size={21} strokeWidth={2} color={theme.colors.ink} /></MotionPressable>
+    </View>
+    <Text style={S.address} numberOfLines={stackSupplierActions?undefined:2}>{selected.address}</Text>
+       <Text style={S.pinDisclaimer}>Dotted line shows straight-line distance · Directions opens the road route.</Text>
+    {selected.postcodeApproximate ? <Text style={S.pinDisclaimer}>Approximate map pin (postcode centre)</Text> : null}
+    <View style={[S.actions,stackSupplierActions&&S.stackedActions]}>
+      <MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton]} onPress={openDirections} accessibilityRole="button" accessibilityLabel="Get directions">
+        <Navigation size={19} strokeWidth={2} color={theme.colors.white} /><Text style={S.primaryButtonText}>Get directions</Text>
+      </MotionPressable>
+      {selected.phone ? (
+        <MotionPressable style={S.secondaryButton} onPress={() => Linking.openURL('tel:' + selected.phone!.replace(/[^+\d]/g, ''))} accessibilityRole="button" accessibilityLabel="Call shop">
+          <Text style={S.secondaryText}>Call shop</Text>
+        </MotionPressable>
+      ) : null}
+    </View>
+  </ScrollView>
+ );
+}
 const S = StyleSheet.create({
   root:{flex:1,backgroundColor:theme.colors.proBackground,paddingBottom:4},
   header:{backgroundColor:theme.colors.proBackground,paddingTop:8,paddingHorizontal:16,paddingBottom:10},
@@ -1220,7 +1233,7 @@ const S = StyleSheet.create({
     marginTop:11,minHeight:44},
   noticeActions:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
   noticeButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
-  bottomPanel:{position:'absolute',bottom:8,left:8,right:8,borderRadius:24,
+  bottomPanel:{position:'absolute',bottom:8,left:8,right:8,maxHeight:"88%",borderRadius:24,
     paddingHorizontal:16,paddingTop:20,paddingBottom:12,backgroundColor:'#FFFFFF',
     shadowColor:'#1A3229',shadowOpacity:.10,shadowRadius:17,
     shadowOffset:{width:0,height:5},elevation:4},
@@ -1233,11 +1246,14 @@ const S = StyleSheet.create({
   storeMeta: { color: theme.colors.muted, fontSize: 12, marginTop: 3 },
   close: { width: 44, height: 44, backgroundColor: theme.colors.soft, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   address: { color: theme.colors.muted, fontSize: 12, marginTop: 6 },
+  selectedScroll:{flexGrow:0,flexShrink:1,minHeight:0},
+  stackedActions:{flexDirection:"column"},
+  stackedPrimaryButton:{flex:0},
   actions: { flexDirection: 'row', marginTop: 10, gap: 8 },
   primaryButton: { flex: 1, minHeight: 48, backgroundColor: theme.colors.darkTeal, borderRadius: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  primaryButtonText: { color: theme.colors.white, fontSize: 15, fontWeight: '800' },
-  secondaryButton: { minHeight: 48, backgroundColor: theme.colors.soft, paddingHorizontal: 14, borderRadius: 24, justifyContent: 'center' },
-  secondaryText: { color: theme.colors.ink, fontSize: 13, fontWeight: '800' },
+  primaryButtonText: { flexShrink:1,textAlign:"center",color: theme.colors.white, fontSize: 15, fontWeight: '800' },
+  secondaryButton: { justifyContent:"center",alignItems:"center",minHeight: 48, backgroundColor: theme.colors.soft, paddingHorizontal: 14, borderRadius: 24 },
+  secondaryText: { textAlign:"center",color: theme.colors.ink, fontSize: 13, fontWeight: '800' },
   panelHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   panelTitle: { color: INK, fontSize: 21, fontFamily: theme.font.heading, fontWeight: theme.type.sectionWeight, letterSpacing: -0.6 },
   panelHint: { color: theme.colors.muted, marginTop: 3, fontFamily: theme.font.body, fontSize: 12, fontWeight: '500', lineHeight: 16 },

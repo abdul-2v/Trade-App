@@ -5,6 +5,7 @@ import {supabase} from './lib/supabase';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId,sameInstant} from './lib/confirmedWrite.mjs';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
+import {usePhoneViewport} from './PhoneLayout';
 import {APPOINTMENT_TIMES,formatUKDateTime,nextUKDays,ukSlotToISO,advanceISOByMinutes} from './lib/scheduling';
 
 type Change={id:string;job_id:string;proposer_id:string;proposed_start:string;
@@ -18,6 +19,8 @@ export default function BookingReschedulePanel(props:Props){
  return <RescheduleContent key={props.jobId} {...props}/>;
 }
 function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
+ const {width,fontScale}=usePhoneViewport();
+ const stackActions=fontScale>1.4||(width<350&&fontScale>1.15);
  const onUpdatedRef=useRef(onUpdated);
  onUpdatedRef.current=onUpdated;
  const [userId,setUserId]=useState('');
@@ -224,7 +227,7 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
     <Text style={s.note}>{confirmed
       ? 'Your existing appointment remains confirmed unless both sides agree to this change.'
       : 'No appointment is confirmed until the other participant agrees to this proposal.'}</Text>
-    <View style={s.buttons}>
+    <View style={[s.buttons,stackActions&&s.stackedButtons]}>
      {change.proposer_id===userId?
        <MotionPressable onPress={()=>{void decide('withdrawn')}} disabled={busy} style={s.secondary}>
         <X size={15} color={theme.colors.teal}/><Text style={s.secondaryText}>Withdraw request</Text>
@@ -280,10 +283,11 @@ const s=StyleSheet.create({
  chip:{paddingHorizontal:10,paddingVertical:10,backgroundColor:'#F2F4F1',borderRadius:11,minWidth:64,alignItems:'center'},
  chipText:{fontSize:11,fontWeight:'800',color:theme.colors.ink},selected:{backgroundColor:theme.colors.darkTeal},
  selectedText:{color:'#FFFFFF'},
+ stackedButtons:{flexDirection:"column",flexWrap:"nowrap"},
  buttons:{flexDirection:'row',gap:8,flexWrap:'wrap'},primary:{backgroundColor:theme.colors.darkTeal,
   paddingHorizontal:14,minHeight:44,borderRadius:13,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
- primaryText:{fontWeight:'800',fontSize:12,color:'#FFFFFF'},
+ primaryText:{flexShrink:1,textAlign:"center",fontWeight:'800',fontSize:12,color:'#FFFFFF'},
  secondary:{backgroundColor:'#ECF2EF',paddingHorizontal:12,minHeight:42,borderRadius:13,
   flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
- secondaryText:{fontWeight:'800',fontSize:12,color:theme.colors.teal}
+ secondaryText:{flexShrink:1,textAlign:"center",fontWeight:'800',fontSize:12,color:theme.colors.teal}
 });
