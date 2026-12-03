@@ -34,7 +34,8 @@
           "defaultChannel": "default",
           "color": "#176F69"
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }
