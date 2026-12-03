@@ -16,6 +16,9 @@ import {invoiceHtml} from './lib/tradarrInvoicePdf';
 import {FormFlowSteps,FormFlowFooter,useInlineDocumentFooter,DocumentPreviewRegion} from './PremiumFormFlow';
 import {SavedWorkLibrary,SaveWorkPreset,DocumentPresetBar,type WorkHistory,type WorkLine} from './SavedWorkLibrary';
 import InvoiceComposerOverview from './InvoiceComposerOverview';
+import InvoicePaymentModal from './InvoicePaymentModal';
+import {readPendingInvoicePayment} from './lib/invoicePayment.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import type {VoiceDraft} from './NextWorkflowScreen';
 
 type InvoiceLineKind = 'labour' | 'material' | 'other';
@@ -107,6 +110,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   const [customerBookOpen, setCustomerBookOpen] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [userId, setUserId] = useState('');
+  const [paymentInvoice,setPaymentInvoice]=useState<{id:string;remaining:number;total:number}|null>(null);
+  const completedPayments=useRef(new Map<string,number>());
   const [source, setSource] = useState<'external' | 'app'>('external');
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
   const [businessName, setBusinessName] = useState('');
@@ -243,9 +248,10 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',userId).limit(500)
       ]);
       if(!isActive())return;
-      if(!saved.error)setInvoices((saved.data||[]) as Invoice[]);
+      if(!saved.error)setInvoices(((saved.data||[]) as Invoice[]).map(doc=>
+        doc.status==='sent'&&completedPayments.current.has(doc.id)?{...doc,status:'paid'}:doc));
       if(!saved.error&&!quotes.error)setWorkHistory([...(saved.data||[]),...(quotes.data||[])]);
-      if(!payments.error){const totals:Record<string,number>={};for(const p of payments.data||[])totals[p.invoice_id]=(totals[p.invoice_id]||0)+Number(p.amount||0);setPaymentTotals(totals);}
+      if(!payments.error){const totals:Record<string,number>={};for(const p of payments.data||[])totals[p.invoice_id]=(totals[p.invoice_id]||0)+Number(p.amount||0);completedPayments.current.forEach((value,id)=>{totals[id]=Math.max(totals[id]||0,value);});setPaymentTotals(totals);}
     });
   },[userId]);
 
@@ -458,24 +464,40 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     if (error || !data) { Alert.alert('Could not update invoice', error?.message || 'Please try again.'); return; }
     setInvoices(old => old.map(item => item.id === doc.id ? data as Invoice : item));
   };
-  const recordRemainingPayment = (doc:Invoice) => {
-    if (doc.status !== 'sent') return;
-    const remaining = Math.round((Number(doc.total) - (paymentTotals[doc.id]||0))*100)/100;
-    if (remaining <= 0) {Alert.alert('No balance remaining','This invoice has no outstanding balance.');return;}
-    Alert.alert('Confirm payment received', 'Record that you received '+money(remaining)+
-      ' in full? This will not take a card or bank payment. Use the website to record partial payments.',
-      [{text:'Cancel',style:'cancel'},{text:'Record payment',onPress:async()=>{
-        const {error}=await supabase.from('trade_invoice_payments').insert({
-          invoice_id:doc.id,tradesperson_id:userId,amount:remaining,
-          paid_on:dateToday(),method:'other',reference:'Recorded on iPhone app'
-        });
-        if(error){Alert.alert('Payment not recorded',error.message);return;}
-        setPaymentTotals(old=>({...old,[doc.id]:(old[doc.id]||0)+remaining}));
-        const {data, error:loadError}=await supabase.from('trade_invoices')
-          .select('*').eq('id',doc.id).eq('tradesperson_id',userId).single();
-        if(!loadError&&data)setInvoices(old=>old.map(row=>row.id===doc.id?data as Invoice:row));
-      }}]
-    );
+  const refreshPaymentInvoice=async(id:string)=>{
+    try{
+     const [invoice,ledger]=await Promise.all([
+      withRequestDeadline(()=>supabase.from('trade_invoices')
+       .select('*').eq('id',id).eq('tradesperson_id',userId).maybeSingle(),9000,'Invoice refresh timed out.'),
+      withRequestDeadline(()=>supabase.from('trade_invoice_payments')
+       .select('amount').eq('invoice_id',id).eq('tradesperson_id',userId),9000,'Payment balance refresh timed out.'),
+     ]);
+     if(!ledger.error){
+      const amount=(ledger.data||[]).reduce((sum,row)=>sum+Math.round(Number(row.amount||0)*100),0)/100;
+      setPaymentTotals(old=>({...old,[id]:Math.max(amount,completedPayments.current.get(id)||0)}));
+     }
+     if(!invoice.error&&invoice.data){
+      const latest=invoice.data as Invoice;
+      setInvoices(old=>old.map(row=>row.id===id?
+       latest.status==='sent'&&completedPayments.current.has(id)?{...latest,status:'paid'}:latest:row));
+     }
+    }catch{/* A confirmed ledger entry must not be reported as a failed write because refresh failed. */}
+  };
+  const recordRemainingPayment=(doc:Invoice)=>{
+    if(doc.status!=='sent'||!userId||completedPayments.current.has(doc.id))return;
+    const remaining=Math.round((Number(doc.total)-(paymentTotals[doc.id]||0))*100)/100;
+    let pending=false;
+    try{pending=Boolean(readPendingInvoicePayment(localStorage,userId,doc.id));}catch{pending=true;}
+    if(remaining<=0&&!pending){Alert.alert('No balance remaining','This invoice has no outstanding balance.');return;}
+    setPaymentInvoice({id:doc.id,remaining,total:Number(doc.total)});
+  };
+  const paymentConfirmed=(id:string,total:number)=>{
+    // This screen records the whole outstanding balance. Do not add the
+    // amount to a realtime snapshot which may already contain it.
+    completedPayments.current.set(id,total);
+    setPaymentTotals(old=>({...old,[id]:Math.max(old[id]||0,total)}));
+    setInvoices(old=>old.map(row=>row.id===id&&row.status==='sent'?{...row,status:'paid'}:row));
+    setPaymentInvoice(null);void refreshPaymentInvoice(id);
   };
   const draftInvoice:Invoice={
     id:'draft-preview',invoice_no:0,tradesperson_id:userId,source,app_job_id:null,urgent_request_id:null,
@@ -577,7 +599,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               </MotionPressable>
               {doc.status === 'draft' ? <MotionPressable style={s.action} onPress={() => setStatus(doc, 'sent')}>
                 <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>Mark sent</Text></MotionPressable> : null}
-              {doc.status === 'sent' ? <MotionPressable style={s.action} onPress={() => recordRemainingPayment(doc)}>
+              {doc.status === 'sent' ? <MotionPressable style={s.action} accessibilityLabel="Mark paid" onPress={() => recordRemainingPayment(doc)}>
                 <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>Mark paid</Text></MotionPressable> : null}
             </View>
           </View>)}
@@ -895,6 +917,10 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
  </ScrollView>
        {!inlineFooter&&sectionFooter}
       </View>}
+      {paymentInvoice&&<InvoicePaymentModal key={paymentInvoice.id} invoiceId={paymentInvoice.id} ownerId={userId}
+       remaining={paymentInvoice.remaining} paidOn={dateToday()} onClose={()=>setPaymentInvoice(null)}
+       onConfirmed={()=>paymentConfirmed(paymentInvoice.id,paymentInvoice.total)}
+       onReload={()=>{void refreshPaymentInvoice(paymentInvoice.id);}}/>}
   </View>;
 }
 
