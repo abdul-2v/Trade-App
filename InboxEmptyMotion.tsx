@@ -11,7 +11,7 @@ import { theme } from './theme';
 export default function InboxEmptyMotion() {
   const flight = useRef(new Animated.Value(0)).current;
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
 
   useEffect(() => {
     let mounted = true;
@@ -42,12 +42,14 @@ export default function InboxEmptyMotion() {
         duration: 1850,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
+        isInteraction: false,
       }),
       Animated.delay(800),
       Animated.timing(flight, {
         toValue: 0,
         duration: 0,
         useNativeDriver: true,
+        isInteraction: false,
       }),
       Animated.delay(450),
     ]));

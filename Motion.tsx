@@ -239,7 +239,7 @@ export function FlowStep({
  * A confirmed status change should feel deliberate, not snap. Initial content
  * renders fully visible; only later changes receive a short native crossfade.
  */
-export function StatusSwap({value,children}:React.PropsWithChildren<{value:string|boolean}>){
+export function StatusSwap({value,children}:React.PropsWithChildren<{value:string|boolean|null}>){
  const reduced=useReducedMotion();
  const previous=useRef(value);
  const motion=useRef(new Animated.Value(1)).current;
@@ -251,7 +251,7 @@ export function StatusSwap({value,children}:React.PropsWithChildren<{value:strin
    motion.stopAnimation();motion.setValue(0);
    const animation=Animated.timing(motion,{
      toValue:1,duration:235,easing:Easing.out(Easing.cubic),
-     useNativeDriver:true
+     useNativeDriver:true,isInteraction:false
    });
    animation.start();return()=>animation.stop();
  },[value,reduced,motion]);

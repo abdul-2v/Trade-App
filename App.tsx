@@ -55,10 +55,10 @@ import { theme } from './theme';
 import { MotionPressable, FadeSlideIn, LiveStatusDot, MovingArrow, ScreenReveal, NavPill, JobMatchJourney, FlowStep, FlowProgressSegment, ChoiceIndicator, StatusSwap, ContentSwap, MapCardReveal } from './Motion';
 import { Compass, BarChart3, HandCoins, FileText, Users, Package, TrendingUp, Home as HomeIcon, BriefcaseBusiness, Map as MapIcon, MessageCircle, UserRound, RotateCw, MapPin, Power, Crosshair, Zap, CalendarDays, Inbox, ShieldCheck, ChevronRight, ChevronDown, Camera, Pencil, Route, ArrowLeft, ArrowUp, ArrowRight, Clock3, Send, Search, X, Wrench, Hammer, PlugZap, Flame, Navigation2, SlidersHorizontal, List as ListIcon, Heart, Star, CalendarClock, CheckCircle2, Check, Plus, ClipboardList, CircleHelp, Bell, LockKeyhole, Radar, Sparkles, Bot, FolderLock, Repeat, Globe, ClipboardCheck, Megaphone, Bookmark, Layers } from 'lucide-react-native';
 import { supabase } from './lib/supabase';
-import * as Updates from 'expo-updates';
 import { SymbolView } from 'expo-symbols';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
+import {createForegroundLocationController} from './lib/foregroundLocation.mjs';
 import * as ImagePicker from 'expo-image-picker';
 import {decodeChatPhotoBase64,detectChatPhotoMime} from './lib/chatPhoto';
 import {
@@ -587,21 +587,9 @@ function TradarrApp() {
     };
   }, [sessionCheckNonce]);
 
-  useEffect(() => {
-    const applyLatestUpdate = async () => {
-      try {
-        const update = await Updates.checkForUpdateAsync();
-        if (update.isAvailable) {
-          await Updates.fetchUpdateAsync();
-          await Updates.reloadAsync();
-        }
-      } catch {
-        // expo-updates is unavailable in Expo Go/development mode.
-      }
-    };
+  // The native Expo updater already downloads at launch and applies on a
+  // subsequent cold start. Never force a reload after a customer starts a form.
 
-    applyLatestUpdate();
-  }, []);
 
   const [mode, setMode] = useState<Mode>('customer');
   const [customerScreen, setCustomerScreen] = useState<CustomerScreen>('home');
@@ -721,75 +709,58 @@ function TradarrApp() {
   // One foreground-only Nearby Now publisher for the whole tradesperson app.
   // Screen navigation must not stop live availability or create duplicate watchers.
   useEffect(() => {
-    if (mode !== 'tradesperson' || !session?.user.id) return;
+    if (mode !== 'tradesperson' || !session?.user.id || authLoading || authError || recoveringPassword) return;
     const userId = session.user.id;
-    let active = true;
-    let starting = false;
-    let watcher: Location.LocationSubscription | null = null;
-
-    const refreshSharing = async () => {
-      if (!active || starting) return;
-      starting = true;
-      try {
-        const {data: settings, error} = await supabase.from('trade_availability')
+    const location = createForegroundLocationController<Location.LocationObject>({
+      readSettings:async()=>{
+        const {data,error}=await supabase.from('trade_availability')
           .select('is_available, available_until, location_mode')
           .eq('user_id',userId).maybeSingle();
-        if (!active || error) return;
-        const allowLive = Boolean(settings?.is_available &&
-          settings.location_mode === 'live' &&
-          (!settings.available_until || new Date(settings.available_until).getTime() > Date.now()));
-        if (!allowLive) {
-          watcher?.remove();
-          watcher = null;
-          return;
-        }
-        if (watcher) return;
-        const permission = await Location.getForegroundPermissionsAsync();
-        if (permission.status !== 'granted' || !active) return;
-        const nextWatcher = await Location.watchPositionAsync({
-          accuracy:Location.Accuracy.Balanced,
-          distanceInterval:75,
-          timeInterval:30000
-        }, async position => {
-          if (!active) return;
-          const lat = position.coords.latitude;
-          const lon = position.coords.longitude;
-          const now = new Date().toISOString();
-          await Promise.all([
-            supabase.from('trade_locations').upsert({
-              user_id:userId, latitude:lat,longitude:lon,
-              accuracy_meters:position.coords.accuracy,updated_at:now
-            }),
-            supabase.from('trade_map_presence').upsert({
-              user_id:userId,latitude:Number(lat.toFixed(2)),
-              longitude:Number(lon.toFixed(2)),source_mode:'live',updated_at:now
-            }),
-          ]);
-        });
-        if (active) watcher = nextWatcher;
-        else nextWatcher.remove();
-      } catch {
-        // No location request is made automatically if foreground permission is denied.
-      } finally {
-        starting = false;
-      }
-    };
-
-    refreshSharing();
-    // Timer also handles sessions expiring while the user stays on the same tab.
-    const poll = setInterval(refreshSharing,45 * 1000);
-    const channel = supabase.channel('trade-nearby-mode-' + userId)
+        if(error)throw error;
+        return data;
+      },
+      checkPermission:async()=> (await Location.getForegroundPermissionsAsync()).status==='granted',
+      watch:callback=>Location.watchPositionAsync({
+        accuracy:Location.Accuracy.Balanced,
+        distanceInterval:75,
+        timeInterval:30000
+      },callback),
+      publish:async position=>{
+        const lat=position.coords.latitude;
+        const lon=position.coords.longitude;
+        const now=new Date().toISOString();
+        await Promise.all([
+          supabase.from('trade_locations').upsert({
+            user_id:userId,latitude:lat,longitude:lon,
+            accuracy_meters:position.coords.accuracy,updated_at:now
+          }),
+          supabase.from('trade_map_presence').upsert({
+            user_id:userId,latitude:Number(lat.toFixed(2)),
+            longitude:Number(lon.toFixed(2)),source_mode:'live',updated_at:now
+          }),
+        ]);
+      },
+    });
+    // Do not assume an inactive/unknown app is in front of the user.
+    const appState=AppState.addEventListener('change',state=>{
+      void location.setForeground(state==='active');
+    });
+    void location.setForeground(AppState.currentState==='active');
+    // Poll also handles elapsed availability and lost Realtime connections.
+    const poll=setInterval(()=>{void location.refresh();},45 * 1000);
+    const channel=supabase.channel('trade-nearby-mode-' + userId)
       .on('postgres_changes',{
         event:'*',schema:'public',table:'trade_availability',
         filter:'user_id=eq.' + userId
-      },refreshSharing).subscribe();
-    return () => {
-      active = false;
+      },()=>{void location.refresh(true);})
+      .subscribe(status=>{if(status==='SUBSCRIBED')void location.refresh(true);});
+    return ()=>{
       clearInterval(poll);
-      watcher?.remove();
-      supabase.removeChannel(channel);
+      appState.remove();
+      location.dispose();
+      void supabase.removeChannel(channel);
     };
-  },[mode,session?.user.id]);
+  },[mode,session?.user.id,authLoading,authError,recoveringPassword]);
 
   const [selectedTrade, setSelectedTrade] = useState<Trade>(trades[0]);
   const [selectedCategory, setSelectedCategory] = useState<TradeCategory | 'All'>('All');
@@ -6378,7 +6349,11 @@ function TradeHomeScreen({
   openJobs: (view: TradeJobsEntry['view'], filter?: TradeJobsEntry['filter']) => void;
   openActivity:()=>void;
 }) {
-  const [available, setAvailable] = useState(false);
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [availabilityReadFailed,setAvailabilityReadFailed]=useState(false);
+  const homeAvailabilityRequest=useRef(0);
+  const homeAvailabilityWrite=useRef(false);
+  const homeAvailabilityMounted=useRef(false);
   const [duration, setDuration] = useState('2 hours');
   const [radius, setRadius] = useState(10);
   const [firstName, setFirstName] = useState('there');
@@ -6432,7 +6407,7 @@ function TradeHomeScreen({
         supabase.from('profiles').select('first_name').eq('id', user.id).single(),
         supabase
           .from('trade_availability')
-          .select('is_available, radius_miles, available_until, location_mode, work_area_latitude, work_area_longitude, work_area_label')
+          .select('location_mode, work_area_latitude, work_area_longitude, work_area_label')
           .eq('user_id', user.id)
           .single(),
         supabase
@@ -6452,8 +6427,6 @@ function TradeHomeScreen({
 
       if (person?.first_name) setFirstName(person.first_name);
       if (availability) {
-        setAvailable(tradeAvailabilityActive(availability));
-        setRadius(Number(availability.radius_miles) || 10);
         setLocationMode(availability.location_mode === 'live' ? 'live' : 'work_area');
 
         const validCoordinates = (latitude: unknown, longitude: unknown) =>
@@ -6505,31 +6478,67 @@ function TradeHomeScreen({
     };
   }, []);
 
-  // Keep Home current if the session expires or availability changes elsewhere.
-  // The Jobs screen reads the same persisted trade_availability row.
-  useEffect(() => {
-    let active = true;
-    const check = async () => {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (!active || authError || !user) return;
-      const { data, error } = await supabase.from('trade_availability')
-        .select('is_available,available_until').eq('user_id', user.id).maybeSingle();
-      if (active && !error && data && !savingAvailability) {
-        setAvailable(tradeAvailabilityActive(data));
+  // Match Jobs: do not show offline for a failed check or accept a stale
+  // read over a later write. Realtime keeps the Home toggle current across devices.
+  const refreshHomeAvailability=useCallback(async(knownUserId?:string)=>{
+    if(!homeAvailabilityMounted.current||homeAvailabilityWrite.current)return;
+    const request=++homeAvailabilityRequest.current;
+    const current=()=>homeAvailabilityMounted.current&&request===homeAvailabilityRequest.current;
+    try{
+      let userId=knownUserId;
+      if(!userId){
+        const {data:{user},error}=await supabase.auth.getUser();
+        if(error||!user)throw new Error('Session unavailable');
+        userId=user.id;
       }
+      const {data,error}=await supabase.from('trade_availability')
+        .select('is_available,available_until,radius_miles').eq('user_id',userId).maybeSingle();
+      if(error)throw error;
+      if(current()){
+        // This is a confirmed absence, not an error; Home can create the row
+        // for an eligible trader when they explicitly choose to go online.
+        setAvailable(data?tradeAvailabilityActive(data):false);
+        setRadius(Number(data?.radius_miles)||10);
+        setAvailabilityReadFailed(false);
+      }
+    }catch{
+      if(current()){
+        setAvailable(null);
+        setAvailabilityReadFailed(true);
+      }
+    }
+  },[]);
+  useEffect(()=>{
+    homeAvailabilityMounted.current=true;
+    let active=true;
+    let channel:ReturnType<typeof supabase.channel>|null=null;
+    let userId:string|undefined;
+    const start=async()=>{
+      const {data:{user}}=await supabase.auth.getUser();
+      if(!active)return;
+      userId=user?.id;
+      if(!userId){void refreshHomeAvailability();return;}
+      channel=supabase.channel('trade-home-availability-'+userId)
+        .on('postgres_changes',{event:'*',schema:'public',table:'trade_availability',filter:'user_id=eq.'+userId},
+          ()=>{void refreshHomeAvailability(userId);})
+        .subscribe(status=>{if(status==='SUBSCRIBED')void refreshHomeAvailability(userId);});
+      void refreshHomeAvailability(userId);
     };
-    const foreground = AppState.addEventListener('change', state => {
-      if (state === 'active') void check();
+    void start().catch(()=>{if(active)void refreshHomeAvailability();});
+    const foreground=AppState.addEventListener('change',state=>{
+      if(state==='active')void refreshHomeAvailability(userId);
     });
-    const interval = setInterval(() => {
-      if (AppState.currentState === 'active') void check();
-    }, 30000);
-    return () => {
-      active = false;
-      foreground.remove();
-      clearInterval(interval);
+    const interval=setInterval(()=>{
+      if(AppState.currentState==='active')void refreshHomeAvailability(userId);
+    },30000);
+    return ()=>{
+      active=false;
+      homeAvailabilityMounted.current=false;
+      homeAvailabilityRequest.current+=1;
+      foreground.remove();clearInterval(interval);
+      if(channel)void supabase.removeChannel(channel);
     };
-  }, [savingAvailability]);
+  },[refreshHomeAvailability]);
 
   useEffect(() => {
     let active = true;
@@ -6656,63 +6665,82 @@ function TradeHomeScreen({
     return end.toISOString();
   };
 
-  const saveAvailability = async (nextAvailable: boolean, nextDuration = duration, nextRadius = radius) => {
+  const saveAvailability = async (
+    fields:Partial<{
+      is_available:boolean;available_until:string|null;radius_miles:number;
+      location_mode:'work_area';work_area_label:string;work_area_latitude:number;work_area_longitude:number;
+    }>,
+    operation:{duration?:string;area?:{name:string;lat:number;lng:number}}={},
+  )=>{
+    if(homeAvailabilityWrite.current)return;
+    // Set the guard synchronously, before the first await or React render.
+    homeAvailabilityWrite.current=true;
+    homeAvailabilityRequest.current+=1;
     setSavingAvailability(true);
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      setSavingAvailability(false);
-      return;
-    }
-
-    const { data: saved, error } = await supabase
-      .from('trade_availability')
-      // A customer who has completed trade activation may not have an availability
-      // row yet. Upsert creates it without inventing a public trade profile.
-      .upsert({
-        user_id: user.id,
-        is_available: nextAvailable,
-        radius_miles: nextRadius,
-        available_until: nextAvailable ? durationToUntil(nextDuration) : null,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' })
-      .select('is_available,available_until')
-      .maybeSingle();
-
-    setSavingAvailability(false);
-
-    if (error || !saved) {
-      if (error?.code === '23503') {
-        Alert.alert('Complete your tradesperson profile',
-          'Set up and save your professional profile before receiving job offers. Your customer view will remain available.', [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Open profile', onPress: () => navigate('tradeProfile') },
-          ]);
-      } else {
-        Alert.alert('Could not update availability',
-          error?.message || 'Your availability could not be saved. Check your trade profile and try again.');
+    if(operation.area)setRadarBusy(operation.area.name);
+    let userId:string|undefined;
+    try{
+      const {data:{user},error:authError}=await supabase.auth.getUser();
+      if(authError||!user)throw new Error('Session unavailable');
+      userId=user.id;
+      const {data:saved,error}=await supabase.from('trade_availability')
+        .upsert({user_id:userId,...fields,updated_at:new Date().toISOString()},{onConflict:'user_id'})
+        .select('is_available,available_until,radius_miles').maybeSingle();
+      if(error||!saved)throw error??new Error('Availability was not confirmed');
+      if(!homeAvailabilityMounted.current)return;
+      const confirmed=tradeAvailabilityActive(saved);
+      if(fields.is_available!==undefined&&confirmed!==fields.is_available){
+        throw new Error('The requested availability was not confirmed.');
       }
-      return;
+      setAvailable(confirmed);
+      setRadius(Number(saved.radius_miles)||10);
+      setAvailabilityReadFailed(false);
+      if(operation.duration)setDuration(operation.duration);
+      if(operation.area){
+        const area=operation.area;
+        setLocationMode('work_area');
+        setPreviewArea({latitude:area.lat,longitude:area.lng,label:area.name});
+        Alert.alert('Work area updated','Your work area is now '+area.name+'.');
+      }
+    }catch(error){
+      if(!homeAvailabilityMounted.current)return;
+      // Re-read after a lost response instead of guessing whether it committed.
+      setAvailable(null);
+      setAvailabilityReadFailed(true);
+      if(error&&typeof error==='object'&&'code' in error&&error.code==='23503'){
+        Alert.alert('Complete your tradesperson profile',
+          'Set up and save your professional profile before receiving job offers. Your customer view will remain available.',[
+            {text:'Not now',style:'cancel'},
+            {text:'Open profile',onPress:()=>navigate('tradeProfile')},
+          ]);
+      }else{
+        Alert.alert('Could not confirm work preferences',
+          typeof userId==='string'?'Check your connection and try again.':'Please sign in again and try again.');
+      }
+    }finally{
+      homeAvailabilityWrite.current=false;
+      if(homeAvailabilityMounted.current){
+        setSavingAvailability(false);setRadarBusy(null);
+        void refreshHomeAvailability(userId);
+      }
     }
-    // Only show Online when the database confirms the update actually applied.
-    setAvailable(tradeAvailabilityActive(saved));
   };
 
-  const changeAvailable = async (value: boolean) => {
-    await saveAvailability(value);
+  const changeAvailable=(next:boolean)=>{
+    if(available===null){void refreshHomeAvailability();return;}
+    void saveAvailability({is_available:next,available_until:next?durationToUntil(duration):null});
   };
 
-  const changeDuration = async (value: string) => {
-    setDuration(value);
-    if (available) await saveAvailability(true, value, radius);
+  const changeDuration=(value:string)=>{
+    if(homeAvailabilityWrite.current||available===null)return;
+    if(!available){setDuration(value);return;}
+    // Amend expiry only; do not turn a potentially now-offline account back on.
+    void saveAvailability({available_until:durationToUntil(value)},{duration:value});
   };
 
-  const changeRadius = async (value: number) => {
-    setRadius(value);
-    await saveAvailability(available, duration, value);
+  const changeRadius=(value:number)=>{
+    // Changing the radius must not toggle visibility or restart the timer.
+    void saveAvailability({radius_miles:value});
   };
 
   // Location presets, not fabricated live demand numbers.
@@ -6722,43 +6750,12 @@ function TradeHomeScreen({
     { name: 'LE4 · Belgrave / Birstall', lat: 52.670, lng: -1.120 },
   ];
 
-  const workDemandArea = async (area: (typeof demandAreas)[number]) => {
-    setRadarBusy(area.name);
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      setRadarBusy(null);
-      return;
-    }
-
-    const { data: saved, error } = await supabase
-      .from('trade_availability')
-      .upsert({
-        user_id: user.id,
-        is_available: true,
-        location_mode: 'work_area',
-        work_area_label: area.name,
-        work_area_latitude: area.lat,
-        work_area_longitude: area.lng,
-        radius_miles: Math.max(radius, 5),
-        available_until: durationToUntil(duration),
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' })
-      .select('is_available,available_until')
-      .maybeSingle();
-
-    setRadarBusy(null);
-
-    if (error || !saved || !tradeAvailabilityActive(saved)) {
-      Alert.alert('Could not move work area',
-        error?.message || 'Your change was not confirmed. Please try again.');
-      return;
-    }
-
-    setAvailable(true);
-    setLocationMode('work_area');
-    setPreviewArea({ latitude: area.lat, longitude: area.lng, label: area.name });
-    Alert.alert('Work area updated', 'Matching jobs can now find you around ' + area.name + '.');
+  const workDemandArea=(area:(typeof demandAreas)[number])=>{
+    // Selecting a region does not opt the trader into job offers.
+    void saveAvailability({
+      location_mode:'work_area',work_area_label:area.name,
+      work_area_latitude:area.lat,work_area_longitude:area.lng,
+    },{area});
   };
 
   const hour = new Date().getHours();
@@ -6797,8 +6794,8 @@ function TradeHomeScreen({
             <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
             <View pointerEvents="none" style={[styles.referenceMapStatus,available&&styles.referenceMapStatusOnline]}>
-              <LiveStatusDot online={available} style={styles.premiumOnlineDot}/>
-              <Text style={[styles.referenceMapStatusText,available&&{color:theme.colors.ink}]}>{available?'Online · receiving offers':'Offline'}</Text>
+              <LiveStatusDot online={available===true} style={styles.premiumOnlineDot}/>
+              <Text style={[styles.referenceMapStatusText,available&&{color:theme.colors.ink}]}>{available===null?'Status unconfirmed':available?'Online · receiving offers':'Offline'}</Text>
             </View>
             <MotionPressable style={styles.referenceMapLocate} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Find your location on the map">
@@ -6807,19 +6804,21 @@ function TradeHomeScreen({
           </View>
           <View style={[styles.referenceAvailabilityStrip,stackHomeChoices&&{flexWrap:'wrap'}]}>
             <View style={{flex:1,minWidth:stackHomeChoices?145:0}}>
-              <Text style={styles.referenceAvailabilityTitle}>{available?"You're online":"You're offline"}</Text>
-              <Text style={styles.referenceAvailabilityHint}>{available?'New offers will pop up here':'Go online to get job offers'}</Text>
+              <Text style={styles.referenceAvailabilityTitle}>{available===null?(availabilityReadFailed?'Availability not confirmed':'Checking availability'):available?"You're online":"You're offline"}</Text>
+              <Text style={styles.referenceAvailabilityHint}>{available===null?(availabilityReadFailed?'Tap to check again':'Getting your saved status'):available?'New offers will pop up here':'Go online to get job offers'}</Text>
             </View>
             <MotionPressable style={[styles.premiumAvailabilityButton,styles.referenceAvailabilityButton,stackHomeChoices&&{width:'100%'}]}
               onPress={() => changeAvailable(!available)}
-              disabled={savingAvailability}
-              accessibilityRole="button" accessibilityLabel={available ? 'Go offline' : 'Go online'}>
-              {savingAvailability ? <ActivityIndicator color={theme.colors.darkTeal} /> : (
-                <StatusSwap value={available}>
-                  <Power size={20} strokeWidth={2.2} color={theme.colors.darkTeal} />
-                  <Text style={styles.premiumAvailabilityText}>{available ? 'Go offline' : 'Go online'}</Text>
-                </StatusSwap>
-              )}
+              disabled={savingAvailability||(available===null&&!availabilityReadFailed)}
+              accessibilityRole="button" accessibilityLabel={available===null?'Check availability':available?'Go offline':'Go online'}>
+              <StatusSwap value={available}>
+                {savingAvailability||(available===null&&!availabilityReadFailed)
+                  ? <ActivityIndicator color={theme.colors.darkTeal} />
+                  : <>
+                    <Power size={20} strokeWidth={2.2} color={theme.colors.darkTeal} />
+                    <Text style={styles.premiumAvailabilityText}>{available===null?'Retry':available?'Go offline':'Go online'}</Text>
+                  </>}
+              </StatusSwap>
             </MotionPressable>
           </View>
         </View>
@@ -6940,6 +6939,7 @@ function TradeHomeScreen({
               <MotionPressable
                 key={item}
                 style={[styles.tradeChip, duration === item && styles.tradeChipActive]}
+                disabled={savingAvailability||available===null}
                 onPress={() => changeDuration(item)}
               >
                 <Text style={[styles.tradeChipText, duration === item && { color: C.white }]}>{item}</Text>
@@ -6960,6 +6960,7 @@ function TradeHomeScreen({
             {[5, 10, 15, 25].map(value => (
               <MotionPressable
                 key={value}
+                disabled={savingAvailability}
                 onPress={() => changeRadius(value)}
                 style={[styles.radiusDot, radius === value && styles.radiusDotActive]}
               >
@@ -6998,7 +6999,7 @@ function TradeHomeScreen({
                   key={area.name}
                   style={styles.radarArea}
                   onPress={() => workDemandArea(area)}
-                  disabled={radarBusy === area.name}
+                  disabled={savingAvailability}
                 >
                   <View style={styles.proV3AreaIcon}>
                     <AppIcon icon={{ ios: 'location.fill', android: 'location_on' }} size={20} color="#375D79" />
