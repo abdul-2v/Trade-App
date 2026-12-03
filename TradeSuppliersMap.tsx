@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -7,8 +7,9 @@ import { LEICESTER_SUPPLIER_SEEDS } from './TradeSuppliersLeicester';
 import type { DirectoryElement } from './data/TradeSupplierDirectory';
 import supplierRules from './data/supplier-query-rules.json';
 import { theme } from './theme';
-import { MotionPressable } from './Motion';
+import { MotionPressable,useReducedMotion } from './Motion';
 import {usePhoneViewport} from './PhoneLayout';
+import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
 import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin } from 'lucide-react-native';
 
 type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer';
@@ -352,7 +353,7 @@ async function fetchSuppliers(centre:Coordinates,radiusMiles:number,key:string):
 // Expo SDK 58 / RN 0.88 typing interop: preserve the same native WebView at runtime.
 const MapWebView = WebView as React.ComponentType<any>;
 
-function createMapHtml(centre: Coordinates) {
+function createMapHtml(centre: Coordinates,reducedMotion:boolean) {
   return `
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -399,12 +400,18 @@ html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#F3F5F
 .you-pin:after{animation-delay:1.3s}
 
 @media(prefers-reduced-motion:reduce){.pin,.cluster,.you-pin:before,.you-pin:after,#shop-sweep,.pin.is-selected:after,.focus-halo,.focus-halo:after,.merchant-distance-line{animation:none!important}.pin{transition:none!important}}
+html.tradarr-reduced-motion .you-pin:before,html.tradarr-reduced-motion .you-pin:after,
+html.tradarr-reduced-motion .pin.is-selected:after,html.tradarr-reduced-motion .focus-halo:after,
+html.tradarr-reduced-motion :is(.pin,.cluster,#shop-sweep,.focus-halo,.merchant-distance-line){animation:none!important}
+html.tradarr-reduced-motion .pin{transition:none!important}
 </style></head><body><div id="map"></div><div id="shop-sweep"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js"></script>
 <script>
 var map=L.map('map',{zoomControl:false,attributionControl:true,zoomSnap:0.25}).setView([${centre.latitude},${centre.longitude}],12.6);
+${MAP_MOTION_BRIDGE}
+var mapMotion=createTradarrMapMotion(map,${reducedMotion});
 if(L.maplibreGL){
   try { L.maplibreGL({style:'https://tiles.openfreemap.org/styles/positron'}).addTo(map); }
   catch(e) { L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map); }
@@ -419,12 +426,11 @@ var activeShops=new Map();
 var shops=[],selectedShopId=null,lastViewportCount=-1;
 function playShopSweep(){
  var el=document.getElementById('shop-sweep');
- if(!el||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(!el||mapMotion.isReduced())return;
  el.classList.remove('play');void el.offsetWidth;el.classList.add('play');
 }
 var userPoint=null, userMarker=null, userLabelMarker=null, workMarker=null, accuracyArea=null;
 var focusedHalo=null,shopLine=null;
-var reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 function stopFocusAnimation(){
  removeFeature(focusedHalo);focusedHalo=null;
 }
@@ -470,10 +476,10 @@ window.updateLocations=function(points){
   refreshShopLine();
 };
 window.centerOnMe=function(){
-  if(userPoint)map.flyTo([userPoint.lat,userPoint.lng],Math.max(14,map.getZoom()),{duration:.67,easeLinearity:.22});
+  if(userPoint)mapMotion.move([userPoint.lat,userPoint.lng],Math.max(14,map.getZoom()),{duration:.67,easeLinearity:.22});
 };
 window.moveMapArea=function(lat,lng){
-  if(Number.isFinite(lat)&&Number.isFinite(lng))map.flyTo([lat,lng],Math.max(12.6,map.getZoom()),{duration:.72,easeLinearity:.22});
+  if(Number.isFinite(lat)&&Number.isFinite(lng))mapMotion.move([lat,lng],Math.max(12.6,map.getZoom()),{duration:.72,easeLinearity:.22});
 };
 window.clearShopLine=function(){
   stopFocusAnimation();
@@ -526,8 +532,8 @@ function draw(){
         var el=marker.getElement();
         if(el){var node=el.querySelector('.cluster');if(node)node.classList.add('is-opening');}
         playShopSweep();
-        map.flyTo([lat,lon],Math.min(16,map.getZoom()+1.5),
-          {duration:reducedMotion.matches?0:.72,easeLinearity:.22});
+        mapMotion.move([lat,lon],Math.min(16,map.getZoom()+1.5),
+          {duration:.72,easeLinearity:.22});
       }).addTo(layer);
       activeShops.set(identity,marker);
     }
@@ -544,11 +550,13 @@ function draw(){
 window.showSuppliers=function(list){
   shops=Array.isArray(list)?list:[];scheduleDraw();refreshShopLine();
 };
-window.focusSupplier=function(lat,lng){
+window.focusSupplier=function(id){
   window.clearShopLine();
+  var picked=shops.find(function(s){return s.id===id;});
+  if(!picked)return;
+  var lat=picked.lat,lng=picked.lng;
   if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
-  var picked=shops.find(function(s){return Math.abs(s.lat-lat)+Math.abs(s.lng-lng)<.000002;});
-  if(picked)selectedShopId=picked.id;
+  selectedShopId=picked.id;
   refreshShopLine();
   document.querySelectorAll('.pin[data-id]').forEach(function(el){
     el.classList.toggle('is-selected',el.getAttribute('data-id')===selectedShopId);
@@ -572,8 +580,8 @@ window.focusSupplier=function(lat,lng){
   // Keep the merchant itself visible and let Directions launch an actual road
   // route. No artificial moving straight-line dot to imply live journey data.
   map.stop();
-  map.flyTo(cameraCentre,focusZoom,
-    {duration:reducedMotion.matches?0:.70,easeLinearity:.22});
+  mapMotion.move(cameraCentre,focusZoom,
+    {duration:.70,easeLinearity:.22});
 };
 var drawFrame=null;
 function scheduleDraw(){if(drawFrame!==null)return;drawFrame=requestAnimationFrame(function(){drawFrame=null;draw();});}
@@ -585,6 +593,10 @@ if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringif
 export default function TradeSuppliersMap() {
   const mapRef = useRef<any>(null);
   const [mapReady,setMapReady]=useState(false);
+  const reducedMotion=useReducedMotion();
+  useEffect(()=>{
+    if(mapReady)mapRef.current?.injectJavaScript(updateMapMotionScript(reducedMotion));
+  },[mapReady,reducedMotion]);
   const [regional,setRegional]=useState<Supplier[]>(()=>regionalCache||EMPTY_REGIONAL);
   const [directoryReady,setDirectoryReady]=useState(()=>regionalCache!==null);
   useEffect(()=>{
@@ -642,19 +654,16 @@ export default function TradeSuppliersMap() {
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
   const sheetMotion=useRef(new Animated.Value(1)).current;
   useEffect(()=>{
-    let active=true;
     sheetMotion.stopAnimation();
+    if(reducedMotion){sheetMotion.setValue(1);return;}
     sheetMotion.setValue(0);
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduced=>{
-      if(!active)return;
-      if(reduced){sheetMotion.setValue(1);return;}
-      Animated.timing(sheetMotion,{
-        toValue:1,duration:240,easing:Easing.out(Easing.cubic),
-        useNativeDriver:true
-      }).start();
-    }).catch(()=>{if(active)sheetMotion.setValue(1);});
-    return()=>{active=false;sheetMotion.stopAnimation();};
-  },[selected?.id,nearbyExpanded,sheetMotion]);
+    const reveal=Animated.timing(sheetMotion,{
+      toValue:1,duration:240,easing:Easing.out(Easing.cubic),
+      useNativeDriver:true,isInteraction:false
+    });
+    reveal.start();
+    return()=>reveal.stop();
+  },[selected?.id,nearbyExpanded,sheetMotion,reducedMotion]);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [sourceNote, setSourceNote] = useState('');
@@ -862,7 +871,7 @@ export default function TradeSuppliersMap() {
   ]);
 
   // Keep the merchant canvas and camera mounted when GPS finds a better position.
-  const mapHtml=useMemo(()=>createMapHtml(centre),[]);
+  const mapHtml=useMemo(()=>createMapHtml(centre,reducedMotion),[]);
   const mapSource=useRef<{html:string}>({html:mapHtml});
   const lastCamera=useRef('');
   useEffect(()=>{
@@ -913,7 +922,7 @@ export default function TradeSuppliersMap() {
   useEffect(() => {
     if(!mapReady)return;
     const javascript = selected
-      ? 'if(window.focusSupplier){window.focusSupplier(' + selected.latitude + ',' + selected.longitude + ')};true;'
+      ? 'if(window.focusSupplier){window.focusSupplier(' + JSON.stringify(selected.id) + ')};true;'
       : 'if(window.clearShopLine){window.clearShopLine()};true;';
     mapRef.current?.injectJavaScript(javascript);
   }, [mapReady,selected?.id]);
@@ -1120,10 +1129,7 @@ export default function TradeSuppliersMap() {
                 contentContainerStyle={S.nearbyRow} style={S.nearbyScroll}>
                 {visible.slice(0,8).map((shop,index)=><MotionPressable key={shop.id}
                   style={S.nearbyShop} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'}
-                  onPress={()=>{
-                    setSelected(shop);setNearbyExpanded(false);
-                    mapRef.current?.injectJavaScript('window.focusSupplier('+shop.latitude+','+shop.longitude+');true;');
-                  }}>
+                  onPress={()=>{setSelected(shop);setNearbyExpanded(false);}}>
                   <Text style={S.nearbyRank}>#{index+1} NEAREST</Text>
                   <Text style={S.nearbyTitle} numberOfLines={2}>{shop.name}</Text>
                   <View style={S.nearbyLink}><Text style={S.nearbyDistance}>{shop.distance.toFixed(1)} mi</Text>

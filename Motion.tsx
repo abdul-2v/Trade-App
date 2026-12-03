@@ -12,34 +12,26 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { theme } from './theme';
+import {createMotionPreference} from './lib/motionPreference.mjs';
 
 // Use React Native's built-in Animated API; no extra native package or rebuild.
-let prefersReducedMotion=false;
-const motionSubscribers=new Set<()=>void>();
-const updateMotionPreference=(enabled:boolean)=>{
-  if(prefersReducedMotion===enabled)return;
-  prefersReducedMotion=enabled;
-  motionSubscribers.forEach(notify=>notify());
-};
-AccessibilityInfo.isReduceMotionEnabled()
-  .then(updateMotionPreference).catch(()=>{});
-AccessibilityInfo.addEventListener('reduceMotionChanged',updateMotionPreference);
-const subscribeMotion=(notify:()=>void)=>{
- motionSubscribers.add(notify);return()=>{motionSubscribers.delete(notify);};
-};
-const reducedMotionSnapshot=()=>prefersReducedMotion;
+const motionPreference=createMotionPreference(()=>AccessibilityInfo.isReduceMotionEnabled());
+AccessibilityInfo.addEventListener('reduceMotionChanged',motionPreference.change);
+AppState.addEventListener('change',state=>{if(state==='active')void motionPreference.refresh();});
+void motionPreference.refresh();
 /** Active loops stop immediately when reduced motion is changed in Settings. */
-function useReducedMotion(){
- return React.useSyncExternalStore(subscribeMotion,reducedMotionSnapshot,()=>false);
+export function useReducedMotion(){
+ return React.useSyncExternalStore(motionPreference.subscribe,motionPreference.snapshot,()=>true);
 }
 
 /** Do not keep decorative animations looping when the app is backgrounded. */
-function useAppForeground(){
- const [foreground,setForeground]=React.useState(AppState.currentState!=='background');
+export function useAppForeground(){
+ const [foreground,setForeground]=React.useState(AppState.currentState==='active');
  useEffect(()=>{
   const subscription=AppState.addEventListener('change',state=>{
    setForeground(state==='active');
   });
+  setForeground(AppState.currentState==='active');
   return()=>subscription.remove();
  },[]);
  return foreground;
@@ -76,12 +68,17 @@ export function MotionPressable({
   const flashRadius=typeof flattenedStyle?.borderRadius==='number'
     ?flattenedStyle.borderRadius:16;
 
-  useEffect(() => () => {
-    scale.stopAnimation(); flash.stopAnimation(); lift.stopAnimation();
-  }, [scale, flash, lift]);
+  useEffect(()=>{
+    const stop=()=>{scale.stopAnimation();flash.stopAnimation();lift.stopAnimation();};
+    const unsubscribe=motionPreference.subscribe(()=>{
+      if(!motionPreference.snapshot())return;
+      stop();scale.setValue(1);flash.setValue(0);lift.setValue(0);
+    });
+    return()=>{unsubscribe();stop();};
+  },[scale,flash,lift]);
 
   const animatePress = (pressed:boolean) => {
-    if(prefersReducedMotion){
+    if(motionPreference.snapshot()){
       scale.setValue(1);lift.setValue(0);return;
     }
     scale.stopAnimation();lift.stopAnimation();
@@ -99,7 +96,7 @@ export function MotionPressable({
   };
 
   const activate = (event: Parameters<NonNullable<PressableProps['onPress']>>[0]) => {
-    if (!disabled && !prefersReducedMotion && !disableFlash) {
+    if (!disabled && !motionPreference.snapshot() && !disableFlash) {
       flash.stopAnimation();
       flash.setValue(0);
       Animated.sequence([

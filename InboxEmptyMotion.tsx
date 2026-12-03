@@ -1,32 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { MessageCircle, Send } from 'lucide-react-native';
 import { theme } from './theme';
+import {useAppForeground,useReducedMotion} from './Motion';
 
 /**
  * Decorative empty-inbox journey. An illustrated message travels between two
  * conversation bubbles. It never represents a sent/received real message.
- * Animations pause offscreen/backgrounded and respect iOS Reduce Motion.
+ * Animations pause offscreen/backgrounded and respect system motion preferences.
  */
 export default function InboxEmptyMotion() {
   const flight = useRef(new Animated.Value(0)).current;
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [foreground, setForeground] = useState(AppState.currentState === 'active');
-
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(value => { if (mounted) setReducedMotion(value); })
-      .catch(() => {});
-    const motionSub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
-    const appSub = AppState.addEventListener('change', state =>
-      setForeground(state === 'active'));
-    return () => {
-      mounted = false;
-      motionSub.remove();
-      appSub.remove();
-    };
-  }, []);
+  const reducedMotion=useReducedMotion();
+  const foreground=useAppForeground();
 
   useEffect(() => {
     flight.stopAnimation();

@@ -111,7 +111,7 @@ assert.ok(supplierStyle('panelTitle').includes('fontWeight: theme.type.sectionWe
 assert.ok(supplierStyle('chipText').includes("fontWeight:'600'")&&supplierStyle('chipText').includes('fontFamily:theme.font.heading')&&supplierStyle('chipTextActive').includes("fontWeight:'800'"),'Supplier filter typography must match the app');
 assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'700'")&&supplierStyle('radiusNumber').includes('fontFamily:theme.font.numeric'),'Radius numeral must match the app');
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
-assert.ok(map.includes('mapArea:{flex:1,minHeight:0,marginHorizontal:16,borderRadius:26')&&map.includes("bottomPanel:{position:'absolute',bottom:8,left:8,right:8,borderRadius:24"),'Map and nearby sheet must retain their layout');
+assert.ok(map.includes('mapArea:{flex:1,minHeight:0,marginHorizontal:16,borderRadius:26')&&/bottomPanel:\{position:\x27absolute\x27,bottom:8,left:8,right:8,(?:maxHeight:"88%",)?borderRadius:24/.test(map),'Map and nearby sheet must retain their layout');
 console.log('PASS: matching supplier map typography, flexible rounded map frame and anchored supplier drawer');
 
 // Tapping a selected bottom tab resets its local drill-down without remounting

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
 import {ModalSafeArea,PhoneKeyboardFrame,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
 import {overflowCanScroll} from './lib/phoneLayout.mjs';
+import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
 import SwipeNavigation from './SwipeNavigation';
 import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflowScreen';
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
@@ -57,7 +58,7 @@ import {rankPublishedRoutes} from './lib/routeMatching';
 import {ARRIVAL_ETA_PRESETS,etaAgeLabel,shareJobArrivalEstimate} from './lib/jobJourney';
 import type {PublishedRoute,RouteCandidate} from './lib/routeMatching';
 import { theme } from './theme';
-import { MotionPressable, FadeSlideIn, LiveStatusDot, MovingArrow, ScreenReveal, NavPill, JobMatchJourney, FlowStep, FlowProgressSegment, ChoiceIndicator, StatusSwap, ContentSwap, MapCardReveal } from './Motion';
+import { MotionPressable, FadeSlideIn, LiveStatusDot, MovingArrow, ScreenReveal, NavPill, JobMatchJourney, FlowStep, FlowProgressSegment, ChoiceIndicator, StatusSwap, ContentSwap, MapCardReveal, useReducedMotion, useAppForeground } from './Motion';
 import { Compass, BarChart3, HandCoins, FileText, Users, Package, TrendingUp, Home as HomeIcon, BriefcaseBusiness, Map as MapIcon, MessageCircle, UserRound, RotateCw, MapPin, Power, Crosshair, Zap, CalendarDays, Inbox, ShieldCheck, ChevronRight, ChevronDown, Camera, Pencil, Route, ArrowLeft, ArrowUp, ArrowRight, Clock3, Send, Search, X, Wrench, Hammer, PlugZap, Flame, Navigation2, SlidersHorizontal, List as ListIcon, Heart, Star, CalendarClock, CheckCircle2, Check, Plus, ClipboardList, CircleHelp, Bell, LockKeyhole, Radar, Sparkles, Bot, FolderLock, Repeat, Globe, ClipboardCheck, Megaphone, Bookmark, Layers } from 'lucide-react-native';
 import { supabase } from './lib/supabase';
 import { SymbolView } from 'expo-symbols';
@@ -67,7 +68,6 @@ import {createForegroundLocationController} from './lib/foregroundLocation.mjs';
 import * as ImagePicker from 'expo-image-picker';
 import {decodeChatPhotoBase64,detectChatPhotoMime} from './lib/chatPhoto';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   Animated,
@@ -3090,6 +3090,7 @@ function MapMock({
   focusArea?: {latitude:number;longitude:number;label:string}|null;
   locationRefreshNonce?:number;
 }) {
+  const reducedMotion=useReducedMotion();
   const fallback = {
     latitude: 52.6369,
     longitude: -1.1398,
@@ -3417,6 +3418,10 @@ function MapMock({
     .trade-pin.is-picked .trade-avatar-wrap:after,#map-scan { animation:none!important }
     .trade-avatar-wrap,.cluster-bubble{transition:none!important}
   }
+  html.tradarr-reduced-motion .dot:before,html.tradarr-reduced-motion .dot:after,
+  html.tradarr-reduced-motion .trade-pin.is-picked .trade-avatar-wrap:after,
+  html.tradarr-reduced-motion :is(.trade-pin,.cluster-bubble,.trade-pin.is-available .trade-avatar-wrap,#map-scan){animation:none!important}
+  html.tradarr-reduced-motion :is(.trade-avatar-wrap,.cluster-bubble){transition:none!important}
 </style>
 </head>
 <body>
@@ -3437,6 +3442,8 @@ function MapMock({
     zoomDelta: 0.5,
     preferCanvas: true
   }).setView(centre, ${compact ? 13.1 : mapTrades.length > 20 ? 12.65 : 13.75});
+  ${MAP_MOTION_BRIDGE}
+  const mapMotion=createTradarrMapMotion(map,${reducedMotion});
 
   L.maplibreGL({
     style: 'https://tiles.openfreemap.org/styles/liberty'
@@ -3560,8 +3567,8 @@ function MapMock({
       const camera=map.unproject(
         L.point(px.x,px.y+(canvas.y/2-safeY)),focusZoom);
       map.stop();
-      map.flyTo(camera,focusZoom,{
-        duration:window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:.68,
+      mapMotion.move(camera,focusZoom,{
+        duration:.68,
         easeLinearity:.23
       });
       window.ReactNativeWebView.postMessage(JSON.stringify({type:'trade',id:marker.id}));
@@ -3587,7 +3594,7 @@ function MapMock({
         if (group.members.length <= 1) {
           const only = group.members[0];
           if (only) {
-            map.flyTo([only.lat, only.lng], Math.min(15, map.getZoom() + 2), {
+            mapMotion.move([only.lat, only.lng], Math.min(15, map.getZoom() + 2), {
               duration: 0.58
             });
           }
@@ -3597,7 +3604,7 @@ function MapMock({
         const bounds = L.latLngBounds(group.members.map((marker) => [marker.lat, marker.lng]));
         const nextZoom = Math.min(17, Math.max(map.getZoom() + 1.5, map.getBoundsZoom(bounds, false, [70,70])));
 
-        map.flyTo([group.lat, group.lng], nextZoom, {
+        mapMotion.move([group.lat, group.lng], nextZoom, {
           duration: 0.62
         });
       }).addTo(tradeLayer);
@@ -3641,7 +3648,7 @@ function MapMock({
 
   const playScan=()=>{
     const scan=document.getElementById('map-scan');
-    if(!scan||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(!scan||mapMotion.isReduced())return;
     scan.classList.remove('play');void scan.offsetWidth;scan.classList.add('play');
   };
   window.tradarrSetMarkers=function(next){
@@ -3652,20 +3659,20 @@ function MapMock({
     const prev=user.visible?[user.lat,user.lng]:null;
     updateUserLocation(next);
     if(next&&next.visible&&(!wasVisible||(prev&&map.distance(prev,[next.lat,next.lng])>3200))){
-      map.flyTo([next.lat,next.lng],Math.max(13.8,map.getZoom()),{duration:.72,easeLinearity:.23});
+      mapMotion.move([next.lat,next.lng],Math.max(13.8,map.getZoom()),{duration:.72,easeLinearity:.23});
     }
     scheduleTradeRender();
   };
   window.tradarrSetFocus=function(next){
     activeFocus=Array.isArray(next)&&next.length===2?next:null;
     const target=activeFocus || (user.visible?[user.lat,user.lng]:centre);
-    map.flyTo(target,Math.max(13.8,map.getZoom()),{
+    mapMotion.move(target,Math.max(13.8,map.getZoom()),{
       duration:.65,easeLinearity:.23
     });
   };
   window.tradarrRecenter=function(){
     const target=activeFocus || (user.visible?[user.lat,user.lng]:null);
-    if(target)map.flyTo(target,Math.max(14.4,map.getZoom()),{duration:.66,easeLinearity:.23});
+    if(target)mapMotion.move(target,Math.max(14.4,map.getZoom()),{duration:.66,easeLinearity:.23});
   };
   map.on('zoomend moveend resize', scheduleTradeRender);
   // Keep the initial camera on the user's selected SEARCH AREA. Fitting every
@@ -3685,6 +3692,9 @@ function MapMock({
   const mapRef=useRef<any>(null);
   const sourceRef=useRef<{html:string}>({html});
   const [mapReady,setMapReady]=useState(false);
+  useEffect(()=>{
+    if(mapReady)mapRef.current?.injectJavaScript(updateMapMotionScript(reducedMotion));
+  },[mapReady,reducedMotion]);
   useEffect(()=>{
     if(!mapReady)return;
     mapRef.current?.injectJavaScript('window.tradarrSetMarkers&&window.tradarrSetMarkers('+escapedMarkers+');true;');
@@ -6210,15 +6220,8 @@ function TradeShell({
 /** Decorative native motion: a business workflow, not a looping video or GIF. */
 function TradeToolsOrbit({customer=false}:{customer?:boolean}={}){
  const phase=useRef(new Animated.Value(0)).current;
- const [reduced,setReduced]=useState(true);
- const [foreground,setForeground]=useState(AppState.currentState==='active');
- useEffect(()=>{
-  let mounted=true;
-  AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(mounted)setReduced(value);}).catch(()=>{});
-  const preference=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);
-  const state=AppState.addEventListener('change',value=>setForeground(value==='active'));
-  return()=>{mounted=false;preference.remove();state.remove();};
- },[]);
+ const reduced=useReducedMotion();
+ const foreground=useAppForeground();
  useEffect(()=>{
   phase.setValue(0);
   if(reduced||!foreground)return;
@@ -7101,15 +7104,8 @@ function TradeHomeScreen({
  * Decorative only: the copy describes real availability, never simulated demand. */
 function TradeJobsEmptyMotion({online}:{online:boolean|null}){
   const progress=useRef(new Animated.Value(0)).current;
-  const [reduce,setReduce]=useState(true);
-  const [foreground,setForeground]=useState(AppState.currentState==='active');
-  useEffect(()=>{
-    let mounted=true;
-    AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(mounted)setReduce(value);}).catch(()=>{});
-    const pref=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduce);
-    const state=AppState.addEventListener('change',value=>setForeground(value==='active'));
-    return()=>{mounted=false;pref.remove();state.remove();};
-  },[]);
+  const reduce=useReducedMotion();
+  const foreground=useAppForeground();
   useEffect(()=>{
     progress.setValue(0);
     if(reduce||!foreground)return;

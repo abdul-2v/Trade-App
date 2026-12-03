@@ -75,7 +75,7 @@ assert.ok(app.includes('premiumSegment: { height: 54'),
  'Jobs selector must not stretch into the two giant panels reported on iPhone');
 assert.ok(messages.includes('<InboxEmptyMotion/>'),
  'Empty Inbox should show the animated message journey');
-assert.ok(inboxMotion.includes('reduceMotionChanged') && inboxMotion.includes("AppState.addEventListener('change'"),
+assert.ok(inboxMotion.includes('useReducedMotion()') && inboxMotion.includes('useAppForeground()') && motion.includes('reduceMotionChanged'),
  'Empty Inbox animation must respect Reduce Motion and pause in background');
 assert.ok(app.includes('<Modal visible={showJobGuide} animationType="slide"') && app.includes('onRequestClose={()=>setShowJobGuide(false)}'),
  'Job guidance needs an animated, dismissible sheet');

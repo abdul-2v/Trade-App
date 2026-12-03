@@ -1,8 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AccessibilityInfo,Animated,Easing,StyleSheet,Text,View,AppState} from 'react-native';
+import {Animated,Easing,StyleSheet,Text,View} from 'react-native';
 import Svg,{Path,Rect,Circle} from 'react-native-svg';
 import {ArrowRight,Zap,Map as MapIcon,Wrench,PlugZap,Hammer} from 'lucide-react-native';
-import {MotionPressable} from './Motion';
+import {MotionPressable,useAppForeground,useReducedMotion} from './Motion';
 import {theme} from './theme';
 import {HOME_MAP_DURATION,HOME_MAP_ORIGIN,HOME_MAP_SIGNALS} from './lib/homeMapMotion';
 
@@ -11,11 +11,9 @@ const icons={Plumber:Wrench,Electrician:PlugZap,Builder:Hammer};
 const {x:cx,y:cy}=HOME_MAP_ORIGIN;
 export default function CustomerHomeMapHero({onPost,onExplore,compact=false,mapHeight=154,tight=false}:{onPost:()=>void;onExplore:()=>void;compact?:boolean;mapHeight?:number;tight?:boolean}){
  const pulse=useRef(new Animated.Value(0)).current;
- const [reduce,setReduce]=useState(true);
- const [foreground,setForeground]=useState(AppState.currentState!=='background');
+ const reduce=useReducedMotion();
+ const foreground=useAppForeground();
  const [size,setSize]=useState({width:360,height:154});
- useEffect(()=>{const sub=AppState.addEventListener('change',state=>setForeground(state==='active'));return()=>sub.remove()},[]);
- useEffect(()=>{let active=true;AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(active)setReduce(v)}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduce);return()=>{active=false;sub.remove()}},[]);
  useEffect(()=>{pulse.stopAnimation();pulse.setValue(0);if(reduce||!foreground)return;const anim=Animated.loop(Animated.timing(pulse,{toValue:1,duration:HOME_MAP_DURATION,easing:Easing.linear,useNativeDriver:true,isInteraction:false}));anim.start();return()=>anim.stop()},[reduce,foreground,pulse]);
  const lerp=(inputRange:number[],outputRange:number[])=>pulse.interpolate({inputRange,outputRange,extrapolate:'clamp'});
  const locationStyle={opacity:reduce ? .14 : lerp([0,.05,.45,.9,1],[0,.28,.12,0,0]),transform:[{scale:reduce?1:lerp([0,.9,1],[.65,2.65,2.65])}]};
