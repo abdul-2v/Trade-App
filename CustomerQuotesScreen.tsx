@@ -1,6 +1,8 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {lineAmount} from './lib/documentMoney.mjs';
-import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {confirmedWrite,createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
+import {ActivityIndicator,Alert,AppState,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CheckCircle2,ChevronRight,FileText,MessageSquare,Scale,ShieldCheck} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
@@ -8,6 +10,9 @@ import {theme} from './theme';
 import {formatTradeQuantity} from './lib/documentUnits';
 
 const C=theme.colors;
+const quoteFields='id,quote_id,tradesperson_id,customer_id,job_id,urgent_request_id,document,decision,feedback,delivered_at,responded_at';
+const connectionMessage='Connection timed out. Check your connection and try again.';
+const withQuoteDeadline=<T,>(work:()=>T|PromiseLike<T>)=>withRequestDeadline(work,12000,connectionMessage);
 type Decision='pending'|'accepted'|'declined'|'changes_requested';
 type QuoteLine={kind:string;description:string;quantity:number;unit:string;unit_price:number};
 type Extra={name:string;price:number};
@@ -34,44 +39,95 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
  const [working,setWorking]=useState(false),[feedback,setFeedback]=useState(''),[editingFeedback,setEditingFeedback]=useState(false);
  const [showCompare,setShowCompare]=useState(false),[error,setError]=useState('');
  const chosen=rows.find(x=>x.id===selected)||null;
+ const live=useRef(true),owner=useRef<string|null>(null),selectedRef=useRef(selected);
+ selectedRef.current=selected;
+ const reads=useRef(createLatestRequest()),writes=useRef(createSingleFlight()),prompt=useRef(false);
  const load=useCallback(async(refresh=false)=>{
+  const latest=reads.current.start();
+  const mayApply=()=>live.current&&latest();
   refresh?setRefreshing(true):setLoading(true);
-  const {data:auth,error:authError}=await supabase.auth.getUser();
-  if(authError||!auth.user){setError('Please sign in again to view your quotes.');setRows([]);setLoading(false);setRefreshing(false);return;}
-  const {data,error:e}=await supabase.from('trade_customer_proposals')
-   .select('id,quote_id,tradesperson_id,customer_id,job_id,urgent_request_id,document,decision,feedback,delivered_at,responded_at')
-   .eq('customer_id',auth.user.id).order('delivered_at',{ascending:false}).limit(100);
-  if(e)setError(e.message);else{setRows((data||[]) as Delivered[]);setError('');}
-  setLoading(false);setRefreshing(false);
+  try{
+   const {data:auth,error:authError}=await withQuoteDeadline(()=>supabase.auth.getUser());
+   if(!mayApply())return;
+   if(!auth.user&&(!authError||authError.name==='AuthSessionMissingError')){
+    owner.current=null;setRows([]);setSelected(null);setError('Please sign in again to view your quotes.');return;
+   }
+   if(authError||!auth.user)throw authError??new Error('Please sign in again to view your quotes.');
+   const customerId=auth.user.id;
+   if(owner.current!==customerId){
+    owner.current=customerId;
+    setRows([]);setSelected(null);setFeedback('');setShowCompare(false);
+   }
+   const result=await withQuoteDeadline(()=>supabase.from('trade_customer_proposals')
+    .select(quoteFields).eq('customer_id',customerId).order('delivered_at',{ascending:false}).limit(100));
+   if(!mayApply())return;
+   if(result.error)throw result.error;
+   const next=(result.data||[]) as Delivered[];
+   setRows(next);
+   setSelected(previous=>previous&&next.some(item=>item.id===previous)?previous:null);
+   setError('');
+  }catch(cause){
+   if(mayApply())setError(cause&&typeof cause==='object'&&'message' in cause
+    ?String(cause.message):'Could not load your quotes. Check your connection and retry.');
+  }finally{
+   if(mayApply()){setLoading(false);setRefreshing(false);}
+  }
  },[]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+  live.current=true;void load();
+  const listener=AppState.addEventListener('change',state=>{if(state==='active')void load(true);});
+  return()=>{live.current=false;reads.current.invalidate();listener.remove();};
+ },[load]);
  const comparable=useMemo(()=>chosen?rows.filter(x=>x.id!==chosen.id&&
   (chosen.job_id&&x.job_id===chosen.job_id||chosen.urgent_request_id&&x.urgent_request_id===chosen.urgent_request_id)
  ):[],[rows,chosen]);
- const decide=async(decision:Exclude<Decision,'pending'>)=>{
-  if(!chosen||chosen.decision!=='pending'||working)return;
-  if(decision==='changes_requested'&&!feedback.trim()){Alert.alert('Describe your changes','Explain what needs changing before sending your request.');return;}
+ const decide=(decision:Exclude<Decision,'pending'>)=>{
+  if(!chosen||chosen.decision!=='pending'||writes.current.busy()||prompt.current)return;
+  const proposal=chosen;
+  const submittedFeedback=feedback.trim()||null;
+  if(decision==='changes_requested'&&!submittedFeedback){Alert.alert('Describe your changes','Explain what needs changing before sending your request.');return;}
   const submit=async()=>{
+   const release=writes.current.start();
+   if(!release)return;
    setWorking(true);
-   const {data:auth}=await supabase.auth.getUser();
-   if(!auth.user){Alert.alert('Sign in required');setWorking(false);return;}
-   const {data,error:e}=await supabase.from('trade_customer_proposals')
-    .update({decision,feedback:feedback.trim()||null}).eq('id',chosen.id)
-    .eq('customer_id',auth.user.id).eq('decision','pending')
-    .select('id,quote_id,tradesperson_id,customer_id,job_id,urgent_request_id,document,decision,feedback,delivered_at,responded_at').single();
-   setWorking(false);
-   if(e||!data){Alert.alert('Could not respond',e?.message||'This quote may already have been answered. Refresh and try again.');return;}
-   setRows(old=>old.map(row=>row.id===chosen.id?data as Delivered:row));
-   setEditingFeedback(false);setFeedback('');
-   Alert.alert(decision==='accepted'?'Quote accepted':decision==='declined'?'Quote declined':'Changes requested',
+   try{
+    const {data:auth,error:authError}=await withQuoteDeadline(()=>supabase.auth.getUser());
+    if(!live.current)return;
+    if(authError||!auth.user||auth.user.id!==proposal.customer_id)throw new Error('Please sign in again to respond.');
+    const customerId=auth.user.id;
+    const data=await confirmedWrite<Delivered>({
+     write:()=>withQuoteDeadline(()=>supabase.from('trade_customer_proposals')
+      .update({decision,feedback:submittedFeedback}).eq('id',proposal.id)
+      .eq('customer_id',customerId).eq('decision','pending').select(quoteFields).maybeSingle()),
+     verify:()=>withQuoteDeadline(()=>supabase.from('trade_customer_proposals')
+      .select(quoteFields).eq('id',proposal.id).eq('customer_id',customerId).maybeSingle()),
+     matches:row=>Boolean(row&&row.id===proposal.id&&row.customer_id===customerId&&
+      row.quote_id===proposal.quote_id&&row.decision===decision&&(row.feedback??null)===submittedFeedback),
+    });
+    if(!live.current||owner.current!==customerId)return;
+    reads.current.invalidate();
+    setLoading(false);setRefreshing(false);
+    setRows(old=>old.map(row=>row.id===proposal.id?data:row));
+    if(selectedRef.current===proposal.id){setEditingFeedback(false);setFeedback('');}
+    Alert.alert(decision==='accepted'?'Quote accepted':decision==='declined'?'Quote declined':'Changes requested',
      decision==='accepted'?'Your acceptance is recorded. Confirm the start date and deposit arrangements with the tradesperson.':'Your response is saved for the tradesperson to review.');
+   }catch{
+    if(live.current){
+     Alert.alert('Response not confirmed','Check your connection and refresh the quotation before trying again. It may already have been answered.');
+     void load(true);
+    }
+   }finally{release();if(live.current)setWorking(false);}
   };
   if(decision==='accepted'||decision==='declined'){
+   prompt.current=true;
+   let open=true;
+   const close=()=>{if(!open)return false;open=false;prompt.current=false;return true;};
    Alert.alert(decision==='accepted'?'Accept this quotation?':'Decline this quotation?',
-    decision==='accepted'?'You are approving the proposed work for '+money(chosen.document.total)+'. No payment will be taken by Tradarr.':
+    decision==='accepted'?'You are approving the proposed work for '+money(proposal.document.total)+'. No payment will be taken by Tradarr.':
      'This will record that you do not wish to proceed with this quotation.',
-    [{text:'Cancel',style:'cancel'},{text:decision==='accepted'?'Accept quote':'Decline',onPress:()=>{void submit()}}]);
-  }else await submit();
+    [{text:'Cancel',style:'cancel',onPress:close},{text:decision==='accepted'?'Accept quote':'Decline',onPress:()=>{if(close())void submit();}}],
+    {cancelable:true,onDismiss:close});
+  }else void submit();
  };
  return <View style={s.root}>
    <View style={s.header}>
@@ -83,7 +139,11 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
    {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:70}}/>:
    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{void load(true)}} tintColor={C.teal}/>}>
-    {error?<View style={s.infoCard}><Text style={s.meta}>{error}</Text></View>:null}
+    {error?<View style={s.infoCard}><Text style={s.meta}>{error}</Text>
+      <MotionPressable style={s.outline} accessibilityRole="button" accessibilityLabel="Retry loading quotes" onPress={()=>{void load(true)}}>
+       <Text style={s.outlineText}>Try again</Text>
+      </MotionPressable>
+    </View>:null}
     {!selected?<>
       <View style={s.hero}><FileText size={26} color="#C6E0DC"/><Text style={s.heroTitle}>Quotes, without the confusion.</Text>
         <Text style={s.heroSub}>Review prices, see exactly what's included and respond to proposals sent by tradespeople for your Tradarr jobs.</Text>
@@ -158,7 +218,7 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
       </View>
       {chosen.decision==='pending'?<View style={s.response}>
        <Text style={s.sectionWithin}>Your decision</Text>
-       <MotionPressable disabled={working} style={s.primary} onPress={()=>{void decide('accepted')}}>
+       <MotionPressable disabled={working} style={s.primary} accessibilityLabel="Accept this quotation" onPress={()=>decide('accepted')}>
         {working?<ActivityIndicator color="#FFFFFF"/>:<CheckCircle2 size={19} color="#FFFFFF"/>}<Text style={s.primaryText}>Accept this quotation</Text></MotionPressable>
        <MotionPressable disabled={working} style={s.outline} onPress={()=>setEditingFeedback(v=>!v)}>
         <MessageSquare size={18} color={C.teal}/><Text style={s.outlineText}>Ask for changes</Text></MotionPressable>
@@ -166,9 +226,9 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
         <Text style={s.meta}>Describe the changes you'd like (up to 1,500 characters)</Text>
         <TextInput multiline value={feedback} maxLength={1500} onChangeText={setFeedback} placeholder="E.g. Please include removing the old radiator."
          placeholderTextColor="#899C9D" style={s.feedback}/>
-        <MotionPressable disabled={working||!feedback.trim()} onPress={()=>{void decide('changes_requested')}} style={s.primary}><Text style={s.primaryText}>Send change request</Text></MotionPressable>
+        <MotionPressable disabled={working||!feedback.trim()} accessibilityLabel="Send change request" onPress={()=>decide('changes_requested')} style={s.primary}><Text style={s.primaryText}>Send change request</Text></MotionPressable>
        </View>:null}
-       <MotionPressable disabled={working} style={s.decline} onPress={()=>{void decide('declined')}}><Text style={s.declineText}>Decline quote</Text></MotionPressable>
+       <MotionPressable disabled={working} style={s.decline} accessibilityLabel="Decline quote" onPress={()=>decide('declined')}><Text style={s.declineText}>Decline quote</Text></MotionPressable>
       </View>:<View style={s.infoCard}><Text style={s.sectionWithin}>{chosen.decision==='accepted'?'You approved this quote':
        chosen.decision==='declined'?'You declined this quote':'You asked for a revised quote'}</Text>
         {chosen.feedback?<Text style={s.meta}>Your message: {chosen.feedback}</Text>:null}

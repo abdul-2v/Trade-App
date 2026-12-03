@@ -64,3 +64,17 @@ assert.match(src('CustomerQuotesScreen.tsx'),/money\(lineAmount\(line\)\)/);
 assert.match(src('TradeInvoicesScreen.tsx'),/vat_number:vatRate\?vatNumber\|\|null:null,customer_name:customerName/);
 assert.match(src('TradeInvoicesScreen.tsx'),/vat_rate:vatRate,subtotal,discount_amount:discount,vat_amount:vat,total/);
 console.log('PASS customer/trader line amounts, saved totals, reachable customer invoice preview, draft billing and VAT fields');
+
+const {withRequestDeadline}=await import('../lib/requestDeadline.mjs');
+assert.equal(await withRequestDeadline(()=>42,200,'deadline'),42);
+await assert.rejects(withRequestDeadline(()=>new Promise(()=>{}),5,'deadline'),/deadline/);
+await assert.rejects(withRequestDeadline(()=>{throw Error('auth failed');},100,'deadline'),/auth failed/);
+const quote=src('CustomerQuotesScreen.tsx');
+assert.match(quote,/reads\.current\.invalidate\(\);\s*setLoading\(false\);setRefreshing\(false\);/);
+assert.match(quote,/createSingleFlight\(\)/);
+assert.match(quote,/confirmedWrite<Delivered>/);
+assert.match(quote,/\.eq\('customer_id',customerId\)\.eq\('decision','pending'\)/);
+assert.match(quote,/verify:[\s\S]*\.eq\('id',proposal\.id\)\.eq\('customer_id',customerId\)\.maybeSingle\(/);
+assert.match(quote,/accessibilityLabel="Retry loading quotes"/);
+assert.match(quote,/row\.decision===decision&&\(row\.feedback\?\?null\)===submittedFeedback/);
+console.log('PASS quote request deadlines and scoped lost-response reconciliation wiring');
