@@ -542,6 +542,7 @@ function TradarrApp() {
       setSession(nextSession);
 
       if (!nextSession?.user.id) {
+        if(event==='SIGNED_OUT'){setRecoveringPassword(false);setRecoveryEmail('');}
         setAuthError('');
         setAuthLoading(false);
         setMode('customer');
@@ -605,17 +606,22 @@ function TradarrApp() {
     setNativeActivity(false);
   };
   const signOutFromTradarr=async()=>{
-    let cleanupFailed=false;
+    let cleanupFailed=false,timer:ReturnType<typeof setTimeout>|undefined;
     try{
       await Promise.race([
         unregisterPhoneBeforeSignOut(),
-        new Promise<never>((_,reject)=>setTimeout(
-          ()=>reject(new Error('Phone deregistration timed out')),4000))
+        new Promise<never>((_,reject)=>{
+          timer=setTimeout(()=>reject(new Error('Phone deregistration timed out')),4000);
+        })
       ]);
     }catch{
       cleanupFailed=true;
+    }finally{
+      if(timer)clearTimeout(timer);
     }
-    const outcome=await supabase.auth.signOut();
+    // A routine sign-out is specific to this phone; other Trade sessions
+    // (including the website) keep their own refresh tokens.
+    const outcome=await supabase.auth.signOut({scope:'local'});
     if(cleanupFailed&&!outcome.error){
       Alert.alert('Phone alert reminder',
        'This phone could not confirm notification deregistration before sign-out. If alerts from the old account continue, sign back into it to disable phone alerts.');
