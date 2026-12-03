@@ -23,3 +23,44 @@ const contract=templates.tradesperson.find(t=>t.id==='plumbing-contract');
 const html=tradarrDocumentHtml(contract,{salesChannel:'Distance (online / phone)'});
 assert.ok(html.indexOf('Agreement acceptance — sign only once agreed')<html.indexOf('Cancellation form (optional)'));
 assert.ok(html.includes('cancellationForm'));
+
+const {linePence,lineAmount}=await import('../lib/documentMoney.mjs');
+assert.equal(linePence({quantity:1.5,unit_price:19.95}),2993);
+assert.equal(lineAmount({quantity:'1,5',unit_price:'19,95'}),29.93);
+assert.equal(linePence({quantity:-1,unit_price:19.95}),0);
+assert.equal(linePence({quantity:2,unit_price:'Infinity'}),0);
+assert.equal(linePence({quantity:1.5,unit_price:19.951}),2993,'Round the unit to pence before multiplying');
+
+const {readFileSync}=await import('node:fs');
+const typescript=(await import('typescript')).default;
+const transpile=(filename,imports={})=>{
+ const src=readFileSync(new URL('../'+filename,import.meta.url),'utf8');
+ const module={exports:{}};
+ const js=typescript.transpileModule(src,{compilerOptions:{module:typescript.ModuleKind.CommonJS,target:typescript.ScriptTarget.ES2022}}).outputText;
+ new Function('require','module','exports',js)(path=>{assert.ok(Object.hasOwn(imports,path),path);return imports[path]},module,module.exports);
+ return module.exports;
+};
+const {invoiceHtml}=transpile('lib/tradarrInvoicePdf.ts',{'./documentUnits':transpile('lib/documentUnits.ts'),'./documentMoney.mjs':{lineAmount}});
+const invoice={
+ invoice_no:47,status:'sent',business_name:'Example Trade',business_address:'Test trading address',
+ customer_name:'Invoice Test Customer',customer_address:'Test billing address',
+ items:[{kind:'labour',description:'Fractional labour',quantity:1.5,unit_price:19.95,unit:'hour'}],
+ vat_number:'GB123456789',invoice_date:'2027-01-10',service_date:'2027-01-10',due_date:'2027-01-23',
+ vat_rate:20,subtotal:29.93,vat_amount:5.99,total:35.92,
+};
+const rendered=invoiceHtml(invoice);
+assert.match(rendered,/<td class="right bold">£29\.93<\/td>/);
+assert.match(rendered,/Invoice Test Customer/);
+assert.match(rendered,/VAT registration: GB123456789/);
+assert.match(rendered,/£5\.99/);
+assert.match(rendered,/£35\.92/);
+assert.match(invoiceHtml({...invoice,total:35.91}),/£35\.91/,'Existing stored totals must not be recomputed');
+const src=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const customer=src('CustomerInvoicesScreen.tsx');
+assert.match(customer,/money\(lineAmount\(line\)\)/);
+assert.ok(customer.indexOf('onPress={()=>setPdfPreview(true)}')>customer.indexOf('Business & billing details'));
+assert.equal((customer.match(/setPdfPreview\(true\)/g)||[]).length,1,'The only launch button belongs to the reachable issued invoice, not inside its preview');
+assert.match(src('CustomerQuotesScreen.tsx'),/money\(lineAmount\(line\)\)/);
+assert.match(src('TradeInvoicesScreen.tsx'),/vat_number:vatRate\?vatNumber\|\|null:null,customer_name:customerName/);
+assert.match(src('TradeInvoicesScreen.tsx'),/vat_rate:vatRate,subtotal,discount_amount:discount,vat_amount:vat,total/);
+console.log('PASS customer/trader line amounts, saved totals, reachable customer invoice preview, draft billing and VAT fields');

@@ -1,4 +1,5 @@
 import {useSwipeActions} from './SwipeNavigation';
+import {linePence as pennies} from './lib/documentMoney.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Platform,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -47,8 +48,6 @@ const validDay=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(new Date
 const safe=(v:unknown)=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
 const html=(v:unknown)=>safe(v).replace(/\n/g,'<br/>');
 const val=(v:string|number)=>Number(String(v).replace(',','.'));
-const pennies=(v:{quantity:number|string;unit_price:number|string})=>
- Math.round(Math.max(0,val(v.quantity)||0)*Math.round(Math.max(0,val(v.unit_price)||0)*100));
 const label=(kind:Kind)=>kind==='labour'?'Labour':kind==='material'?'Materials':'Other charges';
 const statusName=(v:Quote['status'])=>v==='draft'?'READY TO SEND':v==='sent'?'SENT':v==='accepted'?'ACCEPTED (MANUAL)':v==='declined'?'DECLINED':'INVOICED';
 function makeQuoteHtml(q:Quote){

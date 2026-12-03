@@ -1,4 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import {lineAmount} from './lib/documentMoney.mjs';
+import {DocumentPreviewRegion} from './PremiumFormFlow';
 import {ActivityIndicator,Alert,AppState,Platform,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {ArrowLeft,CalendarDays,CheckCircle2,ChevronRight,FileText,RefreshCw,Share2,ShieldCheck} from 'lucide-react-native';
 import * as Print from 'expo-print';
@@ -92,11 +94,7 @@ export default function CustomerInvoicesScreen({goBack,openActivity}:{
        originWhitelist={['*']} javaScriptEnabled={false} showsVerticalScrollIndicator={false}
        style={{flex:1,backgroundColor:'#FFFFFF'}}/>
      </View>
-     <View style={{paddingHorizontal:18,paddingTop:12,paddingBottom:16}}>
-      <MotionPressable style={[s.primary,{backgroundColor:C.tealTint,marginBottom:12}]} onPress={()=>setPdfPreview(true)}
-       accessibilityRole="button" accessibilityLabel="Preview invoice PDF before sharing">
-       <FileText color={C.teal} size={18}/><Text style={[s.primaryText,{color:C.teal}]}>Preview invoice</Text>
-     </MotionPressable>
+     <DocumentPreviewRegion kind="actions" style={{paddingHorizontal:18,paddingTop:12,paddingBottom:16}}>
      <MotionPressable style={s.primary} disabled={sharing} onPress={()=>{void share(chosen)}}
         accessibilityRole="button" accessibilityLabel="Save or share invoice PDF">
        {sharing?<ActivityIndicator color="#FFFFFF"/>:<Share2 color="#FFFFFF" size={18}/>}
@@ -104,7 +102,7 @@ export default function CustomerInvoicesScreen({goBack,openActivity}:{
       </MotionPressable>
       <MotionPressable onPress={()=>setPdfPreview(false)} accessibilityRole="button"
         style={{padding:12,alignItems:'center'}}><Text style={{color:C.teal,fontWeight:'800'}}>Back to invoice details</Text></MotionPressable>
-     </View>
+     </DocumentPreviewRegion>
     </View>:
    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{void load(true)}} tintColor={C.teal}/>}>
@@ -164,7 +162,7 @@ export default function CustomerInvoicesScreen({goBack,openActivity}:{
          <Text style={s.lineName}>{line.description}</Text>
          <Text style={s.muted}>{line.quantity} {line.unit||''} × {money(line.unit_price)}</Text>
         </View>
-        <Text style={s.lineAmount}>{money(line.quantity*line.unit_price)}</Text>
+        <Text style={s.lineAmount}>{money(lineAmount(line))}</Text>
        </View>)}
       <View style={s.totals}><Text style={s.muted}>Subtotal</Text><Text style={s.lineAmount}>{money(chosen.subtotal)}</Text></View>
       {Number(chosen.discount_amount||0)>0?<View style={s.totals}><Text style={s.muted}>Discount</Text><Text style={s.lineAmount}>−{money(Number(chosen.discount_amount))}</Text></View>:null}
@@ -179,6 +177,10 @@ export default function CustomerInvoicesScreen({goBack,openActivity}:{
        <Text style={s.muted}>{chosen.payment_details}</Text></View>:null}
       {chosen.notes?<Text style={[s.muted,{marginTop:10}]}>{chosen.notes}</Text>:null}
      </View>
+      <MotionPressable style={[s.primary,{backgroundColor:C.tealTint,marginBottom:12}]} onPress={()=>setPdfPreview(true)}
+       accessibilityRole="button" accessibilityLabel="Preview invoice PDF before sharing">
+       <FileText color={C.teal} size={18}/><Text style={[s.primaryText,{color:C.teal}]}>Preview invoice</Text>
+     </MotionPressable>
      <MotionPressable style={s.primary} disabled={sharing} onPress={()=>{void share(chosen)}}
       accessibilityRole="button" accessibilityLabel="Download or share invoice PDF">
       {sharing?<ActivityIndicator color="#FFFFFF"/>:<Share2 color="#FFFFFF" size={18}/>}

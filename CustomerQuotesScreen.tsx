@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import {lineAmount} from './lib/documentMoney.mjs';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CheckCircle2,ChevronRight,FileText,MessageSquare,Scale,ShieldCheck} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
@@ -127,7 +128,7 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
        {(chosen.document.items||[]).map((line,index)=><View key={index} style={s.item}>
          <View style={{flex:1}}><Text style={s.itemName}>{line.description}</Text><Text style={s.meta}>
            {formatTradeQuantity(line.quantity,line.unit)} × {money(line.unit_price)}</Text></View>
-         <Text style={s.itemTotal}>{money(Number(line.quantity)*Number(line.unit_price))}</Text>
+         <Text style={s.itemTotal}>{money(lineAmount(line))}</Text>
        </View>)}
        <View style={s.sumRow}><Text style={s.meta}>Subtotal</Text><Text style={s.itemTotal}>{money(chosen.document.subtotal)}</Text></View>
        {Number(chosen.document.vat_rate)>0?<View style={s.sumRow}><Text style={s.meta}>VAT ({chosen.document.vat_rate}%)</Text>

@@ -1,4 +1,5 @@
 import {formatTradeQuantity} from './documentUnits';
+import {lineAmount} from './documentMoney.mjs';
 export type InvoicePdfData={
  invoice_no:number;status:string;business_name:string;business_legal_name?:string|null;business_address:string;
  business_email?:string|null;business_phone?:string|null;vat_number?:string|null;
@@ -16,8 +17,6 @@ const number=(value:number)=>'INV-'+String(value).padStart(5,'0');
 const safe=(v:unknown)=>String(v==null?'':v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));
 const htmlText=(value:unknown)=>safe(value).replace(/\n/g,'<br/>');
 const labelForKind=(kind:string)=>kind==='labour'?'Labour':kind==='material'?'Materials':'Other charges';
-const linePence=(line:{quantity:number;unit_price:number})=>
- Math.round(Math.max(0,Number(line.quantity)||0)*Math.round(Math.max(0,Number(line.unit_price)||0)*100));
 
 export function invoiceHtml(doc: InvoicePdfData, paidAmount:number|null = 0) {
   const extra=doc.invoice_details||{};
@@ -31,7 +30,7 @@ export function invoiceHtml(doc: InvoicePdfData, paidAmount:number|null = 0) {
         '<td>'+safe(item.unit==='each'?'item':item.unit||'item')+'</td>'+
         '<td class="right">'+money(item.unit_price)+'</td>'+
         '<td class="right">'+(Number(doc.vat_rate)>0?safe(doc.vat_rate)+'%':'—')+'</td>'+
-        '<td class="right bold">'+money(linePence(item)/100)+'</td></tr>').join('');
+        '<td class="right bold">'+money(lineAmount(item))+'</td></tr>').join('');
   }).join('');
   const dateLabel=(value:string)=>{
     if(!value)return '—';

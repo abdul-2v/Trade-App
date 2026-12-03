@@ -1,4 +1,5 @@
 import {useSwipeActions} from './SwipeNavigation';
+import {linePence} from './lib/documentMoney.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -22,8 +23,6 @@ type LineItem = { kind?: InvoiceLineKind; description: string; quantity: number;
 type EditableLine = { kind: InvoiceLineKind; description: string; quantity: string; unit_price: string; unit: string };
 const labelForKind = (kind: InvoiceLineKind) => kind === 'labour' ? 'Labour' : kind === 'material' ? 'Materials' : 'Other charges';
 const numericValue = (value: string | number) => Number(String(value).replace(',', '.'));
-const linePence = (line: { quantity: string | number; unit_price: string | number }) =>
-  Math.round(Math.max(0, numericValue(line.quantity) || 0) * Math.round(Math.max(0, numericValue(line.unit_price) || 0) * 100));
 type InvoiceCustomerDetails = { source_kind: 'job' | 'urgent'; source_id: string; customer_name: string; billing_address: string };
 type SavedCustomer = { id: string; name: string; email: string | null; address: string | null };
 type AppJob = {
