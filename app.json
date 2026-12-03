@@ -23,6 +23,7 @@
     },
     "android": {
       "package": "com.tradehub.app",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#071B31"
       }

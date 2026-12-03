@@ -1,5 +1,6 @@
+import {ModalSafeArea} from './PhoneLayout';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Modal,SafeAreaView,ScrollView,StyleSheet,Switch,Text,View} from 'react-native';
+import {ActivityIndicator,Modal,ScrollView,StyleSheet,Switch,Text,View} from 'react-native';
 import {Mail,ChevronRight,X} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
@@ -45,7 +46,7 @@ export default function TradarrEmailPreferences(){
    <Mail size={19} color={theme.colors.teal}/><Text style={s.title}>Email preferences</Text><ChevronRight size={18} color={theme.colors.teal}/>
   </MotionPressable>
   <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
-   <SafeAreaView style={s.page}><View style={s.head}><Text style={s.heading}>Email preferences</Text><MotionPressable style={s.close} onPress={close} accessibilityRole="button" accessibilityLabel="Close email preferences"><X size={22} color={theme.colors.teal}/></MotionPressable></View>
+   <ModalSafeArea style={s.page}><View style={s.head}><Text style={s.heading}>Email preferences</Text><MotionPressable style={s.close} onPress={close} accessibilityRole="button" accessibilityLabel="Close email preferences"><X size={22} color={theme.colors.teal}/></MotionPressable></View>
     <ScrollView contentContainerStyle={{padding:18,gap:14}}>
      <Text style={s.note}>Choose which service updates you want by email. Changes apply to your app and website account. Important security and support notices are separate.</Text>
      {!prefs&&!error?<ActivityIndicator color={theme.colors.teal}/>:null}
@@ -54,7 +55,7 @@ export default function TradarrEmailPreferences(){
      {prefs?fields.map(([key,label,detail])=><View key={key} style={s.row}><View style={{flex:1,gap:4}}><Text style={s.title}>{label}</Text><Text style={s.note}>{detail}</Text></View><Switch accessibilityLabel={label} value={prefs[key]} disabled={busy} onValueChange={value=>void save(key,value)} trackColor={{true:theme.colors.teal}}/></View>):null}
      <Text style={s.note}>Email delivery depends on service availability. Activity remains available inside Tradarr.</Text>
     </ScrollView>
-   </SafeAreaView>
+   </ModalSafeArea>
   </Modal>
  </>;
 }

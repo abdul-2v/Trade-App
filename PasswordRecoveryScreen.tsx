@@ -1,10 +1,10 @@
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {PhoneKeyboardFrame,usePhoneViewport} from './PhoneLayout';
+import {authLayout} from './lib/phoneLayout.mjs';
 import React, { useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -48,6 +48,7 @@ function readRecoveryProof(value: string): { token: string; isCode: boolean } | 
 }
 
 export default function PasswordRecoveryScreen({ initialEmail = '', onCancel, onFinished }: Props) {
+  const layout=authLayout(usePhoneViewport());
   const [step, setStep] = useState<Step>('request');
   const [email, setEmail] = useState(initialEmail.trim().toLowerCase());
   const [proof, setProof] = useState('');
@@ -128,13 +129,14 @@ export default function PasswordRecoveryScreen({ initialEmail = '', onCancel, on
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <PhoneKeyboardFrame style={styles.safe}>
+        <ScrollView contentContainerStyle={[styles.page,{paddingHorizontal:layout.padding,maxWidth:layout.maxWidth},
+          layout.tight&&{paddingTop:12,paddingBottom:32}]} keyboardShouldPersistTaps="handled">
           <MotionPressable onPress={onCancel} accessibilityRole="button" style={styles.back}>
             <ArrowLeft size={19} strokeWidth={2} color={theme.colors.teal} />
              <Text style={styles.backText}>Back to sign in</Text>
           </MotionPressable>
-          <View style={styles.brandRow}>
+          <View style={[styles.brandRow,layout.tight&&{marginBottom:22}]}>
             <View style={styles.logo}><Text style={styles.logoText}>T</Text></View>
             <Text style={styles.brand}>Trad<Text style={styles.brandAccent}>arr</Text></Text>
           </View>
@@ -217,20 +219,20 @@ export default function PasswordRecoveryScreen({ initialEmail = '', onCancel, on
             </>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </PhoneKeyboardFrame>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.customerBackground },
-  page: { paddingHorizontal: 25, paddingTop: 23, paddingBottom: 60 },
+  page: { width:"100%",alignSelf:"center",paddingHorizontal:25,paddingTop:23,paddingBottom:60 },
   back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 9, alignSelf: 'flex-start', marginBottom: 23 },
-  backText: { color: theme.colors.teal, fontWeight: '800', fontSize: 13 },
+  backText: { color:theme.colors.teal,fontWeight:'800',fontSize:13,flexShrink:1 },
   brandRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 35 },
-  logo: { width: 47, height: 47, borderRadius: 15, backgroundColor: theme.colors.coral, alignItems: 'center', justifyContent: 'center' },
+  logo: { width:47,height:47,flexShrink:0,borderRadius:15, backgroundColor: theme.colors.coral, alignItems: 'center', justifyContent: 'center' },
   logoText: { color: '#FFFFFF', fontSize: 22, fontWeight: '800' },
-  brand: { fontFamily:theme.font.heading, marginLeft: 11, color: theme.colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.8 },
+  brand: { flexShrink:1,minWidth:0,fontFamily:theme.font.heading, marginLeft: 11, color: theme.colors.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.8 },
   brandAccent: { color: theme.colors.coralDark },
   eyebrow: { fontFamily:theme.font.heading, color: theme.colors.coralText, fontSize: 12, letterSpacing: 1.2, fontWeight: '800', marginBottom: 10 },
   title: { fontFamily:theme.font.editorial, color: theme.colors.ink, fontSize: 31, lineHeight: 39, fontWeight: '800', letterSpacing: -0.8 },
@@ -238,8 +240,8 @@ const styles = StyleSheet.create({
   label: { color: theme.colors.ink, fontSize: 13, fontWeight: '700', marginTop: 17, marginBottom: 9 },
   input: { minHeight: 56, borderRadius: 20, borderWidth: 1, borderColor: '#E4DED4', backgroundColor: '#FFFFFF', color: theme.colors.ink, paddingHorizontal: 16, fontSize: 15 },
   longInput: { paddingTop: 13, paddingBottom: 13, minHeight: 105, textAlignVertical: 'top' },
-  primary: { minHeight: 56, backgroundColor: theme.colors.darkTeal, borderRadius: 28, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 11, marginTop: 26, ...theme.shadow },
-  primaryText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  primary: { minHeight: 56, backgroundColor: theme.colors.darkTeal, borderRadius: 28, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap:11,paddingHorizontal:14,paddingVertical:8,marginTop:26, ...theme.shadow },
+  primaryText: { color:'#FFFFFF',fontWeight:'800',fontSize:15,flexShrink:1,textAlign:'center' },
   disabled: { opacity: 0.55 },
   secondary: { alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingHorizontal: 15, marginTop: 8 },
   secondaryText: { color: theme.colors.teal, fontWeight: '800', fontSize: 13 },

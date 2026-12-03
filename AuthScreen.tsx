@@ -1,10 +1,10 @@
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {PhoneKeyboardFrame,usePhoneViewport} from './PhoneLayout';
+import {authLayout} from './lib/phoneLayout.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -32,6 +32,7 @@ const normaliseUkMobile = (value: string) => {
 };
 
 export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (email: string) => void }) {
+  const layout=authLayout(usePhoneViewport());
   const [mode, setMode] = useState<'signin' | 'signup' | 'verify'>('signup');
   const [accountType, setAccountType] = useState<AccountType>('customer');
   const [crewAdultConfirmed,setCrewAdultConfirmed]=useState(false);
@@ -210,14 +211,12 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={styles.safe}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-          <View style={styles.brandRow}>
+      <PhoneKeyboardFrame style={styles.safe}>
+        <ScrollView contentContainerStyle={[styles.page,{paddingHorizontal:layout.padding,maxWidth:layout.maxWidth},
+          layout.tight&&{paddingTop:14,paddingBottom:36}]} keyboardShouldPersistTaps="handled">
+          <View style={[styles.brandRow,layout.tight&&{marginBottom:24}]}>
             <View style={styles.logo}><Text style={styles.logoText}>T</Text></View>
-            <View>
+            <View style={{flexShrink:1,minWidth:0}}>
               <Text style={styles.brand}>Trad<Text style={styles.brandBlue}>arr</Text></Text>
               <Text style={styles.brandCaption}>LOCAL HELP. MADE SIMPLE.</Text>
             </View>
@@ -280,9 +279,9 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
           ) : mode === 'signup' ? (
             <>
               <Text style={styles.segmentLabel}>I'M JOINING AS</Text>
-              <View style={styles.segment}>
+              <View style={[styles.segment,layout.stackRoles&&{flexDirection:"column"}]}>
                 <MotionPressable
-                  style={[styles.segmentButton, accountType === 'customer' && styles.segmentActive]}
+                  style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'customer' && styles.segmentActive]}
                   onPress={() => setAccountType('customer')}
                 >
                   <Text style={[styles.segmentText, accountType === 'customer' && styles.segmentTextActive]}>
@@ -290,7 +289,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                   </Text>
                 </MotionPressable>
                 <MotionPressable
-                  style={[styles.segmentButton, accountType === 'tradesperson' && styles.segmentActive]}
+                  style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'tradesperson' && styles.segmentActive]}
                   onPress={() => setAccountType('tradesperson')}
                 >
                   <Text style={[styles.segmentText, accountType === 'tradesperson' && styles.segmentTextActive]}>
@@ -298,7 +297,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                   </Text>
                 </MotionPressable>
                 <MotionPressable
-                  style={[styles.segmentButton, accountType === 'crew' && styles.segmentActive]}
+                  style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'crew' && styles.segmentActive]}
                   onPress={() => setAccountType('crew')}
                   accessibilityRole="button" accessibilityLabel="Join as Crew helper or apprentice"
                 >
@@ -338,8 +337,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                 </>
               ) : null}
 
-              <View style={styles.twoCol}>
-                <View style={styles.half}>
+              <View style={[styles.twoCol,layout.stackFields&&{flexDirection:"column",gap:0}]}>
+                <View style={[styles.half,layout.stackFields&&{flex:0}]}>
                   <Text style={styles.label}>First name</Text>
                   <TextInput
                     value={firstName}
@@ -350,7 +349,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                     textContentType="givenName"
                   />
                 </View>
-                <View style={styles.half}>
+                <View style={[styles.half,layout.stackFields&&{flex:0}]}>
                   <Text style={styles.label}>Last name</Text>
                   <TextInput
                     value={lastName}
@@ -484,7 +483,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
           ) : null}
           </FadeSlideIn>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </PhoneKeyboardFrame>
     </SafeAreaView>
   );
 }
@@ -493,9 +492,9 @@ const DISPLAY_FONT = theme.font.heading;
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.customerBackground },
-  page: { paddingHorizontal: 25, paddingTop: 27, paddingBottom: 65 },
+  page: { width:"100%",alignSelf:"center",paddingHorizontal:25,paddingTop:27,paddingBottom:65 },
   brandRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 39, gap: 11 },
-  logo: { width: 47, height: 47, borderRadius: 15, backgroundColor: theme.colors.coral, alignItems: 'center', justifyContent: 'center' },
+  logo: { width:47,height:47,flexShrink:0,borderRadius:15, backgroundColor: theme.colors.coral, alignItems: 'center', justifyContent: 'center' },
   logoText: { color: '#FFFFFF', fontSize: 23, fontWeight: '800' },
   brand: { color: theme.colors.ink, fontFamily: theme.font.heading, fontSize: 29, fontWeight: '800', letterSpacing: -1.15 },
   brandBlue: { color: theme.colors.coralDark },
@@ -505,9 +504,9 @@ const styles = StyleSheet.create({
   label: { color: theme.colors.ink, fontSize: 13, fontWeight: '700', marginTop: 15, marginBottom: 8 },
   segmentLabel: { color: theme.colors.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1.1, marginTop: 7, marginBottom: 10 },
   segment: { flexDirection: 'row', backgroundColor: '#EAE7E0', borderRadius: 21, padding: 5, marginBottom: 6 },
-  segmentButton: { flex: 1, minHeight: 49, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  segmentButton: { flex:1,minWidth:0,minHeight:49,paddingHorizontal:3, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   segmentActive: { backgroundColor: theme.colors.darkTeal },
-  segmentText: { color: theme.colors.muted, fontSize: 12, fontWeight: '800' },
+  segmentText: { color: theme.colors.muted, fontSize:12,fontWeight:'800',textAlign:'center',flexShrink:1 },
   crewHint: {fontSize:12,lineHeight:19,color:theme.colors.muted,marginTop:12,marginBottom:3},
   segmentTextActive: { color: '#FFFFFF' },
   tradeRow: { paddingRight: 15, paddingVertical: 2 },
@@ -517,15 +516,15 @@ const styles = StyleSheet.create({
   tradeChipTextActive: { color: theme.colors.teal },
   input: { minHeight: 56, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2DFD7', color: theme.colors.ink, paddingHorizontal: 16, fontSize: 16 },
   passwordInputWrap: { minHeight: 56, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2DFD7', borderRadius: 20 },
-  passwordInput: { flex: 1, minHeight: 54, color: theme.colors.ink, fontSize: 16, paddingHorizontal: 16 },
+  passwordInput: { flex:1,minWidth:0,minHeight:54, color: theme.colors.ink, fontSize: 16, paddingHorizontal: 16 },
   eyeButton: { width: 48, minHeight: 54, alignItems: 'center', justifyContent: 'center' },
   twoCol: { flexDirection: 'row', gap: 12 },
-  half: { flex: 1 },
-  primaryButton: { minHeight: 56, borderRadius: 28, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 13, marginTop: 27, ...theme.shadow },
-  primaryButtonText: { fontFamily: theme.font.heading, color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  half: { flex:1,minWidth:0 },
+  primaryButton: { minHeight: 56, borderRadius: 28, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap:13,paddingHorizontal:14,paddingVertical:8,marginTop:27, ...theme.shadow },
+  primaryButtonText: { fontFamily: theme.font.heading, color: '#FFFFFF', fontSize:16,fontWeight:'800',flexShrink:1,textAlign:'center' },
   disabled: { opacity: 0.5 },
   switchButton: { minHeight: 44, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
-  switchText: { color: theme.colors.teal, fontWeight: '800', fontSize: 14 },
+  switchText: { color: theme.colors.teal, fontWeight:'800',fontSize:14,textAlign:'center' },
   switchTextDisabled: { color: theme.colors.muted },
   forgotPasswordButton: { alignSelf: 'flex-end', minHeight: 44, paddingVertical: 12, paddingLeft: 12 },
   forgotPasswordText: { color: theme.colors.teal, fontSize: 13, fontWeight: '700' },

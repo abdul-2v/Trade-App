@@ -177,3 +177,8 @@ All above are separate from CI syntax, TypeScript and unit checks. See [architec
 - [ ] iPhone notification permission and native Expo push registration work in a native build.
 - [ ] Send test messages and job offers, examine both Expo tickets **and delayed receipts**, and confirm failed devices are deactivated.
 - [ ] Activity > Load older works; unread count remains accurate beyond 100 stored notifications.
+
+### Native phone fit
+- On a signed preview, check a 320-point iPhone layout (where supported by the installed OS), a modern notched iPhone, a 360dp Android phone, and a 480dp Android phone. Check both roles with gesture navigation, plus Android three-button navigation. Repeat with large system text/display size, keyboard opening/closing, and an Android split-window where supported.
+- Verify all six tabs are available with the keyboard dismissed, no controls sit under a cutout or navigation bar, signup/recovery and chat input remain usable with the keyboard up, attachments stay inside the bubble, and every step/CTA in post-a-job can be reached. Tools and Jobs should stay still when everything fits and scroll only when necessary.
+- Portrait remains the app's declared orientation. The automated matrix also uses a short wide window to exercise the layout fallback, not to claim landscape support. The automated checks are not a replacement for a signed preview on physical phones.

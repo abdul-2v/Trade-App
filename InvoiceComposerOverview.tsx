@@ -1,5 +1,6 @@
+import {ModalSafeArea} from './PhoneLayout';
 import React,{useState} from 'react';
-import {Modal,SafeAreaView,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Modal,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {ChevronRight,Clock3,Eye,FileCheck2,Files,X} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
@@ -96,7 +97,7 @@ export default function InvoiceComposerOverview({
   <Text style={s.note}>Tap any section to change it. Saved prices are suggestions, not fixed charges.</Text>
 
   <Modal visible={sheet!==null} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
-   <SafeAreaView style={s.sheet}>
+   <ModalSafeArea style={s.sheet}>
     <View style={s.sheetHeader}>
      <View style={{flex:1}}>
       <Text style={s.sheetEyebrow}>INVOICE SHORTCUTS</Text>
@@ -110,7 +111,7 @@ export default function InvoiceComposerOverview({
      {sheet==='work'?renderWorkLibrary(close):sheet==='setups'?renderInvoiceSetups(close):null}
      <Text style={s.sheetNote}>Changes are copied into your current draft. Nothing is sent to the customer.</Text>
     </ScrollView>
-   </SafeAreaView>
+   </ModalSafeArea>
   </Modal>
  </View>;
 }

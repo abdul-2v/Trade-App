@@ -1,5 +1,6 @@
+import {ModalSafeArea} from './PhoneLayout';
 import React,{useState} from 'react';
-import {Modal,Pressable,SafeAreaView,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {ChevronRight,Clock3,Eye,FileCheck2,Files,X} from 'lucide-react-native';
 
 import {theme} from './theme';
@@ -70,7 +71,7 @@ export default function DocumentComposerOverview({title,description,sections,amo
   </View>
   <Text style={s.note}>{note||'Tap any section to edit. Nothing is sent automatically.'}</Text>
   <Modal visible={shortcut!==null} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
-   <SafeAreaView style={s.sheet}>
+   <ModalSafeArea style={s.sheet}>
     <View style={s.sheetHead}><View style={{flex:1}}><Text style={s.sheetEyebrow}>DOCUMENT SHORTCUTS</Text>
      <Text style={s.sheetTitle}>{shortcut==='work'?'Saved jobs & prices':'Saved document setups'}</Text></View>
      <Pressable onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Close shortcuts">
@@ -80,7 +81,7 @@ export default function DocumentComposerOverview({title,description,sections,amo
      {shortcut==='work'?renderWorkLibrary?.(close):shortcut==='setups'?renderSetups?.(close):null}
      <Text style={s.sheetNote}>Copied information remains fully editable in this document.</Text>
     </ScrollView>
-   </SafeAreaView>
+   </ModalSafeArea>
   </Modal>
  </View>;
 }

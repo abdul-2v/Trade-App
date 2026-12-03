@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
+import {ModalSafeArea,PhoneKeyboardFrame,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
+import {overflowCanScroll} from './lib/phoneLayout.mjs';
 import SwipeNavigation from './SwipeNavigation';
 import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflowScreen';
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
@@ -75,7 +78,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   Share,
   StatusBar,
@@ -482,9 +484,11 @@ export default function App() {
   // A render crash anywhere in the customer, Crew, trader or admin flows
   // should show a recoverable screen, rather than a silent blank view.
   const [restartKey,setRestartKey]=useState(0);
-  return <AppErrorBoundary onRestart={()=>setRestartKey(x=>x+1)}>
-    <TradarrApp key={restartKey}/>
-  </AppErrorBoundary>;
+  return <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+    <AppErrorBoundary onRestart={()=>setRestartKey(x=>x+1)}>
+      <TradarrApp key={restartKey}/>
+    </AppErrorBoundary>
+  </SafeAreaProvider>;
 }
 
 function TradarrApp() {
@@ -898,8 +902,8 @@ function TradarrApp() {
   }
 
   if(authError){
-    return <SafeAreaView style={[styles.safe,{backgroundColor:theme.colors.customerBackground,
-      padding:24,justifyContent:'center',alignItems:'center'}]}>
+    return <SafeAreaView style={[styles.safe,{backgroundColor:theme.colors.customerBackground}]}>
+      <ScrollView style={{flex:1}} contentContainerStyle={{flexGrow:1,padding:24,justifyContent:'center',alignItems:'center'}}>
       <Text style={{fontSize:23,fontWeight:'900',color:theme.colors.ink,textAlign:'center'}}>
         Could not restore your account
       </Text>
@@ -917,6 +921,7 @@ function TradarrApp() {
         style={{padding:15,marginTop:11}}>
         <Text style={{color:theme.colors.teal,fontWeight:'800'}}>Sign out</Text>
       </MotionPressable>:null}
+      </ScrollView>
     </SafeAreaView>;
   }
 
@@ -1454,8 +1459,7 @@ function CustomerNav({
   navigate: (screen: CustomerScreen) => void;
   onTabReselect?:()=>void;
 }) {
-  const {width:tabWidth,fontScale:tabFontScale}=useWindowDimensions();
-  const compactTabs=tabWidth<365||tabFontScale>1.25;
+  const {compactTabs,bar,tab,expandedTab,keyboardShown}=useResponsiveTabs();
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'home' as CustomerScreen },
     { label: 'Explore', Icon: MapIcon, route: 'map' as CustomerScreen },
@@ -1464,16 +1468,17 @@ function CustomerNav({
     { label: 'Inbox', Icon: MessageCircle, route: 'messages' as CustomerScreen },
     { label: 'Account', Icon: UserRound, route: 'customerProfile' as CustomerScreen },
   ];
+  if(keyboardShown)return null;
   return (
-    <View style={styles.premiumTabBar}>
+    <View style={[styles.premiumTabBar,bar]}>
       {items.map(({ label, Icon, route }) => {
         const active = current === route || (current === 'profile' && route === 'map');
         return (
-          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={[styles.premiumTab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded]}
+          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={[styles.premiumTab,tab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded,active&&!compactTabs&&expandedTab]}
             pressScale={0.985} disableFlash
             accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}>
             <Icon size={22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
-            {active&&!compactTabs?<Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.85} style={styles.referenceTabLabel}>{label}</Text>:null}
+            {active&&!compactTabs?<Text numberOfLines={1} style={styles.referenceTabLabel}>{label}</Text>:null}
           </MotionPressable>
         );
       })}
@@ -1484,7 +1489,7 @@ function CustomerNav({
 
 function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>void}){
  const [category,setCategory]=useState('');
- const {width,fontScale}=useWindowDimensions();
+ const {width,fontScale}=usePhoneViewport();
  const compact=width<350||fontScale>1.2;
  const [viewport,setViewport]=useState(0);
  const tight=!compact&&(viewport||650)<700;
@@ -1580,7 +1585,11 @@ function MarketplaceHomeScreen({
   onStartIntent: (trade: TradeCategory, service: string, timing: string) => void;
   onOpenRoute: () => void;
 }) {
-  const {width,fontScale}=useWindowDimensions();
+  const {width,height,fontScale}=usePhoneViewport();
+  const scrollWholeFlow=height<530||width<340||fontScale>1.5;
+  const FlowContents=scrollWholeFlow?ScrollView:View;
+  const FlowOptions=scrollWholeFlow?View:ScrollView;
+  const flowOptionProps=scrollWholeFlow?{}:{style:styles.marketFlowList,showsVerticalScrollIndicator:false};
   const compact=width<350||fontScale>1.25;
   const [customerViewport,setCustomerViewport]=useState(0);
   const tightHome=!compact&&(customerViewport||660)<690;
@@ -1695,12 +1704,13 @@ function MarketplaceHomeScreen({
       </CompactDashboardFrame>
 
       <Modal visible={flowOpen} transparent animationType="slide" onRequestClose={() => setFlowOpen(false)}>
-        <View style={styles.marketFlowRoot}>
+        <ModalSafeArea style={styles.marketFlowRoot}>
           <Pressable style={styles.marketFlowBackdrop} onPress={() => setFlowOpen(false)} />
           <View style={styles.marketFlowSheet}>
+            <FlowContents {...(scrollWholeFlow?{style:{flexGrow:0},keyboardShouldPersistTaps:'handled' as const}:{})}>
             <View style={styles.marketFlowHandle} />
             <View style={styles.marketFlowHeader}>
-              <View>
+              <View style={{flex:1,minWidth:0}}>
                 <Text style={styles.marketFlowStep}>STEP {flowStep} OF 3</Text>
                 <Text style={styles.marketFlowTitle}>
                   {flowStep === 1 ? 'Choose a trade' : flowStep === 2 ? 'What needs doing?' : 'When do you need them?'}
@@ -1717,9 +1727,9 @@ function MarketplaceHomeScreen({
               ))}
             </View>
 
-            <FlowStep key={flowStep} direction={flowDirection}>
+            <FlowStep key={flowStep} direction={flowDirection} style={{minHeight:0,flexShrink:1}}>
             {flowStep === 1 ? (
-              <ScrollView style={styles.marketFlowList} showsVerticalScrollIndicator={false}>
+              <FlowOptions {...flowOptionProps}>
                 {customerCategoryOrder.map(category => {
                   const meta = categories.find(item => item.label === category);
                   return (
@@ -1735,11 +1745,11 @@ function MarketplaceHomeScreen({
                     </MotionPressable>
                   );
                 })}
-              </ScrollView>
+              </FlowOptions>
             ) : null}
 
             {flowStep === 2 && flowTrade ? (
-              <ScrollView style={styles.marketFlowList} showsVerticalScrollIndicator={false}>
+              <FlowOptions {...flowOptionProps}>
                 <MotionPressable style={styles.marketFlowBackLink} onPress={() => {
                   setFlowDirection(-1);setFlowStep(1);
                 }}>
@@ -1752,11 +1762,11 @@ function MarketplaceHomeScreen({
                     <AppIcon icon={{ ios: 'chevron.right', android: 'chevron_right' }} size={16} color="#969C95" />
                   </MotionPressable>
                 ))}
-              </ScrollView>
+              </FlowOptions>
             ) : null}
 
             {flowStep === 3 ? (
-              <View>
+              <FlowOptions {...flowOptionProps}>
                 <MotionPressable style={styles.marketFlowBackLink} onPress={() => {
                   setFlowDirection(-1);setFlowStep(2);
                 }}>
@@ -1792,11 +1802,12 @@ function MarketplaceHomeScreen({
                   <Text style={styles.marketContinueText}>{flowTiming === 'Now' ? 'Find available tradespeople' : flowTiming === 'Flexible' ? 'Post a flexible job request' : 'Show matching tradespeople'}</Text>
                   <AppIcon icon={{ ios: 'arrow.right', android: 'arrow_forward' }} size={17} color={C.white} />
                 </MotionPressable>
-              </View>
+              </FlowOptions>
             ) : null}
             </FlowStep>
+            </FlowContents>
           </View>
-        </View>
+        </ModalSafeArea>
       </Modal>
     </CustomerShell>
   );
@@ -2917,12 +2928,12 @@ function MapScreen({
         animationType="slide"
         onRequestClose={() => setShowFilters(false)}
       >
-        <View style={styles.filterModalRoot}>
+        <ModalSafeArea style={styles.filterModalRoot}>
           <Pressable style={styles.filterModalBackdrop} onPress={() => setShowFilters(false)} />
           <View style={styles.filterSheet}>
             <View style={styles.filterSheetHandle} />
             <View style={styles.filterPanelHeader}>
-              <View>
+              <View style={{flex:1,minWidth:0}}>
                 <Text style={styles.filterPanelTitle}>Filter tradespeople</Text>
                 <Text style={styles.filterPanelSub}>Only show people who fit what you need.</Text>
               </View>
@@ -3060,7 +3071,7 @@ function MapScreen({
               <Text style={styles.filterApplyText}>Show {filtered.length} tradespeople</Text>
             </MotionPressable>
           </View>
-        </View>
+        </ModalSafeArea>
       </Modal>
     </CustomerShell>
   );
@@ -5953,7 +5964,7 @@ function CustomerProfileScreen({
 
       <Modal visible={editMode !== null} animationType="slide" transparent={false}
         onRequestClose={() => setEditMode(null)}>
-        <SafeAreaView style={styles.customerAccountEditorSafe}>
+        <ModalSafeArea style={styles.customerAccountEditorSafe}>
           <StatusBar barStyle="dark-content" />
           <View style={styles.customerAccountEditorHeader}>
             <MotionPressable style={styles.customerAccountEditorBack} onPress={() => setEditMode(null)}
@@ -5963,6 +5974,7 @@ function CustomerProfileScreen({
             <Text style={styles.customerAccountEditorTopTitle}>Account settings</Text>
             <View style={{ width: 44 }} />
           </View>
+          <PhoneKeyboardFrame>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.customerAccountEditorContent}
             keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 
@@ -6137,7 +6149,8 @@ function CustomerProfileScreen({
               </Text>
             </MotionPressable>
           </View>
-        </SafeAreaView>
+          </PhoneKeyboardFrame>
+        </ModalSafeArea>
       </Modal>
     </CustomerShell>
   );
@@ -6157,8 +6170,7 @@ function TradeShell({
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
-  const {width:tabWidth,fontScale:tabFontScale}=useWindowDimensions();
-  const compactTabs=tabWidth<365||tabFontScale>1.25;
+  const {compactTabs,bar,tab,expandedTab,keyboardShown}=useResponsiveTabs();
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'tradeHome' as TradeScreen },
     { label: 'Jobs', Icon: BriefcaseBusiness, route: 'tradeJobs' as TradeScreen },
@@ -6171,7 +6183,7 @@ function TradeShell({
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.proBackground }}>
       <StatusBar barStyle="dark-content" />
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
-      <View style={styles.premiumTabBar}>
+      {!keyboardShown?<View style={[styles.premiumTabBar,bar]}>
         {items.map(({ label, Icon, route }) => {
           const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeNext'].includes(current));
           return (
@@ -6180,7 +6192,7 @@ function TradeShell({
               onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}}
               pressScale={0.985}
               disableFlash
-              style={[styles.premiumTab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded]}
+              style={[styles.premiumTab,tab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded,active&&!compactTabs&&expandedTab]}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
@@ -6190,7 +6202,7 @@ function TradeShell({
             </MotionPressable>
           );
         })}
-      </View>
+      </View>:null}
     </SafeAreaView>
   );
 }
@@ -6247,9 +6259,11 @@ function TradeToolsOrbit({customer=false}:{customer?:boolean}={}){
 
 function CompactDashboardFrame({children,contentStyle,onViewport,backgroundColor=theme.colors.proBackground}:{children:React.ReactNode;contentStyle:any;onViewport?:(height:number)=>void;backgroundColor?:string}){
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
- const overflow=viewport>0&&content>viewport+2;
- return <ScrollView style={{flex:1,backgroundColor}}
+ const device=usePhoneViewport();
+ const overflow=overflowCanScroll(viewport,content,device.pixelRatio,device.compact||device.short||device.fontScale>1.2);
+ return <ScrollView style={{flex:1,minHeight:0,backgroundColor}}
   contentContainerStyle={contentStyle} scrollEnabled={overflow} bounces={false}
+  keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
   showsVerticalScrollIndicator={overflow} onLayout={e=>{const h=e.nativeEvent.layout.height;setViewport(h);onViewport?.(h)}}
   onContentSizeChange={(_,h)=>setContent(h)}>{children}</ScrollView>;
 }
@@ -6304,7 +6318,7 @@ function TradeToolsScreen({navigate,openBusinessSuite,openNext}:{
   ]}
  ];
  const selected=groups.find(group=>group.id===category);
- const {width,height,fontScale}=useWindowDimensions();
+ const {width,height,fontScale}=usePhoneViewport();
  const [toolPage,setToolPage]=useState(0);
  const pageSize=height<700||fontScale>1.2?3:height<790?5:7;
  const pages=Math.max(1,Math.ceil((selected?.tools.length||0)/pageSize));
@@ -6409,7 +6423,7 @@ function TradeHomeScreen({
   const [showPlanning, setShowPlanning] = useState(false);
   const [showHomeMore,setShowHomeMore]=useState(false);
   const [showHomePulse,setShowHomePulse]=useState(false);
-  const {width:homeWidth,fontScale:homeFontScale}=useWindowDimensions();
+  const {width:homeWidth,fontScale:homeFontScale}=usePhoneViewport();
   const [homeViewport,setHomeViewport]=useState(0);
   const [showHomeExtras,setShowHomeExtras]=useState(false);
   const shortHome=homeViewport>0&&homeViewport<630;
@@ -6911,7 +6925,7 @@ function TradeHomeScreen({
 
       </CompactDashboardFrame>
       <Modal visible={showHomeExtras} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowHomeExtras(false)}>
-        <SafeAreaView style={styles.dashboardDetail}>
+        <ModalSafeArea style={styles.dashboardDetail}>
           <View style={styles.dashboardDetailHeader}>
             <Text style={styles.tradeDiscoverTitle}>More</Text>
             <MotionPressable style={styles.dashboardPageButton} onPress={()=>setShowHomeExtras(false)} accessibilityRole="button" accessibilityLabel="Close more tools and settings"><X size={22} color={theme.colors.teal}/></MotionPressable>
@@ -7077,7 +7091,7 @@ function TradeHomeScreen({
         </View>
         </>}
           </ScrollView>
-        </SafeAreaView>
+        </ModalSafeArea>
       </Modal>
     </TradeShell>
   );
@@ -7168,7 +7182,9 @@ function TradeJobsScreen({
   const [marketLoadError,setMarketLoadError]=useState(false);
   const urgentRequest=useRef(0);
   const marketRequest=useRef(0);
-  const {width:jobsWidth,fontScale:jobsFontScale}=useWindowDimensions();
+  const {width:jobsWidth,fontScale:jobsFontScale}=usePhoneViewport();
+  const roomyJobsText=jobsFontScale>1.35||jobsWidth<305;
+  const jobSegmentHeight=roomyJobsText?Math.max(54,Math.round(20*jobsFontScale+18)):46;
   const showMetricIcons=jobsWidth>=350&&jobsFontScale<=1.2;
   const [jobsView, setJobsView] = useState<'offers' | 'active'>(jobsEntry.view);
   const [offerFilter, setOfferFilter] = useState<TradeJobsEntry['filter']>(jobsEntry.filter);
@@ -7925,22 +7941,22 @@ function TradeJobsScreen({
           </View>
         </View>
         <MotionPressable style={styles.restoredJobOpportunity} onPress={()=>navigate('tradePulse')} accessibilityRole="button"><Search size={19} color={theme.colors.white}/><View style={{flex:1,minWidth:0}}><Text style={{color:theme.colors.white,fontWeight:'800',fontSize:15}}>Open opportunities</Text><Text style={{color:'#D3E3E1',fontSize:12,lineHeight:17}}>Browse jobs and express interest</Text></View><ArrowRight color={theme.colors.white} size={18}/></MotionPressable>
-        <View style={[styles.premiumSegment,styles.restoredJobSegment]}>
-          <MotionPressable onPress={() => {setJobsView('offers');setJobPage(0)}} style={styles.premiumSegmentTab}
+        <View style={[styles.premiumSegment,styles.restoredJobSegment,roomyJobsText&&{height:jobSegmentHeight+8}]}>
+          <MotionPressable onPress={() => {setJobsView('offers');setJobPage(0)}} style={[styles.premiumSegmentTab,roomyJobsText&&{height:jobSegmentHeight}]}
             pressScale={0.991} disableFlash
             accessibilityRole="tab" accessibilityLabel="Job offers"
             accessibilityState={{ selected: jobsView === 'offers' }}>
-            <NavPill active={jobsView === 'offers'} background={theme.colors.white}>
+            <NavPill active={jobsView === 'offers'} background={theme.colors.white} height={roomyJobsText?jobSegmentHeight:undefined}>
               <Text style={[styles.premiumSegmentText, jobsView === 'offers' && styles.premiumSegmentTextActive]}>
                 Offers
               </Text>
             </NavPill>
           </MotionPressable>
-          <MotionPressable onPress={() => {setJobsView('active');setJobPage(0)}} style={styles.premiumSegmentTab}
+          <MotionPressable onPress={() => {setJobsView('active');setJobPage(0)}} style={[styles.premiumSegmentTab,roomyJobsText&&{height:jobSegmentHeight}]}
             pressScale={0.991} disableFlash
             accessibilityRole="tab" accessibilityLabel="Active jobs"
             accessibilityState={{ selected: jobsView === 'active' }}>
-            <NavPill active={jobsView === 'active'} background={theme.colors.white}>
+            <NavPill active={jobsView === 'active'} background={theme.colors.white} height={roomyJobsText?jobSegmentHeight:undefined}>
               <Text style={[styles.premiumSegmentText, jobsView === 'active' && styles.premiumSegmentTextActive]}>
                 Active
               </Text>
@@ -7949,7 +7965,7 @@ function TradeJobsScreen({
         </View>
 
         {jobsView==='offers'&&<>
-            <View style={[styles.tradeOfferFilterRow,{marginBottom:8}]}>
+            <View style={[styles.tradeOfferFilterRow,{marginBottom:8},roomyJobsText&&{flexDirection:"column"}]}>
               {([
                 ['all', 'All', offered.length + marketOffered.length],
                 ['urgent', 'Urgent', offered.length],
@@ -7958,7 +7974,7 @@ function TradeJobsScreen({
                 <MotionPressable key={value} onPress={() => { setOfferFilter(value); setFlexibleMode('all'); }}
                   accessibilityRole="tab" accessibilityLabel={title + ' job offers'}
                   accessibilityState={{ selected: offerFilter === value }}
-                  style={[styles.tradeOfferFilter,{minHeight:44}, offerFilter === value && styles.tradeOfferFilterActive]}>
+                  style={[styles.tradeOfferFilter,{minHeight:44},roomyJobsText&&{flex:0,paddingHorizontal:12,paddingVertical:9}, offerFilter === value && styles.tradeOfferFilterActive]}>
                   <Text style={[styles.tradeOfferFilterText, offerFilter === value && styles.tradeOfferFilterTextActive]}>
                     {title} · {value==='all'?(loading||loadingMarket||offersLoadError?'–':count):value==='urgent'?(loading||urgentLoadError?'–':count):(loadingMarket||marketLoadError?'–':count)}
                   </Text>
@@ -7966,7 +7982,7 @@ function TradeJobsScreen({
               ))}
             </View>
 
-          {offerFilter==='flexible'&&<View style={styles.compactJobUtilities}>
+          {offerFilter==='flexible'&&<View style={[styles.compactJobUtilities,roomyJobsText&&{flexDirection:"column"}]}>
             <MotionPressable style={styles.compactJobUtility} accessibilityRole="button" onPress={()=>setShowJobFilters(true)}><SlidersHorizontal size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>{filterName}</Text><ChevronRight size={16} color={theme.colors.teal}/></MotionPressable>
             <MotionPressable style={styles.compactJobUtility} accessibilityRole="button" accessibilityLabel="Publish an On My Way or Street Run journey" onPress={()=>navigate('tradeRoutes')}><Route size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>Publish journey</Text></MotionPressable>
           </View>}
@@ -8034,7 +8050,7 @@ function TradeJobsScreen({
           <MotionPressable accessibilityRole="button" accessibilityLabel="Next job" disabled={currentPage===pageCount-1} onPress={()=>setJobPage(currentPage+1)} style={[styles.dashboardPageButton,currentPage===pageCount-1&&{opacity:.35}]}><ArrowRight size={19} color={theme.colors.teal}/></MotionPressable>
         </View>}
         </ContentSwap>
-        <View style={[styles.compactJobUtilities,styles.restoredJobUtilities]}>
+        <View style={[styles.compactJobUtilities,styles.restoredJobUtilities,roomyJobsText&&{flexDirection:"column"}]}>
           <MotionPressable style={[styles.compactJobUtility,styles.restoredJobUtility]} onPress={()=>setShowJobGuide(v=>!v)} accessibilityRole="button" accessibilityState={{expanded:showJobGuide}} accessibilityLabel="How getting jobs on Tradarr works">
             <CircleHelp size={19} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>Job guide</Text><ChevronRight size={15} color={theme.colors.teal} style={showJobGuide?{transform:[{rotate:'90deg'}]}:undefined}/>
           </MotionPressable>
@@ -8045,7 +8061,7 @@ function TradeJobsScreen({
 
       </CompactDashboardFrame>
       <Modal visible={Boolean(selectedJob)} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setDetailKey(null)}>
-        <SafeAreaView style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>{jobsView==='active'?'Manage job':'Job offer details'}</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job details" onPress={()=>setDetailKey(null)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View>
+        <ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>{jobsView==='active'?'Manage job':'Job offer details'}</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job details" onPress={()=>setDetailKey(null)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View>
         <ScrollView contentContainerStyle={{padding:14,paddingBottom:24}} showsVerticalScrollIndicator={false}>
 {selectedActive.map(job => (
               <View key={job.offerId} style={styles.dispatchTradeActiveCard}>
@@ -8291,10 +8307,10 @@ function TradeJobsScreen({
               </View>
             </View>
           ))}
-        </ScrollView></SafeAreaView>
+        </ScrollView></ModalSafeArea>
       </Modal>
       <Modal visible={showJobGuide} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowJobGuide(false)}>
-        <SafeAreaView style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>How do I get jobs?</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job guide" onPress={()=>setShowJobGuide(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View><ScrollView contentContainerStyle={{padding:14}}>
+        <ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>How do I get jobs?</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job guide" onPress={()=>setShowJobGuide(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View><ScrollView contentContainerStyle={{padding:14}}>
           <View style={styles.tradeHowPanel}>
             {([
               ['1', 'Go online here', 'Your saved work area and radius are used. You can change these on Home.'],
@@ -8310,11 +8326,11 @@ function TradeJobsScreen({
             <Text style={styles.tradeHowExtra}>On My Way matches work to an existing journey. Street Run groups nearby jobs in the same area.</Text>
           </View>
 
-        </ScrollView></SafeAreaView>
+        </ScrollView></ModalSafeArea>
       </Modal>
       <Modal visible={showJobFilters} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowJobFilters(false)}>
-        <SafeAreaView style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>Flexible job types</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job filters" onPress={()=>setShowJobFilters(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View>
-        <View style={{padding:14,gap:8}}><Text style={styles.compactUtilitySub}>{offerFilterDescription}</Text>{([['all','All flexible'],['normal','Bookings'],['route','On My Way'],['street_run','Street Run']] as const).map(([value,label])=><MotionPressable key={value} accessibilityRole="button" accessibilityState={{selected:flexibleMode===value}} onPress={()=>{setFlexibleMode(value);setShowJobFilters(false)}} style={[styles.compactUtilityRow,flexibleMode===value&&{backgroundColor:theme.colors.tealTint}]}><Text style={[styles.compactUtilityTitle,{flex:1}]}>{label}</Text>{flexibleMode===value&&<Check size={19} color={theme.colors.teal}/>}</MotionPressable>)}</View></SafeAreaView>
+        <ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>Flexible job types</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job filters" onPress={()=>setShowJobFilters(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View>
+        <ScrollView contentContainerStyle={{padding:14,gap:8}}><Text style={styles.compactUtilitySub}>{offerFilterDescription}</Text>{([['all','All flexible'],['normal','Bookings'],['route','On My Way'],['street_run','Street Run']] as const).map(([value,label])=><MotionPressable key={value} accessibilityRole="button" accessibilityState={{selected:flexibleMode===value}} onPress={()=>{setFlexibleMode(value);setShowJobFilters(false)}} style={[styles.compactUtilityRow,flexibleMode===value&&{backgroundColor:theme.colors.tealTint}]}><Text style={[styles.compactUtilityTitle,{flex:1}]}>{label}</Text>{flexibleMode===value&&<Check size={19} color={theme.colors.teal}/>}</MotionPressable>)}</ScrollView></ModalSafeArea>
       </Modal>
     </TradeShell>
   );
@@ -9603,7 +9619,7 @@ const styles = StyleSheet.create({
   filterOptionActive: { backgroundColor: theme.colors.darkTeal },
   filterOptionText: { color: C.text, fontSize: 12, fontWeight: '700' },
   filterOptionTextActive: { color: C.white },
-  filterApplyButton: { height: 56, borderRadius: 28, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', marginTop: 22 },
+  filterApplyButton: { minHeight: 56, paddingHorizontal:12,paddingVertical:8, borderRadius: 28, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', marginTop: 22 },
   filterApplyText: { color: C.white, fontSize: 15, fontWeight: '900' },
   mapMock: { flex: 1, minHeight: 420, backgroundColor: '#E9EEF3', position: 'relative' },
   mapCanvas: { ...StyleSheet.absoluteFill, backgroundColor: '#E9EEF3' },
@@ -10906,9 +10922,9 @@ const styles = StyleSheet.create({
   marketTimingSub: { color: C.muted, fontSize: 10, lineHeight: 14, marginTop: 2 },
   marketUrgentMini: { borderRadius: 9, backgroundColor: '#FFE0D4', paddingHorizontal: 7, paddingVertical: 4 },
   marketUrgentMiniText: { color: C.orange, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  marketContinue: { minHeight: 55, borderRadius: 14, backgroundColor: C.orange, marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  marketContinue: { minHeight:55,paddingHorizontal:12,paddingVertical:8, borderRadius: 14, backgroundColor: C.orange, marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   marketContinueDisabled: { opacity: 0.38 },
-  marketContinueText: { color: C.white, fontSize: 13, fontWeight: '900' },
+  marketContinueText: { color:C.white,fontSize:13,fontWeight:'900',flexShrink:1,textAlign:'center' },
 
   tradePageV3: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 118, backgroundColor: '#F7F8FA' },
   proReferenceHeader: { minHeight: 160, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 15, marginBottom: 21 },
@@ -11318,7 +11334,7 @@ const styles = StyleSheet.create({
   tradeToolsRowDesc: { fontSize: 12, lineHeight: 18, color: theme.colors.muted, marginTop: 4 },
   tradeToolsFooter: { fontSize: 11, color: theme.colors.muted, lineHeight: 17, marginTop: 22, marginHorizontal: 3 },
   premiumTabBar: { height: 64, marginHorizontal:12,marginTop:7,marginBottom:6,borderRadius:34,backgroundColor: theme.colors.darkTeal,flexDirection:'row',padding:6,alignItems:'center',gap:2,shadowColor:theme.colors.ink,shadowOffset:{width:0,height:5},shadowOpacity:.15,shadowRadius:10,elevation:5 },
-  premiumTab: { flex:1,minWidth:36,height:50,borderRadius:26,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5 },
+  premiumTab: { flex:1,minWidth:44,height:50,borderRadius:26,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5 },
   referenceTabActive:{backgroundColor:theme.colors.white},
   referenceTabExpanded:{flex:2.12},
   referenceTabLabel:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:12,fontWeight:'700',flexShrink:1},

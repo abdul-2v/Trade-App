@@ -216,8 +216,8 @@ export function ScreenReveal({children,scope='customer',route='',active=true}:
  * keyboard insets, scroll bounds and touch targets don't jump between steps.
  */
 export function FlowStep({
- children,direction=1
-}:React.PropsWithChildren<{direction?:-1|1}>){
+ children,direction=1,style
+}:React.PropsWithChildren<{direction?:-1|1;style?:StyleProp<ViewStyle>}>){
  const reduced=useReducedMotion();
  const progress=useRef(new Animated.Value(reduced?1:0)).current;
  useEffect(()=>{
@@ -228,9 +228,9 @@ export function FlowStep({
   });
   animation.start();return()=>animation.stop();
  },[progress,reduced]);
- return <Animated.View style={{
+ return <Animated.View style={[style,{
   transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*16,0]})}],
- }}>
+ }]}>
   {children}
  </Animated.View>;
 }
@@ -364,8 +364,8 @@ export function MapCardReveal({children,style}:React.PropsWithChildren<{
 }
 
 /** The selection pill eases in instead of snapping on every tab switch. */
-export function NavPill({active,children,background}:
- React.PropsWithChildren<{active:boolean;background:string}>){
+export function NavPill({active,children,background,height}:
+ React.PropsWithChildren<{active:boolean;background:string;height?:number}>){
   const reduced=useReducedMotion();
   const selected=useRef(new Animated.Value(active?(reduced?1:.25):0)).current;
   useEffect(()=>{
@@ -377,7 +377,7 @@ export function NavPill({active,children,background}:
     movement.start();
     return ()=>movement.stop();
   },[active,selected,reduced]);
-  return <Animated.View style={{alignItems:'center',justifyContent:'center',width:'100%',height:44,flexShrink:0}}>
+  return <Animated.View style={[{alignItems:'center',justifyContent:'center',width:'100%',height:44,flexShrink:0},height?{height}:null]}>
    <Animated.View pointerEvents="none" style={{
       position:'absolute',left:0,right:0,top:0,bottom:0,borderRadius:22,
       backgroundColor:background,opacity:selected,

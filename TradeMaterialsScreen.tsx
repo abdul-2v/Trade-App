@@ -1,6 +1,7 @@
+import {ModalSafeArea} from './PhoneLayout';
 import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Modal,Pressable,SafeAreaView,ScrollView,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,Alert,Modal,Pressable,ScrollView,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {ArrowLeft,Bookmark,Check,CheckCheck,ChevronRight,Coins,FileText,Layers,MapPin,Package,Plus,Share2,ShoppingCart,Sparkles,Store,Trash2,Wrench,X} from 'lucide-react-native';
 
 import {supabase} from './lib/supabase';
@@ -203,9 +204,9 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
    <Pressable onPress={()=>remove(selected)} style={s.delete}><Trash2 size={17} color={C.coralDark}/><Text style={s.deleteText}>Delete this list</Text></Pressable>
   </>}
   </ScrollView>}
- <Modal visible={sourceMode!==null||setupOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>{setSourceMode(null);setSetupOpen(false)}}><SafeAreaView style={s.sheet}><View style={s.sheetHeader}><View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>MATERIALS PLANNER</Text><Text style={s.title}>{setupOpen?'Saved setups':sourceMode==='job'?'Choose a job type':'Import from quote'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={()=>{setSourceMode(null);setSetupOpen(false)}} style={s.back}><X size={22} color={C.ink}/></Pressable></View><ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={s.page}>
+ <Modal visible={sourceMode!==null||setupOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>{setSourceMode(null);setSetupOpen(false)}}><ModalSafeArea style={s.sheet}><View style={s.sheetHeader}><View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>MATERIALS PLANNER</Text><Text style={s.title}>{setupOpen?'Saved setups':sourceMode==='job'?'Choose a job type':'Import from quote'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={()=>{setSourceMode(null);setSetupOpen(false)}} style={s.back}><X size={22} color={C.ink}/></Pressable></View><ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={s.page}>
  {setupOpen?<DocumentPresetBar initiallyOpen ownerId={uid} scope="document" documentKind="material-kit" snapshot={materialsSetup} onApply={applyMaterialsSetup}/>:sourceMode==='job'?jobTypes.map(t=><Pressable accessibilityRole="button" key={t.id} style={s.sourceRow} onPress={()=>useStarter(t.id)}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{t.label}</Text><Text style={s.cardSub}>{t.items.length} suggested items · confirm quantities</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>):sourceLoading?<ActivityIndicator color={C.teal}/>:sourceError?<><Text style={s.error}>{sourceError}</Text><Pressable accessibilityRole="button" onPress={()=>void openSource('quote')} style={s.primary}><Text style={s.primaryText}>Retry</Text></Pressable></>:<>{sources.filter(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material')).map(q=><Pressable accessibilityRole="button" key={q.id} style={s.sourceRow} onPress={()=>{setStarterItems(quoteItems(q,makeId));setProject(q.title||'Quote materials');setAddress(q.customer_address||'');setSourceLabel('Quote '+q.quote_no);setSourceMode(null);setNotice('')}}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{q.title}</Text><Text style={s.cardSub}>Quote {q.quote_no} · quantities only</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>)}{!sources.some(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material'))&&<Text style={s.cardSub}>No saved quotes with materials yet. Add material lines to a quote first.</Text>}</>}
- </ScrollView></SafeAreaView></Modal>
+ </ScrollView></ModalSafeArea></Modal>
  </View>;
 }
 const s=StyleSheet.create({

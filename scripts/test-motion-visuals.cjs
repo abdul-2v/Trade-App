@@ -51,7 +51,7 @@ assert.ok(preview.includes('@media(prefers-reduced-motion:reduce)'));
 assert.ok(motion.includes('export function FlowStep('));
 assert.ok(motion.includes('export function FlowProgressSegment('));
 assert.ok(motion.includes('export function ChoiceIndicator('));
-assert.ok(app.includes('<FlowStep key={flowStep} direction={flowDirection}>'));
+assert.ok(app.includes('<FlowStep key={flowStep} direction={flowDirection} style='));
 assert.ok(app.includes('<FlowProgressSegment key={step} active={step <= flowStep}/>'));
 assert.ok(app.includes('<ChoiceIndicator active={flowTiming === timing}'));
 assert.ok(app.includes('setFlowDirection(-1);setFlowStep(1)'));

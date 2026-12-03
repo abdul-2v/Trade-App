@@ -1,6 +1,6 @@
 import {useSwipeActions} from './SwipeNavigation';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,
+import {ActivityIndicator,Alert,AppState,Platform,ScrollView,
  StyleSheet,Text,TextInput,View,Image,Linking} from 'react-native';
 import {ArrowLeft,ArrowUp,Check,CheckCheck,FileText,ImagePlus,MessageCircle,Paperclip,RotateCw,Search,X} from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -17,6 +17,8 @@ import {appendOlderMessages,applyMessageUpdate,coalesceAsyncWork,createConversat
 import {theme} from './theme';
 import {MotionPressable} from './Motion';
 import InboxEmptyMotion from './InboxEmptyMotion';
+import {PhoneKeyboardFrame,usePhoneKeyboard,usePhoneViewport} from './PhoneLayout';
+import {chatAttachmentLayout} from './lib/phoneLayout.mjs';
 
 type Role='customer'|'tradesperson';
 type Inbox={id:string;otherName:string;otherTrade:string;avatar:string|null;
@@ -37,6 +39,11 @@ const messageFields='id,conversation_id,sender_id,body,read_at,created_at,client
 
 export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  onThreadChange,onUnreadCountChange,targetConversationId,onOpenJob,resetRequest=0}:Props){
+ const viewport=usePhoneViewport();
+ const keyboard=usePhoneKeyboard();
+ const fittedImage=chatAttachmentLayout(viewport.width);
+ const crampedKeyboard=keyboard.shown&&(viewport.short||(Platform.OS==='ios'&&viewport.height-keyboard.height<355));
+
  const [uid,setUid]=useState('');
  const [inbox,setInbox]=useState<Inbox[]>([]);
  const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -495,8 +502,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const lastReset=useRef(resetRequest);
  useEffect(()=>{if(lastReset.current===resetRequest)return;lastReset.current=resetRequest;if(selected)requestCloseThread();else setQuery('');},[resetRequest]);
  useSwipeActions(selected?(busy?{}:{back:requestCloseThread}):null,30);
- return <KeyboardAvoidingView style={s.root} behavior={Platform.OS==='ios'?'padding':undefined}
-   keyboardVerticalOffset={Platform.OS==='ios'?20:0}>
+ return <PhoneKeyboardFrame style={s.root}>
   {selected ? <>
     <View style={s.chatHeader}>
       <MotionPressable onPress={requestCloseThread} disabled={busy}
@@ -507,7 +513,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
        <Text style={s.avatarText}>{selected.otherName.trim().split(' ')
          .slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text>
       </View>
-      <View style={{flex:1}}>
+      <View style={{flex:1,minWidth:0}}>
        <Text style={s.chatTitle}>{selected.otherName}</Text>
        <Text style={s.sub}>{selected.otherTrade}</Text>
       </View>
@@ -536,7 +542,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
          {m.attachment_path&&mediaUrls[m.attachment_path]?(
            m.attachment_mime?.startsWith('image/')?
            <Image source={{uri:mediaUrls[m.attachment_path]}}
-             style={{width:220,height:190,borderRadius:13,backgroundColor:'#D7E4DF'}}
+             style={[fittedImage,{borderRadius:13,backgroundColor:'#D7E4DF'}]}
              resizeMode="contain" accessibilityLabel="Photo attachment" />:
            <MotionPressable onPress={()=>{void Linking.openURL(mediaUrls[m.attachment_path!])
             .catch(()=>Alert.alert('Unable to open document','The attachment link expired. Refresh the conversation to retry.'))}}
@@ -557,11 +563,11 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
         <Text style={s.sub}>Messages are visible only to you and this person.</Text></View>}
     </ScrollView>
     {otherTyping?<Text style={s.typing}>Typing…</Text>:null}
-    <ScrollView horizontal style={s.quickScroller} contentContainerStyle={s.quickRow}
+    {!crampedKeyboard?<ScrollView horizontal style={[s.quickScroller,{maxHeight:Math.ceil(45+Math.max(0,viewport.fontScale-1)*21)}]} contentContainerStyle={s.quickRow}
       showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
      {quick.map(t=><MotionPressable key={t} disabled={busy} onPress={()=>publishDraft(t)}
       style={s.quickChip}><Text style={s.quickText} numberOfLines={1}>{t}</Text></MotionPressable>)}
-    </ScrollView>
+    </ScrollView>:null}
     {photo?<View style={{paddingHorizontal:12,paddingVertical:9,
       backgroundColor:'#FFFFFF',flexDirection:'row',alignItems:'center',gap:12}}>
       <Image source={{uri:photo.uri}} style={{height:62,width:72,borderRadius:11}} resizeMode="cover"/>
@@ -588,12 +594,12 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
     <View style={s.composer}>
      <MotionPressable onPress={()=>{void pickPhoto()}} disabled={busy}
       accessibilityRole="button" accessibilityLabel="Attach a photo"
-      style={{height:44,width:39,alignItems:'center',justifyContent:'center'}}>
+      style={s.attachButton}>
        <ImagePlus size={22} color={theme.colors.teal}/>
      </MotionPressable>
      <MotionPressable onPress={()=>{void pickDocument()}} disabled={busy}
       accessibilityRole="button" accessibilityLabel="Attach a PDF or Word document"
-      style={{height:44,width:34,alignItems:'center',justifyContent:'center'}}>
+      style={s.attachButton}>
       <Paperclip size={20} color={theme.colors.teal}/>
      </MotionPressable>
      <TextInput value={draft} multiline maxLength={4000} editable={!busy}
@@ -606,7 +612,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       {busy?<ActivityIndicator size="small" color="#FFFFFF"/>:<ArrowUp color="#FFFFFF" size={20}/>}
      </MotionPressable>
     </View>
-    <Text style={s.privacy}>Sent messages cannot be edited. Double tick means read.</Text>
+    {!crampedKeyboard?<Text style={s.privacy}>Sent messages cannot be edited. Double tick means read.</Text>:null}
   </>:<>
     {!embedded?<View style={s.head}>
      <View style={{flex:1}}><Text style={s.title}>Messages</Text>
@@ -652,7 +658,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       </View>:null}
      </ScrollView>}
   </>}
- </KeyboardAvoidingView>;
+ </PhoneKeyboardFrame>;
 }
 const s=StyleSheet.create({
  root:{flex:1,backgroundColor:theme.colors.customerBackground},
@@ -670,7 +676,7 @@ const s=StyleSheet.create({
  unread:{borderRadius:15,minWidth:23,minHeight:23,backgroundColor:theme.colors.teal,alignItems:'center',
   justifyContent:'center',paddingHorizontal:5},
  unreadText:{color:'#FFFFFF',fontWeight:'900',fontSize:10},
- chatHeader:{flexDirection:'row',alignItems:'center',gap:10,minHeight:69,paddingHorizontal:13,
+ chatHeader:{flexDirection:'row',alignItems:'center',gap:10,minHeight:69,paddingHorizontal:13,paddingVertical:6,
   backgroundColor:'#FFFFFF',borderBottomWidth:1,borderBottomColor:'#E9EDE8'},
  back:{width:39,height:39,borderRadius:20,alignItems:'center',justifyContent:'center',
   backgroundColor:'#F2F4F0'},
@@ -685,7 +691,8 @@ const s=StyleSheet.create({
  time:{fontSize:10,color:theme.colors.muted},
  composer:{flexDirection:'row',padding:12,paddingBottom:7,alignItems:'flex-end',gap:8,
   backgroundColor:'#FFFFFF',borderTopWidth:1,borderTopColor:'#E6EBE7'},
- input:{flex:1,maxHeight:115,minHeight:44,borderRadius:20,backgroundColor:'#F4F7F5',
+ attachButton:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+ input:{flex:1,minWidth:0,maxHeight:115,minHeight:44,borderRadius:20,backgroundColor:'#F4F7F5',
   paddingHorizontal:15,paddingTop:11,paddingBottom:10,color:theme.colors.ink,fontSize:14},
  send:{width:44,height:44,borderRadius:22,backgroundColor:theme.colors.darkTeal,justifyContent:'center',alignItems:'center'},
  typing:{color:theme.colors.teal,fontSize:11,paddingHorizontal:18,paddingVertical:5},

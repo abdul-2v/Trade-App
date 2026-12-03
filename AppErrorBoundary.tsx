@@ -1,5 +1,6 @@
 import React from 'react';
-import {Platform,SafeAreaView,StyleSheet,Text,View} from 'react-native';
+import {Platform,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {AlertTriangle,RefreshCw} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
@@ -30,6 +31,7 @@ export default class AppErrorBoundary extends React.Component<Props,State>{
  render(){
    if(!this.state.failed)return this.props.children;
    return <SafeAreaView style={s.root}>
+    <ScrollView style={{flex:1}} contentContainerStyle={s.content}>
      <View style={s.card} accessible accessibilityRole="alert">
        <View style={s.icon}><AlertTriangle color={C.coralDark} size={30}/></View>
        <Text style={s.heading}>This screen couldn't load</Text>
@@ -47,12 +49,13 @@ export default class AppErrorBoundary extends React.Component<Props,State>{
          Help & Support in your account after restarting.
        </Text>
      </View>
+    </ScrollView>
    </SafeAreaView>;
  }
 }
 const s=StyleSheet.create({
- root:{flex:1,justifyContent:'center',backgroundColor:C.customerBackground,
-    paddingHorizontal:22,paddingVertical:32},
+ root:{flex:1,backgroundColor:C.customerBackground},
+ content:{flexGrow:1,justifyContent:'center',paddingHorizontal:22,paddingVertical:32},
  card:{paddingHorizontal:25,paddingVertical:30,borderRadius:28,backgroundColor:'#FFFFFF',
   borderColor:'#E3EBE8',borderWidth:1,alignItems:'center',...theme.shadow},
  icon:{width:68,height:68,borderRadius:23,backgroundColor:C.coralTint,
