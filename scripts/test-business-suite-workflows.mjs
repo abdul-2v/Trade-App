@@ -164,3 +164,16 @@ assert.deepEqual(radarMatches(offers,prefs).map(x=>x.id),['zero','further','unkn
 assert.deepEqual(radarMatches(offers,{...prefs,allowUnknownDistance:false,miles:10}).map(x=>x.id),['zero']);
 assert.deepEqual(radarMatches(offers,{...prefs,minimum:80}).map(x=>x.id),['further']);
 console.log('PASS Radar distinctions between zero/unknown, known price filtering, sort and bounded decimal preferences');
+const {GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage}=await import('../lib/businessSuiteWorkflows.mjs');
+const example=GROWTH_EXAMPLES[0];
+assert.deepEqual(validateGrowthTemplate(example),example);
+assert.equal(renderGrowthMessage(example.body,{customer:'Alex',job:'bathroom quote',business:'Example Trades'}).ready,true);
+assert.match(renderGrowthMessage(example.body,{customer:'Alex',job:'bathroom quote',business:'Example Trades'}).text,/Hi Alex.*bathroom quote.*Example Trades/);
+assert.deepEqual(renderGrowthMessage(example.body,{customer:'Alex'}).missing,['job','business']);
+assert.equal(renderGrowthMessage('Hello, {{unsupported}}',{}).ready,false);
+assert.equal(renderGrowthMessage('Hello, {{customer',{}).ready,false);
+assert.deepEqual(renderGrowthMessage('Legacy template without placeholders',{}),
+ {text:'Legacy template without placeholders',missing:[],ready:true});
+assert.throws(()=>validateGrowthTemplate({...example,title:'T'}),/between 2 and 100/);
+assert.doesNotMatch(GROWTH_EXAMPLES.find(x=>x.category==='review').body,/if you were happy/i);
+console.log('PASS reusable Growth templates, exact personalised preview, missing/malformed fields and legacy plain text');

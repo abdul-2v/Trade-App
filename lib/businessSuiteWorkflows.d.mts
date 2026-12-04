@@ -60,3 +60,7 @@ type RadarItem={kind:'standard'|'urgent';distance:number|null;value:number|null;
 export function radarMatches<T extends RadarItem>(items:T[],filters:{
  kind:'all'|'standard'|'urgent';miles:number;minimum:number;trade:string;allowUnknownDistance:boolean;sort:'newest'|'nearest';
 }):T[];
+export type GrowthCategory='follow_up'|'review'|'general';
+export const GROWTH_EXAMPLES:{category:GrowthCategory;title:string;body:string}[];
+export function validateGrowthTemplate(input:{category:GrowthCategory;title:string;body:string}):{category:GrowthCategory;title:string;body:string};
+export function renderGrowthMessage(body:unknown,context:Partial<Record<'customer'|'job'|'business',string>>):{text:string;missing:string[];ready:boolean};

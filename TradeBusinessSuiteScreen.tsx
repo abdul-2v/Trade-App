@@ -1,16 +1,12 @@
-import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import {File} from 'expo-file-system';
-import {
- ArrowLeft,ArrowRight,BriefcaseBusiness,CalendarClock,Check,ChevronRight,
- ClipboardCheck,FileText,FolderLock,Lightbulb,MapPin,Plus,RefreshCw,
- Share2,ShieldCheck,Sparkles,Trash2,TrendingUp,Users,Wallet
-} from 'lucide-react-native';
+import {ArrowLeft,BriefcaseBusiness,Check,ChevronRight,ClipboardCheck,Lightbulb,RefreshCw,ShieldCheck,Trash2} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
@@ -57,7 +53,7 @@ const definitions:Record<BusinessFeature,string[]>={
  bookingProfile:['tradesperson_profiles','trade_suite_booking_profile'],
  documentVault:['trade_suite_documents'],
  insights:['trade_quotes','trade_invoices','trade_job_costs','jobs','urgent_requests','trade_customers'],
- growthKit:['trade_suite_templates','trade_customers']
+ growthKit:['trade_suite_templates','trade_customers','tradesperson_profiles']
 };
 const ownerField:Record<string,string>={
  job_offers:'tradesperson_id',urgent_request_offers:'tradesperson_id',
@@ -72,7 +68,6 @@ const ownerField:Record<string,string>={
 };
 const pound=(v:any)=>'£'+(Number(v)||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const shortDate=(x:any)=>x?new Date(String(x)).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
-const time=(x:any)=>x?new Date(String(x)).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
 const num=(x:any)=>Number.isFinite(Number(x))?Number(x):0;
 const sum=(rows:R[],key:string)=>rows.reduce((n,r)=>n+num(r[key]),0);
 const err=(x:any)=>x?.message||String(x||'Please try again');
@@ -170,10 +165,14 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [templateType,setTemplateType]=useState<'follow_up'|'review'|'general'>('follow_up');
  const [templateTitle,setTemplateTitle]=useState('');
  const [templateBody,setTemplateBody]=useState('');
+ const [growthOwner,setGrowthOwner]=useState(''),[growthView,setGrowthView]=useState<'compose'|'library'|'preview'>('compose');
+ const [growthCustomer,setGrowthCustomer]=useState(''),[growthJob,setGrowthJob]=useState(''),[growthBusiness,setGrowthBusiness]=useState('');
+ const [growthPermission,setGrowthPermission]=useState(false);
+ const growthSharing=useRef(createSingleFlight());
  const [radarItems,setRadarItems]=useState<RadarOffer[]>([]);
 
  const list=(name:string)=>rows[name]||[];
- const showTools=!loading&&(!problem||Object.keys(rows).length>0||(['quoteStudio','repeatEngine','bookingProfile'].includes(feature)&&!!uid));
+ const showTools=!loading&&(!problem||Object.keys(rows).length>0||(['quoteStudio','repeatEngine','bookingProfile','growthKit'].includes(feature)&&!!uid));
  const refresh=useCallback(async()=>{
   const current=requests.current.start();
   setRefreshing(true);
@@ -191,6 +190,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   const result=await withRequestDeadline(()=>Promise.all(names.map(async table=>{
    const columns=feature==='bookingProfile'&&table==='tradesperson_profiles'?
     'user_id,business_name,display_name,primary_trade,public_phone':
+    feature==='growthKit'&&table==='tradesperson_profiles'?'user_id,business_name,display_name':
     feature==='radar'&&table==='job_offers'?'id,job_id,status,distance_miles,quoted_price,route_price,offered_at':
     feature==='radar'&&table==='urgent_request_offers'?'id,request_id,status,distance_miles,offered_at':'*';
    let req=supabase.from(table).select(columns).limit(250);
@@ -277,7 +277,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   }
   setRows(next);setProblem('');setLoading(false);
   } catch(e) {
-  if(current()&&['quoteStudio','repeatEngine','bookingProfile'].includes(feature)&&!dataOwner.current){
+  if(current()&&['quoteStudio','repeatEngine','bookingProfile','growthKit'].includes(feature)&&!dataOwner.current){
    const session=await withRequestDeadline(()=>supabase.auth.getSession(),2000,'Sign in to restore your draft.').catch(()=>null);
    const id=session?.data.session?.user.id;
    if(id&&current()){dataOwner.current=id;setUid(id);}
@@ -303,10 +303,6 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    matches:row=>!!row&&row.id===id&&row.tradesperson_id===uid&&Object.entries(changes).every(([field,value])=>row[field]===value),
   });
   if(dataOwner.current===uid)setRows(old=>({...old,[table]:(old[table]||[]).map(row=>row.id===id?saved:row)}));
- };
- const create=async(table:string,values:R)=>{
-  const {data,error}=await supabase.from(table).insert({tradesperson_id:uid,...values}).select('id').single();
-  if(error||!data)throw new Error(error?.message||'Could not save.');
  };
  const confirmDelete=(title:string,action:()=>Promise<void>)=>{
   Alert.alert(title,'This cannot be undone.',[
@@ -607,13 +603,39 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   const {error}=await supabase.from(table).delete().eq('id',id).eq('tradesperson_id',uid);
   if(error)throw error;
  };
+ const growthProfile=list('tradesperson_profiles')[0];
+ const growthPreview=renderGrowthMessage(templateBody,{customer:growthCustomer,job:growthJob,
+  business:growthBusiness||growthProfile?.business_name||growthProfile?.display_name||''});
+ useEffect(()=>{
+  if(!uid||feature!=='growthKit'||uid===growthOwner)return;
+  const draft=readLocalToolDraft(localStorage,uid,'growth');
+  const category=draft?.category;
+  setTemplateType(category==='review'||category==='general'?category:'follow_up');
+  setTemplateTitle(draft?.title||'');setTemplateBody(draft?.body||'');
+  setGrowthCustomer('');setGrowthJob('');setGrowthBusiness('');setGrowthPermission(false);setGrowthOwner(uid);
+ },[uid,feature,growthOwner]);
+ useEffect(()=>{
+  if(uid&&uid===growthOwner&&feature==='growthKit')saveLocalToolDraft(localStorage,uid,'growth',
+   {category:templateType,title:templateTitle,body:templateBody});
+ },[uid,feature,growthOwner,templateType,templateTitle,templateBody]);
+ const loadGrowthTemplate=(draft:{category:typeof templateType;title:string;body:string})=>{
+  setTemplateType(draft.category);setTemplateTitle(draft.title);setTemplateBody(draft.body);
+  setGrowthPermission(false);setWorkflowError('');setGrowthView('compose');
+ };
  const templateSave=()=>void run(async()=>{
-  if(templateTitle.trim().length<2||templateBody.trim().length<5)
-   throw new Error('Enter a template title and message.');
-  await create('trade_suite_templates',{category:templateType,
-   title:templateTitle.trim(),body:templateBody.trim()});
-  setTemplateTitle('');setTemplateBody('');
+  const draft=validateGrowthTemplate({category:templateType,title:templateTitle,body:templateBody});
+  await createWorkflowRow('trade_suite_templates',draft);setGrowthView('library');
  });
+ const shareGrowth=async()=>{
+  const release=growthSharing.current.start();
+  if(!release)return;
+  setWorkflowError('');
+  try{
+   if(!growthPreview.ready||!growthPermission)throw Error('Fill in the preview and confirm this person can be contacted.');
+   await shareText(templateTitle.trim()||'Customer message draft',growthPreview.text);
+  }catch(e){setWorkflowError(err(e));}
+  finally{release();}
+ };
  const insightsContent=()=>{
   const upcoming=appointments.filter(a=>a.status==='scheduled'&&Date.parse(a.starts_at)>Date.now()).length;
   const cards:Array<{label:string;detail:string;route:string}>=[];
@@ -636,7 +658,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   </View>
   <ScrollView automaticallyAdjustKeyboardInsets style={{flex:1}} contentContainerStyle={sx.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
    {loading?<ActivityIndicator size="large" color={C.teal}/>:null}
-   {workflowError&&!['quoteStudio','commandCentre','repeatEngine','documentVault','crewOps','bookingProfile'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
+   {workflowError&&!['quoteStudio','commandCentre','repeatEngine','documentVault','crewOps','bookingProfile','growthKit'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
    {problem?<Card><Text style={sx.warning} accessibilityRole="alert">{problem}</Text><Btn label="Try again" secondary onPress={()=>void refresh()}/></Card>:null}
    {showTools&&feature==='radar'?<>
     <View style={sx.bookingPreview}>
@@ -1019,41 +1041,55 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
     </Card>
    </>:null}
    {showTools&&feature==='growthKit'?<>
-    <Card><Text style={sx.heading}>Communication templates</Text>
-     <Text style={sx.muted}>Save messages for follow-ups, reviews and general customer care. Tradarr never sends them automatically from this tool.</Text>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>CUSTOMER COMMUNICATIONS</Text>
+     <Text style={sx.bookingPreviewName}>Write once, personalise each time</Text>
+     <Text style={sx.bookingPreviewBody}>Save a reusable message, fill in this customer’s details and review the finished text before sharing it yourself.</Text>
+    </View>
+    <View style={sx.wrap}>{([['compose','Write'],['library','Saved templates'],['preview','Personalise & preview']] as const).map(([key,label])=>
+     <Pill key={key} label={label} active={growthView===key} onPress={()=>{setGrowthPermission(false);setWorkflowError('');setGrowthView(key);}}/>)}</View>
+    {growthView==='compose'?<Card>
+     <Text style={sx.heading}>Build the reusable version</Text>
+     <View style={sx.wrap}>{GROWTH_EXAMPLES.map(item=><Pill key={item.title}
+      label={item.title} active={templateTitle===item.title} onPress={()=>loadGrowthTemplate(item)}/>)}</View>
      <Text style={sx.label}>Template type</Text>
      <View style={sx.wrap}>{(['follow_up','review','general'] as const).map(x=>
       <Pill key={x} label={x==='follow_up'?'Follow-up':x==='review'?'Review request':'General'}
-       active={templateType===x} onPress={()=>setTemplateType(x)}/>)}</View>
+       active={templateType===x} onPress={()=>{setTemplateType(x);setGrowthPermission(false);}}/>)}</View>
      <Input label="Template name" value={templateTitle} onChange={setTemplateTitle} placeholder="Quote follow-up"/>
-     <Input label="Message text" value={templateBody} onChange={setTemplateBody} multiline
-      placeholder="Hello, just following up about the quotation..."/>
-     <Btn label="Save message template" onPress={templateSave} disabled={busy}/>
-    </Card>
-    <Card>
-      <Text style={sx.heading}>Start with an editable example</Text>
-      <Text style={sx.muted}>Choose a draft, personalise the wording and save it. Nothing is sent automatically.</Text>
-      <View style={sx.wrap}>
-        {[
-          {title:'Quote follow-up',type:'follow_up' as const,
-           body:'Hello, just checking whether you had any questions about the quotation I sent. Please let me know if I can clarify anything.'},
-          {title:'Thank you after a job',type:'general' as const,
-           body:'Thank you for choosing us. If there is anything you need help with following the work, please get in touch.'},
-          {title:'Review invitation',type:'review' as const,
-           body:'Thank you for your custom. If you were happy with the completed work, we would appreciate an honest review of your experience.'}
-        ].map(item=><Pill key={item.title} label={item.title} active={templateTitle===item.title}
-          onPress={()=>{setTemplateTitle(item.title);setTemplateType(item.type);setTemplateBody(item.body);}}/>)}
-      </View>
-    </Card>
-    <Text style={sx.heading}>Saved message templates</Text>
-    {list('trade_suite_templates').filter(t=>t.category!=='quote').map(t=><Card key={t.id}>
-     <Text style={sx.cardTitle}>{t.title}</Text><Text style={sx.muted}>{t.category.replace('_',' ')}</Text>
-     <Text style={sx.smallBody}>{t.body}</Text>
-     <Btn label="Copy / share draft" secondary onPress={()=>void shareText(t.title,t.body)}/>
-     <Btn label="Delete template" secondary onPress={()=>confirmDelete('Delete template?',()=>changeDelete('trade_suite_templates',t.id))}/>
-    </Card>)}
-    {!list('trade_suite_templates').some(x=>x.category!=='quote')?<Empty>No saved growth templates yet.</Empty>:null}
-    <Text style={sx.warning}>Review invitations and promotional follow-ups can count as marketing. Check UK GDPR and PECR before contacting people. No bulk messages are sent by Tradarr.</Text>
+     <Input label="Message text" value={templateBody} onChange={v=>{setTemplateBody(v);setGrowthPermission(false);}} multiline
+      placeholder="Hi {{customer}}, thanks for discussing {{job}}…"/>
+     <Text style={sx.muted}>Add optional fields where you want them filled: {'{{customer}}'}, {'{{job}}'} or {'{{business}}'}.</Text>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <Btn label="Personalise this message" onPress={()=>{setGrowthPermission(false);setGrowthView('preview');}}/>
+     <Btn label="Save message template" secondary onPress={templateSave} disabled={busy}/>
+    </Card>:null}
+    {growthView==='library'?<>
+     {list('trade_suite_templates').filter(t=>t.category!=='quote').map(t=><Card key={t.id}>
+      <Text style={sx.cardTitle}>{t.title}</Text><Text style={sx.muted}>{String(t.category).replace('_',' ')}</Text>
+      <Text style={sx.smallBody} numberOfLines={4}>{t.body}</Text>
+      <Btn label="Load template" onPress={()=>loadGrowthTemplate({category:t.category,title:t.title,body:t.body})}/>
+      <Btn label="Delete template" secondary onPress={()=>confirmDelete('Delete template?',()=>changeDelete('trade_suite_templates',t.id))}/>
+     </Card>)}
+     {!list('trade_suite_templates').some(t=>t.category!=='quote')?<Empty>No saved growth templates yet.</Empty>:null}
+    </>:null}
+    {growthView==='preview'?<Card>
+     <Text style={sx.heading}>Review one customer message</Text>
+     <Input label="Customer name for this message" value={growthCustomer} onChange={v=>{setGrowthPermission(false);setGrowthCustomer(v);}}/>
+     <View style={sx.wrap}>{customers.slice(0,8).map(c=><Pill key={c.id} label={c.name} active={growthCustomer===c.name}
+      onPress={()=>{setGrowthPermission(false);setGrowthCustomer(c.name);}}/>)}</View>
+     <Input label="Job or quote for this message" value={growthJob} onChange={v=>{setGrowthPermission(false);setGrowthJob(v);}}/>
+     <Input label="Business sign-off" value={growthBusiness} onChange={v=>{setGrowthPermission(false);setGrowthBusiness(v);}}
+      placeholder={growthProfile?.business_name||growthProfile?.display_name||'Your business name'}/>
+     <View style={sx.summary}><Text style={sx.smallBody} selectable>{growthPreview.text||'Write your message first.'}</Text></View>
+     {growthPreview.missing.length?<Text style={sx.warning}>Fill in these fields or remove them from the template: {growthPreview.missing.join(', ')}.</Text>:null}
+     <Pill label={growthPermission?'Contact permission confirmed':'I am allowed to contact this customer'}
+      active={growthPermission} onPress={()=>setGrowthPermission(v=>!v)}/>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <Btn label="Copy or share finished message" disabled={!growthPreview.ready||!growthPermission} onPress={()=>void shareGrowth()}/>
+     <Text style={sx.muted}>Customer and job details entered here are not saved into the reusable template. Tradarr doesn’t send or schedule messages from this screen.</Text>
+    </Card>:null}
+    <Text style={sx.warning}>Review invitations and promotional follow-ups may count as marketing. Check permission and honour opt-outs.</Text>
    </>:null}
    <View style={sx.footer}><ShieldCheck color={C.teal} size={19}/>
     <Text style={[sx.muted,{flex:1}]}>Your business records stay private to your signed-in tradesperson account. No subscription restrictions have been added.</Text>
