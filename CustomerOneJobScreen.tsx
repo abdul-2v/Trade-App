@@ -4,7 +4,9 @@ import {ArrowLeft,ArrowDown,ArrowUp,BriefcaseBusiness,Check,ChevronRight,Clipboa
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {oneJobTrades,oneJobTemplates,oneJobStatuses,oneJobIssue,moveOneJobStage,stageDateLabel,type OneJobProject,type OneJobDraft,type OneJobStage} from './lib/customerOneJob';
+import {makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
+import {oneJobTrades,oneJobTemplates,oneJobStatuses,oneJobIssue,sameOneJobFields,moveOneJobStage,stageDateLabel,type OneJobProject,type OneJobDraft,type OneJobStage} from './lib/customerOneJob';
 
 const C=theme.colors;
 const projectFields='id,customer_id,title,address,brief,stages,updated_at';
@@ -12,6 +14,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const emptyDraft=():OneJobDraft=>({title:'',address:'',brief:'',stages:[]});
 const toDraft=(p:OneJobProject):OneJobDraft=>({title:p.title,address:p.address||'',brief:p.brief||'',stages:p.stages});
 const stageOrder=Object.entries(oneJobStatuses) as Array<[OneJobStage['status'],string]>;
+const deadline=<T,>(work:()=>PromiseLike<T>)=>withRequestDeadline(work,12000,'Could not confirm the project request.');
 type LeaveGuard=React.RefObject<((leave:()=>void)=>void)|null>;
 
 function Field({label,value,onChange,placeholder,multiline,maxLength,editable}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;multiline?:boolean;maxLength:number;editable:boolean}){
@@ -25,7 +28,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
  const [loadError,setLoadError]=useState(''),[saveError,setSaveError]=useState('');
  const [reloadKey,setReloadKey]=useState(0);
  const [projects,setProjects]=useState<OneJobProject[]>([]),[selectedId,setSelectedId]=useState<string|null>(null);
- const [editor,setEditor]=useState<{base:OneJobProject|null;draft:OneJobDraft}|null>(null);
+ const [editor,setEditor]=useState<{id:string;base:OneJobProject|null;draft:OneJobDraft}|null>(null);
  const [dirty,setDirty]=useState(false);
  const [activeStage,setActiveStage]=useState<string|null>(null);
  const busy=useRef(false);
@@ -37,15 +40,15 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
   async function load(){
    setLoadError('');
    try{
-    const {data:a,error:authError}=await supabase.auth.getUser();
+    const {data:a,error:authError}=await deadline(()=>supabase.auth.getUser());
     if(!active)return;
     if(!a.user){
      setUid('');setProjects([]);setSelectedId(null);
      setLoadError(authError&&authError.name!=='AuthSessionMissingError'?'Could not confirm your account. Check your connection.':'Sign in to view your private projects.');
      return;
     }
-    const {data,error}=await supabase.from('customer_onejob_projects').select(projectFields).eq('customer_id',a.user.id)
-     .order('updated_at',{ascending:false}).limit(100);
+    const {data,error}=await deadline(()=>supabase.from('customer_onejob_projects').select(projectFields).eq('customer_id',a.user!.id)
+     .order('updated_at',{ascending:false}).limit(100));
     if(!active)return;
     if(error)throw error;
     setUid(a.user.id);
@@ -72,7 +75,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
  const closeEditor=()=>{setEditor(null);setActiveStage(null);setDirty(false);setSaveError('');};
  const openEditor=(base:OneJobProject|null,stageId:string|null=null)=>{
   if(busy.current)return;
-  setEditor({base,draft:base?toDraft(base):emptyDraft()});setDirty(false);setSaveError('');setActiveStage(stageId);
+  setEditor({id:base?.id??makeClientWriteId(),base,draft:base?toDraft(base):emptyDraft()});setDirty(false);setSaveError('');setActiveStage(stageId);
  };
  const back=()=>editor?requestLeave(closeEditor):selected?requestLeave(()=>{setSelectedId(null);setSaveError('');}):requestLeave(goBack);
  const patch=(update:(d:OneJobDraft)=>OneJobDraft)=>{
@@ -101,21 +104,30 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
  ]);
  const save=async()=>{
   if(!editor||!uid||busy.current||loading)return;
-  const {base,draft:next}=editor;
+  const {id,base,draft:next}=editor;
   const issue=oneJobIssue(next);
   if(issue){setSaveError(issue);return;}
   const fields={title:next.title.trim(),address:next.address.trim()||null,brief:next.brief.trim()||null,
    stages:next.stages.map(x=>({...x,task:x.task.trim(),note:x.note?.trim()||undefined,targetDate:x.targetDate?.trim()||undefined}))};
   busy.current=true;setSaving(true);setSaveError('');
   try{
-   const table=supabase.from('customer_onejob_projects');
-   const result=await (base
-    ?table.update({...fields,updated_at:new Date(Math.max(Date.now(),Date.parse(base.updated_at)+1)).toISOString()})
-      .eq('id',base.id).eq('customer_id',uid).eq('updated_at',base.updated_at).select(projectFields).maybeSingle()
-    :table.insert({...fields,customer_id:uid}).select(projectFields).single());
-   if(result.error)throw result.error;
-   if(!result.data){setSaveError('This project changed or was removed on another device. Your edits are still here. Copy anything you want to keep before loading the latest version.');return;}
-   const saved=result.data as OneJobProject;
+   const matches=(row:OneJobProject|null)=>Boolean(row&&row.id===id&&row.customer_id===uid&&sameOneJobFields(row,fields));
+   const table=()=>supabase.from('customer_onejob_projects');
+   const result=await deadline(()=>base
+    ?table().update({...fields,updated_at:new Date(Math.max(Date.now(),Date.parse(base.updated_at)+1)).toISOString()})
+      .eq('id',id).eq('customer_id',uid).eq('updated_at',base.updated_at).select(projectFields).maybeSingle()
+    :table().insert({...fields,id,customer_id:uid}).select(projectFields).single()).catch(()=>null);
+   let saved=result&&!result.error&&matches(result.data)?result.data as OneJobProject:null;
+   if(!saved){
+    // The save may have committed before the connection dropped. Read only
+    // this exact owner's project; retrying a new draft uses the same UUID.
+    const receipt=await deadline(()=>table().select(projectFields).eq('id',id).eq('customer_id',uid).maybeSingle());
+    if(receipt.error)throw receipt.error;
+    if(matches(receipt.data))saved=receipt.data as OneJobProject;
+    else if(receipt.data ? (!base||receipt.data.updated_at!==base.updated_at) : Boolean(base)){
+     setSaveError('This project changed or was removed on another device. Your edits are still here. Copy anything you want to keep before loading the latest version.');return;
+    }else throw new Error('The project save was not confirmed.');
+   }
    setProjects(old=>[saved,...old.filter(x=>x.id!==saved.id)]);setSelectedId(saved.id);closeEditor();
   }catch{setSaveError('Could not save the project. Your edits are still here. Check your connection and try again.');}
   finally{busy.current=false;setSaving(false);}

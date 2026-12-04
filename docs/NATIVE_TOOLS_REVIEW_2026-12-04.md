@@ -34,3 +34,6 @@ The Tools menu is tested by exercising the actual JSX callbacks for 32 trader to
 ## Still required to call this released
 
 Use a signed preview on a physical iPhone and Android phone, including OS PDF sharing, keyboard dictation, high text scaling and a screen-reader pass. Test authenticated two-role actions with isolated fixtures before publishing. Do not use live marketplace jobs or send live notifications to prove test paths.
+
+### OneJob save and route retry
+The OneJob test simulates a project save that commits before the acknowledgement is lost, then withholds the receipt too. A retry reuses the same project ID. A separate editing case verifies a lost update acknowledgement, and a conflicting revision keeps the user's unsaved work. The Route Planner gives an explicit same-draft retry instruction when a publication is uncertain.

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import * as confirmedWrite from '../lib/confirmedWrite.mjs';
+import * as requestDeadline from '../lib/requestDeadline.mjs';
 
 const compile=(path,load)=>{
  const exported={};
@@ -15,7 +17,7 @@ const domain=compile('lib/customerOneJob.ts',()=>{throw Error('unexpected helper
 assert.equal(domain.stageDateLabel('29/02/2027'),'');
 assert.equal(domain.stageDateLabel('29/02/2028'),'29/02/2028');
 assert.equal(domain.stageDateLabel('31/04/2028'),'');
-let saved=null,offline=false, authFailure=false;
+let saved=null,offline=false,authFailure=false,dropAck=false,failReceipts=false;
 const writes=[], reads=[], alerts=[], map=[];
 const users={id:'customer-A'};
 const supabase={
@@ -27,18 +29,24 @@ const supabase={
   const exec=async()=>{
    if(operation==='read'){
     reads.push(filters);
-    return {data:saved&&saved.customer_id===filters.customer_id?[structuredClone(saved)]:[]};
+    if(filters.id&&failReceipts)throw Error('fixture receipt unreachable');
+    const matches=saved&&Object.keys(filters).every(key=>filters[key]===saved[key]);
+    return {data:filters.id?(matches?structuredClone(saved):null):(matches?[structuredClone(saved)]:[])};
    }
    writes.push({operation,filters,payload});
    if(offline)throw Error('fixture server unreachable');
    if(operation==='insert'){
     assert.equal(payload.customer_id,users.id);
-    saved={...structuredClone(payload),id:'project-id',updated_at:'2026-12-04T19:10:00Z'};
+    assert.match(payload.id,/^[\da-f-]{36}$/i);
+    if(saved?.id===payload.id)return {error:{code:'23505'}};
+    saved={...structuredClone(payload),updated_at:'2026-12-04T19:10:00Z'};
+    if(dropAck)throw Error('fixture dropped acknowledgement');
     return {data:structuredClone(saved)};
    }
    if(!saved||Object.keys(filters).some(k=>filters[k]!==saved[k]))return {data:null};
    if(operation==='update'){
     saved={...saved,...structuredClone(payload)};
+    if(dropAck)throw Error('fixture dropped acknowledgement');
     return {data:structuredClone(saved)};
    }
    saved=null;return {data:{id:filters.id}};
@@ -70,7 +78,7 @@ function mount(){
    StyleSheet:{create:s=>s},Alert:{alert:(...a)=>alerts.push(a)}
   },{get:(o,k)=>o[k]??String(k)}),
   'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase},
-  './theme':{theme:{colors:{},shadow:{}}},'./lib/customerOneJob':domain
+  './theme':{theme:{colors:{},shadow:{}}},'./lib/customerOneJob':domain,'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline
  })[name]).default;
  const all=n=>!n?.children?[]:typeof n.type==='function'?all(n.type(n.props)):[n,...n.children.flatMap(all)];
  const render=()=>{slot=0;const root=screen({goBack:()=>leaves++,onFindTrade:(...args)=>map.push(args),leaveGuard:guard});effects.splice(0).forEach(fn=>fn());return all(root);};
@@ -111,15 +119,23 @@ await page.press('Save project plan');
 assert.match(page.text(),/Your edits are still here/);
 assert.equal(page.control('Private stage note (optional)').value,'Await tiles');
 offline=false;
+dropAck=true;failReceipts=true;
 const writable=page.control('Save project plan').onPress;
 await Promise.all([writable(),writable()]);
-assert.equal(writes.length,2,'one network attempt plus one retry, no duplicate insert');
+assert.equal(writes.length,2,'double tap starts one write');
+assert.match(page.text(),/Your edits are still here/);
+const savedId=saved.id;
+dropAck=false;failReceipts=false;
+await page.press('Save project plan');
+assert.equal(writes.length,3,'retry checks the same draft after losing its first receipt');
+assert.deepEqual(writes.slice(0,3).map(entry=>entry.payload.id),[savedId,savedId,savedId]);
+assert.deepEqual(reads.at(-1),{id:savedId,customer_id:'customer-A'});
 assert.equal(saved.stages[0].task,'Review electrical plan');
 assert.equal(saved.stages[0].note,'Await tiles');
 assert.match(page.text(),/Next step/);
 page.press('Find trade for next stage');
 assert.deepEqual(map,[['Electrician','Review electrical plan']]);
-assert.equal(writes.length,2,'opening map does not write a request');
+assert.equal(writes.length,3,'opening map does not write a request');
 assert.equal(saved.stages[0].status,'planned');
 
 const resumed=await enter();
@@ -127,10 +143,13 @@ resumed.press('Open project Bathroom refurbishment');
 resumed.press('Update Review electrical plan');
 assert.equal(resumed.control('Target date (DD/MM/YYYY, optional)').value,'24/02/2027');
 resumed.press('Booked (manual)');
+dropAck=true;
 await resumed.press('Save project plan');
+dropAck=false;
+assert.deepEqual(reads.at(-1),{id:savedId,customer_id:'customer-A'});
 assert.equal(saved.stages[0].status,'booked');
 assert.equal(writes.at(-1).filters.customer_id,'customer-A');
-assert.equal(writes.at(-1).filters.id,'project-id');
+assert.equal(writes.at(-1).filters.id,savedId);
 assert.ok(writes.at(-1).filters.updated_at);
 assert.match(resumed.text(),/Check the appointment details/);
 
@@ -147,4 +166,4 @@ resumed.press('Delete project');
 await answer('Delete');
 assert.equal(saved,null);
 assert.match(resumed.text(),/No multi-trade projects yet/);
-console.log('PASS OneJob controls: retry, templates, date validation, stage order, save/reopen, private map handoff, manual status, stale write protection and deletion');
+console.log('PASS OneJob controls: retry, templates, date validation, stage order, save/reopen, private map handoff, manual status, lost create/update confirmations, stale write protection and deletion');

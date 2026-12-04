@@ -42,3 +42,14 @@ export function moveOneJobStage(stages:OneJobStage[],index:number,delta:-1|1){
  copy.splice(to,0,stage);
  return copy;
 }
+
+// Postgres jsonb may return object keys in a different order. Match the
+// business fields, including ordered stages, rather than raw JSON text.
+export function sameOneJobFields(row:OneJobProject,wanted:Pick<OneJobProject,'title'|'address'|'brief'|'stages'>){
+ return row.title===wanted.title&&row.address===wanted.address&&row.brief===wanted.brief&&
+  Array.isArray(row.stages)&&row.stages.length===wanted.stages.length&&row.stages.every((actual,i)=>{
+   const next=wanted.stages[i];
+   return actual.id===next.id&&actual.trade===next.trade&&actual.task===next.task&&actual.status===next.status&&
+    (actual.note??'')===(next.note??'')&&(actual.targetDate??'')===(next.targetDate??'');
+  });
+}

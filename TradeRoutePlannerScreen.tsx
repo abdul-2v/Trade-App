@@ -420,7 +420,11 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
    });
    confirmed(row);
   }catch(error:any){
-   if(activeOwner.current===uid)Alert.alert('Could not confirm publication',error?.message||'Reconnect and retry this same draft to check whether it was published.');
+   if(activeOwner.current===uid){
+    const reason=error?.message||'No publication was confirmed.';
+    Alert.alert('Could not confirm publication',prepared&&!error?.code
+     ?reason+' Refresh or retry this draft unchanged to check the same journey.':reason);
+   }
   }finally{finish();setSaving(false);}
  };
 
