@@ -1051,7 +1051,7 @@ function TradarrApp() {
         openProfit={() => navigateTrade('tradeProfit')}/></TradeShell>;
     if (tradeScreen === 'tradeBusinessSuite') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeBusinessSuiteScreen feature={businessFeature} goBack={returnToTradeTools}
-        openTool={screen => navigateTrade(screen as TradeScreen)}
+        openTool={screen => navigateTrade(screen as TradeScreen,false,true)}
         openGridDraft={draft=>{navigateTrade('tradeGrid');setSmartGridDraft(draft);}}
         openInvoicePreview={id=>openStoredInvoice(id)}
         openQuoteDraft={draft=>{setBusinessQuoteDraft(draft);navigateTrade('tradeQuotes');}} />

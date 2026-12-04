@@ -52,3 +52,11 @@ export function bookingProfileFields(draft:ContactDraft):{headline:string;servic
 export function bookingContactCard(profile:{business_name?:unknown;display_name?:unknown;primary_trade?:unknown;public_phone?:unknown}|undefined,draft:ContactDraft,includePublicPhone:boolean):{
  name:string;trade:string;phone:string;availablePhone:string;text:string;reason:string;shareable:boolean;
 };
+export function knownNonnegative(value:unknown):number|null;
+export function validateRadarPrefs(input:{trade:string;miles:string|number;minimum:string|number;urgent:boolean}):{
+ trade_filter:string;max_distance_miles:number;minimum_job_value:number;urgent_only:boolean;
+};
+type RadarItem={kind:'standard'|'urgent';distance:number|null;value:number|null;offeredAt?:unknown;job?:{trade?:unknown}};
+export function radarMatches<T extends RadarItem>(items:T[],filters:{
+ kind:'all'|'standard'|'urgent';miles:number;minimum:number;trade:string;allowUnknownDistance:boolean;sort:'newest'|'nearest';
+}):T[];

@@ -203,16 +203,17 @@ const hoursStart=source.indexOf("    if (tradeScreen === 'tradeHours') {");
 const hoursEnd=source.indexOf("    if (tradeScreen === 'tradeRoutes')",hoursStart);
 assert.ok(hoursStart>=0&&hoursEnd>hoursStart);
 let hoursFromTools=false;const hoursGuard={current:null};
-let documentKind=null;
+let documentKind=null,invoiceOrigin=null,invoiceFocus=null,restoredCustomer=null;
 let fromTools=false,screen='',hub={section:'search',query:'premium'};
 const dispatch=compile(source.slice(routeStart,listener)+'\n'+
- 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;'+
+ 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;exports.openStoredInvoice=openStoredInvoice;'+
  'exports.renderPro=(tradeScreen,proFromTools)=>{'+source.slice(proStart,proEnd)+'};'+
  'exports.renderHours=(tradeScreen,hoursFromTools)=>{'+source.slice(hoursStart,hoursEnd)+'};',{},[
  ['overviewHub',{section:'overview'}],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
  ['setHoursFromTools',x=>hoursFromTools=x],['setToolDocument',kind=>documentKind=kind],['session',{user:{id:'fixture'}}],
  ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',()=>{}],
- ['setInvoicePreviewId',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
+ ['setInvoicePreviewId',id=>invoiceFocus=id],['setReturnInvoiceToCustomer',id=>invoiceOrigin=id],['setRestoreCustomerBook',id=>restoredCustomer=id],
+ ['setSmartGridDraft',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
  ['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
  ['React',{createElement:(type,props,...children)=>({type,props,children})}],
 ]);
@@ -258,3 +259,16 @@ dispatch.openTradeTool({route:'tradeDocuments'});
 assert.equal(screen,'tradeDocuments');
 assert.equal(documentKind,undefined,'generic open must not inherit prior document kind');
 console.log('PASS native paperwork search opens each exact template without making generic Tools entry sticky');
+
+dispatch.openStoredInvoice('fixture-invoice','fixture-customer');
+assert.equal(screen,'tradeInvoices');
+assert.equal(invoiceFocus,'fixture-invoice');
+assert.equal(invoiceOrigin,'fixture-customer');
+dispatch.navigateTrade('tradeQuotes');
+assert.equal(invoiceOrigin,null,'leaving a focused invoice clears its return origin');
+dispatch.navigateTrade('tradeCustomers');
+assert.equal(restoredCustomer,null,'normal directory entry does not reopen a prior private contact');
+dispatch.openStoredInvoice('queue-invoice');
+assert.equal(invoiceFocus,'queue-invoice');
+assert.equal(invoiceOrigin,null,'collections opens invoices without a contact-specific return origin');
+console.log('PASS linked invoices retain an exact source without leaking that origin to another tool');

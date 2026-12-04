@@ -146,3 +146,21 @@ assert.equal(bookingContactCard(undefined,profileDraft,false).shareable,false);
 assert.equal(bookingContactCard(contact,{...profileDraft,services:''},false).shareable,false);
 assert.throws(()=>bookingProfileFields({...profileDraft,services:'x'.repeat(701)}),/700/);
 console.log('PASS exact private contact preview, explicit public phone opt-in, and share guards without generating a public URL');
+const {knownNonnegative,validateRadarPrefs,radarMatches}=await import('../lib/businessSuiteWorkflows.mjs');
+assert.equal(knownNonnegative(null),null);
+assert.equal(knownNonnegative(''),null);
+assert.equal(knownNonnegative('0'),0);
+assert.equal(knownNonnegative('-2'),null);
+assert.deepEqual(validateRadarPrefs({trade:' Plumbing ',miles:'20',minimum:'25,50',urgent:true}),
+ {trade_filter:'Plumbing',max_distance_miles:20,minimum_job_value:25.5,urgent_only:true});
+assert.throws(()=>validateRadarPrefs({trade:'',miles:'101',minimum:'0',urgent:false}));
+const offers=[
+ {id:'unknown',kind:'urgent',distance:null,value:null,offeredAt:'2027-02-01',job:{trade:'Plumber'}},
+ {id:'zero',kind:'standard',distance:0,value:75,offeredAt:'2027-01-01',job:{trade:'Plumber'}},
+ {id:'further',kind:'standard',distance:12,value:90,offeredAt:'2027-02-01',job:{trade:'Electrician'}}
+];
+const prefs={kind:'all',miles:20,minimum:0,trade:'',allowUnknownDistance:true,sort:'nearest'};
+assert.deepEqual(radarMatches(offers,prefs).map(x=>x.id),['zero','further','unknown']);
+assert.deepEqual(radarMatches(offers,{...prefs,allowUnknownDistance:false,miles:10}).map(x=>x.id),['zero']);
+assert.deepEqual(radarMatches(offers,{...prefs,minimum:80}).map(x=>x.id),['further']);
+console.log('PASS Radar distinctions between zero/unknown, known price filtering, sort and bounded decimal preferences');

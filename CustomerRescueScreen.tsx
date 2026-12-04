@@ -1,48 +1,87 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {ArrowLeft,ArrowRight,Clock3,LifeBuoy,RefreshCcw,ShieldCheck,Zap} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
 const C=theme.colors;
 type Failed={id:string;source:'normal'|'urgent';trade:string;issue:string;status:string;created_at:string};
-const dateText=(s:string)=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const dateText=(s:string)=>new Date(s).toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',year:'numeric'});
 export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
  goBack:()=>void;onRetry:(trade:string,issue:string,urgent:boolean)=>void;
  onStartNew?:()=>void;
 }){
  const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[rows,setRows]=useState<Failed[]>([]);
  const [selected,setSelected]=useState<string|null>(null),[error,setError]=useState('');
+ const [checking,setChecking]=useState(false);
+ const [historyReady,setHistoryReady]=useState(false);
+ const latest=useRef(createLatestRequest()).current,action=useRef(createSingleFlight()).current;
+ const owner=useRef('');
+ const handedOff=useRef(false);
+ const clearOwner=()=>{owner.current='';setRows([]);setSelected(null);setHistoryReady(false);};
  const load=async(refresh=false)=>{
-  refresh?setRefreshing(true):setLoading(true);
-  const {data:a}=await supabase.auth.getUser();
-  if(!a.user){setError('Sign in to find your cancelled requests.');setLoading(false);setRefreshing(false);return;}
-  const [jobs,urgent]=await Promise.all([
-   supabase.from('jobs').select('id,trade,issue,status,created_at').eq('customer_id',a.user.id)
-    .in('status',['cancelled','expired']).order('created_at',{ascending:false}).limit(100),
-   supabase.from('urgent_requests').select('id,trade,issue,status,created_at').eq('customer_id',a.user.id)
-    .in('status',['cancelled','expired']).order('created_at',{ascending:false}).limit(100)
-  ]);
-  if(jobs.error||urgent.error)setError(jobs.error?.message||urgent.error?.message||'Could not load previous jobs.');
-  else{
-   setError('');
-   setRows([...(jobs.data||[]).map(x=>({...x,source:'normal' as const})),
-    ...(urgent.data||[]).map(x=>({...x,source:'urgent' as const}))].sort(
-     (a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()));
-  }
-  setLoading(false);setRefreshing(false);
+  if(action.busy())return;
+  const current=latest.start();
+  if(refresh)setRefreshing(true);else setLoading(true);
+  setError('');
+  try{
+   let auth;
+   try{auth=await supabase.auth.getUser();}catch{
+    if(current())clearOwner();throw Error('Reconnect and try again to load your previous requests.');
+   }
+   if(!current())return;
+   if(auth.error||!auth.data.user){clearOwner();throw Error('Sign in again to find your cancelled requests.');}
+   const id=auth.data.user.id;
+   if(owner.current!==id){clearOwner();owner.current=id;}
+   const [jobs,urgent]=await Promise.allSettled([
+    supabase.from('jobs').select('id,trade,issue,status,created_at').eq('customer_id',id)
+     .in('status',['cancelled','expired']).order('created_at',{ascending:false}).limit(100),
+    supabase.from('urgent_requests').select('id,trade,issue,status,created_at').eq('customer_id',id)
+     .in('status',['cancelled','expired']).order('created_at',{ascending:false}).limit(100),
+   ]);
+   if(!current())return;
+   const jobsReady=jobs.status==='fulfilled'&&!jobs.value.error;
+   const urgentReady=urgent.status==='fulfilled'&&!urgent.value.error;
+   const next=[
+    ...(jobsReady?jobs.value.data||[]:[]).map(x=>({...x,source:'normal' as const})),
+    ...(urgentReady?urgent.value.data||[]:[]).map(x=>({...x,source:'urgent' as const})),
+   ].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+   setRows(next);setHistoryReady(jobsReady&&urgentReady);
+   if(!jobsReady||!urgentReady)setError('Could not load '+(!jobsReady&&!urgentReady?'your request history':!jobsReady?'standard requests':'urgent requests')+'. Try again for the full list.');
+  }catch(e:any){if(current())setError(e?.message||'Could not load your previous requests.');}
+  finally{if(current()){setLoading(false);setRefreshing(false);}}
  };
- useEffect(()=>{void load();},[]);
+ useEffect(()=>{void load();return ()=>latest.invalidate();},[]);
  // Normal and urgent requests are stored in different tables and can share IDs.
  const picked=rows.find(x=>x.source+':'+x.id===selected)||null;
+ const openReplacement=async(original:Failed,urgent:boolean)=>{
+  if(!owner.current||refreshing||handedOff.current)return;
+  const unlock=action.start();if(!unlock)return;
+  latest.invalidate();const current=latest.start();
+  setRefreshing(false);setChecking(true);
+  try{
+   const {data,error}=await supabase.from(original.source==='normal'?'jobs':'urgent_requests')
+    .select('id,trade,issue,status').eq('id',original.id).eq('customer_id',owner.current).maybeSingle();
+   if(!current())return;
+   if(error)throw error;
+   if(!data||!['cancelled','expired'].includes(data.status)){
+    setRows(old=>old.filter(row=>row.id!==original.id||row.source!==original.source));setSelected(null);
+    Alert.alert('Request no longer closed','Open Jobs to check the original request instead of posting a replacement.');return;
+   }
+   if(!data.trade||!data.issue?.trim()){Alert.alert('Request details unavailable','Start a new request and enter the details again.');return;}
+   handedOff.current=true;onRetry(data.trade,data.issue,urgent);
+  }catch{handedOff.current=false;if(current())Alert.alert('Could not check the original request','Reconnect and try again. No replacement was posted.');}
+  finally{unlock();if(current())setChecking(false);}
+ };
  const retry=(urgent:boolean)=>{
-  if(!picked)return;
-  Alert.alert('Start a replacement request?',
-    'Tradarr will reuse your original job description and trade, then take you to the normal booking flow. You will confirm the details and location before anything is posted.',
-    [{text:'Cancel',style:'cancel'},{text:'Continue',onPress:()=>onRetry(picked.trade,picked.issue,urgent)}]);
+  if(!picked||action.busy()||refreshing||handedOff.current)return;
+  Alert.alert(urgent?'Start an urgent replacement?':'Start a replacement request?',
+    'We’ll copy the trade and job description. You will review the location and other details before anything is posted.',
+    [{text:'Cancel',style:'cancel'},{text:'Continue',onPress:()=>void openReplacement(picked,urgent)}]);
  };
  return <View style={s.root}><View style={s.header}>
-   <MotionPressable style={s.back} onPress={picked?()=>setSelected(null):goBack}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
+   <MotionPressable style={s.back} accessibilityLabel="Back" accessibilityRole="button" disabled={checking} onPress={()=>{if(action.busy())return;if(selected)setSelected(null);else goBack();}}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>TRADARR RESCUE</Text><Text style={s.heading}>{picked?'Rescue a booking':'When plans fall through'}</Text></View>
   </View>
   {loading?<ActivityIndicator color={C.teal} size="large" style={{marginTop:60}}/>:
@@ -50,20 +89,21 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{void load(true)}} tintColor={C.teal}/>}>
    {error?<View style={s.empty}>
      <LifeBuoy size={31} color={C.coralDark}/>
-     <Text style={s.cardTitle}>Could not load your request history</Text>
+     <Text accessibilityRole="alert" style={s.cardTitle}>Request history unavailable</Text>
      <Text style={s.body}>{error}</Text>
-     <MotionPressable style={s.primary} onPress={()=>void load(true)}
+     <MotionPressable style={s.primary} disabled={refreshing||checking} onPress={()=>void load(true)}
        accessibilityRole="button" accessibilityLabel="Retry loading request history">
        <RefreshCcw color="#FFFFFF" size={18}/>
        <Text style={s.primaryText}>Try again</Text>
      </MotionPressable>
-    </View>:picked?<><View style={s.hero}><LifeBuoy color="#D0E7E2" size={28}/>
+    </View>:null}
+   {picked?<><View style={s.hero}><LifeBuoy color="#D0E7E2" size={28}/>
      <Text style={s.heroTitle}>{picked.issue}</Text>
      <Text style={s.heroSub}>{picked.trade} · Original request {picked.status} · {dateText(picked.created_at)}</Text></View>
      <View style={s.card}><Text style={s.cardTitle}>Recover without starting from scratch</Text>
       <Text style={s.body}>We can carry forward the job description and trade. You'll review the details and submit a new request through Tradarr.</Text>
-      <MotionPressable style={s.primary} onPress={()=>retry(false)}><RefreshCcw color="#FFFFFF" size={18}/><Text style={s.primaryText}>Find a replacement</Text></MotionPressable>
-      <MotionPressable style={s.outline} onPress={()=>retry(true)}><Zap color={C.teal} size={18}/><Text style={s.outlineText}>Request urgent help</Text></MotionPressable>
+      <MotionPressable style={s.primary} disabled={checking||refreshing} onPress={()=>retry(false)}><RefreshCcw color="#FFFFFF" size={18}/><Text style={s.primaryText}>Find a replacement</Text></MotionPressable>
+      <MotionPressable style={s.outline} disabled={checking||refreshing} onPress={()=>retry(true)}><Zap color={C.teal} size={18}/><Text style={s.outlineText}>Request urgent help</Text></MotionPressable>
       <Text style={s.fine}>This doesn't guarantee someone will accept. Your original cancelled request remains in your history, and no booking or payment is made automatically.</Text>
      </View></>:<>
     <View style={s.hero}><LifeBuoy color="#D0E7E2" size={27}/>
@@ -74,8 +114,8 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
       style={s.row} accessibilityRole="button" accessibilityLabel={'Rescue '+v.issue}>
       <View style={s.icon}><RefreshCcw size={20} color={C.teal}/></View>
       <View style={{flex:1}}><Text style={s.rowTitle}>{v.issue}</Text>
-       <Text style={s.meta}>{v.trade} · {v.status} · {dateText(v.created_at)}</Text></View><ArrowRight size={19} color={C.teal}/>
-     </MotionPressable>):<View style={s.empty}><ShieldCheck size={30} color={C.teal}/>
+       <Text style={s.meta}>{v.trade} · {v.status==='expired'?'Expired':'Cancelled'} · {dateText(v.created_at)}</Text></View><ArrowRight size={19} color={C.teal}/>
+     </MotionPressable>):historyReady?<View style={s.empty}><ShieldCheck size={30} color={C.teal}/>
       <Text style={s.cardTitle}>No cancelled requests to rescue</Text>
       <Text style={s.body}>Nothing to recover? You can still post a new request and look for available local tradespeople.</Text>
       {onStartNew?<MotionPressable onPress={onStartNew} style={s.primary}
@@ -83,7 +123,7 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
         <ArrowRight color="#FFFFFF" size={18}/>
         <Text style={s.primaryText}>Start a new request</Text>
       </MotionPressable>:null}
-     </View>}
+     </View>:null}
     <View style={s.hint}><Clock3 size={20} color={C.teal}/>
      <Text style={s.fine}>Rescue currently uses recorded cancelled or expired requests. A live replacement-matching network will depend on real tradesperson capacity and consent.</Text>
     </View>

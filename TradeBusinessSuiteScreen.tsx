@@ -10,7 +10,7 @@ import {
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
@@ -22,6 +22,8 @@ export type BusinessFeature='radar'|'quoteStudio'|'assistant'|'smartDiary'|
  'documentVault'|'insights'|'growthKit';
 
 type R=Record<string,any>;
+type RadarOffer={id:string;kind:'standard'|'urgent';sourceId:string;distance:number|null;value:number|null;offeredAt:string;job:R};
+
 const C=theme.colors;
 const titles:Record<BusinessFeature,string>={
  radar:'Opportunity Radar',quoteStudio:'Smart Quote Studio',assistant:'Business Assistant',
@@ -115,7 +117,11 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [tradeFilter,setTradeFilter]=useState('');
  const [maxMiles,setMaxMiles]=useState('15');
  const [minValue,setMinValue]=useState('0');
- const [urgentOnly,setUrgentOnly]=useState(false);
+ const [radarKind,setRadarKind]=useState<'all'|'standard'|'urgent'>('all');
+ const [radarOrder,setRadarOrder]=useState<'newest'|'nearest'>('newest');
+ const [radarUnknown,setRadarUnknown]=useState(true);
+ const [radarFilterOpen,setRadarFilterOpen]=useState(false);
+ const [radarDirty,setRadarDirty]=useState(false);
  const [scopeTitle,setScopeTitle]=useState('');
  const [scopeBody,setScopeBody]=useState('');
  const [scopeExcluded,setScopeExcluded]=useState('');
@@ -164,7 +170,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [templateType,setTemplateType]=useState<'follow_up'|'review'|'general'>('follow_up');
  const [templateTitle,setTemplateTitle]=useState('');
  const [templateBody,setTemplateBody]=useState('');
- const [radarItems,setRadarItems]=useState<R[]>([]);
+ const [radarItems,setRadarItems]=useState<RadarOffer[]>([]);
 
  const list=(name:string)=>rows[name]||[];
  const showTools=!loading&&(!problem||Object.keys(rows).length>0||(['quoteStudio','repeatEngine','bookingProfile'].includes(feature)&&!!uid));
@@ -179,14 +185,17 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    dataOwner.current='';setProblem('Please sign in as a tradesperson.');setUid('');setRows({});setSelectedJob(null);setLoading(false);return;
   }
   const id=user.id;
-  if(dataOwner.current!==id){dataOwner.current=id;setRows({});setRadarItems([]);setSelectedJob(null);setTaskTitle('');}
+  if(dataOwner.current!==id){dataOwner.current=id;setRows({});setRadarItems([]);setSelectedJob(null);setTaskTitle('');setTradeFilter('');setMaxMiles('15');setMinValue('0');setRadarKind('all');setRadarDirty(false);}
   setUid(id);
   const names=definitions[feature];
   const result=await withRequestDeadline(()=>Promise.all(names.map(async table=>{
    const columns=feature==='bookingProfile'&&table==='tradesperson_profiles'?
-    'user_id,business_name,display_name,primary_trade,public_phone':'*';
+    'user_id,business_name,display_name,primary_trade,public_phone':
+    feature==='radar'&&table==='job_offers'?'id,job_id,status,distance_miles,quoted_price,route_price,offered_at':
+    feature==='radar'&&table==='urgent_request_offers'?'id,request_id,status,distance_miles,offered_at':'*';
    let req=supabase.from(table).select(columns).limit(250);
    if(ownerField[table])req=req.eq(ownerField[table],id);
+   if(feature==='radar'&&['job_offers','urgent_request_offers'].includes(table))req=req.eq('status','offered').order('offered_at',{ascending:false});
    if(['moneyHub','assistant','insights'].includes(feature)&&['trade_quotes','trade_invoices','trade_job_costs'].includes(table))req=req.order('created_at',{ascending:false});
    if(table==='trade_suite_crew_hours')req=req.order('worked_on',{ascending:false});
    if(feature==='smartDiary'&&['trade_appointments','trade_grid_slots'].includes(table)){
@@ -237,22 +246,35 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    next.trade_invoice_payments=found.flat();
   }
   if(feature==='radar'){
-   const m=(next.job_offers||[]).filter(x=>x.status==='offered').map(x=>({id:x.id,kind:'standard',source_id:x.job_id,distance:num(x.distance_miles),value:x.quoted_price??x.route_price}));
-   const u=(next.urgent_request_offers||[]).filter(x=>x.status==='offered').map(x=>({id:x.id,kind:'urgent',source_id:x.request_id,distance:num(x.distance_miles),value:null}));
-   const ids=m.map(x=>x.source_id);
-   const uids=u.map(x=>x.source_id);
-   const [mDetails,uDetails]=await Promise.all([
-    ids.length?supabase.from('jobs').select('id,trade,issue,status').in('id',ids):Promise.resolve({data:[],error:null}),
-    uids.length?supabase.from('urgent_requests').select('id,trade,issue,status').in('id',uids):Promise.resolve({data:[],error:null})
-   ]);
-   const all=[...(mDetails.data||[]),...(uDetails.data||[])];
-   const mapped=[...m,...u].map(x=>({...x,job:all.find(d=>d.id===x.source_id)}));
+   const flexible=(next.job_offers||[]).map(x=>({id:x.id,kind:'standard' as const,sourceId:x.job_id,
+    distance:knownNonnegative(x.distance_miles),value:knownNonnegative(x.quoted_price??x.route_price),offeredAt:x.offered_at}));
+   const urgent=(next.urgent_request_offers||[]).map(x=>({id:x.id,kind:'urgent' as const,sourceId:x.request_id,
+    distance:knownNonnegative(x.distance_miles),value:null,offeredAt:x.offered_at}));
+   const loadOffers=async(table:'jobs'|'urgent_requests',ids:string[])=>{
+    const chunks=Array.from({length:Math.ceil(ids.length/60)},(_,i)=>ids.slice(i*60,(i+1)*60));
+    const result=await Promise.all(chunks.map(async sourceIds=>{
+     const response=table==='jobs'?
+      await supabase.from('jobs').select('id,trade,issue,status,flexible_deadline,requested_end').in('id',sourceIds):
+      await supabase.from('urgent_requests').select('id,trade,issue,status').in('id',sourceIds);
+     if(response.error)throw response.error;
+     return (response.data||[]) as R[];
+    }));
+    return new Map(result.flat().map(row=>[row.id,row]));
+   };
+   const [jobDetails,urgentDetails]=await withRequestDeadline(()=>Promise.all([
+    loadOffers('jobs',flexible.map(x=>x.sourceId)),loadOffers('urgent_requests',urgent.map(x=>x.sourceId))
+   ]),12000,'Could not read matched job details.');
    if(!current())return;
+   const mapped:RadarOffer[]=[];
+   for(const item of [...flexible,...urgent]){
+    const job=(item.kind==='standard'?jobDetails:urgentDetails).get(item.sourceId);
+    // A stale offered row is not a current offer if its source already closed.
+    if(!job||(item.kind==='standard'?!['posted','offered'].includes(job.status):job.status!=='searching'))continue;
+    if(item.kind==='standard'&&[job.flexible_deadline,job.requested_end].some(d=>d&&Date.parse(d)<=Date.now()))continue;
+    mapped.push({...item,job});
+   }
    setRadarItems(mapped);
   }
-  const prefs=(next.trade_suite_radar_prefs||[])[0];
-  if(prefs){setTradeFilter(prefs.trade_filter||'');setMaxMiles(String(prefs.max_distance_miles||15));
-   setMinValue(String(prefs.minimum_job_value||0));setUrgentOnly(Boolean(prefs.urgent_only));}
   setRows(next);setProblem('');setLoading(false);
   } catch(e) {
   if(current()&&['quoteStudio','repeatEngine','bookingProfile'].includes(feature)&&!dataOwner.current){
@@ -298,11 +320,15 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const customers=list('trade_customers');
  const costs=list('trade_job_costs');
  const tasks=list('trade_suite_job_tasks');
- const filteredRadar=radarItems.filter(x=>(!urgentOnly||x.kind==='urgent')&&
-  (num(x.distance)<=Number(maxMiles)||!x.distance)&&
-  (Number(minValue)<=0||(x.value!=null&&num(x.value)>=Number(minValue)))&&
-  (!tradeFilter.trim()||(String(x.job?.trade||'')).toLowerCase()
-     .includes(tradeFilter.trim().toLowerCase())));
+ const filteredRadar=radarMatches(radarItems,{kind:radarKind,trade:tradeFilter,
+  miles:knownNonnegative(maxMiles)||15,minimum:knownNonnegative(minValue.replace(',','.'))||0,
+  allowUnknownDistance:radarUnknown,sort:radarOrder});
+ useEffect(()=>{
+  const prefs=(rows.trade_suite_radar_prefs||[])[0];
+  if(feature!=='radar'||!prefs||radarDirty)return;
+  setTradeFilter(prefs.trade_filter||'');setMaxMiles(String(prefs.max_distance_miles||15));setMinValue(String(prefs.minimum_job_value||0));
+  setRadarKind(previous=>prefs.urgent_only?'urgent':previous==='standard'?'standard':'all');
+ },[feature,rows,radarDirty]);
  const today=londonDay();
  const waitingQuotes=quotes.filter(x=>x.status==='sent');
  const collection=invoiceCollections(invoices as Array<R&{id:string;status:string}>,
@@ -315,19 +341,22 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   await Share.share({title,message:body});
  };
  const saveRadar=()=>void run(async()=>{
-  const n=Number(maxMiles),v=Number(minValue);
-  if(!Number.isInteger(n)||n<1||n>100||!Number.isFinite(v)||v<0)
-   throw new Error('Choose 1–100 miles and a non-negative job value.');
-  const payload={trade_filter:tradeFilter.trim(),max_distance_miles:n,
-   minimum_job_value:v,urgent_only:urgentOnly,updated_at:new Date().toISOString()};
-  const existing=list('trade_suite_radar_prefs')[0];
-  const q=existing
-   ?await supabase.from('trade_suite_radar_prefs').update(payload).eq('tradesperson_id',uid)
-    .select('tradesperson_id').maybeSingle()
-   :await supabase.from('trade_suite_radar_prefs').insert({tradesperson_id:uid,...payload})
-    .select('tradesperson_id').maybeSingle();
-  if(q.error||!q.data)throw new Error(q.error?.message||'Could not save Radar settings.');
-  Alert.alert('Radar saved','These preferences are used to filter your offers.');
+  const values=validateRadarPrefs({trade:tradeFilter,miles:maxMiles,minimum:minValue,urgent:radarKind==='urgent'});
+  const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your account.');
+  if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to your business account before saving.');
+  const table='trade_suite_radar_prefs';
+  const get=()=>withRequestDeadline(()=>supabase.from(table).select('*').eq('tradesperson_id',uid).maybeSingle(),9000,'Could not confirm saved Radar preferences.');
+  const existing=await get();
+  if(existing.error)throw Error('Could not check your existing Radar preferences.');
+  const payload={...values,updated_at:new Date().toISOString()};
+  const saved=await confirmedWrite<R>({
+   write:()=>withRequestDeadline(()=>existing.data?
+    supabase.from(table).update(payload).eq('tradesperson_id',uid).select('*').maybeSingle():
+    supabase.from(table).insert({tradesperson_id:uid,...payload}).select('*').maybeSingle(),9000,'Could not save Radar preferences.'),
+   verify:get,
+   matches:row=>!!row&&row.tradesperson_id===uid&&Object.entries(values).every(([key,value])=>row[key]===value)
+  });
+  if(dataOwner.current===uid){setRows(old=>({...old,[table]:[saved]}));setRadarDirty(false);setRadarFilterOpen(false);}
  });
  const quoteInputs={title:scopeTitle,included:scopeBody,excluded:scopeExcluded,assumptions:scopeAssumptions,labour,materials,markup};
  const quotePreview=(()=>{try{return buildQuoteScope(quoteInputs);}catch{return null;}})();
@@ -610,28 +639,35 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    {workflowError&&!['quoteStudio','commandCentre','repeatEngine','documentVault','crewOps','bookingProfile'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
    {problem?<Card><Text style={sx.warning} accessibilityRole="alert">{problem}</Text><Btn label="Try again" secondary onPress={()=>void refresh()}/></Card>:null}
    {showTools&&feature==='radar'?<>
-    <Card><Text style={sx.heading}>Your opportunity preferences</Text>
-     <Input label="Trade (leave blank for all)" value={tradeFilter} onChange={setTradeFilter} placeholder="Plumbing"/>
-     <Input label="Maximum distance (miles)" value={maxMiles} onChange={setMaxMiles} number/>
-     <Input label="Minimum advertised job value (£)" value={minValue} onChange={setMinValue} number/>
-     <Pill label={urgentOnly?'Urgent only: on':'Include flexible & urgent'} active={urgentOnly} onPress={()=>setUrgentOnly(x=>!x)}/>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>LIVE OFFERS TO YOUR ACCOUNT</Text>
+     <Text style={sx.bookingPreviewName}>{filteredRadar.length} {filteredRadar.length===1?'match':'matches'}</Text>
+     <Text style={sx.bookingPreviewBody}>See incoming work by type, distance and the value shown on the offer. Open Jobs to respond.</Text>
+    </View>
+    <View style={sx.wrap}>{([['all','All offers'],['urgent','Urgent'],['standard','Flexible / scheduled']] as const).map(([key,label])=>
+     <Pill key={key} label={label} active={radarKind===key} onPress={()=>{setRadarDirty(true);setRadarKind(key);}}/>)}</View>
+    <View style={sx.wrap}><Pill label="Newest first" active={radarOrder==='newest'} onPress={()=>setRadarOrder('newest')}/>
+     <Pill label="Nearest first" active={radarOrder==='nearest'} onPress={()=>setRadarOrder('nearest')}/>
+     <Pill label={radarFilterOpen?'Hide filters':'Set filters'} active={radarFilterOpen} onPress={()=>setRadarFilterOpen(v=>!v)}/></View>
+    {radarFilterOpen?<Card><Text style={sx.heading}>Narrow your offers</Text>
+     <Input label="Trade (leave blank for all)" value={tradeFilter} onChange={v=>{setRadarDirty(true);setTradeFilter(v);}} placeholder="Plumbing"/>
+     <Input label="Maximum distance (miles)" value={maxMiles} onChange={v=>{setRadarDirty(true);setMaxMiles(v);}} number/>
+     <Input label="Minimum advertised job value (£)" value={minValue} onChange={v=>{setRadarDirty(true);setMinValue(v);}} number/>
+     <Pill label="Include unknown distances" active={radarUnknown} onPress={()=>setRadarUnknown(v=>!v)}/>
+     <Text style={sx.muted}>Trade, distance, minimum value and Urgent can be saved. The current sort and unknown-distance toggle are for this screen only.</Text>
      <Btn label="Save Radar preferences" onPress={saveRadar} disabled={busy}/>
-     <Text style={sx.muted}>Filters help you review real offers. They do not create or guarantee new customer demand.</Text>
-    </Card>
-    <Text style={sx.heading}>Live offers matched to your account</Text>
-    {filteredRadar.map(x=><Card key={x.id}><Text style={sx.cardTitle}>{x.job?.issue||'New '+x.kind+' work'}</Text>
-      <Text style={sx.muted}>{x.job?.trade||'Trade offer'} · {x.kind==='urgent'?'Urgent':'Flexible'} · {num(x.distance).toFixed(1)} miles</Text>
-      {x.value!=null?<Text style={sx.pillText}>Indicative offer value: {pound(x.value)}</Text>:null}
+    </Card>:null}
+    {filteredRadar.map(x=><Card key={x.kind+x.id}><Text style={sx.cardTitle}>{x.job.issue||'New '+x.kind+' work'}</Text>
+      <Text style={sx.muted}>{x.job.trade||'Trade offer'} · {x.kind==='urgent'?'Urgent':'Flexible / scheduled'} · {x.distance===null?'Distance not shared':x.distance.toFixed(1)+' mi'}</Text>
+      <Text style={sx.pillText}>{x.value===null?'Value not quoted':'Indicative offer value: '+pound(x.value)}</Text>
       <Btn label="Review in Jobs" secondary onPress={()=>openTool('tradeJobs')}/></Card>)}
     {!filteredRadar.length?<Card>
-       <Text style={sx.cardTitle}>{radarItems.length?'No offers meet these filters':'No new offers yet'}</Text>
-       <Text style={sx.muted}>{radarItems.length
-         ? 'Some offers exist, but your trade, distance or minimum value filters hide them. Adjust the filters above.'
-         : 'No new offer is currently addressed to your account. Stay visible on the customer map and check Jobs.'}</Text>
-       {radarItems.length?<Btn label="Clear filters" secondary onPress={()=>{
-         setTradeFilter('');setMaxMiles('100');setMinValue('0');setUrgentOnly(false);
-       }}/>:null}
-     </Card>:null}
+     <Text style={sx.cardTitle}>{radarItems.length?'No offers meet these filters':'No new offers yet'}</Text>
+     <Text style={sx.muted}>{radarItems.length?'Try different trade, distance or value settings.':'No current offer is addressed to your account. Check back in Jobs.'}</Text>
+     {radarItems.length?<Btn label="Clear filters" secondary onPress={()=>{
+      setRadarDirty(true);setTradeFilter('');setMaxMiles('100');setMinValue('0');setRadarKind('all');setRadarUnknown(true);
+     }}/>:null}
+    </Card>:null}
     <Btn label="Open full job marketplace" onPress={()=>openTool('tradeJobs')}/>
    </>:null}
    {showTools&&feature==='quoteStudio'?<>
