@@ -17,7 +17,7 @@ const hooks=[],effects=[];
 let slot=0;
 const React={
  createElement:(type,props,...children)=>typeof type==='function'?type(props||{}):({type,props:props||{},children:children.flat(Infinity)}),
- useState(initial){const i=slot++;if(!(i in hooks))hooks[i]=initial;return [hooks[i],val=>{hooks[i]=typeof val==='function'?val(hooks[i]):val;}];},
+ useState(initial){const i=slot++;if(!(i in hooks))hooks[i]=typeof initial==='function'?initial():initial;return [hooks[i],val=>{hooks[i]=typeof val==='function'?val(hooks[i]):val;}];},
  useRef(initial){const i=slot++;if(!(i in hooks))hooks[i]={current:initial};return hooks[i];},
  useEffect(fn,deps){const i=slot++;const prev=hooks[i];if(!prev||deps.some((v,j)=>v!==prev.deps[j])){hooks[i]={deps,clean:prev?.clean};effects.push(()=>{prev?.clean?.();hooks[i].clean=fn();});}},
 };
@@ -71,7 +71,7 @@ const deps={
 };
 const Screen=transpile('../TradeDiaryScreen.tsx',path=>{assert.ok(path in deps,path);return deps[path];}).default;
 const goBack=()=>{};
-function render(){slot=0;const tree=Screen({goBack});while(effects.length)effects.shift()();return tree;}
+function render(props={}){slot=0;const tree=Screen({goBack,...props});while(effects.length)effects.shift()();return tree;}
 function* nodes(tree){if(!tree||typeof tree!=='object')return;yield tree;for(const c of tree.children)yield* nodes(c);}
 function textual(tree){return typeof tree==='string'?tree:typeof tree==='number'?String(tree):tree?.children?.map(textual).join('')||'';}
 function find(tree,fn){const node=[...nodes(tree)].find(fn);assert.ok(node);return node;}
@@ -146,3 +146,16 @@ setStep(render(),1);
 const expected=diary.shiftDiaryDay(scheduling.ukDayOf(new Date()),7);
 assert.equal(find(render(),n=>n.type==='TextInput'&&n.props.value===expected).props.value,expected);
 console.log('Diary UK week navigation + day prefill checks passed');
+
+const writesBefore=logs.filter(x=>x.action!=='read').length;
+for(const hook of hooks)hook?.clean?.();
+hooks.splice(0);
+const appointmentStart='2026-12-15T10:00:00Z';
+render({appointmentStart});await tick();
+const linked=render({appointmentStart});
+assert.match(textual(linked),/Week of/);
+button(linked,'Add').props.onPress();
+setStep(render({appointmentStart}),1);
+assert.equal(find(render({appointmentStart}),n=>n.type==='TextInput'&&n.props.value==='2026-12-15').props.value,'2026-12-15');
+assert.equal(logs.filter(x=>x.action!=='read').length,writesBefore,'linked diary opens the exact week preview without creating an appointment');
+console.log('PASS real Job-to-Diary entry focuses the booked UK day without publishing anything.');
