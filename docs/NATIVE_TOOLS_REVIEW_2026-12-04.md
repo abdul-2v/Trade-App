@@ -37,3 +37,5 @@ Use a signed preview on a physical iPhone and Android phone, including OS PDF sh
 
 ### OneJob save and route retry
 The OneJob test simulates a project save that commits before the acknowledgement is lost, then withholds the receipt too. A retry reuses the same project ID. A separate editing case verifies a lost update acknowledgement, and a conflicting revision keeps the user's unsaved work. The Route Planner gives an explicit same-draft retry instruction when a publication is uncertain.
+
+FirstFix now reuses the same private repair-brief ID after an uncertain save, and does not delete a photo on an ambiguous attachment timeout. Its screen fixture verifies both the positive receipt and the case where a write could still commit after the read.

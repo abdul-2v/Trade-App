@@ -5,8 +5,12 @@ import {ArrowLeft,Camera,ChevronRight,ClipboardCheck,FileText,Plus,MapPin,Phone,
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {confirmedWrite,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 const C=theme.colors;
 const BUCKET='tradarr-firstfix';
+const deadline=<T,>(work:()=>PromiseLike<T>)=>withRequestDeadline(work,12000,'Could not confirm the repair brief request.');
+class StalePhotoEdit extends Error {}
 type Brief={id:string;customer_id:string;trade:string;title:string;symptoms:string;appliance_model:string|null;
  access_notes:string|null;photo_paths:string[];created_at:string;updated_at:string};
 const catalog={
@@ -67,9 +71,11 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{g
  const [preview,setPreview]=useState(false),[publicText,setPublicText]=useState('');
  const [model,setModel]=useState(''),[access,setAccess]=useState(''),[photoUrls,setPhotoUrls]=useState<Record<string,string>>({});
  const writeLock=useRef(false);
+ const draftId=useRef<string|null>(null);
  const selected=rows.find(r=>r.id===selectedId)||null;
  const launchRead=()=>{setBusy(true);setLoadError('');setSaveError('');setReloadKey(n=>n+1);};
  const resetDraft=()=>{
+  draftId.current=null;
   setTrade('Plumber');setTitle('');setSymptoms('');setKind('');setWhere('');setStarted('');setPattern('');
   setHazard(null);setModel('');setAccess('');setDirty(false);setSaveError('');setShowMoreDetails(false);
  };
@@ -86,15 +92,15 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{g
  },[dirty,preview,publicText,leaveGuard]);
  useEffect(()=>{let active=true;(async()=>{
   try{
-   const {data:a,error:authError}=await supabase.auth.getUser();const id=a.user?.id;
+   const {data:a,error:authError}=await deadline(()=>supabase.auth.getUser());const id=a.user?.id;
    if(!active)return;
    if(!id){
     setUid('');setRows([]);setSelectedId(null);
     setLoadError(authError&&authError.name!=='AuthSessionMissingError'?'Could not verify your account. Check your connection.':'Sign in to see your private repair briefs.');
     return;
    }
-   const {data,error}=await supabase.from('customer_firstfix_briefs').select(fieldProjection).eq('customer_id',id)
-    .order('created_at',{ascending:false}).limit(100);
+   const {data,error}=await deadline(()=>supabase.from('customer_firstfix_briefs').select(fieldProjection).eq('customer_id',id)
+    .order('created_at',{ascending:false}).limit(100));
    if(!active)return;
    if(error)throw error;
    setUid(id);setRows((data||[]) as Brief[]);
@@ -118,13 +124,26 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{g
   ].filter(Boolean).join('\n');
   if(description.length>1200){setSaveError('Shorten the description and observations to 1,200 characters total.');return;}
   writeLock.current=true;setSaving(true);setSaveError('');
+  let differentBrief=false;
   try{
-   const {data,error}=await supabase.from('customer_firstfix_briefs').insert({
-    customer_id:uid,trade,title:title.trim(),symptoms:description,appliance_model:model.trim()||null,access_notes:access.trim()||null
-   }).select(fieldProjection).single();
-   if(error||!data)throw error||Error('No saved brief');
-   setRows(old=>[data as Brief,...old]);setSelectedId(data.id);setCreating(false);resetDraft();
-  }catch{setSaveError('Could not save the repair brief. Your notes are still here. Check your connection and try again.');}
+   const id=draftId.current??(draftId.current=makeClientWriteId());
+   const fields={id,customer_id:uid,trade,title:title.trim(),symptoms:description,
+    appliance_model:model.trim()||null,access_notes:access.trim()||null};
+   const table=()=>supabase.from('customer_firstfix_briefs');
+   const matches=(row:Brief|null)=>!!row&&Object.entries(fields).every(([key,value])=>row[key as keyof typeof fields]===value);
+   const saved=await confirmedWrite<Brief>({
+    write:()=>deadline(()=>table().insert(fields).select(fieldProjection).single()),
+    verify:async()=>{
+     const receipt=await deadline(()=>table().select(fieldProjection).eq('id',id).eq('customer_id',uid).maybeSingle());
+     differentBrief=!!(!receipt.error&&receipt.data&&!matches(receipt.data));
+     return receipt;
+    },
+    matches
+   });
+   setRows(old=>[saved,...old.filter(row=>row.id!==id)]);setSelectedId(id);setCreating(false);resetDraft();
+  }catch{setSaveError(differentBrief
+   ?'An earlier version of this brief was saved. Your edits are still here. Copy anything you want to keep, then go back to reload the list.'
+   :'Could not confirm the repair brief. Your notes are still here. Reconnect and retry this same draft.');}
   finally{writeLock.current=false;setSaving(false);}
  };
  const startMap=(brief:Brief)=>{
@@ -141,17 +160,17 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{g
   void Linking.openURL('tel:'+number.replace(/\s/g,'')).catch(()=>Alert.alert('Could not open the dialler','Call '+number+' directly.'));
  };
  const changePhotos=async(brief:Brief,paths:string[])=>{
-  const {data,error}=await supabase.from('customer_firstfix_briefs').update({
+  const {data,error}=await deadline(()=>supabase.from('customer_firstfix_briefs').update({
    photo_paths:paths,updated_at:new Date(Math.max(Date.now(),Date.parse(brief.updated_at)+1)).toISOString()
-  }).eq('id',brief.id).eq('customer_id',uid).eq('updated_at',brief.updated_at).select(fieldProjection).maybeSingle();
+  }).eq('id',brief.id).eq('customer_id',uid).eq('updated_at',brief.updated_at).select(fieldProjection).maybeSingle());
   if(error)throw error;
-  if(!data)throw Error('The brief changed on another device. Refresh before trying again.');
+  if(!data)throw new StalePhotoEdit('The brief changed on another device. Refresh before trying again.');
   setRows(old=>old.map(r=>r.id===brief.id?data as Brief:r));
  };
  const discardFiles=async(paths:string[])=>{
   const own=paths.filter(path=>path.startsWith(uid+'/'));
   if(!own.length)return true;
-  try{return !(await supabase.storage.from(BUCKET).remove(own)).error;}catch{return false;}
+  try{return !(await deadline(()=>supabase.storage.from(BUCKET).remove(own))).error;}catch{return false;}
  };
  const uploadPhoto=async()=>{
   if(!selected||!uid||writeLock.current||selected.photo_paths.length>=3)return;
@@ -170,14 +189,22 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{g
    const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
    if(binary.byteLength>4*1024*1024||!png&&!jpeg){setSaveError('Choose a JPEG or PNG under 4 MB.');return;}
    const path=uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(png?'.png':'.jpg');
-   const uploaded=await supabase.storage.from(BUCKET).upload(path,binary,{contentType:png?'image/png':'image/jpeg',upsert:false});
+   const uploaded=await deadline(()=>supabase.storage.from(BUCKET).upload(path,binary,{contentType:png?'image/png':'image/jpeg',upsert:false}));
    if(uploaded.error)throw uploaded.error;
    // A transport failure can hide a committed update. Verify the current row before cleaning up.
    try{await changePhotos(selected,[...selected.photo_paths,path]);}
-   catch{
-    const {data:latest,error}=await supabase.from('customer_firstfix_briefs').select(fieldProjection).eq('id',selected.id).eq('customer_id',uid).maybeSingle();
-    if(!error&&latest?.photo_paths.includes(path)){setRows(old=>old.map(r=>r.id===selected.id?latest as Brief:r));return;}
-    if(!error)await discardFiles([path]);
+   catch(writeError){
+    if(writeError instanceof StalePhotoEdit){
+     // The conditional update explicitly matched no rows. This unique upload
+     // cannot have been linked by that update.
+     await discardFiles([path]);
+    }else{
+     const {data:latest,error}=await deadline(()=>supabase.from('customer_firstfix_briefs').select(fieldProjection)
+      .eq('id',selected.id).eq('customer_id',uid).maybeSingle());
+     if(!error&&latest?.photo_paths.includes(path)){setRows(old=>old.map(r=>r.id===selected.id?latest as Brief:r));return;}
+     // An absent path does not prove a timed-out write cannot commit later.
+     // Keep the private binary rather than risking a broken attachment.
+    }
     throw Error('Could not confirm the attachment');
    }
   }catch{setSaveError('Could not confirm the photo attachment. Refresh the brief before retrying.');}
@@ -206,7 +233,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{g
   }}]);
  const back=()=>{
   if(preview){requestLeave(()=>{setPreview(false);setPublicText('');});return;}
-  if(creating){requestLeave(()=>{resetDraft();setCreating(false);});return;}
+  if(creating){requestLeave(()=>{const mayHaveSaved=!!draftId.current;resetDraft();setCreating(false);if(mayHaveSaved)launchRead();});return;}
   if(selected){requestLeave(()=>{setSelectedId(null);setSaveError('');});return;}
   requestLeave(goBack);
  };

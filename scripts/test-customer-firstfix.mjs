@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import * as confirmedWrite from '../lib/confirmedWrite.mjs';
+import * as requestDeadline from '../lib/requestDeadline.mjs';
 
 const root=new URL('../',import.meta.url);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('CustomerFirstFixScreen.tsx',root),'utf8'),{
  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}
 });
-let stored=null, authOutage=false, saveOutage=false, lostAttachmentResponse=false, pickerPermission=false, picked=null;
+let stored=null, authOutage=false, saveOutage=false, lostAttachmentResponse=false, lostSaveResponse=false, receiptOutage=false, uncertainAttachment=false, pickerPermission=false, picked=null;
 const calls=[],signed=[],uploads=[],removals=[],share=[],alerts=[],callsToMake=[],map=[];
 const table='customer_firstfix_briefs';
 const uid='customer-A';
@@ -24,16 +26,24 @@ const supabase={
   const filter={};
   const exec=async(single)=>{
    calls.push({action,filter,payload});
-   if(action==='read')return {data:single?structuredClone(stored):stored?[structuredClone(stored)]:[]};
+   if(action==='read'){
+    if(filter.id&&receiptOutage)throw Error('fixture receipt offline');
+    const found=stored&&Object.entries(filter).every(([k,v])=>stored[k]===v)?structuredClone(stored):null;
+    return {data:single?found:found?[found]:[]};
+   }
    if(action==='insert'){
     if(saveOutage)throw Error('fixture network fault');
     assert.equal(payload.customer_id,uid);
-    stored={...structuredClone(payload),id:'repair-1',created_at:'2026-12-04T19:10:00Z',updated_at:'2026-12-04T19:10:00Z',photo_paths:[]};
+    assert.match(payload.id,/^[a-f0-9-]{36}$/i);
+    if(stored?.id===payload.id)return {error:{code:'23505'}};
+    stored={...structuredClone(payload),created_at:'2026-12-04T19:10:00Z',updated_at:'2026-12-04T19:10:00Z',photo_paths:[]};
+    if(lostSaveResponse)throw Error('fixture lost save acknowledgement');
     return {data:structuredClone(stored)};
    }
    assert.equal(filter.customer_id,uid);
    if(!stored||Object.keys(filter).some(k=>filter[k]!==stored[k]))return {data:null};
    if(action==='update'){
+    if(uncertainAttachment)throw Error('fixture timeout with no visible update yet');
     stored={...stored,...structuredClone(payload)};
     if(lostAttachmentResponse)throw Error('fixture lost acknowledgement');
     return {data:structuredClone(stored)};
@@ -68,7 +78,7 @@ function mount(){
   },{get:(o,k)=>o[k]??String(k)}),
   'expo-image-picker':{requestMediaLibraryPermissionsAsync:async()=>({granted:pickerPermission}),launchImageLibraryAsync:async()=>picked},
   'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase},
-  './theme':{theme:{colors:{},shadow:{}}},
+  './theme':{theme:{colors:{},shadow:{}}},'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline,
  };
  const exports={};
  new Function('exports','require',outputText)(exports,name=>{assert.ok(name in sources,name);return sources[name];});
@@ -111,10 +121,16 @@ saveOutage=true;
 await page.press('Save repair brief');
 assert.match(page.text(),/Your notes are still here/);
 assert.equal(page.control('Room or area (optional)').value,'Private utility room');
-saveOutage=false;
+saveOutage=false;lostSaveResponse=true;receiptOutage=true;
 const save=page.control('Save repair brief').onPress;
 await Promise.all([save(),save()]);
 assert.equal(calls.filter(x=>x.action==='insert').length,2);
+assert.match(page.text(),/retry this same draft/);
+const id=stored.id;
+lostSaveResponse=false;receiptOutage=false;
+await page.press('Save repair brief');
+assert.deepEqual(calls.filter(x=>x.action==='insert').map(x=>x.payload.id),[id,id,id]);
+assert.deepEqual(calls.at(-1).filter,{id,customer_id:uid});
 assert.match(stored.symptoms,/Issue category: No heating or hot water/);
 assert.match(stored.symptoms,/Area: Private utility room/);
 assert.match(stored.symptoms,/Started: Last few days/);
@@ -151,6 +167,13 @@ assert.equal(stored.photo_paths.length,1);
 assert.equal(removals.length,0,'do not delete a successfully attached image after a lost acknowledgement');
 page.render();await tick();
 assert.deepEqual(signed.at(-1),[stored.photo_paths[0],300]);
+uncertainAttachment=true;
+await page.press('Add a photo');
+uncertainAttachment=false;
+assert.equal(uploads.length,2);
+assert.equal(stored.photo_paths.length,1);
+assert.match(page.text(),/Refresh the brief before retrying/);
+assert.equal(removals.length,0,'do not delete an image after a transport error that could still commit');
 
 const reopened=mount();
 reopened.render();await tick();
@@ -161,5 +184,5 @@ reopened.press('Remove repair photo 1');
 await alerts.at(-1)[2].find(x=>x.text==='Remove').onPress();
 assert.equal(stored.photo_paths.length,0);
 assert.equal(removals.length,1);
-assert.equal(calls.filter(r=>r.action==='update').at(-1).filter.id,'repair-1');
-console.log('PASS FirstFix: official emergency referrals, scoped retry, structured brief persistence, private map/share handoffs, and photo acknowledgement recovery');
+assert.equal(calls.filter(r=>r.action==='update').at(-1).filter.id,id);
+console.log('PASS FirstFix: official emergency referrals, scoped retry, structured brief persistence, private map/share handoffs, and lost brief/photo acknowledgement recovery');
