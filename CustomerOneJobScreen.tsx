@@ -150,6 +150,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
  };
  const refresh=()=>requestLeave(()=>{closeEditor();loadAgain();});
  const nextStage=selected?.stages.find(x=>x.status!=='done');
+ const completed=selected?.stages.filter(x=>x.status==='done').length||0;
  const stageEditor=(x:OneJobStage,index:number)=><View key={x.id} style={s.card}>
    <MotionPressable accessibilityRole="button" accessibilityLabel={'Edit stage '+(index+1)} accessibilityState={{expanded:activeStage===x.id}} onPress={()=>setActiveStage(id=>id===x.id?null:x.id)} style={s.row}>
     <View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1,minWidth:0}}><Text style={s.projectTitle}>{x.task||'Untitled stage'}</Text><Text style={s.meta}>{x.trade} · {oneJobStatuses[x.status]}</Text></View><ChevronRight color={C.teal} size={20}/>
@@ -197,7 +198,11 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
     </>:selected?<><View style={s.hero}><Text style={s.heroLabel}>PROJECT WORKSPACE</Text><Text style={s.heroTitle}>{selected.title}</Text>
      {selected.address?<Text style={s.heroSub}>{selected.address}</Text>:null}
      {selected.brief?<Text style={s.heroSub}>{selected.brief}</Text>:null}
-     <Text style={s.heroSub}>{selected.stages.filter(x=>x.status==='done').length} of {selected.stages.length} stages complete</Text>
+     <Text style={s.heroSub}>{completed} of {selected.stages.length} stages complete</Text>
+     {selected.stages.length>0?<View accessible accessibilityRole="progressbar" accessibilityLabel="Project progress"
+      accessibilityValue={{min:0,max:selected.stages.length,now:completed}} style={s.progress}>
+       <View style={[s.progressFill,{width:(100*completed/selected.stages.length+'%') as `${number}%`}]}/>
+     </View>:null}
     </View>
     <MotionPressable accessibilityLabel="Edit project plan" style={s.primary} disabled={saving} onPress={()=>openEditor(selected)}><Text style={s.primaryText}>Edit project plan</Text></MotionPressable>
     <Text style={s.section}>Next step</Text>
@@ -235,6 +240,8 @@ const s=StyleSheet.create({
  page:{paddingHorizontal:19,paddingTop:8,paddingBottom:50},
  hero:{backgroundColor:C.darkTeal,padding:23,borderRadius:26,gap:9},
  heroLabel:{color:'#B7DCD5',fontWeight:'800',letterSpacing:1.4,fontSize:10},
+ progress:{height:8,borderRadius:8,backgroundColor:'#31545A',marginTop:9,overflow:'hidden'},
+ progressFill:{height:'100%',borderRadius:8,backgroundColor:'#BDE6D4'},
  heroTitle:{fontSize:23,fontWeight:'800',color:'#FFFFFF',lineHeight:30},
  heroSub:{fontSize:12,lineHeight:20,color:'#D9E7E4'},
  section:{fontSize:18,fontWeight:'800',color:C.ink,marginTop:23,marginBottom:12},

@@ -53,6 +53,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const [part,setPart]=useState(''),[qty,setQty]=useState('1'),[unit,setUnit]=useState('each'),[cost,setCost]=useState(''),[merchant,setMerchant]=useState('');
  const [busyId,setBusyId]=useState<string|null>(null);
  const selected=kits.find(k=>k.id===selectedId)||null;
+ const selectedProgress=selected?summarize(selected.items):null;
  const visibleGroups=materialGroups((selected?.items||[]).filter(i=>filter==='all'||(filter==='needed'?!i.done:!knownPrice(i)||i.quantity_confirmed===false)));
  const total=(items:Item[])=>summarize(items).total;
  const remaining=(items:Item[])=>summarize(items).remaining;
@@ -253,8 +254,12 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
      snapshot={materialsSetup} onApply={applyMaterialsSetup}/>
    <View style={s.hero}><Text style={s.heroSmall}>JOB MATERIALS</Text><Text style={s.heroTitle}>{selected.name}</Text>
     {selected.job_address?<Text style={s.heroAddress}>{selected.job_address}</Text>:null}
-    <View style={s.heroRow}><View><Text style={s.heroMetric}>{selected.items.filter(i=>i.done).length}/{selected.items.length}</Text><Text style={s.heroLabel}>Bought</Text></View>
-     <View><Text style={s.heroMetric}>{pounds(remaining(selected.items))}</Text><Text style={s.heroLabel}>Still to buy (est.)</Text></View></View></View>
+    <View style={s.heroRow}><View><Text style={s.heroMetric}>{selectedProgress?.ready||0}/{selected.items.length}</Text><Text style={s.heroLabel}>Ready to go</Text></View>
+     <View><Text style={s.heroMetric}>{pounds(remaining(selected.items))}</Text><Text style={s.heroLabel}>Still to buy (est.)</Text></View></View>
+    {selectedProgress?.count?<View accessible accessibilityRole="progressbar" accessibilityLabel="Materials ready"
+     accessibilityValue={{min:0,max:selectedProgress.count,now:selectedProgress.ready}} style={s.heroProgress}>
+      <View style={[s.heroProgressFill,{width:(selectedProgress.percent+'%') as `${number}%`}]}/>
+    </View>:null}</View>
    <View style={s.actions}><Pressable onPress={()=>{setEditing(null);setPart('');setQty('1');setCost('');setMerchant('');setUnit('each');setAdding(x=>!x)}} style={s.mainAction}>
      <Plus size={18} color="#FFFFFF"/><Text style={s.mainActionText}>Add a part</Text></Pressable>
     <Pressable onPress={()=>share(selected)} style={s.altAction}><Share2 size={18} color={C.teal}/><Text style={s.altActionText}>Share</Text></Pressable></View>
@@ -328,6 +333,8 @@ const s=StyleSheet.create({
  mapText:{flex:1,color:C.teal,fontWeight:'800',fontSize:13},
  hero:{backgroundColor:C.darkTeal,borderRadius:25,padding:22,marginBottom:15},
  heroSmall:{fontSize:10,color:'#B7D8D5',fontWeight:'800',letterSpacing:1.2},
+ heroProgress:{height:8,borderRadius:8,marginTop:16,backgroundColor:'#456565',overflow:'hidden'},
+ heroProgressFill:{height:'100%',borderRadius:8,backgroundColor:'#BDE6D4'},
  heroTitle:{color:'#FFFFFF',fontSize:23,fontWeight:'800',marginTop:6},
  heroAddress:{fontSize:12,color:'#D3E1DF',marginTop:6},
  heroRow:{flexDirection:'row',justifyContent:'space-between',gap:20,marginTop:24},

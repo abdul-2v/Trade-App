@@ -133,6 +133,7 @@ assert.deepEqual(reads.at(-1),{id:savedId,customer_id:'customer-A'});
 assert.equal(saved.stages[0].task,'Review electrical plan');
 assert.equal(saved.stages[0].note,'Await tiles');
 assert.match(page.text(),/Next step/);
+assert.deepEqual(page.control('Project progress').accessibilityValue,{min:0,max:3,now:0});
 page.press('Find trade for next stage');
 assert.deepEqual(map,[['Electrician','Review electrical plan']]);
 assert.equal(writes.length,3,'opening map does not write a request');

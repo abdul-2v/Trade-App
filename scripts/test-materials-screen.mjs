@@ -105,6 +105,8 @@ button(tree,'Mark Kitchen handles as bought').props.onPress();await nextTick();
 assert.equal(requests.filter(r=>r.action==='update').length,2);
 assert.ok(stored.items[0].done);
 assert.equal(button(render(),'Mark Kitchen handles as needed').props.accessibilityState.checked,true);
+const progress=[...nodes(render())].find(n=>n.props?.accessibilityLabel==='Materials ready');
+assert.ok(progress);assert.equal(progress.props.accessibilityValue.now,1);
 // An already-open older revision must not overwrite newer data.
 const fetchedRevision=stored.updated_at;
 stored={...stored,updated_at:materials.nextMaterialRevision(fetchedRevision),items:[{...stored.items[0],qty:6}]};

@@ -597,14 +597,19 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
 
     {loading ? <ActivityIndicator style={{ marginTop: 60 }} size="large" color={theme.colors.teal} /> :
       screen === 'list' ? <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
-        <Text style={s.explainer}>Professional invoices for Tradarr jobs and your own customers. Create, save and share PDFs in seconds.</Text>
+        <View style={s.workspaceHero}>
+          <View style={s.workspaceKicker}><FileText size={17} color="#D0E6E2"/><Text style={s.workspaceLabel}>BILLING DESK</Text></View>
+          <Text style={s.workspaceTitle}>From finished job to invoice</Text>
+          <Text style={s.workspaceCopy}>Bill for labour and parts, preview the PDF and keep track of what’s still owed.</Text>
+          <MotionPressable style={s.workspaceAction} onPress={startNew} accessibilityRole="button">
+            <Plus size={20} color={theme.colors.darkTeal}/><Text style={s.workspaceActionText}>Create an invoice</Text><ChevronRight size={18} color={theme.colors.darkTeal}/>
+          </MotionPressable>
+        </View>
+        <Text style={s.section}>Payment overview</Text>
         <View style={s.statRow}>
           <View style={s.stat}><Text style={s.statLabel}>Paid</Text><Text style={s.statNumber}>{money(paid)}</Text></View>
           <View style={s.stat}><Text style={s.statLabel}>Sent · unpaid</Text><Text style={s.statNumber}>{money(outstanding)}</Text></View>
         </View>
-        <MotionPressable style={s.heroButton} onPress={startNew} accessibilityRole="button">
-          <Plus size={21} color="#FFFFFF" /><Text style={s.heroButtonText}>Create an invoice</Text><ChevronRight size={21} color="#FFFFFF" />
-        </MotionPressable>
         <Text style={s.section}>Your invoices</Text>
         {!invoices.length ? <View style={s.empty}><FileText color={theme.colors.teal} size={35} />
           <Text style={s.emptyTitle}>No invoices yet</Text>
@@ -989,12 +994,17 @@ const s = StyleSheet.create({
   reviewEditText:{color:theme.colors.teal,fontSize:12,fontWeight:'800'},
 
   explainer: { color: theme.colors.muted, lineHeight: 21, fontSize: 13, marginBottom: 18 },
-  statRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
-  stat: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 22, padding: 17, ...theme.shadow },
+  statRow: { flexDirection: 'row', flexWrap:'wrap', gap: 12, marginBottom: 16 },
+  stat: { flexGrow:1, flexBasis:124, minWidth:0, backgroundColor: '#FFFFFF', borderRadius: 22, padding: 17, ...theme.shadow },
   statLabel: { color: theme.colors.muted, fontSize: 12 },
   statNumber: { color: theme.colors.ink, fontSize: 20, fontWeight: '800', marginTop: 7 },
   heroButton: { flexDirection: 'row', minHeight: 58, backgroundColor: theme.colors.darkTeal, borderRadius: 29, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 19, gap: 10, marginBottom: 8 },
   heroButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', flex: 1, textAlign: 'center' },
+  workspaceHero:{backgroundColor:theme.colors.darkTeal,borderRadius:26,padding:18,gap:11},
+  workspaceKicker:{flexDirection:'row',alignItems:'center',gap:8},workspaceLabel:{flex:1,color:'#D0E6E2',fontWeight:'800',fontSize:11,letterSpacing:1.3},
+  workspaceTitle:{fontSize:24,fontWeight:'800',color:'#FFFFFF'},workspaceCopy:{fontSize:14,color:'#D0E6E2',lineHeight:21},
+  workspaceAction:{flexDirection:'row',alignItems:'center',gap:10,padding:12,marginTop:3,minHeight:48,backgroundColor:'#FFFFFF',borderRadius:16},
+  workspaceActionText:{flex:1,minWidth:0,fontSize:15,fontWeight:'800',color:theme.colors.darkTeal},
   section: { color: theme.colors.ink, fontSize: 19, fontWeight: '800', marginTop: 22, marginBottom: 12 },
   empty: { backgroundColor: '#FFFFFF', borderRadius: 26, padding: 28, alignItems: 'center', marginTop: 5, ...theme.shadow },
   emptyTitle: { fontSize: 18, fontWeight: '800', color: theme.colors.ink, marginTop: 13 },

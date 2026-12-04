@@ -538,8 +538,13 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   </View>
   {loading?<ActivityIndicator style={{marginTop:50}} color={C.teal} size="large"/>:
    screen==='list'?<ScrollView contentContainerStyle={s.page}>
-    <Text style={s.intro}>Win work with confident pricing, a clear job scope and options your customer can choose. Turn an accepted proposal into a job.</Text>
-    <MotionPressable style={s.primary} onPress={newQuote}><Plus size={20} color="#FFFFFF"/><Text style={s.primaryText}>Plan a new job</Text><ChevronRight size={19} color="#FFFFFF"/></MotionPressable>
+    <View style={s.workspaceHero}>
+     <View style={s.workspaceKicker}><FileText size={17} color={C.coralText}/><Text style={s.workspaceLabel}>QUOTE PIPELINE</Text></View>
+     <Text style={s.workspaceTitle}>Show the work behind the price</Text>
+     <Text style={s.workspaceCopy}>Set out the scope, price labour and parts, and offer extras without changing the base quote.</Text>
+     <MotionPressable style={s.primary} onPress={newQuote} accessibilityRole="button"><Plus size={20} color="#FFFFFF"/><Text style={s.primaryText}>Plan a new job</Text><ChevronRight size={19} color="#FFFFFF"/></MotionPressable>
+    </View>
+    <Text style={s.section}>Decisions at a glance</Text>
     <View style={s.pipelineRow}>
        <View style={s.pipelineCard}><Text style={s.pipelineLabel}>Awaiting decision</Text>
          <Text style={s.pipelineValue}>{awaitingQuotes.length}</Text>
@@ -824,8 +829,8 @@ const s=StyleSheet.create({
  deliveryStatusTitle:{fontSize:12,fontWeight:'800',color:C.teal},
  deliveryStatusText:{fontSize:11,color:C.ink,lineHeight:16,marginTop:5},
 
- pipelineRow:{flexDirection:'row',gap:11,marginTop:17,marginBottom:9},
- pipelineCard:{flex:1,padding:16,backgroundColor:'#FFFFFF',borderRadius:22,...theme.shadow},
+ pipelineRow:{flexDirection:'row',flexWrap:'wrap',gap:11,marginTop:17,marginBottom:9},
+ pipelineCard:{flexGrow:1,flexBasis:124,minWidth:0,padding:16,backgroundColor:'#FFFFFF',borderRadius:22,...theme.shadow},
  pipelineLabel:{fontSize:11,color:C.muted,lineHeight:17},
  pipelineValue:{fontSize:26,fontWeight:'800',color:C.ink,marginTop:7},
  pipelineHint:{fontSize:11,color:C.muted,marginTop:5,lineHeight:16},
@@ -876,6 +881,10 @@ const s=StyleSheet.create({
  eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.5,color:C.teal},title:{fontSize:27,fontWeight:'800',color:C.ink,marginTop:3},
  add:{flexDirection:'row',minHeight:44,paddingHorizontal:16,backgroundColor:C.darkTeal,borderRadius:24,gap:6,alignItems:'center'},addText:{fontSize:13,color:'#FFFFFF',fontWeight:'800'},
  page:{paddingHorizontal:20,paddingTop:9,paddingBottom:40},intro:{fontSize:13,lineHeight:21,color:C.muted,marginBottom:17},
+ workspaceHero:{backgroundColor:'#FFF1E9',borderColor:'#F0D4C6',borderWidth:1,borderRadius:26,padding:18,gap:10},
+ workspaceKicker:{flexDirection:'row',alignItems:'center',gap:8},
+ workspaceLabel:{flex:1,fontSize:11,color:C.coralText,fontWeight:'800',letterSpacing:1.3},
+ workspaceTitle:{fontSize:24,fontWeight:'800',color:C.ink},workspaceCopy:{fontSize:14,lineHeight:21,color:C.muted},
  section:{fontSize:18,fontWeight:'800',color:C.ink,marginTop:20,marginBottom:12},
  primary:{minHeight:55,borderRadius:28,backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,paddingHorizontal:18,marginBottom:8},
  primaryText:{color:'#FFFFFF',fontSize:14,fontWeight:'800',flex:1,textAlign:'center'},
