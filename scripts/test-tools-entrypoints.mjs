@@ -204,14 +204,15 @@ const hoursEnd=source.indexOf("    if (tradeScreen === 'tradeRoutes')",hoursStar
 assert.ok(hoursStart>=0&&hoursEnd>hoursStart);
 let hoursFromTools=false;const hoursGuard={current:null};
 let documentKind=null,invoiceOrigin=null,invoiceFocus=null,restoredCustomer=null;
+let entry=null;
 let fromTools=false,screen='',hub={section:'search',query:'premium'};
-const dispatch=compile(source.slice(routeStart,listener)+'\n'+
- 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;exports.openStoredInvoice=openStoredInvoice;'+
+const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobLink=x;'+source.slice(routeStart,listener)+'\n'+
+ 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;exports.openStoredInvoice=openStoredInvoice;exports.openTradeJobTool=openTradeJobTool;exports.returnToTradeTools=returnToTradeTools;exports.getTradeJobLink=()=>tradeJobLink;'+
  'exports.renderPro=(tradeScreen,proFromTools)=>{'+source.slice(proStart,proEnd)+'};'+
  'exports.renderHours=(tradeScreen,hoursFromTools)=>{'+source.slice(hoursStart,hoursEnd)+'};',{},[
  ['overviewHub',{section:'overview'}],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
  ['setHoursFromTools',x=>hoursFromTools=x],['setToolDocument',kind=>documentKind=kind],['session',{user:{id:'fixture'}}],
- ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',()=>{}],
+ ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',x=>entry=x],
  ['setInvoicePreviewId',id=>invoiceFocus=id],['setReturnInvoiceToCustomer',id=>invoiceOrigin=id],['setRestoreCustomerBook',id=>restoredCustomer=id],
  ['setSmartGridDraft',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
  ['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
@@ -272,3 +273,17 @@ dispatch.openStoredInvoice('queue-invoice');
 assert.equal(invoiceFocus,'queue-invoice');
 assert.equal(invoiceOrigin,null,'collections opens invoices without a contact-specific return origin');
 console.log('PASS linked invoices retain an exact source without leaking that origin to another tool');
+
+const job={id:'fixture-job',kind:'job',title:'Kitchen tap replacement'};
+const origin={view:'active',filter:'all',detailKey:'market:fixture-offer'};
+dispatch.openTradeJobTool('invoice',job,origin);
+assert.equal(screen,'tradeInvoices');assert.deepEqual(dispatch.getTradeJobLink(),{job,origin});
+dispatch.returnToTradeTools();
+assert.equal(screen,'tradeJobs');assert.deepEqual(entry,origin);
+assert.equal(dispatch.getTradeJobLink(),null);
+dispatch.openTradeJobTool('rams',job,origin);
+assert.equal(documentKind,'risk-assessment');
+dispatch.navigateTrade('tradeDocuments');
+assert.equal(documentKind,undefined);
+assert.equal(dispatch.getTradeJobLink(),null);
+console.log('PASS exact live Job context and Back preserve the source record without sticking on normal Tools opens');
