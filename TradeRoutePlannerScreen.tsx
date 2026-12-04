@@ -6,6 +6,7 @@ import BookingReschedulePanel from './BookingReschedulePanel';
 import * as Location from 'expo-location';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {confirmedWrite,createSingleFlight,makeClientWriteId,sameInstant} from './lib/confirmedWrite.mjs';
 import {formatUKDateTime} from './lib/scheduling';
 import type {RouteMode} from './lib/routeMatching';
 import {ARRIVAL_ETA_PRESETS,etaAgeLabel,shareJobArrivalEstimate} from './lib/jobJourney';
@@ -14,7 +15,24 @@ import {hasFullVisitAddress,visitAddressDirectionsUrl} from './lib/visitAddress'
 
 type Appointment={id:string;title:string;starts_at:string;ends_at:string;address:string|null};
 type Journey={id:string;anchor_appointment_id:string;mode:RouteMode;trade:string;start_area:string;end_area:string;
- starts_at:string;ends_at:string;status:string;max_deviation_miles:number;max_extra_visits:number};
+ starts_at:string;ends_at:string;status:string;max_deviation_miles:number;max_extra_visits:number;updated_at:string};
+type Publication={
+ id:string;tradesperson_id:string;anchor_appointment_id:string;mode:RouteMode;trade:string;
+ start_area:string;end_area:string;start_latitude:number;start_longitude:number;end_latitude:number;end_longitude:number;
+ starts_at:string;ends_at:string;max_deviation_miles:number;max_extra_visits:number;status:'open';
+};
+type Published=Omit<Publication,'status'>&{status:string;updated_at:string};
+const journeyFields='id,tradesperson_id,anchor_appointment_id,mode,trade,start_area,end_area,starts_at,ends_at,status,max_deviation_miles,max_extra_visits,updated_at';
+const publicationFields=`${journeyFields},start_latitude,start_longitude,end_latitude,end_longitude` as const;
+function matchesPublication(row:Published|null,attempt:Publication){
+ return !!row&&row.id===attempt.id&&row.tradesperson_id===attempt.tradesperson_id&&row.anchor_appointment_id===attempt.anchor_appointment_id
+  &&row.mode===attempt.mode&&row.trade===attempt.trade&&row.start_area===attempt.start_area&&row.end_area===attempt.end_area
+  &&sameInstant(row.starts_at,attempt.starts_at)&&sameInstant(row.ends_at,attempt.ends_at)
+  &&row.start_latitude===attempt.start_latitude&&row.start_longitude===attempt.start_longitude
+  &&row.end_latitude===attempt.end_latitude&&row.end_longitude===attempt.end_longitude
+  &&Number(row.max_deviation_miles)===attempt.max_deviation_miles&&row.max_extra_visits===attempt.max_extra_visits
+  &&['open','closed','paused'].includes(row.status);
+}
 type Stop={jobId:string;routePlanId:string;issue:string;status:string;
  requestedStart:string|null;requestedEnd:string|null;appointmentId:string|null;
  address:string|null;estimatedArrivalMinutes:number|null;etaUpdatedAt:string|null;latitude:number|null;longitude:number|null};
@@ -47,10 +65,10 @@ async function postcodeArea(value:string){
    'Could not look up that postcode. Check your connection and retry.');
  }finally{clearTimeout(timeout);}
 
- if(!response.ok||!result||!Number.isFinite(Number(result.latitude))||
-    !Number.isFinite(Number(result.longitude)))
+ if(!response.ok||!result||typeof result.latitude!=='number'||!Number.isFinite(result.latitude)||Math.abs(result.latitude)>90||
+    typeof result.longitude!=='number'||!Number.isFinite(result.longitude)||Math.abs(result.longitude)>180)
   throw new Error('That postcode could not be located.');
- return {area:String(result.outcode||code.slice(0,-3)).toUpperCase(),
+ return {area:full?code.slice(0,-3):code,
   latitude:Number(Number(result.latitude).toFixed(2)),
   longitude:Number(Number(result.longitude).toFixed(2))};
 }
@@ -81,82 +99,99 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
  const [addressDrafts,setAddressDrafts]=useState<Record<string,string>>({});
  const [addressBusy,setAddressBusy]=useState<string|null>(null);
  const roadVersion=useRef(0);
+ const readVersion=useRef(0);
+ const activeOwner=useRef('');
+ const writing=useRef(createSingleFlight()).current;
+ const publications=useRef(new Map<string,Publication>()).current;
+ const [readErrors,setReadErrors]=useState<string[]>([]);
+ const [diaryReady,setDiaryReady]=useState(false);
+ const [plansReady,setPlansReady]=useState(false);
+ const [stopsReady,setStopsReady]=useState(false);
+ const [profileReady,setProfileReady]=useState(false);
 
  const load=useCallback(async()=>{
-  // Discard road calculations after any diary, acceptance or job-status change.
-  const version=++roadVersion.current;
-  setRoadPreviews({});
-  const {data:{user}}=await supabase.auth.getUser();
-  if(version!==roadVersion.current)return;
-  if(!user){setLoading(false);return;}
-  setUid(user.id);
-  const [prof,diary,plans,offers]=await Promise.all([
-   supabase.from('tradesperson_profiles').select('primary_trade').eq('user_id',user.id).maybeSingle(),
-   supabase.from('trade_appointments').select('id,title,starts_at,ends_at,address')
-    .eq('tradesperson_id',user.id).eq('status','scheduled')
-    .gte('starts_at',new Date().toISOString()).order('starts_at').limit(100),
-   supabase.from('trade_route_plans').select('id,anchor_appointment_id,mode,trade,start_area,end_area,starts_at,ends_at,status,max_deviation_miles,max_extra_visits')
-    .eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(80),
-   supabase.from('job_offers').select('route_plan_id,job_id,status')
-    .eq('tradesperson_id',user.id).eq('status','accepted')
-    .not('route_plan_id','is',null).limit(200)
-  ]);
-  if(version!==roadVersion.current)return;
-  if(diary.error||plans.error){
-   Alert.alert('Journeys unavailable',diary.error?.message||plans.error?.message||'Please retry.');
-  }
-  setTrade(prof.data?.primary_trade||'');
-  setAppointments((diary.data||[]) as Appointment[]);
-  setJourneys((plans.data||[]) as Journey[]);
-  if(offers.error){
-   Alert.alert('Could not load your stops',offers.error.message);
-  }
-  const accepted=(offers.data||[]).filter(x=>x.route_plan_id&&x.job_id);
-  if(accepted.length){
-   const ids=[...new Set(accepted.map(x=>x.job_id))];
-   const [booked,where]=await Promise.all([
-    supabase.from('jobs').select('id,issue,status,requested_start,requested_end,appointment_id,estimated_arrival_minutes,eta_updated_at')
-     .in('id',ids).eq('accepted_tradesperson_id',user.id),
-    supabase.from('job_locations').select('job_id,latitude,longitude').in('job_id',ids)
-   ]);
-   if(version!==roadVersion.current)return;
-   if(booked.error||where.error){
-    Alert.alert('Stops not fully available',
-     booked.error?.message||where.error?.message||'Refresh to try again.');
+  const version=++readVersion.current;
+  const current=()=>version===readVersion.current;
+  roadVersion.current++;setRoadPreviews({});setRoadErrors({});setStopsReady(false);
+  const clear=()=>{
+   activeOwner.current='';setUid('');setTrade('');setAppointments([]);setJourneys([]);setStops([]);
+   setDiaryReady(false);setPlansReady(false);setStopsReady(false);setProfileReady(false);
+   setCreating(false);setAnchorId('');setStartPostcode('');setEndPostcode('');
+   setAddressDrafts({});setEditingStop(null);setEtaPickerJobId(null);setVehicleMpg('');
+  };
+  const failures:string[]=[];
+  try{
+   let auth;
+   try{auth=await supabase.auth.getUser();}catch{
+    if(current())clear();
+    throw Error('Reconnect and try refreshing the diary and journeys.');
    }
-   // The anchor picker shows future diary slots, but an accepted visit can be
-   // under way after its scheduled start. Do not lose its address on refresh.
-   const linkedIds=[...new Set((booked.data||[]).map(x=>x.appointment_id)
-    .filter((id):id is string=>Boolean(id)))];
-   const linked=linkedIds.length?await supabase.from('trade_appointments')
-    .select('id,address').eq('tradesperson_id',user.id).in('id',linkedIds)
-    :{data:[],error:null};
-   if(version!==roadVersion.current)return;
-   if(linked.error)Alert.alert('Visit addresses unavailable',linked.error.message);
-   const byId=new Map((booked.data||[]).map(x=>[x.id,x]));
-   const position=new Map((where.data||[]).map(x=>[x.job_id,x]));
-   const confirmedAddresses=new Map<string,string|null>();
-   for(const appointment of diary.data||[])confirmedAddresses.set(appointment.id,appointment.address||null);
-   for(const appointment of linked.data||[])confirmedAddresses.set(appointment.id,appointment.address||null);
-   const next:Stop[]=accepted.flatMap(a=>{
-    const job=byId.get(a.job_id);
-    if(!job||['cancelled','completed'].includes(job.status))return [];
-    const location=position.get(a.job_id);
-    return [{jobId:a.job_id,routePlanId:a.route_plan_id as string,
-     issue:job.issue,status:job.status,
-     requestedStart:job.requested_start,requestedEnd:job.requested_end,
-     appointmentId:job.appointment_id,
-     address:job.appointment_id?confirmedAddresses.get(job.appointment_id)||null:null,
-     estimatedArrivalMinutes:job.estimated_arrival_minutes,
-     etaUpdatedAt:job.eta_updated_at,
-     latitude:location?.latitude==null?null:Number(location.latitude),
-     longitude:location?.longitude==null?null:Number(location.longitude)}];
-   });
-   setStops(next);
-  }else setStops([]);
-  setLoading(false);
+   if(!current())return;
+   if(auth.error||!auth.data.user){clear();throw Error('Sign in to load your diary and journeys.');}
+   const user=auth.data.user;
+   if(activeOwner.current!==user.id){
+    if(activeOwner.current)clear();
+    activeOwner.current=user.id;
+   }
+   setUid(user.id);
+   const [prof,diary,plans,offers]=await Promise.allSettled([
+    supabase.from('tradesperson_profiles').select('primary_trade').eq('user_id',user.id).maybeSingle(),
+    supabase.from('trade_appointments').select('id,title,starts_at,ends_at,address')
+     .eq('tradesperson_id',user.id).eq('status','scheduled')
+     .gte('starts_at',new Date().toISOString()).order('starts_at').limit(100),
+    supabase.from('trade_route_plans').select(journeyFields).eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(80),
+    supabase.from('job_offers').select('route_plan_id,job_id,status')
+     .eq('tradesperson_id',user.id).eq('status','accepted').not('route_plan_id','is',null).limit(200),
+   ]);
+   if(!current())return;
+   const profOK=prof.status==='fulfilled'&&!prof.value.error;
+   const diaryOK=diary.status==='fulfilled'&&!diary.value.error;
+   const plansOK=plans.status==='fulfilled'&&!plans.value.error;
+   const offersOK=offers.status==='fulfilled'&&!offers.value.error;
+   const diaryRows=diaryOK?diary.value.data||[]:[];
+   setProfileReady(profOK);setDiaryReady(diaryOK);setPlansReady(plansOK);
+   if(profOK)setTrade(prof.value.data?.primary_trade||'');else failures.push('trade profile');
+   if(diaryOK)setAppointments(diaryRows as Appointment[]);else failures.push('upcoming diary appointments');
+   if(plansOK)setJourneys((plans.value.data||[]) as Journey[]);else failures.push('published journeys');
+   if(!offersOK){setStopsReady(false);failures.push('accepted stops');return;}
+   const accepted=(offers.value.data||[]).filter(x=>x.route_plan_id&&x.job_id);
+   if(!accepted.length){setStops([]);setStopsReady(true);return;}
+   // Do not treat partially refreshed or stale visits as an exact itinerary.
+   setStopsReady(false);
+   try{
+    const ids=[...new Set(accepted.map(x=>x.job_id))];
+    const [booked,where]=await Promise.all([
+     supabase.from('jobs').select('id,issue,status,requested_start,requested_end,appointment_id,estimated_arrival_minutes,eta_updated_at')
+      .in('id',ids).eq('accepted_tradesperson_id',user.id),
+     supabase.from('job_locations').select('job_id,latitude,longitude').in('job_id',ids),
+    ]);
+    if(!current())return;
+    if(booked.error||where.error)throw Error('accepted visits');
+    // Also read linked appointments whose scheduled start is already past.
+    const linkedIds=[...new Set((booked.data||[]).map(x=>x.appointment_id).filter((id):id is string=>Boolean(id)))];
+    const linked=linkedIds.length?await supabase.from('trade_appointments')
+     .select('id,address').eq('tradesperson_id',user.id).in('id',linkedIds):{data:[],error:null};
+    if(!current())return;
+    if(linked.error)throw Error('confirmed addresses');
+    const byId=new Map((booked.data||[]).map(x=>[x.id,x]));
+    const position=new Map((where.data||[]).map(x=>[x.job_id,x]));
+    const confirmedAddresses=new Map<string,string|null>();
+    for(const appointment of [...diaryRows,...(linked.data||[])])confirmedAddresses.set(appointment.id,appointment.address||null);
+    const next:Stop[]=accepted.flatMap(a=>{
+     const job=byId.get(a.job_id);
+     if(!job||['cancelled','completed'].includes(job.status))return [];
+     const location=position.get(a.job_id);
+     return [{jobId:a.job_id,routePlanId:a.route_plan_id as string,issue:job.issue,status:job.status,
+      requestedStart:job.requested_start,requestedEnd:job.requested_end,appointmentId:job.appointment_id,
+      address:job.appointment_id?confirmedAddresses.get(job.appointment_id)||null:null,estimatedArrivalMinutes:job.estimated_arrival_minutes,
+      etaUpdatedAt:job.eta_updated_at,latitude:location?.latitude==null?null:Number(location.latitude),longitude:location?.longitude==null?null:Number(location.longitude)}];
+    });
+    setStops(next);setStopsReady(true);
+   }catch{if(current())failures.push('accepted visits or their confirmed addresses');}
+  }catch(e:any){if(current())failures.push(e?.message||'Journey data could not be loaded.');}
+  finally{if(current()){setReadErrors(failures);setLoading(false);}}
  },[]);
- useEffect(()=>{void load();return()=>{roadVersion.current++;};},[load]);
+ useEffect(()=>{void load();return()=>{readVersion.current++;roadVersion.current++;};},[load]);
  useEffect(()=>{
   if(!uid)return;
   let active=true;
@@ -179,7 +214,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
   setRefreshing(true);try{await load()}finally{setRefreshing(false)}
  };
  const shareEta=async(stop:Stop,minutes:number)=>{
-  if(etaBusyJobId||!uid||!stop.appointmentId){
+  if(!stopsReady||etaBusyJobId||!uid||!stop.appointmentId){
    if(!stop.appointmentId)Alert.alert('Booking not confirmed',
     'Agree the visit time in Messages before starting an On My Way or Street Run journey.');
    return;
@@ -194,7 +229,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
   finally{setEtaBusyJobId(null);}
  };
  const saveStopAddress=(stop:Stop)=>{
-  if(addressBusy||!uid||!stop.appointmentId)return;
+  if(!stopsReady||addressBusy||!uid||!stop.appointmentId)return;
   const address=(addressDrafts[stop.jobId]??stop.address??'').trim();
   if(!hasFullVisitAddress(address)){
    Alert.alert('Full property address needed',
@@ -239,7 +274,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
  };
 
  const calculateRoadRoute=async(plan:Journey)=>{
-  if(roadBusy)return;
+  if(!stopsReady||roadBusy)return;
   setRoadBusy(plan.id);
   const version=roadVersion.current;
   setRoadErrors(prev=>({...prev,[plan.id]:''}));
@@ -258,7 +293,9 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
    const {data,error}=await supabase.functions.invoke('tradarr-road-route',{
     body:{planId:plan.id,...(origin?{origin}:{})}
    });
-   if(error||!data||data.error||data.trafficAware!==true)
+   if(error||!data||data.error||data.trafficAware!==true||
+     !Number.isFinite(data.roadDistanceMiles)||data.roadDistanceMiles<0||
+     !Number.isFinite(data.drivingMinutes)||data.drivingMinutes<0)
     throw new Error(data?.error||'Live road routing is not available. Check the Google Routes service setup.');
    if(version===roadVersion.current)
     setRoadPreviews(prev=>({...prev,[plan.id]:data as RoadPreview}));
@@ -268,6 +305,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
   }finally{setRoadBusy(null);}
  };
  const openJourneyDirections=(plan:Journey)=>{
+  if(!stopsReady)return;
   const assigned=stops.filter(x=>x.routePlanId===plan.id);
   const scheduled=assigned.filter(x=>x.appointmentId&&x.requestedStart&&
    hasFullVisitAddress(x.address))
@@ -310,52 +348,101 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
   }
  };
 
+ const readPublication=(id:string)=>supabase.from('trade_route_plans').select(publicationFields)
+  .eq('id',id).eq('tradesperson_id',uid).maybeSingle();
+ const rememberJourney=(row:Journey)=>{
+  // Reject older in-flight refresh snapshots after a receipt, then ask the
+  // authoritative queries for the current diary and accepted stops.
+  readVersion.current++;roadVersion.current++;setRoadPreviews({});
+  setJourneys(old=>[row,...old.filter(j=>j.id!==row.id)]);
+ };
  const create=async()=>{
-  if(saving||!uid)return;
-  const anchor=appointments.find(x=>x.id===anchorId);
-  if(!anchor){Alert.alert('Choose an appointment','Select a confirmed diary booking to anchor your journey.');return;}
-  if(mode==='on_my_way'&&!hasFullVisitAddress(anchor.address)){
-   Alert.alert('Original destination needed',
-    'Add the full customer-confirmed destination to the diary appointment before publishing an On My Way journey. This prevents navigation to an approximate postcode.');
-   return;
+  if(writing.busy()||!uid)return;
+  const key=JSON.stringify([uid,anchorId,mode,startPostcode.trim().toUpperCase().replace(/\s+/g,''),endPostcode.trim().toUpperCase().replace(/\s+/g,''),distance,capacity]);
+  let prepared=publications.get(key);
+  if(!prepared&&(!diaryReady||!profileReady||!plansReady)){
+   Alert.alert('Refresh before publishing','The diary, profile or journeys could not be verified.');return;
   }
-  if(!trade){Alert.alert('Choose your trade','Complete your tradesperson profile first.');return;}
+  const anchor=appointments.find(x=>x.id===anchorId);
+  const finish=writing.start();if(!finish)return;
   setSaving(true);
-  try{
-   const [start,end]=await Promise.all([postcodeArea(startPostcode),postcodeArea(endPostcode)]);
-   const begins=mode==='on_my_way'
-    ? new Date(Date.parse(anchor.starts_at)-75*60000)
-    : new Date(anchor.ends_at);
-   const finishes=mode==='on_my_way'
-    ? new Date(anchor.starts_at)
-    : new Date(Date.parse(anchor.ends_at)+180*60000);
-   if(begins.getTime()<=Date.now()+60000)
-    throw new Error('Choose a later diary appointment. This journey window would already have started.');
-   if(mode==='on_my_way'&&capacity!==1)
-     throw new Error('On My Way supports one extra visit. Choose Street Run for multiple stops.');
-   const {error}=await supabase.from('trade_route_plans').insert({
-    tradesperson_id:uid,anchor_appointment_id:anchor.id,mode,trade,
-    start_area:start.area,end_area:end.area,
-    start_latitude:start.latitude,start_longitude:start.longitude,
-    end_latitude:end.latitude,end_longitude:end.longitude,
-    starts_at:begins.toISOString(),ends_at:finishes.toISOString(),
-    max_deviation_miles:distance,max_extra_visits:capacity,status:'open'
-   });
-   if(error)throw error;
+  const confirmed=(row:Published)=>{
+   if(activeOwner.current!==uid)return;
+   rememberJourney(row);publications.delete(key);
    setCreating(false);setAnchorId('');setStartPostcode('');setEndPostcode('');
-   await load();
-   Alert.alert('Journey published','Matching flexible enquiries can be offered to you. No extra booking, price or detour is guaranteed until you review and accept a job.');
-  }catch(error:any){Alert.alert('Could not publish journey',error?.message||'Try again.');}
-  finally{setSaving(false)}
+   Alert.alert(row.status==='open'?'Journey published':'Journey already saved',
+    row.status==='open'?'Matching flexible enquiries can be offered to you. No extra booking, price or detour is guaranteed until you review and accept a job.':
+    'This earlier journey is now '+row.status+'. It was not published again.');
+   void load();
+  };
+  try{
+   if(prepared){
+    // Resolve an ambiguous acknowledgement before checking the now-current
+    // diary; a later anchor cancellation must not cause duplicate publication.
+    const earlier=await readPublication(prepared.id);
+    if(earlier.error)throw earlier.error;
+    if(earlier.data){
+     if(!matchesPublication(earlier.data as Published,prepared))throw Error('The saved journey does not match this draft. Refresh before publishing.');
+     confirmed(earlier.data as Published);return;
+    }
+   }
+   if(!diaryReady||!profileReady||!plansReady)throw Error('Refresh the diary and journeys before trying again.');
+   if(!anchor)throw Error('Select a confirmed diary booking to anchor your journey.');
+   if(mode==='on_my_way'&&!hasFullVisitAddress(anchor.address)){
+    Alert.alert('Original destination needed',
+     'Add the full customer-confirmed destination to the diary appointment before publishing an On My Way journey. This prevents navigation to an approximate postcode.');return;
+   }
+   if(!trade)throw Error('Complete your tradesperson profile first.');
+   const begins=new Date(mode==='on_my_way'?Date.parse(anchor.starts_at)-75*60000:Date.parse(anchor.ends_at));
+   const finishes=new Date(mode==='on_my_way'?Date.parse(anchor.starts_at):Date.parse(anchor.ends_at)+180*60000);
+   if(!Number.isFinite(begins.getTime())||!Number.isFinite(finishes.getTime())||begins.getTime()<=Date.now()+60000||
+    begins.getTime()>=Date.now()+30*24*60*60*1000)
+    throw Error('Choose a future diary appointment with a journey window starting within the next 30 days.');
+   if(mode==='on_my_way'&&capacity!==1)throw Error('On My Way supports one extra visit. Choose Street Run for multiple stops.');
+   if(prepared&&(!sameInstant(prepared.starts_at,begins.toISOString())||!sameInstant(prepared.ends_at,finishes.toISOString())||prepared.trade!==trade))
+    throw Error('The diary time or trade changed since your last attempt. Check your journeys, then change the draft before publishing.');
+   if(!prepared){
+    const [start,end]=await Promise.all([postcodeArea(startPostcode),postcodeArea(endPostcode)]);
+    prepared={
+     id:makeClientWriteId(),tradesperson_id:uid,anchor_appointment_id:anchor.id,mode,trade,
+     start_area:start.area,end_area:end.area,start_latitude:start.latitude,start_longitude:start.longitude,
+     end_latitude:end.latitude,end_longitude:end.longitude,starts_at:begins.toISOString(),ends_at:finishes.toISOString(),
+     max_deviation_miles:distance,max_extra_visits:capacity,status:'open',
+    };
+    publications.set(key,prepared);
+   }
+   if(activeOwner.current!==uid)return;
+   const attempt=prepared;
+   const row=await confirmedWrite<Published>({
+    write:()=>supabase.from('trade_route_plans').insert(attempt).select(publicationFields).single(),
+    verify:()=>readPublication(attempt.id),
+    matches:row=>matchesPublication(row,attempt),
+   });
+   confirmed(row);
+  }catch(error:any){
+   if(activeOwner.current===uid)Alert.alert('Could not confirm publication',error?.message||'Reconnect and retry this same draft to check whether it was published.');
+  }finally{finish();setSaving(false);}
  };
 
  const changeStatus=async(j:Journey,status:'open'|'paused'|'closed')=>{
-  if(saving)return;
+  if(!uid||!plansReady||j.status==='closed')return;
+  const finish=writing.start();if(!finish)return;
   setSaving(true);
-  const {error}=await supabase.from('trade_route_plans').update({status}).eq('id',j.id).eq('tradesperson_id',uid);
-  setSaving(false);
-  if(error){Alert.alert('Could not update journey',error.message);return;}
-  void load();
+  try{
+   const row=await confirmedWrite<Journey&{tradesperson_id:string}>({
+    write:()=>supabase.from('trade_route_plans').update({status}).eq('id',j.id).eq('tradesperson_id',uid)
+     .eq('status',j.status).eq('updated_at',j.updated_at).select(journeyFields).maybeSingle(),
+    verify:()=>supabase.from('trade_route_plans').select(journeyFields).eq('id',j.id).eq('tradesperson_id',uid).maybeSingle(),
+    matches:row=>!!row&&row.id===j.id&&row.tradesperson_id===uid&&row.status===status,
+   });
+   if(activeOwner.current!==uid)return;
+   rememberJourney(row);void load();
+  }catch(e:any){
+   if(activeOwner.current===uid){
+    Alert.alert('Could not confirm journey change',e?.message||'Refresh to check the current status.');
+    void load();
+   }
+  }finally{finish();setSaving(false);}
  };
  const anchor=appointments.find(x=>x.id===anchorId)||null;
  const previewStart=anchor
@@ -367,14 +454,14 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
 
  return <View style={s.root}>
   <View style={s.header}>
-   <MotionPressable onPress={goBack} style={s.back}><ArrowLeft color={C.ink} size={23}/></MotionPressable>
+   <MotionPressable onPress={()=>{if(!writing.busy())goBack();}} disabled={saving} style={s.back}><ArrowLeft color={C.ink} size={23}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>ROUTE MATCHING</Text>
     <Text style={s.title}>My journeys</Text></View>
-   <MotionPressable style={s.secondary} onPress={()=>{void reload()}} disabled={refreshing}
+   <MotionPressable style={s.secondary} onPress={()=>{void reload()}} disabled={refreshing||saving}
      accessibilityRole="button" accessibilityLabel="Refresh journeys and visits">
       {refreshing?<ActivityIndicator size="small" color={C.teal}/>:<RefreshCw color={C.teal} size={19}/>}
    </MotionPressable>
-   <MotionPressable style={s.primarySmall} onPress={()=>setCreating(x=>!x)}>
+   <MotionPressable style={s.primarySmall} disabled={loading||saving||!uid} onPress={()=>{if(!writing.busy())setCreating(x=>!x);}}>
     <Plus size={17} color="#FFFFFF"/><Text style={s.primaryText}>{creating?'Close':'Publish'}</Text>
    </MotionPressable>
   </View>
@@ -387,6 +474,10 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
      <Text style={s.note}>A journey must be linked to an upcoming confirmed appointment in your diary. Matching uses approximate geography and your chosen time window, not a verified driving route.</Text>
     </View>
    </View>
+   {readErrors.length>0?<View style={s.hint}><Text accessibilityRole="alert" style={s.cardTitle}>Could not refresh journey data</Text>
+    <Text style={s.note}>{readErrors.join(' · ')}. Any saved details shown may be out of date.</Text>
+    <MotionPressable style={s.secondary} disabled={saving||refreshing} onPress={()=>void reload()}><Text style={s.secondaryText}>Try again</Text></MotionPressable>
+   </View>:null}
    {creating?<View style={s.card}>
     <Text style={s.section}>Choose the type of work</Text>
     <View style={s.row}>
@@ -400,7 +491,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
      ? 'Offer one extra job that could fit the journey to an existing appointment.'
      : 'Plan up to four additional local visits near an appointment you already have.'}</Text>
     <Text style={s.section}>Anchor this to a confirmed diary appointment</Text>
-    {appointments.length?appointments.map(a=><MotionPressable key={a.id}
+    {diaryReady&&appointments.length?appointments.map(a=><MotionPressable key={a.id}
       onPress={()=>setAnchorId(a.id)} style={[s.appt,anchorId===a.id&&s.apptActive]}>
       <CalendarDays color={C.teal} size={19}/>
       <View style={{flex:1}}>
@@ -409,7 +500,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
       </View>
       {anchorId===a.id?<Check color={C.teal} size={19}/>:<ChevronRight color={C.muted} size={18}/>}
      </MotionPressable>):<View style={s.hint}>
-      <Text style={s.note}>You need a genuine upcoming diary appointment first.</Text>
+      <Text style={s.note}>{diaryReady?'You need a genuine upcoming diary appointment first.':'Could not check upcoming diary appointments. Refresh before publishing.'}</Text>
       <MotionPressable onPress={openDiary} style={s.secondary}>
        <CalendarDays size={17} color={C.teal}/><Text style={s.secondaryText}>Go to diary</Text>
       </MotionPressable>
@@ -464,6 +555,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
        const assigned=stops.filter(v=>v.routePlanId===j.id)
          .sort((a,b)=>(a.requestedStart?Date.parse(a.requestedStart):Infinity)-
           (b.requestedStart?Date.parse(b.requestedStart):Infinity));
+       if(!stopsReady)return <Text style={s.note}>Accepted stops unavailable. Refresh before using addresses, ETAs or routing.</Text>;
        return <View style={{marginTop:6,gap:9}}>
         <Text style={s.cardTitle}>{assigned.length}/{j.max_extra_visits} accepted extra visits</Text>
         {assigned.map((stop,index)=><View key={stop.jobId}
@@ -557,7 +649,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
             <Text style={s.note}>Driving change versus direct journey: {roadPreviews[j.id].extraDrivingMinutes} min{roadPreviews[j.id].extraRoadMiles!=null?' · '+roadPreviews[j.id].extraRoadMiles+' miles':''}</Text>:null}
           {roadPreviews[j.id].scheduleFeasible===false?<Text style={[s.note,{color:'#AD4A31'}]}>Estimated travel does not fit the confirmed diary times. Do not rely on this route without agreeing a new time.</Text>:null}
           {roadPreviews[j.id].savedDrivingMinutes!=null&&roadPreviews[j.id].comparisonType==='return_to_start_between_visits'?<>
-           <Text style={s.note}>Compared with returning to the starting point between visits: {roadPreviews[j.id].savedDrivingMinutes} min and {roadPreviews[j.id].savedRoadMiles??0} miles saved (negative means more driving).</Text>
+           <Text style={s.note}>Compared with returning to the starting point between visits: {roadPreviews[j.id].savedDrivingMinutes} min{roadPreviews[j.id].savedRoadMiles!=null?' and '+roadPreviews[j.id].savedRoadMiles+' miles':''} saved (negative means more driving).</Text>
            {roadPreviews[j.id].baselineScheduleFeasible===false?<Text style={s.note}>The return-to-start comparison would not fit the same diary times.</Text>:null}
            <Text style={s.note}>Your vehicle's UK MPG (optional)</Text><TextInput style={{borderWidth:1,borderColor:C.muted,borderRadius:10,padding:10,color:C.ink}} value={vehicleMpg} onChangeText={setVehicleMpg} keyboardType="decimal-pad" placeholder="e.g. 35" accessibilityLabel="Vehicle miles per imperial gallon"/>
            {fuelDifferenceLitres(roadPreviews[j.id].savedRoadMiles,vehicleMpg)!=null?<Text style={s.note}>Estimated fuel difference: {fuelDifferenceLitres(roadPreviews[j.id].savedRoadMiles,vehicleMpg)} litres saved, based on your MPG. Not measured fuel consumption.</Text>:null}
@@ -573,24 +665,26 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
           onPress={()=>openJourneyDirections(j)} accessibilityRole="button">
           <Text style={s.primaryText}>Open scheduled stops in Maps</Text>
         </MotionPressable>:null}
-        <Text style={s.note}>Google Maps directions use only full addresses saved after customer confirmation, not approximate postcode matching points. Stops follow agreed times. Traffic-aware route estimates still use approximate postcode areas and need the private Google Routes service. No guaranteed arrival or discount is promised.</Text>
+        <Text style={s.note}>Google Maps directions use only full addresses saved after customer confirmation, not approximate postcode matching points. Stops follow agreed times. Traffic-aware estimates require the road-routing service and may still use the published postcode area as a starting point. No guaranteed arrival or discount is promised.</Text>
        </View>;
      })()}
 
-     {j.status!=='closed'&&Date.parse(j.starts_at)>Date.now()?<View style={s.buttons}>
-      <MotionPressable style={s.secondary} onPress={()=>{void changeStatus(j,j.status==='open'?'paused':'open')}} disabled={saving}>
+     {plansReady&&j.status!=='closed'?<View style={s.buttons}>
+      {Date.parse(j.starts_at)>Date.now()&&<MotionPressable style={s.secondary} onPress={()=>{void changeStatus(j,j.status==='open'?'paused':'open')}} disabled={saving}>
        {j.status==='open'?<Pause size={15} color={C.teal}/>:<Play size={15} color={C.teal}/>}
        <Text style={s.secondaryText}>{j.status==='open'?'Pause':'Resume'}</Text>
-      </MotionPressable>
-      <MotionPressable style={s.secondary} onPress={()=>{void changeStatus(j,'closed')}} disabled={saving}>
+      </MotionPressable>}
+      <MotionPressable style={s.secondary} onPress={()=>Alert.alert('Close this journey?','It will stop matching new visits. Agreed customer appointments are not cancelled.',[
+       {text:'Keep journey',style:'cancel'},{text:'Close journey',style:'destructive',onPress:()=>void changeStatus(j,'closed')},
+      ])} disabled={saving}>
        <Text style={s.secondaryText}>Close journey</Text>
       </MotionPressable>
      </View>:null}
-    </View>):<View style={s.hint}>
+    </View>):plansReady?<View style={s.hint}>
      <Users color={C.teal} size={28}/>
      <Text style={s.cardTitle}>No published journeys yet</Text>
      <Text style={s.note}>Anchor an upcoming journey to your diary to start receiving relevant flexible enquiries.</Text>
-    </View>}
+    </View>:null}
   </ScrollView>}
  </View>;
 }
