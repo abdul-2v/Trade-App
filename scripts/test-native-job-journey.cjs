@@ -63,6 +63,7 @@ for(const viewport of [{width:320,height:568,fontScale:1.4},{width:390,height:84
     if(action.key==='invoice'&&stage==='paid'){has(tree,'£0.00');has(tree,'£177.88');}
     if(action.key==='invoice'&&stage==='invoice')has(tree,'£177.88');
     if(stage==='visit'&&['appointment','diary'].includes(action.key))has(tree,'Proposed · not confirmed');
+    if((stage==='visit'||stage==='booked')&&action.key==='quotes')has(tree,'Quote accepted · scope and price agreed');
     press(tree,'Return to DEMO-1042');has(tree,title.toUpperCase());
    }
   }

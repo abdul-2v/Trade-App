@@ -58,6 +58,7 @@ export function stageActions(role:JobRole,stage:JobStage):Action[]{
 export function liveStage(status:string):JobStage|null {
  switch(status){
   case 'accepted':case 'matched':return 'booked';
+  case 'searching':return 'posted';
   case 'posted':case 'en_route':case 'arrived':case 'in_progress':case 'completed':case 'cancelled':case 'expired':return status;
   case 'offered':return 'offer';
   default:return null;
