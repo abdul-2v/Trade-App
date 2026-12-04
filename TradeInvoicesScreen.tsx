@@ -89,7 +89,7 @@ function Pill({ label, active, onPress }: { label: string; active: boolean; onPr
   </MotionPressable>;
 }
 
-export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialCreate=false, initialVoiceDraft, onCreateOpened, returnFromPreview=false }: { goBack: () => void; initialPreviewId?: string | null; initialCreate?:boolean; initialVoiceDraft?:VoiceDraft|null; onCreateOpened?:()=>void;returnFromPreview?:boolean }) {
+export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialCreate=false, initialVoiceDraft, jobTarget, onCreateOpened, returnFromPreview=false }: { goBack: () => void; initialPreviewId?: string | null; initialCreate?:boolean; initialVoiceDraft?:VoiceDraft|null; jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null; onCreateOpened?:()=>void;returnFromPreview?:boolean }) {
   const handledCreate=useRef(false);
   const preserveVoiceLines=useRef(false);
   const [loading, setLoading] = useState(true);
@@ -169,11 +169,16 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         if (!user || !alive) return;
         setUserId(user.id);
         const [saved, profile, business, regular, urgent, customerDetails, privateCustomers, invoicePayments, previousQuotes] = await Promise.all([
-          supabase.from('trade_invoices').select('*').eq('tradesperson_id', user.id).order('created_at', { ascending: false }).limit(100),
+          (jobTarget?supabase.from('trade_invoices').select('*').eq('tradesperson_id', user.id)
+            .eq(jobTarget.kind==='job'?'app_job_id':'urgent_request_id',jobTarget.id):
+            supabase.from('trade_invoices').select('*').eq('tradesperson_id', user.id))
+            .order('created_at', { ascending: false }).limit(100),
           supabase.from('profiles').select('first_name, last_name, phone').eq('id', user.id).maybeSingle(),
           supabase.from('tradesperson_profiles').select('business_name, display_name, public_phone, primary_trade').eq('user_id', user.id).maybeSingle(),
-          supabase.from('jobs').select('id,customer_id,trade,issue,location_label,standard_price,route_price,job_mode,status').eq('accepted_tradesperson_id', user.id).order('created_at', { ascending: false }).limit(30),
-          supabase.from('urgent_requests').select('id,customer_id,trade,issue,location_label,status').eq('accepted_tradesperson_id', user.id).order('created_at', { ascending: false }).limit(30),
+          (()=>{const query=supabase.from('jobs').select('id,customer_id,trade,issue,location_label,standard_price,route_price,job_mode,status').eq('accepted_tradesperson_id', user.id);
+            return (jobTarget?.kind==='job'?query.eq('id',jobTarget.id):query).order('created_at', { ascending: false }).limit(30);})(),
+          (()=>{const query=supabase.from('urgent_requests').select('id,customer_id,trade,issue,location_label,status').eq('accepted_tradesperson_id', user.id);
+            return (jobTarget?.kind==='urgent'?query.eq('id',jobTarget.id):query).order('created_at', { ascending: false }).limit(30);})(),
           supabase.rpc('trade_invoice_customer_details'),
           supabase.from('trade_customers').select('id,name,email,address').eq('tradesperson_id', user.id).order('name'),
           supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',user.id).limit(500),
@@ -290,6 +295,9 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     });
   },[userId]);
 
+  const relevantInvoices=jobTarget?invoices.filter(doc=>
+    (jobTarget.kind==='job'?doc.app_job_id:doc.urgent_request_id)===jobTarget.id):invoices;
+  const relevantJobs=jobTarget?jobs.filter(job=>jobTarget.id===job.id&&jobTarget.kind===job.kind):jobs;
   const pickJob = (job: AppJob) => {
     setSelectedCustomerId(null);
     setSelectedJob(job.key);
@@ -310,6 +318,11 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     setLines([{ kind: 'labour', description: '', quantity: '1', unit_price: '', unit: 'job' }]);
     setDiscountInput('0');setDepositInput('0');
     setFormStep(-1);setExpandedUnitLine(null);setShowBusinessDetails(!businessName.trim()||!businessAddress.trim());
+    if(jobTarget){
+      setSource('app');
+      const job=jobs.find(candidate=>candidate.id===jobTarget.id&&candidate.kind===jobTarget.kind);
+      if(job)pickJob(job);else setDescription(jobTarget.title);
+    }
     setScreen('create');
   };
   // Wait for business defaults, then consume a new-draft shortcut exactly once.
@@ -572,8 +585,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     if(formStep<3)changeFormStep(formStep+1);else setScreen('draftPreview');
   };
   const selectedInvoice = invoices.find(i => i.id === selectedInvoiceId) || null;
-  const paid = invoices.filter(i => i.status === 'paid').reduce((n, i) => n + Number(i.total), 0);
-  const outstanding = invoices.filter(i => i.status === 'sent').reduce((n, i) =>
+  const paid = relevantInvoices.filter(i => i.status === 'paid').reduce((n, i) => n + Number(i.total), 0);
+  const outstanding = relevantInvoices.filter(i => i.status === 'sent').reduce((n, i) =>
     n + Math.max(0,Number(i.total)-(paymentTotals[i.id]||0)),0);
   useSwipeActions(saving?{}:{
    back:()=>{if(screen==='list'){goBack();return;}if(screen==='draftPreview'){setScreen('create');return;}if(screen==='preview'){if(returnFromPreview)goBack();else setScreen('list');return;}
@@ -599,7 +612,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
       screen === 'list' ? <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
         <View style={s.workspaceHero}>
           <View style={s.workspaceKicker}><FileText size={17} color="#D0E6E2"/><Text style={s.workspaceLabel}>BILLING DESK</Text></View>
-          <Text style={s.workspaceTitle}>From finished job to invoice</Text>
+          <Text style={s.workspaceTitle}>{jobTarget?.title||'From finished job to invoice'}</Text>
           <Text style={s.workspaceCopy}>Bill for labour and parts, preview the PDF and keep track of what’s still owed.</Text>
           <MotionPressable style={s.workspaceAction} onPress={startNew} accessibilityRole="button">
             <Plus size={20} color={theme.colors.darkTeal}/><Text style={s.workspaceActionText}>Create an invoice</Text><ChevronRight size={18} color={theme.colors.darkTeal}/>
@@ -611,10 +624,10 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           <View style={s.stat}><Text style={s.statLabel}>Sent · unpaid</Text><Text style={s.statNumber}>{money(outstanding)}</Text></View>
         </View>
         <Text style={s.section}>Your invoices</Text>
-        {!invoices.length ? <View style={s.empty}><FileText color={theme.colors.teal} size={35} />
+        {!relevantInvoices.length ? <View style={s.empty}><FileText color={theme.colors.teal} size={35} />
           <Text style={s.emptyTitle}>No invoices yet</Text>
           <Text style={s.emptySub}>Make your first invoice for a job from the app or a private customer.</Text></View> :
-          invoices.map(doc => <View key={doc.id} style={s.invoiceCard}>
+          relevantInvoices.map(doc => <View key={doc.id} style={s.invoiceCard}>
             <View style={s.invoiceHeader}>
               <View style={{ flex: 1 }}><Text style={s.invoiceNo}>{invoiceNumber(doc.invoice_no)}</Text>
                 <Text style={s.invoiceCustomer} numberOfLines={2}>{doc.customer_name}</Text>
@@ -738,10 +751,10 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         <Text style={s.flowIntro}>Start with the customer. Your business details are remembered, so you only need to change them when necessary.</Text>
         <Text style={s.section}>Where was the job from?</Text>
         <View style={s.pillRow}>
-          <Pill label="My own customer" active={source === 'external'} onPress={() => {
+          {!jobTarget&&<Pill label="My own customer" active={source === 'external'} onPress={() => {
             if(editingDraftId){Alert.alert('Linked source is locked','The existing invoice keeps its original source and job. Save a new invoice to use a different job.');return;}
             setSource('external');setSelectedJob(null);
-          }} />
+          }} />}
           <Pill label="Tradarr job" active={source === 'app'} onPress={() => {
             if(editingDraftId){Alert.alert('Linked source is locked','The existing invoice keeps its original source and job. Save a new invoice to use a different job.');return;}
             setSource('app');
@@ -750,8 +763,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         {editingDraftId?<Text style={s.helper}>Invoice job source and linked booking cannot be changed after the draft is created. All other draft details remain editable.</Text>:null}
         {source === 'app' ? <View style={s.card}>
           <Text style={s.cardTitle}>Choose an accepted job</Text>
-          {!jobs.length ? <Text style={s.small}>No accepted app jobs yet. You can invoice outside work instead.</Text> :
-            jobs.map(job => <MotionPressable key={job.key} onPress={() => {
+          {!relevantJobs.length ? <Text style={s.small}>{jobTarget?'This job could not be verified as accepted. Go back and refresh Jobs before invoicing.':'No accepted app jobs yet. You can invoice outside work instead.'}</Text> :
+            relevantJobs.map(job => <MotionPressable key={job.key} onPress={() => {
              if(editingDraftId){Alert.alert('Original job is protected','To change the linked Tradarr job, create a new invoice instead.');return;}
              pickJob(job);
             }}

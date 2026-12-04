@@ -33,7 +33,7 @@ const dd=(s:string)=>{const d=new Date(s);return Number.isNaN(d.getTime())?s:d.t
 const stateLabel:Record<Decision,string>={pending:'Awaiting your response',accepted:'Accepted',declined:'Declined',changes_requested:'Changes requested'};
 function Detail({label,value}:{label:string;value?:string|null}){return value?
  <View style={s.detail}><Text style={s.detailLabel}>{label}</Text><Text style={s.detailBody}>{value}</Text></View>:null;}
-export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>void;openActivity:()=>void}){
+export default function CustomerQuotesScreen({goBack,openActivity,jobTarget}:{goBack:()=>void;openActivity:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null}){
  const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false);
  const [rows,setRows]=useState<Delivered[]>([]),[selected,setSelected]=useState<string|null>(null);
  const [working,setWorking]=useState(false),[feedback,setFeedback]=useState(''),[editingFeedback,setEditingFeedback]=useState(false);
@@ -58,8 +58,11 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
     owner.current=customerId;
     setRows([]);setSelected(null);setFeedback('');setShowCompare(false);
    }
-   const result=await withQuoteDeadline(()=>supabase.from('trade_customer_proposals')
-    .select(quoteFields).eq('customer_id',customerId).order('delivered_at',{ascending:false}).limit(100));
+   const result=await withQuoteDeadline(()=>{
+    const query=supabase.from('trade_customer_proposals').select(quoteFields).eq('customer_id',customerId);
+    return (jobTarget?query.eq(jobTarget.kind==='job'?'job_id':'urgent_request_id',jobTarget.id):query)
+     .order('delivered_at',{ascending:false}).limit(100);
+   });
    if(!mayApply())return;
    if(result.error)throw result.error;
    const next=(result.data||[]) as Delivered[];
@@ -72,7 +75,7 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
   }finally{
    if(mayApply()){setLoading(false);setRefreshing(false);}
   }
- },[]);
+ },[jobTarget?.kind,jobTarget?.id]);
  useEffect(()=>{
   live.current=true;void load();
   const listener=AppState.addEventListener('change',state=>{if(state==='active')void load(true);});
@@ -134,7 +137,7 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
      <MotionPressable onPress={selected?()=>{setSelected(null);setShowCompare(false)}:goBack} style={s.back} accessibilityRole="button" accessibilityLabel="Back">
        <ArrowLeft size={22} color={C.ink}/></MotionPressable>
      <View style={{flex:1}}><Text style={s.overline}>YOUR JOBS</Text>
-       <Text style={s.heading}>{selected?'Review quotation':'Quote Centre'}</Text></View>
+       <Text style={s.heading}>{selected?'Review quotation':jobTarget?'Quotes for this job':'Quote Centre'}</Text></View>
    </View>
    {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:70}}/>:
    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
@@ -152,7 +155,7 @@ export default function CustomerQuotesScreen({goBack,openActivity}:{goBack:()=>v
         <View style={s.stat}><Text style={s.statNumber}>{rows.filter(x=>x.decision==='pending').length}</Text><Text style={s.statLabel}>Need a response</Text></View>
         <View style={s.stat}><Text style={s.statNumber}>{rows.filter(x=>x.decision==='accepted').length}</Text><Text style={s.statLabel}>Accepted</Text></View>
       </View>
-      <Text style={s.section}>Your quotations</Text>
+      <Text style={s.section}>{jobTarget?.title||'Your quotations'}</Text>
       {rows.length?rows.map(row=><View style={s.quoteCard} key={row.id}>
        <MotionPressable onPress={()=>{setSelected(row.id);setFeedback('');setEditingFeedback(false);setShowCompare(false)}} accessibilityRole="button"
         accessibilityLabel={'View quote for '+row.document.title} style={s.quoteTap}>

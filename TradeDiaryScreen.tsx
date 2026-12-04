@@ -21,7 +21,7 @@ function Field({label,value,change,multi,placeholder}:{label:string;value:string
  <TextInput value={value} onChangeText={change} placeholder={placeholder} placeholderTextColor="#94A2A2"
  style={[s.input,multi&&{minHeight:81}]} multiline={multi} textAlignVertical={multi?'top':'center'}/></View>;
 }
-export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpened,leaveGuard}:{goBack:()=>void;initialCreate?:boolean;onCreateOpened?:()=>void;leaveGuard?:React.RefObject<((leave:()=>void)=>void)|null>}){
+export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpened,leaveGuard,appointmentStart}:{goBack:()=>void;initialCreate?:boolean;appointmentStart?:string;onCreateOpened?:()=>void;leaveGuard?:React.RefObject<((leave:()=>void)=>void)|null>}){
  const handledCreate=useRef(false);
  const [uid,setUid]=useState('');
  const [loading,setLoading]=useState(true);
@@ -40,8 +40,9 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  const [privateBusy,setPrivateBusy]=useState(false);
  const [items,setItems]=useState<Appointment[]>([]);
  const [customers,setCustomers]=useState<Customer[]>([]);
- const [view,setView]=useState<'upcoming'|'past'|'week'>('upcoming');
- const [weekDay,setWeekDay]=useState(ukDayOf(new Date()));
+ const jobAppointment=appointmentStart&&Number.isFinite(Date.parse(appointmentStart))?new Date(appointmentStart):null;
+ const [view,setView]=useState<'upcoming'|'past'|'week'>(jobAppointment?'week':'upcoming');
+ const [weekDay,setWeekDay]=useState(()=>ukDayOf(jobAppointment||new Date()));
  const {width,fontScale}=useWindowDimensions();
  const weekWrap=width<390||fontScale>1.15;
  const [editing,setEditing]=useState(false);

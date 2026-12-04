@@ -147,10 +147,10 @@ function Pill({name,selected,onPress}:{name:string;selected:boolean;onPress:()=>
  return <MotionPressable onPress={onPress} style={[s.pill,selected&&s.pillOn]}>
  <Text style={[s.pillText,selected&&s.pillTextOn]}>{name}</Text></MotionPressable>;
 }
-export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCreated,initialDraft,initialCreate=false,onCreateOpened}:{
+export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCreated,initialDraft,initialCreate=false,onCreateOpened,jobTarget}:{
  goBack:()=>void;onInvoiceCreated:(invoiceId:string)=>void;onMaterialsCreated:(kitId:string)=>void;
  initialDraft?:QuoteDraftFromSuite|null;
- initialCreate?:boolean;onCreateOpened?:()=>void;
+ initialCreate?:boolean;onCreateOpened?:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null;
 }){
  const handledCreate=useRef(false);
  const scrollRef=useRef<ScrollViewInstance>(null);
@@ -203,6 +203,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  const [lines,setLines]=useState<DraftLine[]>([{kind:'labour',description:'',quantity:'1',unit_price:'',unit:'job'}]);
  const selected=quotes.find(q=>q.id===selectedId)||null;
  const selectedDelivery=deliveries.find(d=>d.quote_id===selectedId);
+ const eligibleRecipients=jobTarget?appJobs.filter(job=>job.id===jobTarget.id&&job.job_kind===jobTarget.kind):appJobs;
  const awaitingQuotes=quotes.filter(q=>q.status==='sent');
  const wonQuotes=quotes.filter(q=>['accepted','converted'].includes(q.status));
  const displayedQuotes=quotes.filter(q=>listFilter==='all'||listFilter==='awaiting'&&q.status==='sent'||listFilter==='won'&&['accepted','converted'].includes(q.status));
@@ -318,8 +319,9 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   if(!initialCreate||loading||!uid||handledCreate.current)return;
   handledCreate.current=true;
   if(!initialDraft&&screen==='list')newQuote();
+  if(!initialDraft&&screen==='list'&&jobTarget)setTitle(jobTarget.title.slice(0,160));
   onCreateOpened?.();
- },[initialCreate,loading,uid,initialDraft,screen]);
+ },[initialCreate,loading,uid,initialDraft,screen,jobTarget]);
  const reviseQuote=(doc:Quote)=>{
    const canEditDraft=doc.status==='draft'&&!deliveries.some(p=>p.quote_id===doc.id);
    setEditingQuoteId(canEditDraft?doc.id:null);
@@ -599,14 +601,14 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       <Text style={s.projectSummarySub}>{quoteNo(selected.quote_no)} · {money(selected.total)} · Prepared for {selected.customer_name}</Text>
     </View>
     <Text style={s.section}>Your accepted Tradarr jobs</Text>
-    {appJobs.length?appJobs.map(job=><MotionPressable key={job.job_kind+job.id}
+    {eligibleRecipients.length?eligibleRecipients.map(job=><MotionPressable key={job.job_kind+job.id}
        onPress={()=>{void sendInsideApp(selected,job)}} disabled={sendingToApp}
        style={s.sendJobCard} accessibilityRole="button" accessibilityLabel={'Send to '+job.issue}>
        <View style={{flex:1}}><Text style={s.sendJobTitle}>{job.issue}</Text>
        <Text style={s.sendJobMeta}>{job.trade} · {job.job_kind==='urgent'?'Urgent call-out':'Scheduled job'} · {job.status}</Text></View>
        {sendingToApp?<ActivityIndicator color={C.teal}/>:<ChevronRight size={20} color={C.teal}/>}
     </MotionPressable>):
-      <View style={s.card}><Text style={s.sectionSub}>No accepted app jobs are linked to this tradesperson account yet. You can still share this PDF externally.</Text></View>}
+      <View style={s.card}><Text style={s.sectionSub}>{jobTarget?'This job cannot receive an in-app quote until it is accepted. You can keep or export this draft.':'No accepted app jobs are linked to this tradesperson account yet. You can still share this PDF externally.'}</Text></View>}
     <Text style={s.helper}>Only select a job belonging to the customer this proposal was prepared for. Sending creates a read-only customer-facing snapshot; your estimated costs and margin are not shared.</Text>
    </ScrollView>:
    screen==='preview'&&selected?<View style={s.previewRoot}>

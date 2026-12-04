@@ -27,8 +27,8 @@ const money=(value:number)=>'£'+Number(value||0).toFixed(2);
 const date=(value:string|null)=>value?new Date(value+'T12:00:00').toLocaleDateString('en-GB',
  {day:'numeric',month:'short',year:'numeric'}):'—';
 const invNo=(n:number)=>'INV-'+String(n).padStart(5,'0');
-export default function CustomerInvoicesScreen({goBack,openActivity}:{
- goBack:()=>void;openActivity:()=>void
+export default function CustomerInvoicesScreen({goBack,openActivity,jobTarget}:{
+ goBack:()=>void;openActivity:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null
 }){
  const [rows,setRows]=useState<Invoice[]>([]);
  const [loading,setLoading]=useState(true);
@@ -43,9 +43,10 @@ export default function CustomerInvoicesScreen({goBack,openActivity}:{
   try{
    const {data:auth,error:authError}=await supabase.auth.getUser();
    if(authError||!auth.user)throw new Error('Sign in to view your issued invoices.');
+   const query=supabase.from('trade_invoices').select('*').eq('source','app').in('status',['sent','paid']);
    const result=await Promise.race([
-    supabase.from('trade_invoices').select('*').eq('source','app')
-     .in('status',['sent','paid']).order('created_at',{ascending:false}).limit(100),
+    (jobTarget?query.eq(jobTarget.kind==='job'?'app_job_id':'urgent_request_id',jobTarget.id):query)
+     .order('created_at',{ascending:false}).limit(100),
     new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error('Connection timed out. Pull down to retry.')),15000))
    ]);
    if(result.error)throw result.error;
@@ -53,7 +54,7 @@ export default function CustomerInvoicesScreen({goBack,openActivity}:{
    setError('');
   }catch(e:any){setError(e?.message||'Could not load invoices. Check your connection and retry.');}
   finally{setLoading(false);setRefreshing(false);}
- },[]);
+ },[jobTarget?.kind,jobTarget?.id]);
  useEffect(()=>{
   void load();
   const listener=AppState.addEventListener('change',state=>{if(state==='active')void load(true);});
@@ -83,7 +84,7 @@ export default function CustomerInvoicesScreen({goBack,openActivity}:{
    </MotionPressable>
    <View style={{flex:1}}>
     <Text style={s.overline}>YOUR JOB RECORDS</Text>
-    <Text style={s.heading}>{pdfPreview?'Invoice preview':chosen?'Invoice details':'Invoices & receipts'}</Text>
+    <Text style={s.heading}>{pdfPreview?'Invoice preview':chosen?'Invoice details':jobTarget?'Invoices for this job':'Invoices & receipts'}</Text>
    </View>
   </View>
   {loading?<View style={s.loading}><ActivityIndicator color={C.teal} size="large"/>

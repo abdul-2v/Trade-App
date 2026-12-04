@@ -18,6 +18,8 @@ import TradeDiaryScreen from './TradeDiaryScreen';
 import TradeProfitScreen from './TradeProfitScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
+import JobStageActions from './JobStageActions';
+import {liveStage,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
 import CustomerQuotesScreen from './CustomerQuotesScreen';
 import CustomerInvoicesScreen from './CustomerInvoicesScreen';
 import TradeTrustScreen from './TradeTrustScreen';
@@ -165,7 +167,7 @@ type CustomerScreen =
 
 type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
-type TradeJobsEntry = { view: 'offers' | 'active'; filter: 'all' | 'urgent' | 'flexible' };
+type TradeJobsEntry = { view: 'offers' | 'active'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string };
 
 // Both trade Home and Jobs use the same server-side availability rules.
 // A missing/failed database result must never be interpreted as "offline".
@@ -648,6 +650,7 @@ function TradarrApp() {
   const [invoicePreviewId,setInvoicePreviewId]=useState<string|null>(null);
   const [tradeCreateEntry,setTradeCreateEntry]=useState<TradeScreen|null>(null);
   const [materialKitPreviewId,setMaterialKitPreviewId]=useState<string|null>(null);
+  const [tradeJobLink,setTradeJobLink]=useState<{job:JobDocumentTarget;origin:TradeJobsEntry}|null>(null);
   const [tradeJobsEntry, setTradeJobsEntry] = useState<TradeJobsEntry>({ view: 'offers', filter: 'all' });
   // The tool Back action restores the user's category, search or playbook.
   // The bottom Tools tab is the explicit reset to the workspace root.
@@ -660,6 +663,7 @@ function TradarrApp() {
   const [restoreCustomerBook,setRestoreCustomerBook]=useState<string|null>(null);
   useEffect(()=>{setTradeHub(overviewHub);setProFromTools(false);setHoursFromTools(false);setToolDocument(undefined);setReturnInvoiceToCustomer(null);setRestoreCustomerBook(null);setSmartGridDraft(null);},[session?.user.id,mode]);
   const navigateTrade = (screen: TradeScreen, startCreate=false, toolEntry=false) => {
+    setTradeJobLink(null);
     if(screen==='tradeTools')setTradeHub(overviewHub);
     if(screen==='tradePro')setProFromTools(toolEntry);
     if(screen==='tradeHours')setHoursFromTools(toolEntry);
@@ -677,7 +681,19 @@ function TradarrApp() {
   };
   const returnToTradeTools=()=>{
     setTradeCreateEntry(null);
+    if(tradeJobLink){
+      setTradeJobsEntry(tradeJobLink.origin);setTradeJobLink(null);setTradeScreen('tradeJobs');return;
+    }
     setTradeScreen('tradeTools');
+  };
+  const openTradeJobTool=(tool:StageTool,job:JobDocumentTarget,origin:TradeJobsEntry)=>{
+    const dest:Partial<Record<StageTool,TradeScreen>>={
+      quotes:'tradeQuotes',invoice:'tradeInvoices',materials:'tradeMaterials',diary:'tradeDiary',
+      rams:'tradeDocuments',handover:'tradeDocuments',
+    };
+    const route=dest[tool];if(!route)return;
+    navigateTrade(route,tool==='quotes');setTradeJobLink({job,origin});
+    if(tool==='rams'||tool==='handover')setToolDocument(tool==='rams'?'risk-assessment':'completion');
   };
   const openStoredInvoice=(id:string,customerId?:string)=>{
     navigateTrade('tradeInvoices');
@@ -832,6 +848,16 @@ function TradarrApp() {
   const [requestsOwner,setRequestsOwner]=useState<string|null>(null);
   const [customerRequestsSyncError,setCustomerRequestsSyncError]=useState(false);
   const [selectedRequest, setSelectedRequest] = useState<RequestItem | null>(null);
+  const [customerJobLink,setCustomerJobLink]=useState<{route:CustomerScreen;request:RequestItem;job:JobDocumentTarget}|null>(null);
+  const customerBack=()=>{setCustomerJobLink(null);setCustomerScreen(customerJobLink?.route===customerScreen?'requestDetail':'requests');};
+  const customerDocsNavigate=(screen:CustomerScreen)=>{setCustomerJobLink(null);setCustomerScreen(screen);};
+  const openCustomerStageTool=(tool:StageTool,request:RequestItem)=>{
+    const dest:Partial<Record<StageTool,CustomerScreen>>={firstFix:'firstFix',quotes:'customerQuotes',invoice:'customerInvoices',handover:'customerSnags'};
+    const route=dest[tool];if(!route||request.source==='demo')return;
+    setCustomerJobLink({route,request,job:{id:request.id,kind:request.source==='job'?'job':'urgent',title:request.issue}});
+    setCustomerScreen(route);
+  };
+  useEffect(()=>{setTradeJobLink(null);setCustomerJobLink(null);},[session?.user.id,mode]);
 
   useEffect(() => {
     // A professional can still use the customer view with the same account.
@@ -1018,6 +1044,7 @@ function TradarrApp() {
       navigate: navigateTrade,
       openJobs: openTradeJobs,
       jobsEntry: tradeJobsEntry,
+      openJobTool:openTradeJobTool,
       switchToCustomer: () => {
         setMode('customer');
         setCustomerScreen('home');
@@ -1025,10 +1052,10 @@ function TradarrApp() {
     };
 
     if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:invoiceBack}} swipeEdgeOnly={false}><TradeInvoicesScreen
-      initialPreviewId={invoicePreviewId} returnFromPreview={!!returnInvoiceToCustomer} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={invoiceBack} /></TradeShell>;
+      jobTarget={tradeJobLink?.job} initialPreviewId={invoicePreviewId} returnFromPreview={!!returnInvoiceToCustomer} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={invoiceBack} /></TradeShell>;
     if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeQuotesScreen
       goBack={() => {setBusinessQuoteDraft(null);returnToTradeTools();}}
-      initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
+      jobTarget={tradeJobLink?.job} initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
       onInvoiceCreated={id => { setInvoicePreviewId(id); setTradeScreen('tradeInvoices'); }}
       onMaterialsCreated={id => { setMaterialKitPreviewId(id); setTradeScreen('tradeMaterials'); }} /></TradeShell>;
     if (tradeScreen === 'tradeCustomers') return <TradeShell current="tradeCustomers" navigate={next=>{
@@ -1040,13 +1067,13 @@ function TradarrApp() {
     if (tradeScreen === 'tradeDiary') return <TradeShell current="tradeDiary" navigate={next=>{
       const leave=()=>navigateTrade(next);
       if(diaryLeaveGuard.current)diaryLeaveGuard.current(leave);else leave();
-    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen key={session.user.id} leaveGuard={diaryLeaveGuard}
+    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen key={session.user.id} appointmentStart={tradeJobLink?.job.appointmentStart} leaveGuard={diaryLeaveGuard}
       initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeProfitScreen goBack={returnToTradeTools}/></TradeShell>;
-    if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" key={toolDocument??'document-catalog'} initialKind={toolDocument} goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" key={toolDocument??'document-catalog'} initialKind={toolDocument} jobTitle={tradeJobLink?.job.title} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeMaterials') return <TradeShell current="tradeMaterials" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
-      <TradeMaterialsScreen initialKitId={materialKitPreviewId} goBack={returnToTradeTools}
+      <TradeMaterialsScreen jobTitle={tradeJobLink?.job.title} initialKitId={materialKitPreviewId} goBack={returnToTradeTools}
         openMerchants={() => navigateTrade('tradeMap')}
         openProfit={() => navigateTrade('tradeProfit')}/></TradeShell>;
     if (tradeScreen === 'tradeBusinessSuite') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
@@ -1344,7 +1371,8 @@ function TradarrApp() {
     return (
       <RequestDetailScreen
         request={selectedRequest}
-        navigate={setCustomerScreen}
+        openStageTool={tool=>openCustomerStageTool(tool,selectedRequest)}
+        navigate={customerDocsNavigate}
         openTrade={openTrade}
         startRelay={(trade, issue) => {
           setSelectedCategory(trade);
@@ -1380,15 +1408,17 @@ function TradarrApp() {
       onNativeIntentConsumed={consumeNativeInbox}/>;
   }
   if (customerScreen === 'customerQuotes') {
-    return <CustomerShell current="requests" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('requests')}} swipeEdgeOnly={false}>
-      <CustomerQuotesScreen goBack={() => setCustomerScreen('requests')}
-        openActivity={() => setCustomerScreen('requests')}/>
+    const target=customerJobLink?.route==='customerQuotes'?customerJobLink.job:null;
+    return <CustomerShell current="requests" navigate={customerDocsNavigate} swipeActions={{back:customerBack}} swipeEdgeOnly={false}>
+      <CustomerQuotesScreen key={target?.id||'all-quotes'} jobTarget={target} goBack={customerBack}
+        openActivity={customerBack}/>
     </CustomerShell>;
   }
   if (customerScreen === 'customerInvoices') {
-    return <CustomerShell current="requests" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('requests')}} swipeEdgeOnly={false}>
-      <CustomerInvoicesScreen goBack={() => setCustomerScreen('requests')}
-        openActivity={() => setCustomerScreen('requests')}/>
+    const target=customerJobLink?.route==='customerInvoices'?customerJobLink.job:null;
+    return <CustomerShell current="requests" navigate={customerDocsNavigate} swipeActions={{back:customerBack}} swipeEdgeOnly={false}>
+      <CustomerInvoicesScreen key={target?.id||'all-invoices'} jobTarget={target} goBack={customerBack}
+        openActivity={customerBack}/>
     </CustomerShell>;
   }
   if (customerScreen === 'customerSupport') {
@@ -1431,15 +1461,16 @@ function TradarrApp() {
       }}/></CustomerShell>;
   }
   if (customerScreen === 'firstFix') {
+    const entry=customerJobLink?.route==='firstFix'?customerJobLink.request:null;
     const guardedNavigate=(next:CustomerScreen)=>{
-      const leave=()=>setCustomerScreen(next);
+      const leave=()=>customerDocsNavigate(next);
       if(firstFixLeaveGuard.current)firstFixLeaveGuard.current(leave);else leave();
     };
-    return <CustomerShell current="discover" navigate={guardedNavigate} swipeActions={{back:()=>guardedNavigate('discover')}} swipeEdgeOnly={false}>
-      <CustomerFirstFixScreen key={session.user.id} leaveGuard={firstFixLeaveGuard} goBack={()=>setCustomerScreen('discover')} onUseBrief={(trade,summary)=>{
+    return <CustomerShell current="discover" navigate={guardedNavigate} swipeActions={{back:()=>guardedNavigate(entry?'requestDetail':'discover')}} swipeEdgeOnly={false}>
+      <CustomerFirstFixScreen key={session.user.id+(entry?.id||'')} jobBrief={entry?{title:entry.issue,trade:entry.trade}:null} leaveGuard={firstFixLeaveGuard} goBack={()=>customerDocsNavigate(entry?'requestDetail':'discover')} onUseBrief={(trade,summary)=>{
         setSelectedCategory(trade as TradeCategory);
         setServiceIntent({trade:trade as TradeCategory,service:summary,timing:'Next few days'});
-        setCustomerScreen('map');
+        customerDocsNavigate('map');
       }}/></CustomerShell>;
   }
   if (customerScreen === 'priceLens') {
@@ -1465,13 +1496,15 @@ function TradarrApp() {
       setCustomerScreen(urgent?'urgent':'map');
     }}/></CustomerShell>;
   if(customerScreen==='customerBudget'||customerScreen==='customerHireCheck'||customerScreen==='customerSnags'){
-    return <CustomerShell current="discover" swipeActions={{back:()=>{const leave=()=>setCustomerScreen('discover');if(planningLeaveGuard.current)planningLeaveGuard.current(leave);else leave();}}} navigate={next=>{
-      const leave=()=>setCustomerScreen(next);
+    const linked=customerJobLink?.route===customerScreen;
+    const sectionBack=()=>customerDocsNavigate(linked?'requestDetail':'discover');
+    return <CustomerShell current="discover" swipeActions={{back:()=>{const leave=sectionBack;if(planningLeaveGuard.current)planningLeaveGuard.current(leave);else leave();}}} navigate={next=>{
+      const leave=()=>customerDocsNavigate(next);
       if(planningLeaveGuard.current)planningLeaveGuard.current(leave);else leave();
     }}>
-      <CustomerPlanningScreen key={(session?.user.id||'')+customerScreen} userId={session?.user.id||''}
+      <CustomerPlanningScreen key={(session?.user.id||'')+customerScreen+(linked?customerJobLink?.job.id:'')} userId={session?.user.id||''} jobTarget={linked?customerJobLink?.job:null}
         mode={customerScreen==='customerBudget'?'budget':customerScreen==='customerHireCheck'?'hire':'snags'}
-        leaveGuard={planningLeaveGuard} goBack={()=>setCustomerScreen('discover')}/>
+        leaveGuard={planningLeaveGuard} goBack={sectionBack}/>
     </CustomerShell>;
   }
   if (customerScreen === 'discover') {
@@ -5153,11 +5186,13 @@ function RequestsScreen({
 
 function RequestDetailScreen({
   request,
+  openStageTool,
   navigate,
   openTrade,
   startRelay,
 }: {
   request: RequestItem;
+  openStageTool:(tool:StageTool)=>void;
   navigate: (screen: CustomerScreen) => void;
   openTrade: (trade: Trade) => void;
   startRelay: (trade: TradeCategory, issue: string) => void;
@@ -5430,6 +5465,7 @@ function RequestDetailScreen({
   const displayIssue = details?.issue || request.issue;
   const displayUrgency = (isMarketJob ? details?.timing : details?.urgency) || request.urgency;
   const rawStatus = details?.status || (isDemo ? 'matched' : isMarketJob ? 'posted' : 'searching');
+  const stage=liveStage(rawStatus);
   const canCancel = isMarketJob
     ? ['posted', 'offered'].includes(rawStatus)
     : !['completed', 'cancelled', 'expired'].includes(rawStatus);
@@ -5530,6 +5566,10 @@ function RequestDetailScreen({
               {lastUpdated?<Text style={styles.customerTrackerTime}>Last update: {new Date(lastUpdated).toLocaleString('en-GB')}</Text>:null}
               <Text style={styles.customerTrackerDisclaimer}>Updates reflect recorded job statuses, not live GPS or a guaranteed arrival time.</Text>
             </View>
+            {!isDemo&&details&&stage&&<JobStageActions role="customer" stage={stage} actions={{
+              firstFix:()=>openStageTool('firstFix'),quotes:()=>openStageTool('quotes'),
+              invoice:()=>openStageTool('invoice'),handover:()=>openStageTool('handover'),
+            }}/>}
 
                         {isDemo && !isRoute ? (
               <View style={styles.requestDemoNotice}>
@@ -7103,11 +7143,13 @@ function TradeJobsEmptyMotion({online}:{online:boolean|null}){
 function TradeJobsScreen({
   navigate,
   jobsEntry,
+  openJobTool,
 }: {
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
   jobsEntry: TradeJobsEntry;
+  openJobTool:(tool:StageTool,job:JobDocumentTarget,origin:TradeJobsEntry)=>void;
 }) {
   type OfferJob = {
     offerId: string;
@@ -7148,6 +7190,7 @@ function TradeJobsScreen({
   const [showJobGuide, setShowJobGuide] = useState(false);
   const [jobPage,setJobPage]=useState(0);
   const [detailKey,setDetailKey]=useState<string|null>(null);
+  const restoreDetail=useRef(jobsEntry.detailKey);
   const [showJobFilters,setShowJobFilters]=useState(false);
   const [marketEtaPickerJobId,setMarketEtaPickerJobId]=useState<string|null>(null);
   const [isReceivingOffers, setIsReceivingOffers] = useState<boolean | null>(null);
@@ -7861,6 +7904,27 @@ function TradeJobsScreen({
   const pageJob=visibleJobs[currentPage];
   useEffect(()=>{setJobPage(0);setDetailKey(null)},[jobsView,offerFilter,flexibleMode]);
   useEffect(()=>{if(detailKey&&!selectedJob)setDetailKey(null)},[detailKey,selectedJob]);
+  useEffect(()=>{
+    const key=restoreDetail.current;if(!key)return;
+    const index=visibleJobs.findIndex(row=>row.key===key);
+    if(index<0)return;
+    restoreDetail.current=undefined;setJobPage(index);setDetailKey(key);
+  },[visibleJobs]);
+  const stageLinks=(job:OfferJob|MarketOfferJob,kind:'job'|'urgent',offering=false)=>{
+    const stage=offering?'offer':liveStage(job.request.status);if(!stage||!job.request.id)return null;
+    const ref={id:String(job.request.id),kind,title:String(job.request.issue||job.request.trade||'Job'),
+      appointmentStart:job.request.appointment_id&&typeof job.request.requested_start==='string'?job.request.requested_start:undefined};
+
+    const route=(tool:StageTool)=>()=>{
+      setDetailKey(null);
+      openJobTool(tool,ref,{view:jobsView,filter:offerFilter,detailKey:(kind==='job'?'market:':'urgent:')+job.offerId});
+    };
+    return <JobStageActions role="tradesperson" stage={stage} actions={{
+      quotes:route('quotes'),diary:route('diary'),materials:route('materials'),
+      handover:route('handover'),rams:route('rams'),invoice:route('invoice'),
+      ...(kind==='job'&&!offering&&stage==='en_route'?{route:()=>setMarketEtaPickerJobId(job.request.id)}:{}),
+    }}/>;
+  };
   const filterName=flexibleMode==='normal'?'Bookings':flexibleMode==='route'?'On My Way':flexibleMode==='street_run'?'Street Run':'All flexible';
   return (
     <TradeShell current="tradeJobs" navigate={navigate} onTabReselect={()=>{if(busyId)return;setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobPage(0);setDetailKey(null);setShowJobFilters(false);setShowJobGuide(false);setMarketEtaPickerJobId(null)}}>
@@ -8030,6 +8094,7 @@ function TradeJobsScreen({
                 </View>
 
                 <Text style={styles.dispatchTradeIssue}>{job.request.issue}</Text>
+                {stageLinks(job,'urgent')}
 
                 <View style={styles.dispatchTradeMetaRow}>
                   <Text style={styles.dispatchTradeMeta}>{job.distance.toFixed(1)} mi away</Text>
@@ -8079,6 +8144,7 @@ function TradeJobsScreen({
                 </View>
 
                 <Text style={styles.dispatchTradeIssue}>{job.request.issue}</Text>
+                {stageLinks(job,'job')}
                 <Text style={styles.marketTradeTiming}>{job.request.timing}</Text>
                 {job.request.status==='en_route'&&job.request.estimated_arrival_minutes?
                  <Text style={[styles.marketTradeTiming,{color:theme.colors.teal,fontWeight:'800'}]}>
@@ -8166,6 +8232,7 @@ function TradeJobsScreen({
               </View>
 
               <Text style={styles.dispatchTradeIssue}>{job.request.issue}</Text>
+                {stageLinks(job,'urgent',true)}
 
               <View style={styles.dispatchTradeMetaRow}>
                 <Text style={styles.dispatchTradeMeta}>{job.distance.toFixed(1)} mi away</Text>
@@ -8223,6 +8290,7 @@ function TradeJobsScreen({
               </View>
 
               <Text style={styles.dispatchTradeIssue}>{job.request.issue}</Text>
+                {stageLinks(job,'job',true)}
               {job.request.requested_start ? (
                 <Text style={{fontSize:12,color:theme.colors.teal,marginVertical:6}}>
                   Requested: {formatUKDateTime(job.request.requested_start)} · Confirm by accepting

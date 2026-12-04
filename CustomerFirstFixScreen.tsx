@@ -60,12 +60,12 @@ function decodeBase64(input:string):ArrayBuffer{
  }
  return bytes.buffer as ArrayBuffer;
 }
-export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{goBack:()=>void;onUseBrief:(trade:string,summary:string)=>void;leaveGuard?:LeaveGuard}){
+export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,jobBrief}:{goBack:()=>void;onUseBrief:(trade:string,summary:string)=>void;leaveGuard?:LeaveGuard;jobBrief?:{title:string;trade:string}|null}){
  const [uid,setUid]=useState(''),[rows,setRows]=useState<Brief[]>([]),[busy,setBusy]=useState(true),[saving,setSaving]=useState(false);
  const [loadError,setLoadError]=useState(''),[reloadKey,setReloadKey]=useState(0),[saveError,setSaveError]=useState('');
- const [creating,setCreating]=useState(false),[selectedId,setSelectedId]=useState<string|null>(null);
+ const [creating,setCreating]=useState(Boolean(jobBrief)),[selectedId,setSelectedId]=useState<string|null>(null);
  const [showMoreDetails,setShowMoreDetails]=useState(false),[dirty,setDirty]=useState(false);
- const [trade,setTrade]=useState<Trade>('Plumber'),[title,setTitle]=useState(''),[symptoms,setSymptoms]=useState('');
+ const [trade,setTrade]=useState<Trade>(trades.includes(jobBrief?.trade as Trade)?jobBrief!.trade as Trade:'Plumber'),[title,setTitle]=useState((jobBrief?.title||'').slice(0,120)),[symptoms,setSymptoms]=useState('');
  const [kind,setKind]=useState(''),[where,setWhere]=useState(''),[started,setStarted]=useState(''),[pattern,setPattern]=useState('');
  const [hazard,setHazard]=useState<Hazard>(null);
  const [preview,setPreview]=useState(false),[publicText,setPublicText]=useState('');

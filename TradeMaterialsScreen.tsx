@@ -21,8 +21,8 @@ function Field({label,value,set,placeholder}:{label:string;value:string;set:(v:s
  return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput value={value} onChangeText={set}
  placeholder={placeholder} placeholderTextColor="#8D9C9C" style={s.input}/></View>;
 }
-export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,initialKitId}:{
- goBack:()=>void;openMerchants:()=>void;openProfit:()=>void;initialKitId?:string|null;
+export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,initialKitId,jobTitle}:{
+ goBack:()=>void;openMerchants:()=>void;openProfit:()=>void;initialKitId?:string|null;jobTitle?:string;
 }){
  const [uid,setUid]=useState(''),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
  const [kits,setKits]=useState<Kit[]>([]),[selectedId,setSelectedId]=useState<string|null>(initialKitId||null);
@@ -41,7 +41,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const sourceRequest=useRef(0);
  const [showJobAddress,setShowJobAddress]=useState(true);
  const [showPartExtras,setShowPartExtras]=useState(false);
- const [project,setProject]=useState(''),[address,setAddress]=useState('');
+ const [project,setProject]=useState((jobTitle||'').slice(0,120)),[address,setAddress]=useState('');
  const [starterItems,setStarterItems]=useState<Item[]>([]);
  const [sources,setSources]=useState<SourceQuote[]>([]);
  const [jobs,setJobs]=useState<SourceJob[]>([]);

@@ -30,7 +30,7 @@ export type NativeDocumentKind =
  'brief'|'snagging'|'condition'|'handover';
 const A4_WIDTH=210*72/25.4,A4_HEIGHT=297*72/25.4; // Expo defaults to US Letter.
 const startingValues=(id?:string):Record<string,string>=>id==='variation'?{date:localDate(),approval:'Pending'}:{date:localDate()};
-export default function TradarrDocumentBuilderScreen({role,goBack,initialKind}:{role:Role;goBack:()=>void;initialKind?:NativeDocumentKind}){
+export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jobTitle}:{role:Role;goBack:()=>void;initialKind?:NativeDocumentKind;jobTitle?:string}){
  const [selectedId,setSelectedId]=useState(()=>templates[role].some(t=>t.id===initialKind)?initialKind??'':'');
  const [category,setCategory]=useState('');
  const [ownerId,setOwnerId]=useState('');
@@ -58,7 +58,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind}:{
  const formScrollRef=useRef<ScrollViewInstance>(null);
  const inlineFooter=useInlineDocumentFooter();
  useEffect(()=>{formScrollRef.current?.scrollTo({y:0,animated:false});},[fieldStep,selectedId,category,showDrafts]);
- const [values,setValues]=useState(()=>startingValues(selectedId));
+ const [values,setValues]=useState<Record<string,string>>(()=>({...startingValues(selectedId),...(jobTitle?{title:jobTitle.slice(0,160)}:{})}));
  const valuesRef=useRef(values);valuesRef.current=values;
  const [preview,setPreview]=useState(false);
  const [working,setWorking]=useState(false);

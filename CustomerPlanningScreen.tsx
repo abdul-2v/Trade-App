@@ -12,14 +12,15 @@ const copy={
  snags:{title:'Snag list',sub:'Record unfinished or faulty work, track fixes and share the remaining list.',Icon:ClipboardCheck}
 };
 const currency=(p:number)=>'£'+(p/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
-export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard}:{userId:string;mode:PlanMode;goBack:()=>void;leaveGuard:React.RefObject<((leave:()=>void)=>void)|null>}){
+export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard,jobTarget}:{userId:string;mode:PlanMode;goBack:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null;leaveGuard:React.RefObject<((leave:()=>void)=>void)|null>}){
  const [plan,setPlan]=useState<Plan>(()=>initialPlan(mode));
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[dirty,setDirty]=useState(false);
  const [newItem,setNewItem]=useState('');
  const [expanded,setExpanded]=useState<string|null>(null);
  const [snagFilter,setSnagFilter]=useState<'open'|'all'>('all');
  const busy=useRef(false);
- const key='tradarr:customer-planning:v1:'+userId+':'+mode;
+ const key='tradarr:customer-planning:v1:'+userId+':'+mode+(jobTarget?':'+jobTarget.kind+':'+jobTarget.id:'');
+ const empty=()=>({...initialPlan(mode),...(jobTarget?{title:jobTarget.title.slice(0,100)}:{})});
  const config=copy[mode];
  const [reloadKey,setReloadKey]=useState(0);
  const load=()=>{setLoading(true);setReloadKey(n=>n+1);};
@@ -27,7 +28,7 @@ export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard}:{
   let active=true;
   const read=async()=>{
    setLoading(true);setError('');setExpanded(null);setSnagFilter('all');
-   try{if(!userId)throw Error('Sign in to save a plan.');const raw=await Storage.getItem(key);if(active){setPlan(raw?parsePlan(raw,mode):initialPlan(mode));setDirty(false);setNewItem('');}}
+   try{if(!userId)throw Error('Sign in to save a plan.');const raw=await Storage.getItem(key);if(active){setPlan(raw?parsePlan(raw,mode):empty());setDirty(false);setNewItem('');}}
    catch{if(active)setError('Could not read your saved plan. Retry before editing.');}
    finally{if(active)setLoading(false);}
   };
@@ -60,7 +61,7 @@ export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard}:{
  const back=()=>requestLeave(goBack);
  const reset=()=>Alert.alert('Reset this plan?','This will clear the saved plan on this device.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:async()=>{
   if(busy.current)return;busy.current=true;setSaving(true);
-  try{await Storage.removeItem(key);setPlan(initialPlan(mode));setNewItem('');setExpanded(null);setSnagFilter('all');setDirty(false);}
+  try{await Storage.removeItem(key);setPlan(empty());setNewItem('');setExpanded(null);setSnagFilter('all');setDirty(false);}
   catch{Alert.alert('Could not reset','Your existing plan has been kept.');}
   finally{busy.current=false;setSaving(false);}
  }}]);
@@ -74,7 +75,7 @@ export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard}:{
  const done=plan.rows.filter(r=>r.done).length;
  return <View style={s.root}>
   <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-   <View style={s.header}><MotionPressable onPress={back} style={s.back} accessibilityLabel="Back to Discover"><ArrowLeft size={23} color={C.ink}/></MotionPressable><View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>YOUR CUSTOMER TOOLKIT</Text><Text style={s.title}>{config.title}</Text></View></View>
+   <View style={s.header}><MotionPressable onPress={back} style={s.back} accessibilityLabel={jobTarget?'Back to job':'Back to Discover'}><ArrowLeft size={23} color={C.ink}/></MotionPressable><View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>YOUR CUSTOMER TOOLKIT</Text><Text style={s.title}>{config.title}</Text></View></View>
    <Text style={s.sub}>{config.sub}</Text>
    {loading?<ActivityIndicator color={C.teal} style={{margin:20}}/>:error?<View style={s.card}><Text style={s.text}>{error}</Text><MotionPressable style={s.button} onPress={load}><Text style={s.buttonText}>Retry</Text></MotionPressable></View>:<>
     <View style={s.card}><Text style={s.label}>Project or job name (optional)</Text><TextInput value={plan.title} maxLength={100} editable={!saving} onChangeText={title=>update(p=>({...p,title}))} placeholder="e.g. Bathroom renovation" style={s.input} accessibilityLabel="Project or job name"/>
