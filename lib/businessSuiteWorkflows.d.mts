@@ -43,3 +43,12 @@ export function invoiceCollections<I extends CollectionInvoice>(invoices:I[],pay
 export function quotePerformance(quotes:Array<{created_at?:unknown;status?:unknown}>,cutoff:string):{
  won:number;declined:number;awaiting:number;issued:number;draft:number;winRate:number|null;
 };
+export function validateCrewTime(input:{applicationId:string;date:string;hours:PriceField;rate:PriceField;note:string},today:string):{
+ application_id:string;worked_on:string;hours:number;hourly_cost:number|null;note:string;
+};
+export function crewCostPence(hours:unknown,rate:unknown):number;
+type ContactDraft={headline:string;services:string;instructions:string};
+export function bookingProfileFields(draft:ContactDraft):{headline:string;services:string;booking_instructions:string};
+export function bookingContactCard(profile:{business_name?:unknown;display_name?:unknown;primary_trade?:unknown;public_phone?:unknown}|undefined,draft:ContactDraft,includePublicPhone:boolean):{
+ name:string;trade:string;phone:string;availablePhone:string;text:string;reason:string;shareable:boolean;
+};

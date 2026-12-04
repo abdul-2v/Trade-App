@@ -126,3 +126,23 @@ const quotes=quotePerformance([
 assert.deepEqual(quotes,{won:1,declined:1,awaiting:1,issued:3,draft:1,winRate:50});
 assert.equal(quotePerformance([{status:'sent',created_at:'2027-07-01T11:00:00Z'}],'2027-07-01').winRate,null);
 console.log('PASS exact payment ledger balances, duplicate/unrelated entry exclusion, legacy status separation, and honest UK-period quote decisions');
+const {validateCrewTime,crewCostPence}=await import('../lib/businessSuiteWorkflows.mjs');
+const worked=validateCrewTime({applicationId:'crew-1',date:'2027-07-05',hours:'1,5',rate:'19.95',note:' Lift support '},'2027-07-05');
+assert.deepEqual(worked,{application_id:'crew-1',worked_on:'2027-07-05',hours:1.5,hourly_cost:19.95,note:'Lift support'});
+assert.equal(crewCostPence(worked.hours,worked.hourly_cost),2993);
+assert.equal(validateCrewTime({applicationId:'crew-1',date:'2027-07-05',hours:'2',rate:'',note:''},'2027-07-05').hourly_cost,null);
+for(const values of [{hours:'0'},{hours:'1.555'},{hours:'25'},{rate:'10001'},{date:'2027-02-30'},{date:'2027-07-06'},{applicationId:''}]){
+ assert.throws(()=>validateCrewTime({applicationId:'crew-1',date:'2027-07-05',hours:'1',rate:'0',note:'',...values},'2027-07-05'));
+}
+console.log('PASS exact Crew cost amounts, decimal/date constraints, and empty optional rate');
+const {bookingProfileFields,bookingContactCard}=await import('../lib/businessSuiteWorkflows.mjs');
+const contact={business_name:'Example Trade',primary_trade:'Plumber',public_phone:'0116 123 4567',private_phone:'07000 000000'};
+const profileDraft={headline:'Local repairs',services:'Heating and plumbing',instructions:'Message us with your postcode'};
+assert.equal(bookingContactCard(contact,profileDraft,false).shareable,true);
+assert.doesNotMatch(bookingContactCard(contact,profileDraft,false).text,/0116|07000|https?:/);
+assert.match(bookingContactCard(contact,profileDraft,true).text,/0116 123 4567/);
+assert.equal(bookingContactCard({...contact,public_phone:'not a valid phone'}, {...profileDraft,instructions:''},true).shareable,false);
+assert.equal(bookingContactCard(undefined,profileDraft,false).shareable,false);
+assert.equal(bookingContactCard(contact,{...profileDraft,services:''},false).shareable,false);
+assert.throws(()=>bookingProfileFields({...profileDraft,services:'x'.repeat(701)}),/700/);
+console.log('PASS exact private contact preview, explicit public phone opt-in, and share guards without generating a public URL');

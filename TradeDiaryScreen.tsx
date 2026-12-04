@@ -21,7 +21,7 @@ function Field({label,value,change,multi,placeholder}:{label:string;value:string
  <TextInput value={value} onChangeText={change} placeholder={placeholder} placeholderTextColor="#94A2A2"
  style={[s.input,multi&&{minHeight:81}]} multiline={multi} textAlignVertical={multi?'top':'center'}/></View>;
 }
-export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpened}:{goBack:()=>void;initialCreate?:boolean;onCreateOpened?:()=>void}){
+export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpened,leaveGuard}:{goBack:()=>void;initialCreate?:boolean;onCreateOpened?:()=>void;leaveGuard?:React.RefObject<((leave:()=>void)=>void)|null>}){
  const handledCreate=useRef(false);
  const [uid,setUid]=useState('');
  const [loading,setLoading]=useState(true);
@@ -216,15 +216,19 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
   {text:'Delete',style:'destructive',onPress:()=>void mutatePrivate(v,'delete')}]);
  const cancelBooking=(v:Appointment)=>Alert.alert('Cancel private booking?',v.title,[{text:'Keep booking',style:'cancel'},
   {text:'Cancel booking',style:'destructive',onPress:()=>void mutatePrivate(v,'cancelled')}]);
- const leave=()=>{
-  if(writes.busy())return;
-  if(!editing){goBack();return;}
-  const close=()=>{setEditing(false);setPickCustomer(false);editRow.current=null;};
-  if(currentDraft()===initialDraft.current){close();return;}
+ const requestLeave=(next:()=>void)=>{
+  if(writes.busy()){Alert.alert('Confirming your diary change','Wait for the current update to finish.');return;}
+  if(!editing||currentDraft()===initialDraft.current){next();return;}
   Alert.alert('Discard unsaved booking changes?','Your existing diary bookings will not change.',[
-   {text:'Keep editing',style:'cancel'},{text:'Discard changes',style:'destructive',onPress:close},
+   {text:'Keep editing',style:'cancel'},{text:'Discard changes',style:'destructive',onPress:next},
   ]);
  };
+ useEffect(()=>{
+  if(!leaveGuard)return;
+  leaveGuard.current=requestLeave;
+  return()=>{if(leaveGuard.current===requestLeave)leaveGuard.current=null;};
+ },[leaveGuard,editing,customerId,title,name,address,notes,date,time,duration,writes]);
+ const leave=()=>requestLeave(()=>{if(!editing){goBack();return;}setEditing(false);setPickCustomer(false);editRow.current=null;});
  const now=Date.now();
  const today=ukDayOf(new Date(now));
  const weekDays=view==='week'?diaryWeek(weekDay):[];

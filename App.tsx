@@ -607,6 +607,8 @@ function TradarrApp() {
   const oneJobLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const firstFixLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const customersLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
+  const diaryLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
+  const priceLensLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const [homeBackScreen,setHomeBackScreen]=useState<CustomerScreen>('home');
   const [tradeScreen, setTradeScreen] = useState<TradeScreen>('tradeHome');
   const [nativeNotificationId,setNativeNotificationId]=useState<string|null>(null);
@@ -664,6 +666,7 @@ function TradarrApp() {
     if(screen==='tradeDocuments')setToolDocument(undefined);
     if(screen==='tradeGrid')setSmartGridDraft(null);
     if(screen==='tradeCustomers')setRestoreCustomerBook(null);
+    if(screen!=='tradeInvoices')setReturnInvoiceToCustomer(null);
     const create=startCreate&&(screen==='tradeInvoices'||screen==='tradeQuotes'||screen==='tradeDiary');
     setTradeCreateEntry(create?screen:null);
     if(create&&screen==='tradeQuotes')setBusinessQuoteDraft(null);
@@ -1034,7 +1037,11 @@ function TradarrApp() {
     }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeCustomersScreen key={session.user.id}
       initialCustomerId={restoreCustomerBook} leaveGuard={customersLeaveGuard} goBack={returnToTradeTools}
       onOpenHistory={(kind,id,customerId)=>{if(kind==='invoices')openStoredInvoice(id,customerId);}}/></TradeShell>;
-    if (tradeScreen === 'tradeDiary') return <TradeShell current="tradeDiary" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeDiary') return <TradeShell current="tradeDiary" navigate={next=>{
+      const leave=()=>navigateTrade(next);
+      if(diaryLeaveGuard.current)diaryLeaveGuard.current(leave);else leave();
+    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen key={session.user.id} leaveGuard={diaryLeaveGuard}
+      initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeProfitScreen goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" key={toolDocument??'document-catalog'} initialKind={toolDocument} goBack={returnToTradeTools}/></TradeShell>;
@@ -1435,10 +1442,16 @@ function TradarrApp() {
         setCustomerScreen('map');
       }}/></CustomerShell>;
   }
-  if (customerScreen === 'priceLens') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}>
-    <CustomerPriceLensScreen goBack={() => setCustomerScreen('discover')}
-      openQuoteCentre={() => setCustomerScreen('customerQuotes')}/>
-  </CustomerShell>;
+  if (customerScreen === 'priceLens') {
+    const guardedNavigate=(next:CustomerScreen)=>{
+      const leave=()=>setCustomerScreen(next);
+      if(priceLensLeaveGuard.current)priceLensLeaveGuard.current(leave);else leave();
+    };
+    return <CustomerShell current="discover" navigate={guardedNavigate} swipeActions={{back:()=>guardedNavigate('discover')}} swipeEdgeOnly={false}>
+      <CustomerPriceLensScreen key={session.user.id} leaveGuard={priceLensLeaveGuard} goBack={()=>setCustomerScreen('discover')}
+        openQuoteCentre={()=>guardedNavigate('customerQuotes')}/>
+    </CustomerShell>;
+  }
   if (customerScreen === 'collective') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}>
     <CustomerCollectiveScreen goBack={() => setCustomerScreen('discover')}
       openMessages={() => setCustomerScreen('messages')}/>

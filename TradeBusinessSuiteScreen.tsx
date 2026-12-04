@@ -10,7 +10,7 @@ import {
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
@@ -50,7 +50,7 @@ const definitions:Record<BusinessFeature,string[]>={
  smartDiary:['trade_appointments','trade_working_hours','trade_grid_slots'],
  commandCentre:['jobs','urgent_requests','trade_suite_job_tasks'],
  moneyHub:['trade_invoices','trade_job_costs','trade_quotes'],
- crewOps:['crew_requests','crew_applications','trade_suite_crew_hours'],
+ crewOps:['crew_requests','trade_suite_crew_hours'],
  repeatEngine:['trade_customers','trade_suite_reminders'],
  bookingProfile:['tradesperson_profiles','trade_suite_booking_profile'],
  documentVault:['trade_suite_documents'],
@@ -145,13 +145,17 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [repeatView,setRepeatView]=useState<'due'|'soon'|'later'|'done'|'new'>('due');
  const [customerSearch,setCustomerSearch]=useState('');
  const [hoursApp,setHoursApp]=useState('');
- const [hoursDate,setHoursDate]=useState(new Date().toISOString().slice(0,10));
+ const [hoursDate,setHoursDate]=useState(londonDay);
+ const [crewPeriod,setCrewPeriod]=useState<'week'|'all'>('week');
  const [hoursCount,setHoursCount]=useState('');
  const [hoursRate,setHoursRate]=useState('');
  const [hoursNote,setHoursNote]=useState('');
  const [businessHeadline,setBusinessHeadline]=useState('');
  const [businessServices,setBusinessServices]=useState('');
  const [bookingNotes,setBookingNotes]=useState('');
+ const [bookingOwner,setBookingOwner]=useState(''),[bookingPanel,setBookingPanel]=useState<'edit'|'preview'>('edit');
+ const [includePublicPhone,setIncludePublicPhone]=useState(false),[bookingDirty,setBookingDirty]=useState(false);
+ const sharingCard=useRef(createSingleFlight());
  const [documentLabel,setDocumentLabel]=useState('');
  const [documentKind,setDocumentKind]=useState('other');
  const [documentExpiry,setDocumentExpiry]=useState('');
@@ -163,7 +167,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [radarItems,setRadarItems]=useState<R[]>([]);
 
  const list=(name:string)=>rows[name]||[];
- const showTools=!loading&&(!problem||Object.keys(rows).length>0||(['quoteStudio','repeatEngine'].includes(feature)&&!!uid));
+ const showTools=!loading&&(!problem||Object.keys(rows).length>0||(['quoteStudio','repeatEngine','bookingProfile'].includes(feature)&&!!uid));
  const refresh=useCallback(async()=>{
   const current=requests.current.start();
   setRefreshing(true);
@@ -179,9 +183,12 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   setUid(id);
   const names=definitions[feature];
   const result=await withRequestDeadline(()=>Promise.all(names.map(async table=>{
-   let req=supabase.from(table).select('*').limit(250);
+   const columns=feature==='bookingProfile'&&table==='tradesperson_profiles'?
+    'user_id,business_name,display_name,primary_trade,public_phone':'*';
+   let req=supabase.from(table).select(columns).limit(250);
    if(ownerField[table])req=req.eq(ownerField[table],id);
    if(['moneyHub','assistant','insights'].includes(feature)&&['trade_quotes','trade_invoices','trade_job_costs'].includes(table))req=req.order('created_at',{ascending:false});
+   if(table==='trade_suite_crew_hours')req=req.order('worked_on',{ascending:false});
    if(feature==='smartDiary'&&['trade_appointments','trade_grid_slots'].includes(table)){
     const now=new Date(),horizon=new Date(now.getTime()+15*86400000);
     req=req.gt('ends_at',new Date(now.getTime()-30*60000).toISOString()).lt('starts_at',horizon.toISOString()).order('starts_at');
@@ -194,6 +201,24 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   if(failed){setProblem('Could not refresh these records. Try again when connected.');setLoading(false);return;}
   const next:Record<string,R[]>={};
   result.forEach(x=>{next[x.table]=x.data;});
+  if(feature==='crewOps'){
+   const ownIds=(next.crew_requests||[]).map(row=>row.id);
+   const chunks=Array.from({length:Math.ceil(ownIds.length/60)},(_,i)=>ownIds.slice(i*60,(i+1)*60));
+   const applications=await withRequestDeadline(()=>Promise.all(chunks.map(async ids=>{
+    const response=await supabase.from('crew_applications').select('id,request_id,worker_id,status')
+     .in('request_id',ids).eq('status','accepted').limit(250);
+    if(response.error)throw response.error;
+    return response.data||[];
+   })),12000,'Could not load accepted Crew members.');
+   if(!current())return;
+   next.crew_applications=applications.flat();
+   const workerIds=[...new Set(next.crew_applications.map(row=>row.worker_id))];
+   if(workerIds.length){
+    const profiles=await withRequestDeadline(()=>supabase.from('crew_profiles').select('user_id,display_name').in('user_id',workerIds.slice(0,100)),9000,'Crew names could not be loaded.').catch(()=>null);
+    if(!current())return;
+    next.crew_profiles=profiles?.data||[];
+   }
+  }
   if(['moneyHub','assistant','insights'].includes(feature)){
    const invoiceIds=(next.trade_invoices||[]).filter(row=>['sent','paid'].includes(row.status)).map(row=>row.id);
    const chunks=Array.from({length:Math.ceil(invoiceIds.length/60)},(_,i)=>invoiceIds.slice(i*60,(i+1)*60));
@@ -228,12 +253,9 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   const prefs=(next.trade_suite_radar_prefs||[])[0];
   if(prefs){setTradeFilter(prefs.trade_filter||'');setMaxMiles(String(prefs.max_distance_miles||15));
    setMinValue(String(prefs.minimum_job_value||0));setUrgentOnly(Boolean(prefs.urgent_only));}
-  const booking=(next.trade_suite_booking_profile||[])[0];
-  if(booking){setBusinessHeadline(booking.headline||'');setBusinessServices(booking.services||'');
-   setBookingNotes(booking.booking_instructions||'');}
   setRows(next);setProblem('');setLoading(false);
   } catch(e) {
-  if(current()&&['quoteStudio','repeatEngine'].includes(feature)&&!dataOwner.current){
+  if(current()&&['quoteStudio','repeatEngine','bookingProfile'].includes(feature)&&!dataOwner.current){
    const session=await withRequestDeadline(()=>supabase.auth.getSession(),2000,'Sign in to restore your draft.').catch(()=>null);
    const id=session?.data.session?.user.id;
    if(id&&current()){dataOwner.current=id;setUid(id);}
@@ -380,17 +402,25 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const setTaskDone=(task:R)=>void run(()=>changeExisting('trade_suite_job_tasks',task.id,{is_done:!task.is_done}));
  const acceptedCrew=list('crew_applications').filter(x=>x.status==='accepted'&&
   list('crew_requests').some(r=>r.id===x.request_id&&r.owner_id===uid));
+ const selectedCrew=acceptedCrew.find(a=>a.id===hoursApp);
+ const crewLabel=(a:R)=>{
+  const request=list('crew_requests').find(r=>r.id===a.request_id);
+  const worker=list('crew_profiles').find(p=>p.user_id===a.worker_id);
+  return (worker?.display_name||'Accepted team member')+' · '+(request?.title||'Crew request');
+ };
+ const allCrewLogs=list('trade_suite_crew_hours'),startWeek=addCivilDays(today,-6)||today;
+ const visibleCrewLogs=allCrewLogs.filter(row=>crewPeriod==='all'||String(row.worked_on)>=startWeek);
+ const crewTotals=visibleCrewLogs.reduce((totals,row)=>({
+  hundredths:totals.hundredths+Math.round(num(row.hours)*100),
+  pence:totals.pence+(row.hourly_cost===null?0:crewCostPence(row.hours,row.hourly_cost)),
+  missing:totals.missing+(row.hourly_cost===null?1:0),
+ }),{hundredths:0,pence:0,missing:0});
  const logHours=()=>void run(async()=>{
-  if(!acceptedCrew.some(x=>x.id===hoursApp))throw new Error('Select an accepted Crew application.');
-  const h=Number(hoursCount),rate=hoursRate.trim()?Number(hoursRate):null;
-  if(!(h>0&&h<=24)||!Number.isFinite(h))throw new Error('Hours must be above 0 and no more than 24.');
-  if(rate!==null&&(!(rate>=0&&rate<=10000)||!Number.isFinite(rate)))
-   throw new Error('Enter a valid hourly cost.');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(hoursDate)||Number.isNaN(new Date(hoursDate).getTime()))
-   throw new Error('Use a valid date (YYYY-MM-DD).');
-  await create('trade_suite_crew_hours',{application_id:hoursApp,worked_on:hoursDate,
-   hours:h,hourly_cost:rate,note:hoursNote.trim()});
+  if(!selectedCrew)throw new Error('Select an accepted Crew member.');
+  const row=validateCrewTime({applicationId:selectedCrew.id,date:hoursDate,hours:hoursCount,rate:hoursRate,note:hoursNote},today);
+  await createWorkflowRow('trade_suite_crew_hours',row);
   setHoursCount('');setHoursNote('');
+  if(row.worked_on<startWeek)setCrewPeriod('all');
  });
  const reminders=list('trade_suite_reminders');
  const reminderQueue=(group:'due'|'soon'|'later'|'done')=>reminders.filter(r=>reminderGroup(r,today)===group)
@@ -414,18 +444,57 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   setRepeatView(reminderGroup(reminder,today));
  });
  const bookingProfile=list('tradesperson_profiles')[0];
+ const bookingDraft={headline:businessHeadline,services:businessServices,instructions:bookingNotes};
+ const bookingCard=(()=>{try{return bookingContactCard(bookingProfile,bookingDraft,includePublicPhone);}catch{return null;}})();
+ useEffect(()=>{
+  if(!uid||feature!=='bookingProfile'||uid===bookingOwner)return;
+  const local=readLocalToolDraft(localStorage,uid,'booking');
+  if(!local&&loading)return;
+  const saved=(rows.trade_suite_booking_profile||[])[0];
+  const preferLocal=local?.unsaved==='yes'||!Object.hasOwn(rows,'trade_suite_booking_profile');
+  setBusinessHeadline((preferLocal?local?.headline:saved?.headline)||'');
+  setBusinessServices((preferLocal?local?.services:saved?.services)||'');
+  setBookingNotes((preferLocal?local?.instructions:saved?.booking_instructions)||'');
+  setBookingDirty(local?.unsaved==='yes');setIncludePublicPhone(local?.phone==='yes');setBookingOwner(uid);
+ },[uid,feature,bookingOwner,rows,loading]);
+ useEffect(()=>{
+  if(feature!=='bookingProfile'||uid!==bookingOwner||bookingDirty||!Object.hasOwn(rows,'trade_suite_booking_profile'))return;
+  const saved=(rows.trade_suite_booking_profile||[])[0];
+  setBusinessHeadline(saved?.headline||'');setBusinessServices(saved?.services||'');setBookingNotes(saved?.booking_instructions||'');
+ },[feature,uid,bookingOwner,bookingDirty,rows]);
+ useEffect(()=>{
+  if(feature==='bookingProfile'&&uid&&uid===bookingOwner)saveLocalToolDraft(localStorage,uid,'booking',
+   {...bookingDraft,phone:includePublicPhone?'yes':'no',unsaved:bookingDirty?'yes':'no'});
+ },[uid,feature,bookingOwner,businessHeadline,businessServices,bookingNotes,includePublicPhone,bookingDirty]);
  const saveBooking=()=>void run(async()=>{
-  const payload={headline:businessHeadline.trim(),services:businessServices.trim(),
-   booking_instructions:bookingNotes.trim(),updated_at:new Date().toISOString()};
-  const existing=list('trade_suite_booking_profile')[0];
-  const q=existing?
-   await supabase.from('trade_suite_booking_profile').update(payload).eq('tradesperson_id',uid)
-    .select('tradesperson_id').maybeSingle():
-   await supabase.from('trade_suite_booking_profile').insert({tradesperson_id:uid,...payload})
-    .select('tradesperson_id').maybeSingle();
-  if(q.error||!q.data)throw new Error(q.error?.message||'Could not save booking details.');
-  Alert.alert('Booking details saved','These details can be shared as a contact card. A public web URL is not live yet.');
+  const values=bookingProfileFields(bookingDraft);
+  const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your account.');
+  if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to the same business account before saving.');
+  const table='trade_suite_booking_profile';
+  const get=()=>withRequestDeadline(()=>supabase.from(table).select('*').eq('tradesperson_id',uid).maybeSingle(),9000,'Could not confirm the private contact draft.');
+  const previous=await get();
+  if(previous.error)throw Error('Could not check the previous draft. Try again when connected.');
+  const payload={...values,updated_at:new Date().toISOString()};
+  const saved=await confirmedWrite<R>({
+   write:()=>withRequestDeadline(()=>previous.data?
+    supabase.from(table).update(payload).eq('tradesperson_id',uid).select('*').maybeSingle():
+    supabase.from(table).insert({tradesperson_id:uid,...payload}).select('*').maybeSingle(),9000,'Could not confirm the private contact draft.'),
+   verify:get,
+   matches:row=>!!row&&row.tradesperson_id===uid&&Object.entries(values).every(([key,value])=>row[key]===value)
+  });
+  if(dataOwner.current!==uid)return;
+  setRows(old=>({...old,[table]:[saved]}));setBookingDirty(false);setBookingPanel('preview');
  });
+ const shareBooking=async()=>{
+  const release=sharingCard.current.start();
+  if(!release)return;
+  setWorkflowError('');
+  try{
+   if(!bookingCard?.shareable)throw Error(bookingCard?.reason||'Check your draft before sharing.');
+   await shareText('Trade business contact details',bookingCard.text);
+  }catch(e){setWorkflowError(err(e));}
+  finally{release();}
+ };
  const pickDocument=async()=>{
   try{
    const p=await DocumentPicker.getDocumentAsync({type:['application/pdf','image/jpeg','image/png',
@@ -538,7 +607,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   </View>
   <ScrollView automaticallyAdjustKeyboardInsets style={{flex:1}} contentContainerStyle={sx.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
    {loading?<ActivityIndicator size="large" color={C.teal}/>:null}
-   {workflowError&&!['quoteStudio','commandCentre','repeatEngine','documentVault'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
+   {workflowError&&!['quoteStudio','commandCentre','repeatEngine','documentVault','crewOps','bookingProfile'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
    {problem?<Card><Text style={sx.warning} accessibilityRole="alert">{problem}</Text><Btn label="Try again" secondary onPress={()=>void refresh()}/></Card>:null}
    {showTools&&feature==='radar'?<>
     <Card><Text style={sx.heading}>Your opportunity preferences</Text>
@@ -737,28 +806,39 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
     </Card>
    </>:null}
    {showTools&&feature==='crewOps'?<>
-    <Card><Text style={sx.heading}>Crew team records</Text>
-     <Metric label="Accepted Crew applications" value={acceptedCrew.length}/>
-     <Text style={sx.muted}>Log time and agreed costs for accepted Crew workers. These are internal business notes, not payroll records, a contract or proof of payment.</Text>
-     <Btn label="Open Tradarr Crew" onPress={()=>openTool('tradeCrew')}/>
-    </Card>
-    <Card><Text style={sx.heading}>Log hours</Text>
-     <Text style={sx.label}>Accepted applicant</Text>
-     <View style={sx.wrap}>{acceptedCrew.map(a=><Pill key={a.id} label={'Crew '+a.id.slice(0,8)}
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>CREW TIME & AGREED COSTS</Text>
+     <Text style={sx.bookingPreviewName}>{(crewTotals.hundredths/100).toLocaleString('en-GB')} hours · {pound(crewTotals.pence/100)}</Text>
+     <Text style={sx.bookingPreviewBody}>{crewPeriod==='week'?'Last 7 UK days':'Loaded logs'} · {acceptedCrew.length} accepted team members · cost estimate, not payroll</Text>
+    </View>
+    <Card><Text style={sx.heading}>Log a completed shift</Text>
+     <Text style={sx.label}>Accepted member and job</Text>
+     <View style={sx.wrap}>{acceptedCrew.map(a=><Pill key={a.id} label={crewLabel(a)}
        active={hoursApp===a.id} onPress={()=>setHoursApp(a.id)}/>)}</View>
-     {!acceptedCrew.length?<Text style={sx.muted}>Accept an applicant in Crew first.</Text>:null}
+     {!acceptedCrew.length?<Text style={sx.muted}>Accept a team member in Crew before logging time.</Text>:null}
+     <View style={sx.wrap}><Pill label="Today" active={hoursDate===today} onPress={()=>setHoursDate(today)}/>
+      <Pill label="Yesterday" active={hoursDate===addCivilDays(today,-1)} onPress={()=>setHoursDate(addCivilDays(today,-1)||today)}/></View>
      <Input label="Date (YYYY-MM-DD)" value={hoursDate} onChange={setHoursDate}/>
-     <Input label="Hours worked" value={hoursCount} onChange={setHoursCount} number/>
+     <Input label="Hours worked" value={hoursCount} onChange={setHoursCount} number placeholder="e.g. 7.5"/>
      <Input label="Agreed hourly cost (£, optional)" value={hoursRate} onChange={setHoursRate} number/>
-     <Input label="Notes" value={hoursNote} onChange={setHoursNote} multiline/>
-     <Btn label="Save work hours" onPress={logHours} disabled={busy||!acceptedCrew.length}/>
+     <Input label="Internal note (optional)" value={hoursNote} onChange={setHoursNote} multiline/>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <Btn label="Save work hours" onPress={logHours} disabled={busy||!selectedCrew}/>
+     <Btn label="Open Tradarr Crew" secondary onPress={()=>openTool('tradeCrew')}/>
     </Card>
-    {list('trade_suite_crew_hours').map(x=><Card key={x.id}>
-     <Text style={sx.cardTitle}>{shortDate(x.worked_on)} · {x.hours} hours</Text>
-     <Text style={sx.muted}>{x.hourly_cost==null?'No rate recorded':'Estimated labour cost: '+pound(num(x.hours)*num(x.hourly_cost))}</Text>
-     {x.note?<Text style={sx.smallBody}>{x.note}</Text>:null}
-     <Btn label="Remove log" secondary onPress={()=>confirmDelete('Delete hours record?',()=>changeDelete('trade_suite_crew_hours',x.id))}/>
-    </Card>)}
+    <View style={sx.wrap}><Pill label="Last 7 days" active={crewPeriod==='week'} onPress={()=>setCrewPeriod('week')}/>
+     <Pill label="All loaded logs" active={crewPeriod==='all'} onPress={()=>setCrewPeriod('all')}/></View>
+    {crewTotals.missing>0?<Text style={sx.muted}>{crewTotals.missing} entries have no rate and are excluded from the cost estimate.</Text>:null}
+    {visibleCrewLogs.map(x=>{
+     const application=acceptedCrew.find(a=>a.id===x.application_id);
+     return <Card key={x.id}><Text style={sx.cardTitle}>{formatCivilDay(x.worked_on)} · {x.hours} hours</Text>
+      {application?<Text style={sx.muted}>{crewLabel(application)}</Text>:null}
+      <Text style={sx.muted}>{x.hourly_cost==null?'No rate recorded':'Estimated labour cost: '+pound(crewCostPence(x.hours,x.hourly_cost)/100)}</Text>
+      {x.note?<Text style={sx.smallBody}>{x.note}</Text>:null}
+      <Btn label="Remove log" secondary onPress={()=>confirmDelete('Delete hours record?',()=>changeDelete('trade_suite_crew_hours',x.id))}/>
+     </Card>;
+    })}
+    {!visibleCrewLogs.length?<Empty>No logged hours in this period.</Empty>:null}
    </>:null}
    {showTools&&feature==='repeatEngine'?<>
     <View style={sx.bookingPreview}>
@@ -805,27 +885,32 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
     <Text style={sx.muted}>Promotional or rebooking messages may be direct marketing. Check permission and honour opt-outs before contacting anyone.</Text>
    </>:null}
    {showTools&&feature==='bookingProfile'?<>
-    <Card><Text style={sx.heading}>Your shareable contact card</Text>
-     <Text style={sx.muted}>Prepare a professional introduction to share with customers. Saving here does not create a public website or change your public listing.</Text>
-     <View style={sx.bookingPreview}>
-       <Text style={sx.bookingPreviewEyebrow}>TRADARR · BUSINESS PROFILE</Text>
-       <Text style={sx.bookingPreviewName}>{bookingProfile?.business_name||bookingProfile?.display_name||'Your business'}</Text>
-       <Text style={sx.bookingPreviewTrade}>{bookingProfile?.primary_trade||'Trade professional'}</Text>
-       <Text style={sx.bookingPreviewBody}>{businessHeadline.trim()||'Add a headline to introduce your business.'}</Text>
-       <Text style={sx.bookingPreviewBody}>{businessServices.trim()||'Add your services so customers know what you offer.'}</Text>
-       <Text style={sx.bookingPreviewTrade}>{bookingProfile?.public_phone||'Contact through Tradarr'}</Text>
-     </View>
-     <Input label="Headline" value={businessHeadline} onChange={setBusinessHeadline} placeholder="Your reliable local plumber"/>
-     <Input label="Services offered" value={businessServices} onChange={setBusinessServices} multiline placeholder="Bathrooms, repairs, heating..."/>
-     <Input label="How customers should contact you" value={bookingNotes} onChange={setBookingNotes} multiline placeholder="Call or message to request an appointment"/>
-     <Btn label="Save booking profile" onPress={saveBooking} disabled={busy}/>
-     <Btn label="Share business contact details" secondary onPress={()=>void shareText('Trade business details',
-      (bookingProfile?.business_name||bookingProfile?.display_name||'My business')+'\n'+
-      (businessHeadline||'')+'\n'+(businessServices||'')+'\n'+
-      'Phone: '+(bookingProfile?.public_phone||'Please contact through Tradarr')+'\n'+
-      (bookingNotes||''))}/>
-     <Btn label="Edit public tradesperson profile" secondary onPress={()=>openTool('tradeProfile')}/>
-    </Card>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>BUSINESS CONTACT CARD</Text>
+     <Text style={sx.bookingPreviewName}>{bookingCard?.name||'Introduce your business'}</Text>
+     <Text style={sx.bookingPreviewBody}>A private, editable text card to share yourself. This is not a published booking page or a booking link.</Text>
+    </View>
+    <View style={sx.wrap}><Pill label="Edit contact card" active={bookingPanel==='edit'} onPress={()=>{setWorkflowError('');setBookingPanel('edit');}}/>
+     <Pill label="Preview share text" active={bookingPanel==='preview'} onPress={()=>{setWorkflowError('');setBookingPanel('preview');}}/></View>
+    {bookingPanel==='edit'?<Card>
+     <Text style={sx.heading}>Tell customers what you do</Text>
+     <Input label="Headline" value={businessHeadline} onChange={value=>{setBookingDirty(true);setBusinessHeadline(value);}} placeholder="Your reliable local plumber"/>
+     <Input label="Services offered" value={businessServices} onChange={value=>{setBookingDirty(true);setBusinessServices(value);}} multiline placeholder="Bathrooms, repairs, heating…"/>
+     <Input label="Customer-facing contact instructions" value={bookingNotes} onChange={value=>{setBookingDirty(true);setBookingNotes(value);}} multiline placeholder="Message us with your postcode and a few suitable times."/>
+     {bookingCard?.availablePhone?<Pill label={includePublicPhone?'Public phone included':'Include public phone'}
+      active={includePublicPhone} onPress={()=>setIncludePublicPhone(old=>!old)}/>:null}
+     <Text style={sx.muted}>Only what appears in Preview share text goes to your share sheet. Do not include private job or customer details.</Text>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <Btn label="Save private contact card" onPress={saveBooking} disabled={busy}/>
+    </Card>:<Card>
+     <Text style={sx.heading}>What customers will see</Text>
+     <Text style={sx.smallBody} selectable>{bookingCard?.text||'Add your business details to preview the card.'}</Text>
+     {bookingCard?.reason?<Text style={sx.warning}>{bookingCard.reason}</Text>:null}
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <Btn label="Copy or share contact text" onPress={()=>void shareBooking()} disabled={!bookingCard?.shareable}/>
+     <Btn label="Back to editing" secondary onPress={()=>setBookingPanel('edit')}/>
+    </Card>}
+    <Btn label="Edit public tradesperson profile" secondary onPress={()=>openTool('tradeProfile')}/>
    </>:null}
    {showTools&&feature==='documentVault'?<>
     <View style={sx.bookingPreview}>

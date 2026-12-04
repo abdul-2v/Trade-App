@@ -1,215 +1,271 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
-import {ArrowLeft,BarChart3,CheckCircle,ChevronRight,FileText,Plus,Scale,ShieldCheck,Trash2,TrendingUp} from 'lucide-react-native';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ArrowLeft,BarChart3,ChevronRight,FileText,Plus,Scale,ShieldCheck,Trash2,TrendingUp} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
+import {confirmedWrite,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {VAT_OPTIONS,comparablePrices,depositLabel,poundText,readAmount,readDeposit,vatLabel,type LensQuote,type VatStatus} from './lib/customerPriceLens';
 import {theme} from './theme';
 const C=theme.colors;
 type Trade='Plumber'|'Electrician'|'Builder'|'Heating'|'Locksmith'|'Carpenter'|'Roofer';
 const tradeOptions:Trade[]=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer'];
-type Quote={id:string;name:string;amount:number;vat_included:boolean;included:string;excluded:string;deposit_percent:number};
-type Check={id:string;customer_id:string;title:string;trade:string;quotes:Quote[];created_at:string;updated_at:string};
-type Received={id:string;job_id:string|null;urgent_request_id:string|null;document:{business_name:string;title:string;total:number;scope_included?:string|null;scope_excluded?:string|null;deposit_percent?:number;vat_rate?:number;quote_no:number};decision:string;delivered_at:string};
-type Band={sample_size:number;lower_quartile:number;median:number;upper_quartile:number};
-const pounds=(v:number)=>'£'+Number(v||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
-function Field({label,value,change,placeholder,multi}:{label:string;value:string;change:(v:string)=>void;placeholder?:string;multi?:boolean}){
- return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput value={value} onChangeText={change}
-  placeholder={placeholder} placeholderTextColor="#94A1A1"
-  multiline={multi} textAlignVertical={multi?'top':'center'} style={[s.input,multi&&{height:76}]}/></View>;
+type Check={id:string;customer_id:string;title:string;trade:string;quotes:LensQuote[];created_at:string;updated_at:string};
+type Received={id:string;job_id:string|null;urgent_request_id:string|null;document:{
+ business_name?:string;title?:string;total?:number;scope_included?:string|null;scope_excluded?:string|null;
+ deposit_percent?:number;vat_rate?:number;vat_amount?:number;quote_no?:number;optional_extras?:unknown[]
+};decision:string;delivered_at:string};
+type LeaveGuard=React.RefObject<((leave:()=>void)=>void)|null>;
+const fields='id,customer_id,title,trade,quotes,created_at,updated_at';
+const vatOptions=Object.entries(VAT_OPTIONS) as [VatStatus,string][];
+const nextStamp=(stamp:string)=>new Date(Math.max(Date.now(),Date.parse(stamp)+1)).toISOString();
+function Field({label,value,change,placeholder,multi,maxLength,numeric,editable}:{label:string;value:string;change:(v:string)=>void;placeholder?:string;multi?:boolean;maxLength:number;numeric?:boolean;editable:boolean}){
+ return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} editable={editable} maxLength={maxLength} value={value} onChangeText={change}
+  placeholder={placeholder} placeholderTextColor={C.muted} keyboardType={numeric?'decimal-pad':'default'}
+  multiline={multi} textAlignVertical={multi?'top':'center'} style={[s.input,multi&&{minHeight:76}]}/></View>;
 }
-function Stats({values}:{values:number[]}){
- const sorted=[...values].filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>a-b);
- if(sorted.length<2)return <Text style={s.noteText}>Add at least two complete quotes to see a price comparison.</Text>;
- const lowest=sorted[0],highest=sorted[sorted.length-1];
- return <View style={s.stats}><View style={s.stat}><Text style={s.statLabel}>Lowest quoted</Text><Text style={s.statNumber}>{pounds(lowest)}</Text></View>
-  <View style={s.stat}><Text style={s.statLabel}>Highest quoted</Text><Text style={s.statNumber}>{pounds(highest)}</Text></View>
-  <Text style={s.statsNote}>Difference: {pounds(highest-lowest)}. A cheaper quote isn't necessarily better value if scope, VAT or materials differ.</Text></View>;
+function Terms({included,excluded,vat,deposit}:{included?:string|null;excluded?:string|null;vat:string;deposit:string}){
+ return <>
+  <Text style={included?s.scope:s.warning}>{included?'Included: '+included:'Included work not stated'}</Text>
+  <Text style={excluded?s.scope:s.warning}>{excluded?'Excluded: '+excluded:'Exclusions not stated'}</Text>
+  <Text style={s.meta}>VAT: {vat}</Text><Text style={s.meta}>Deposit: {deposit}</Text>
+ </>;
 }
-export default function CustomerPriceLensScreen({goBack,openQuoteCentre}:{goBack:()=>void;openQuoteCentre:()=>void}){
+
+export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGuard}:{goBack:()=>void;openQuoteCentre:()=>void;leaveGuard?:LeaveGuard}){
  const [uid,setUid]=useState(''),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false);
  const [checks,setChecks]=useState<Check[]>([]),[received,setReceived]=useState<Received[]>([]);
  const [screen,setScreen]=useState<'list'|'new'|'edit'>('list'),[selectedId,setSelectedId]=useState<string|null>(null);
  const [title,setTitle]=useState(''),[trade,setTrade]=useState<Trade>('Plumber');
  const [name,setName]=useState(''),[amount,setAmount]=useState(''),[included,setIncluded]=useState(''),[excluded,setExcluded]=useState('');
- const [vatIncluded,setVatIncluded]=useState(true),[deposit,setDeposit]=useState('0'),[saving,setSaving]=useState(false);
+ const [vat,setVat]=useState<VatStatus>('unknown'),[deposit,setDeposit]=useState(''),[saving,setSaving]=useState(false);
  const [extraQuoteTerms,setExtraQuoteTerms]=useState(false);
- const [band,setBand]=useState<Band|null>(null),[bandLoading,setBandLoading]=useState(false);
- const [loadError,setLoadError]=useState('');
+ const [loadError,setLoadError]=useState(''),[checkError,setCheckError]=useState(''),[proposalsError,setProposalsError]=useState(''),[writeError,setWriteError]=useState('');
+ const [pending,setPending]=useState<'create'|'add'|null>(null);
+ const readLock=useRef(false),writeLock=useRef(false),mounted=useRef(false),owner=useRef('');
+ const createId=useRef<string|null>(null),quoteDraft=useRef<LensQuote|null>(null);
  const selected=checks.find(x=>x.id===selectedId)||null;
+ const locked=loading||refreshing||saving;
+ const canSave=!!uid&&!locked&&!checkError;
+ const dirty=screen==='new'?!!title.trim()||trade!=='Plumber':screen==='edit'&&(!!(name.trim()||amount.trim()||included.trim()||excluded.trim()||deposit.trim())||vat!=='unknown');
  const load=useCallback(async(refresh=false)=>{
+  if(readLock.current||writeLock.current)return;
+  readLock.current=true;
   refresh?setRefreshing(true):setLoading(true);
-  const {data:user}=await supabase.auth.getUser();if(!user.user){setLoading(false);setRefreshing(false);return;}
-  setUid(user.user.id);
-  const [c,r]=await Promise.all([
-   supabase.from('customer_price_checks').select('*').eq('customer_id',user.user.id).order('updated_at',{ascending:false}).limit(100),
-   supabase.from('trade_customer_proposals').select('id,job_id,urgent_request_id,document,decision,delivered_at')
-    .eq('customer_id',user.user.id).order('delivered_at',{ascending:false}).limit(100)
-  ]);
-  if(c.error||r.error){
-    setLoadError(c.error?.message||r.error?.message||'Could not load saved quotations.');
-    setLoading(false);setRefreshing(false);return;
-  }
-  setLoadError('');
-  setChecks((c.data||[]) as Check[]);setReceived((r.data||[]) as Received[]);
-  setLoading(false);setRefreshing(false);
+  try{
+   const {data:user,error}=await supabase.auth.getUser();
+   if(!mounted.current)return;
+   const next=user.user?.id||'';
+   if(owner.current!==next){
+    owner.current=next;setUid(next);setChecks([]);setReceived([]);setSelectedId(null);
+    setTitle('');setTrade('Plumber');setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setVat('unknown');
+    setExtraQuoteTerms(false);setWriteError('');setPending(null);createId.current=null;quoteDraft.current=null;setScreen('list');
+   }
+   if(!next){setLoadError(error&&error.name!=='AuthSessionMissingError'?'Could not verify your account. Check your connection.':'Sign in to view your private comparisons.');return;}
+   setLoadError('');
+   const [c,r]=await Promise.allSettled([
+    supabase.from('customer_price_checks').select(fields).eq('customer_id',next).order('updated_at',{ascending:false}).limit(100),
+    supabase.from('trade_customer_proposals').select('id,job_id,urgent_request_id,document,decision,delivered_at')
+     .eq('customer_id',next).order('delivered_at',{ascending:false}).limit(100)
+   ]);
+   if(!mounted.current)return;
+   if(c.status==='fulfilled'&&!c.value.error){setChecks((c.value.data||[]) as Check[]);setCheckError('');}
+   else setCheckError('Could not refresh your saved comparisons. Try again before editing.');
+   if(r.status==='fulfilled'&&!r.value.error){setReceived((r.value.data||[]) as Received[]);setProposalsError('');}
+   else setProposalsError('Could not refresh proposals. Your manual comparisons are separate.');
+  }catch{if(mounted.current)setLoadError('Could not load Price Lens. Check your connection and try again.');}
+  finally{readLock.current=false;if(mounted.current){setLoading(false);setRefreshing(false);}}
  },[]);
- useEffect(()=>{void load();},[load]);
- useWorkspaceRefresh(uid,'price-lens',()=>load(true),saving||loading||refreshing);
- const loadBand=async(t:string)=>{
-  setBandLoading(true);setBand(null);
-  const {data,error}=await supabase.rpc('tradarr_observed_job_prices',{p_trade:t});
-  if(!error&&data?.[0]&&Number(data[0].sample_size)>=8)setBand(data[0] as Band);
-  setBandLoading(false);
+ useEffect(()=>{mounted.current=true;void load();return()=>{mounted.current=false;};},[load]);
+ useWorkspaceRefresh(uid,'price-lens',()=>load(true),locked);
+ const beginWrite=()=>{
+  if(readLock.current||writeLock.current||!uid||checkError)return false;
+  writeLock.current=true;setSaving(true);setWriteError('');return true;
  };
- useEffect(()=>{void loadBand(selected?.trade||trade);},[selected?.trade,trade]);
+ const finishWrite=()=>{writeLock.current=false;if(mounted.current)setSaving(false);};
+ const fetchCheck=(id:string)=>supabase.from('customer_price_checks').select(fields).eq('id',id).eq('customer_id',uid).maybeSingle();
+ const updateCheck=(row:Check)=>setChecks(old=>[row,...old.filter(x=>x.id!==row.id)]);
+ const clearDraft=()=>{
+  setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setVat('unknown');setExtraQuoteTerms(false);
+  quoteDraft.current=null;setPending(null);
+ };
  const create=async()=>{
-  if(saving||!uid)return;
-  if(title.trim().length<3){Alert.alert('Name the work','Describe the job you want to compare.');return;}
-  setSaving(true);
-  const {data,error}=await supabase.from('customer_price_checks').insert({customer_id:uid,title:title.trim(),trade,quotes:[]}).select('*').single();
-  setSaving(false);if(error||!data){Alert.alert('Could not create comparison',error?.message||'Try again.');return;}
-  setChecks(old=>[data as Check,...old]);setSelectedId(data.id);setScreen('edit');setTitle('');
+  if(title.trim().length<3){setWriteError('Enter a job name with at least three characters.');return;}
+  if(!beginWrite())return;
+  try{
+   const id=createId.current??makeClientWriteId();createId.current=id;
+   const draft={id,customer_id:uid,title:title.trim(),trade,quotes:[]};
+   setPending('create');
+   const saved=await confirmedWrite<Check>({
+    write:()=>supabase.from('customer_price_checks').insert(draft).select(fields).single(),
+    verify:()=>fetchCheck(id),
+    matches:row=>row?.id===id&&row.customer_id===uid
+   });
+   if(!mounted.current)return;
+   updateCheck(saved);setSelectedId(saved.id);setScreen('edit');setTitle('');setPending(null);createId.current=null;
+  }catch{if(mounted.current)setWriteError('Could not confirm the comparison was created. Retry creation to check the same record without making a duplicate.');}
+  finally{finishWrite();}
  };
- const addQuote=async()=>{
-  if(!selected||saving)return;
-  const price=Number(amount.trim().replace(',','.')),dep=Number(deposit.trim());
-  if(!name.trim()||!Number.isFinite(price)||price<=0||price>1000000||!Number.isFinite(dep)||dep<0||dep>100){
-   Alert.alert('Check the quotation','Enter a company name, valid amount and deposit between 0–100%.');return;
+ const append=async()=>{
+  if(!selected||writeLock.current)return;
+  const price=readAmount(amount),dep=readDeposit(deposit);
+  if(!quoteDraft.current&&(!name.trim()||price==null||dep==='invalid')){
+   setWriteError('Enter a company name, a positive amount up to £1,000,000 (up to two decimals), and a deposit between 0% and 100% or leave it blank.');return;
   }
-  const next=[...(selected.quotes||[]),{id:Date.now().toString(36),name:name.trim(),amount:Math.round(price*100)/100,
-    vat_included:vatIncluded,included:included.trim(),excluded:excluded.trim(),deposit_percent:dep}];
-  if(next.length>10){Alert.alert('Maximum 10 quotations','Start another comparison for more quotes.');return;}
-  setSaving(true);
-  const {data,error}=await supabase.from('customer_price_checks').update({quotes:next,updated_at:new Date().toISOString()})
-   .eq('id',selected.id).eq('customer_id',uid).select('*').single();
-  setSaving(false);if(error||!data){Alert.alert('Unable to save quote',error?.message||'Try again.');return;}
-  setChecks(old=>old.map(c=>c.id===selected.id?data as Check:c));setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('0');setVatIncluded(true);
+  if(selected.quotes.length>=10&&!quoteDraft.current){setWriteError('This comparison already has ten quotations.');return;}
+  if(!beginWrite())return;
+  try{
+   const id=selected.id,retry=!!quoteDraft.current;
+   const draft=quoteDraft.current??{
+    id:makeClientWriteId(),name:name.trim(),amount:price!,vat_included:vat==='included'||vat==='not_applicable',vat_status:vat,
+    included:included.trim(),excluded:excluded.trim(),deposit_percent:dep as number|null
+   };
+   quoteDraft.current=draft;setPending('add');
+   let base=selected;
+   if(retry){
+    const latest=await fetchCheck(id);
+    if(latest.error||!latest.data){setWriteError('Could not confirm the quote. Keep the draft and retry once the saved comparison is available.');return;}
+    base=latest.data as Check;
+    if(base.quotes.some(q=>q.id===draft.id)){
+     updateCheck(base);clearDraft();return;
+    }
+    if(base.updated_at!==selected.updated_at){
+     updateCheck(base);setWriteError('The comparison changed on another device. Review the latest quotes, then retry saving yours.');return;
+    }
+   }
+   if(base.quotes.length>=10){setWriteError('This comparison already has ten quotations. Remove a quote before retrying this draft.');return;}
+   const saved=await confirmedWrite<Check>({
+    write:()=>supabase.from('customer_price_checks').update({quotes:[...base.quotes,draft],updated_at:nextStamp(base.updated_at)})
+     .eq('id',id).eq('customer_id',uid).eq('updated_at',base.updated_at).select(fields).maybeSingle(),
+    verify:()=>fetchCheck(id),matches:row=>row?.id===id&&row.customer_id===uid&&row.quotes.some(q=>q.id===draft.id)
+   });
+   if(mounted.current){updateCheck(saved);clearDraft();}
+  }catch{if(mounted.current)setWriteError('Could not confirm the quote was saved. Your draft is still here. Retry the same quote to check whether it was saved or whether the list changed.');}
+  finally{finishWrite();}
  };
  const deleteQuote=(id:string)=>{
-  if(!selected)return;
-  Alert.alert('Remove this quote?','This removes it from your private comparison, not the original document.',
+  if(!selected||!canSave)return;
+  Alert.alert('Remove this quote?','This removes it from your saved comparison, not the original document.',
    [{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:async()=>{
-    const next=selected.quotes.filter(q=>q.id!==id);
-    const {data,error}=await supabase.from('customer_price_checks').update({quotes:next,updated_at:new Date().toISOString()})
-     .eq('id',selected.id).eq('customer_id',uid).select('*').single();
-    if(error||!data)Alert.alert('Could not remove quote',error?.message||'Try again.');
-    else setChecks(old=>old.map(x=>x.id===selected.id?data as Check:x));
+    if(!beginWrite())return;
+    try{
+     const saved=await confirmedWrite<Check>({
+      write:()=>supabase.from('customer_price_checks').update({quotes:selected.quotes.filter(q=>q.id!==id),updated_at:nextStamp(selected.updated_at)})
+       .eq('id',selected.id).eq('customer_id',uid).eq('updated_at',selected.updated_at).select(fields).maybeSingle(),
+      verify:()=>fetchCheck(selected.id),matches:row=>row?.id===selected.id&&row.customer_id===uid&&!row.quotes.some(q=>q.id===id)
+     });
+     if(mounted.current)updateCheck(saved);
+    }catch{if(mounted.current)setWriteError('Could not confirm removal. Refresh the comparison and review the latest quotes before retrying.');}
+    finally{finishWrite();}
    }}]);
  };
  const deleteCheck=()=>{
-  if(!selected)return;
+  if(!selected||!canSave||pending)return;
   Alert.alert('Delete comparison?',selected.title,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
-   const {error}=await supabase.from('customer_price_checks').delete().eq('id',selected.id).eq('customer_id',uid);
-   if(error)Alert.alert('Could not delete',error.message);
-   else{setChecks(old=>old.filter(x=>x.id!==selected.id));setSelectedId(null);setScreen('list');}
+   if(!beginWrite())return;
+   try{
+    await confirmedWrite<{id:string}|null>({
+     write:async()=>{
+      const result=await supabase.from('customer_price_checks').delete().eq('id',selected.id).eq('customer_id',uid)
+       .eq('updated_at',selected.updated_at).select('id').maybeSingle();
+      return !result.error&&result.data?.id===selected.id?{data:null,error:null}:{data:{id:selected.id},error:result.error};
+     },
+     verify:()=>fetchCheck(selected.id),matches:row=>row===null
+    });
+    if(mounted.current){setChecks(old=>old.filter(x=>x.id!==selected.id));setSelectedId(null);setScreen('list');clearDraft();}
+   }catch{if(mounted.current)setWriteError('Could not confirm deletion. Refresh and check whether the comparison changed before trying again.');}
+   finally{finishWrite();}
   }}]);
  };
  const groups=useMemo(()=>{
   const map=new Map<string,Received[]>();
   for(const r of received){
-   const key=r.job_id||r.urgent_request_id||r.id;
+   const key=r.job_id?'job:'+r.job_id:r.urgent_request_id?'urgent:'+r.urgent_request_id:'proposal:'+r.id;
    const curr=map.get(key)||[];curr.push(r);map.set(key,curr);
   }
-  return [...map.values()];
+  return [...map.entries()];
  },[received]);
- const back=()=>screen==='edit'?(setSelectedId(null),setScreen('list')):screen==='new'?setScreen('list'):goBack();
- return <View style={s.root}><View style={s.head}><MotionPressable style={s.back} onPress={back}>
-  <ArrowLeft color={C.ink} size={22}/></MotionPressable><View style={{flex:1}}>
+ const backToList=()=>{setWriteError('');setSelectedId(null);setTitle('');setTrade('Plumber');createId.current=null;clearDraft();setScreen('list');};
+ const requestLeave=(leave:()=>void)=>{
+  if(writeLock.current)return;
+  if(dirty||pending)Alert.alert('Leave this draft?','Check the saved comparison again before repeating an unconfirmed change.',[
+   {text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>{if(!writeLock.current){leave();if(pending)void load(true);}}}
+  ]);else leave();
+ };
+ useEffect(()=>{
+  if(!leaveGuard)return;leaveGuard.current=requestLeave;
+  return()=>{if(leaveGuard.current===requestLeave)leaveGuard.current=null;};
+ },[dirty,pending,leaveGuard]);
+ const back=()=>requestLeave(screen==='list'?goBack:backToList);
+ const comparison=selected?comparablePrices(selected.quotes):null;
+ return <View style={s.root}><View style={s.head}><MotionPressable accessibilityLabel="Go back" style={s.back} onPress={back} disabled={saving}><ArrowLeft color={C.ink} size={22}/></MotionPressable><View style={{flex:1,minWidth:0}}>
    <Text style={s.eyebrow}>PRICE INTELLIGENCE</Text><Text style={s.heading}>{screen==='edit'?'Price comparison':screen==='new'?'New price check':'Price Lens'}</Text>
-  </View>{screen==='list'?<MotionPressable onPress={()=>setScreen('new')} style={s.new}><Plus color="#FFFFFF" size={18}/><Text style={s.newText}>New</Text></MotionPressable>:null}</View>
+  </View>{screen==='list'&&!loadError?<MotionPressable accessibilityLabel="New price check" disabled={!canSave} onPress={()=>setScreen('new')} style={[s.new,!canSave&&s.disabled]}><Plus color={C.white} size={18}/><Text style={s.newText}>New</Text></MotionPressable>:null}</View>
   {loading?<ActivityIndicator color={C.teal} size="large" style={{marginTop:70}}/>:
   <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
-   refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{void load(true)}} tintColor={C.teal}/>}>
-  {loadError?<View style={s.errorPanel}>
-    <Scale color={C.coralDark} size={28}/>
-    <Text style={s.cardTitle}>Price comparisons unavailable</Text>
-    <Text style={s.meta}>{loadError}</Text>
-    <MotionPressable onPress={()=>void load(true)} style={s.primary}
-      accessibilityRole="button" accessibilityLabel="Try loading price comparisons again">
-      <Text style={s.primaryText}>Try again</Text>
-    </MotionPressable>
-  </View>:screen==='list'?<>
-    <View style={s.hero}><Scale color="#CBE8E1" size={25}/>
-     <Text style={s.heroTitle}>Compare the actual work, not just the total.</Text>
-     <Text style={s.heroSub}>Understand what's included, spot missing details and keep your competing quotes together.</Text></View>
+   refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} tintColor={C.teal}/>}>
+  {loadError?<View style={s.errorPanel}><Scale color={C.coralDark} size={28}/><Text style={s.cardTitle}>Price Lens unavailable</Text>
+    <Text style={s.meta}>{loadError}</Text><MotionPressable onPress={()=>void load(true)} disabled={refreshing} style={s.primary} accessibilityLabel="Try loading price comparisons again"><Text style={s.primaryText}>Try again</Text></MotionPressable>
+  </View>:<>
+   {checkError?<View style={s.card}><Text style={s.status} accessibilityLiveRegion="polite">{checkError}</Text><MotionPressable onPress={()=>void load(true)} disabled={refreshing} style={s.primary} accessibilityLabel="Retry saved comparisons"><Text style={s.primaryText}>Refresh saved comparisons</Text></MotionPressable></View>:null}
+   {screen==='list'?<>
+    <View style={s.hero}><Scale color="#CBE8E1" size={25}/><Text style={s.heroTitle}>Compare the actual work, not just the total.</Text><Text style={s.heroSub}>Check what each quote includes, what it leaves out, the VAT and any deposit.</Text></View>
     <Text style={s.section}>Quotes received in Tradarr</Text>
-    {groups.length?groups.map((g,i)=><View key={i} style={s.card}><Text style={s.cardTitle}>{g[0].document.title}</Text>
-      <Text style={s.meta}>{g.length} quotation{g.length===1?'':'s'} received</Text>
-      {g.map(q=><View key={q.id} style={s.quoteRow}><View style={{flex:1}}>
-       <Text style={s.quoteName}>{q.document.business_name}</Text>
-       <Text style={s.meta}>{q.document.scope_included?'Included work described':'Included work not specified'} · {q.document.scope_excluded?'Exclusions listed':'Exclusions not specified'}</Text>
-       </View><Text style={s.price}>{pounds(q.document.total)}</Text></View>)}
-      <Stats values={g.map(x=>Number(x.document.total))}/>
-      <MotionPressable onPress={openQuoteCentre} style={s.textAction}><Text style={s.textActionText}>Review original proposals</Text><ChevronRight size={17} color={C.teal}/></MotionPressable>
-     </View>):<View style={s.empty}><FileText size={29} color={C.teal}/>
-      <Text style={s.meta}>No proposals delivered inside Tradarr yet. You can still compare quotes you've received elsewhere.</Text></View>}
+    {proposalsError?<View style={s.card}><Text style={s.status} accessibilityLiveRegion="polite">{proposalsError}</Text><MotionPressable onPress={()=>void load(true)} disabled={refreshing} style={s.textAction} accessibilityLabel="Retry proposals"><Text style={s.textActionText}>Retry proposals</Text></MotionPressable></View>:null}
+    {groups.length?groups.map(([key,g])=><View key={key} style={s.card}><Text style={s.cardTitle}>{g[0].document?.title||'Tradarr job'}</Text>
+      <Text style={s.meta}>Original proposals · same job does not guarantee the same scope</Text>
+      {g.map(q=><View key={q.id} style={s.quoteDetail}><View style={s.row}><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.document?.business_name||'Tradesperson'}</Text>
+        <Text style={s.meta}>{q.document?.quote_no?'Quote '+q.document.quote_no+' · ':''}{q.decision||'No decision'}</Text></View><Text style={s.price}>{poundText(q.document?.total)}</Text></View>
+       <Terms included={q.document?.scope_included} excluded={q.document?.scope_excluded}
+         vat={typeof q.document?.vat_amount==='number'&&q.document.vat_amount>=0?(q.document.vat_amount>0?poundText(q.document.vat_amount)+' shown on proposal':'No VAT shown on proposal'):'Not stated'}
+         deposit={depositLabel(q.document?.deposit_percent)}/>
+       {!!q.document?.optional_extras?.length?<Text style={s.warning}>Optional extras listed. Review the original proposal to see their terms.</Text>:null}
+      </View>)}
+      <MotionPressable accessibilityLabel="Review original proposals" onPress={openQuoteCentre} style={s.textAction}><Text style={s.textActionText}>Review original proposals</Text><ChevronRight size={17} color={C.teal}/></MotionPressable>
+     </View>):!proposalsError?<View style={s.empty}><FileText size={29} color={C.teal}/><Text style={s.meta}>No proposals delivered inside Tradarr yet. You can still compare quotes received elsewhere.</Text></View>:null}
     <Text style={s.section}>My saved comparisons</Text>
-    {checks.length?checks.map(q=><MotionPressable key={q.id} onPress={()=>{setSelectedId(q.id);setScreen('edit')}} style={s.listCard}>
-      <View style={s.iconBox}><BarChart3 color={C.teal} size={22}/></View><View style={{flex:1}}>
-       <Text style={s.quoteName}>{q.title}</Text><Text style={s.meta}>{q.trade} · {q.quotes.length} quotes entered</Text>
-      </View><ChevronRight color={C.teal} size={20}/></MotionPressable>):
-      <View style={s.empty}><TrendingUp color={C.teal} size={29}/><Text style={s.meta}>No saved comparisons yet. Add quotes from two companies to see the differences clearly.</Text>
-      <MotionPressable onPress={()=>setScreen('new')} style={s.primary}><Plus size={18} color="#FFFFFF"/><Text style={s.primaryText}>Start a comparison</Text></MotionPressable></View>}
+    {checks.length?checks.map(q=><MotionPressable key={q.id} accessibilityLabel={'Open comparison '+q.title} onPress={()=>{setSelectedId(q.id);setScreen('edit');}} style={s.listCard}>
+      <View style={s.iconBox}><BarChart3 color={C.teal} size={22}/></View><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.title}</Text><Text style={s.meta}>{q.trade} · {q.quotes.length} quotes entered</Text></View><ChevronRight color={C.teal} size={20}/></MotionPressable>):
+      <View style={s.empty}><TrendingUp color={C.teal} size={29}/><Text style={s.meta}>Add quotes from two companies to see the differences clearly.</Text><MotionPressable accessibilityLabel="Start a comparison" disabled={!canSave} onPress={()=>setScreen('new')} style={[s.primary,!canSave&&s.disabled]}><Plus size={18} color={C.white}/><Text style={s.primaryText}>Start a comparison</Text></MotionPressable></View>}
    </>:screen==='new'?<>
-    <Text style={s.intro}>Compare contractor offers for the same job. This doesn't publish the prices or share any private details.</Text>
-    <View style={s.card}><Field label="Job name *" value={title} change={setTitle} placeholder="e.g. Replace three radiators"/>
-      <Text style={s.label}>Trade category</Text>
-      <View style={s.chips}>{tradeOptions.map(t=><MotionPressable key={t} onPress={()=>setTrade(t)} style={[s.chip,trade===t&&s.chipSelected]}>
-       <Text style={[s.chipText,trade===t&&s.chipTextSelected]}>{t}</Text></MotionPressable>)}</View>
-      <MotionPressable onPress={()=>{void create()}} disabled={saving} style={s.primary}>
-       {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Create price check</Text>}</MotionPressable>
-     </View>
-   </>:selected?<>
-    <View style={s.hero}><Text style={s.heroMini}>PRIVATE PRICE CHECK · {selected.trade.toUpperCase()}</Text>
-      <Text style={s.heroTitle}>{selected.title}</Text><Text style={s.heroSub}>{selected.quotes.length} quotation{selected.quotes.length===1?'':'s'} compared</Text></View>
-    <View style={s.card}><Text style={s.cardTitle}>Quote comparison</Text><Stats values={selected.quotes.map(q=>q.amount)}/>
-      {selected.quotes.length?selected.quotes.map((q,index)=><View key={q.id} style={s.quoteDetail}>
-       <View style={s.row}><View style={{flex:1}}><Text style={s.quoteName}>{q.name}</Text>
-        <Text style={s.meta}>Quote {index+1} · {q.vat_included?'VAT included or not applicable':'VAT not included / unknown'}</Text>
-       </View><Text style={s.price}>{pounds(q.amount)}</Text>
-       <MotionPressable onPress={()=>deleteQuote(q.id)} style={{padding:7}}><Trash2 color={C.coralDark} size={17}/></MotionPressable></View>
-       {q.included?<Text style={s.scope}><Text style={s.scopeLabel}>Includes: </Text>{q.included}</Text>:<Text style={s.warning}>Included work not specified</Text>}
-       {q.excluded?<Text style={s.scope}><Text style={s.scopeLabel}>Excludes: </Text>{q.excluded}</Text>:<Text style={s.warning}>Exclusions not specified</Text>}
-       <Text style={s.meta}>Deposit requested: {q.deposit_percent}%</Text>
-      </View>):<Text style={s.noteText}>Add your first quote below.</Text>}
-      {selected.quotes.some(q=>!q.vat_included)&&selected.quotes.some(q=>q.vat_included)?
-        <Text style={s.warning}>Different VAT treatment: totals may not be directly comparable.</Text>:null}
-     </View>
-    <View style={s.card}><Text style={s.cardTitle}>Add another quotation</Text>
-     <Field label="Company or tradesperson *" value={name} change={setName} placeholder="e.g. ABC Plumbing"/>
-     <Field label="Quoted amount (£) *" value={amount} change={setAmount} placeholder="350.00"/>
-     <Field label="What's included?" value={included} change={setIncluded} multi placeholder="e.g. Supply, fitting and testing"/>
-     <MotionPressable onPress={()=>setExtraQuoteTerms(v=>!v)} style={s.extraToggle}
-       accessibilityRole="button" accessibilityLabel="Optional exclusions and deposit terms"
-       accessibilityState={{expanded:extraQuoteTerms}}>
-      <View style={{flex:1}}><Text style={s.extraTitle}>Exclusions & deposit</Text>
-       <Text style={s.extraSub}>Additional comparison details · optional</Text></View>
-      <ChevronRight size={18} color={C.teal} style={extraQuoteTerms?{transform:[{rotate:'90deg'}]}:undefined}/>
-     </MotionPressable>
-     {extraQuoteTerms&&<View>
-      <Field label="What's not included?" value={excluded} change={setExcluded} multi placeholder="e.g. Disposal of old radiators"/>
-      <Field label="Deposit requested (%)" value={deposit} change={setDeposit} placeholder="0"/>
-     </View>}
-     <View style={s.switchRow}><View style={{flex:1}}><Text style={s.label}>Amount includes applicable VAT</Text>
-        <Text style={s.meta}>Turn off if VAT will be added or isn't confirmed</Text></View>
-        <Switch value={vatIncluded} onValueChange={setVatIncluded} trackColor={{true:C.teal}}/></View>
-     <MotionPressable disabled={saving||selected.quotes.length>=10} onPress={()=>{void addQuote()}} style={s.primary}>
-      {saving?<ActivityIndicator color="#FFFFFF"/>:<><Plus size={18} color="#FFFFFF"/><Text style={s.primaryText}>Save quotation</Text></>}</MotionPressable>
+    <Text style={s.intro}>Compare contractor quotes for the same job. This does not publish prices, send a proposal or book anyone.</Text>
+    <View style={s.card}><Field label="Job name" value={title} change={setTitle} maxLength={140} editable={!locked&&!pending} placeholder="e.g. Replace three radiators"/>
+     <Text style={s.label}>Trade category</Text><View style={s.chips}>{tradeOptions.map(t=><MotionPressable key={t} accessibilityLabel={t} accessibilityRole="radio" accessibilityState={{checked:trade===t}} disabled={locked||!!pending} onPress={()=>setTrade(t)} style={[s.chip,trade===t&&s.chipSelected]}><Text style={[s.chipText,trade===t&&s.chipTextSelected]}>{t}</Text></MotionPressable>)}</View>
+     {writeError?<Text style={s.status} accessibilityLiveRegion="polite">{writeError}</Text>:null}
+     <MotionPressable accessibilityLabel="Create price check" onPress={create} disabled={!canSave} style={[s.primary,!canSave&&s.disabled]}>{saving?<ActivityIndicator color={C.white}/>:<Text style={s.primaryText}>{pending==='create'?'Retry creation':'Create price check'}</Text>}</MotionPressable>
     </View>
-    <View style={s.card}>
-      <View style={s.row}><BarChart3 color={C.teal} size={21}/><Text style={s.cardTitle}>Recorded Tradarr job prices</Text></View>
-      {bandLoading?<ActivityIndicator color={C.teal}/>:band?
-       <><Text style={s.meta}>{band.sample_size} separate {selected.trade.toLowerCase()} jobs recorded as completed with invoices marked paid in the last 24 months. Different job sizes and scopes may be included.</Text>
-       <View style={s.bandRow}><View><Text style={s.statLabel}>Lower quartile</Text><Text style={s.bandValue}>{pounds(band.lower_quartile)}</Text></View>
-        <View><Text style={s.statLabel}>Median</Text><Text style={s.bandValue}>{pounds(band.median)}</Text></View>
-        <View><Text style={s.statLabel}>Upper quartile</Text><Text style={s.bandValue}>{pounds(band.upper_quartile)}</Text></View></View>
-       <Text style={s.noteText}>These are observed totals from unrelated jobs, not a recommended price for your specific work.</Text></>:
-       <Text style={s.noteText}>Not enough completed, paid-recorded Tradarr jobs in this trade to show a responsible public price range yet (minimum eight jobs).</Text>}
-     </View>
-    <View style={s.tip}><ShieldCheck size={21} color={C.teal}/><Text style={s.tipText}>Price Lens never claims the lowest quote is the best. Check credentials, insurance, scope, VAT, deposit and warranties before agreeing.</Text></View>
-    <MotionPressable onPress={deleteCheck} style={s.delete}><Trash2 color={C.coralDark} size={17}/><Text style={s.deleteText}>Delete comparison</Text></MotionPressable>
-   </>:null}
+   </>:selected?<>
+    <View style={s.hero}><Text style={s.heroMini}>PRIVATE PRICE CHECK · {selected.trade.toUpperCase()}</Text><Text style={s.heroTitle}>{selected.title}</Text><Text style={s.heroSub}>{selected.quotes.length} quotations recorded</Text></View>
+    <View style={s.card}><Text style={s.cardTitle}>Compare quote terms</Text>
+     {selected.quotes.map((q,index)=><View key={q.id} style={s.quoteDetail}>
+      <View style={s.row}><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.name}</Text><Text style={s.meta}>Quote {index+1} · As quoted</Text></View>
+       <Text style={s.price}>{poundText(q.amount)}</Text><MotionPressable accessibilityLabel={'Remove quote '+q.name} disabled={!canSave} onPress={()=>deleteQuote(q.id)} style={{padding:10}}><Trash2 color={C.coralDark} size={17}/></MotionPressable></View>
+      <Terms included={q.included} excluded={q.excluded} vat={vatLabel(q)} deposit={depositLabel(q.deposit_percent,!q.vat_status)}/>
+     </View>)}
+     {comparison&&'difference' in comparison?<Text style={s.scope}>Difference between recorded totals: {poundText(comparison.difference)}</Text>:null}
+     <Text style={s.noteText}>{comparison?.message}</Text>
+     <Text style={s.noteText}>No VAT, deposits, extras or market rates are assumed or added to these totals.</Text>
+    </View>
+    <View style={s.card}><Text style={s.cardTitle}>Add a quotation</Text>
+     <Field label="Company or tradesperson" value={name} change={setName} maxLength={120} editable={!locked&&!pending} placeholder="e.g. ABC Plumbing"/>
+     <Field label="Quoted amount (£)" value={amount} change={setAmount} maxLength={10} numeric editable={!locked&&!pending} placeholder="350.00"/>
+     <Field label="What's included?" value={included} change={setIncluded} maxLength={500} editable={!locked&&!pending} multi placeholder="e.g. Supply, fitting and testing"/>
+     <MotionPressable onPress={()=>setExtraQuoteTerms(v=>!v)} style={s.extraToggle} accessibilityRole="button" accessibilityLabel="Optional exclusions and deposit terms" accessibilityState={{expanded:extraQuoteTerms}}>
+      <View style={{flex:1,minWidth:0}}><Text style={s.extraTitle}>Exclusions & deposit</Text><Text style={s.extraSub}>Record them only if stated in the quote</Text></View><ChevronRight size={18} color={C.teal} style={extraQuoteTerms?{transform:[{rotate:'90deg'}]}:undefined}/>
+     </MotionPressable>
+     {extraQuoteTerms?<View>
+      <Field label="What's not included?" value={excluded} change={setExcluded} maxLength={500} editable={!locked&&!pending} multi placeholder="e.g. Disposal, or 'None' if confirmed"/>
+      <Field label="Deposit requested (%)" value={deposit} change={setDeposit} maxLength={6} numeric editable={!locked&&!pending} placeholder="Leave blank if not stated"/>
+     </View>:null}
+     <Text style={s.label}>VAT treatment</Text><View style={s.chips}>{vatOptions.map(([code,label])=><MotionPressable key={code} accessibilityRole="radio" accessibilityState={{checked:vat===code}} accessibilityLabel={label} disabled={locked||!!pending} onPress={()=>setVat(code)} style={[s.chip,vat===code&&s.chipSelected]}><Text style={[s.chipText,vat===code&&s.chipTextSelected]}>{label}</Text></MotionPressable>)}</View>
+     {writeError?<><Text style={s.status} accessibilityLiveRegion="polite">{writeError}</Text><MotionPressable accessibilityLabel="Refresh current comparison" disabled={locked} onPress={()=>void load(true)} style={s.textAction}><Text style={s.textActionText}>Refresh comparison</Text></MotionPressable></>:null}
+     <MotionPressable accessibilityLabel="Save quotation" disabled={!canSave||selected.quotes.length>=10&&!pending} onPress={append} style={[s.primary,!canSave&&s.disabled]}>
+      {saving?<ActivityIndicator color={C.white}/>:<><Plus size={18} color={C.white}/><Text style={s.primaryText}>{pending==='add'?'Retry saving quotation':'Save quotation'}</Text></>}</MotionPressable>
+    </View>
+    <View style={s.tip}><ShieldCheck size={21} color={C.teal}/><Text style={s.tipText}>Review scope, quantities, credentials, insurance and warranties before choosing a trade. This tool does not accept or change proposals.</Text></View>
+    <MotionPressable accessibilityLabel="Delete comparison" disabled={!canSave||!!pending} onPress={deleteCheck} style={s.delete}><Trash2 color={C.coralDark} size={17}/><Text style={s.deleteText}>Delete comparison</Text></MotionPressable>
+   </>:<View style={s.card}><Text style={s.cardTitle}>This comparison is no longer available.</Text><MotionPressable accessibilityLabel="Return to saved comparisons" onPress={back} style={s.textAction}><Text style={s.textActionText}>Return to saved comparisons</Text></MotionPressable></View>}
+  </>}
   </ScrollView>}
  </View>;
 }
@@ -261,6 +317,6 @@ const s=StyleSheet.create({
  tipText:{flex:1,fontSize:11,color:C.teal,lineHeight:18},
  delete:{flexDirection:'row',alignItems:'center',gap:8,alignSelf:'center',marginTop:14,padding:14},
  deleteText:{fontSize:12,fontWeight:'800',color:C.coralDark},
- errorPanel:{backgroundColor:'#FFFFFF',marginTop:18,borderRadius:23,padding:24,
+ disabled:{opacity:.55},status:{color:C.coralDark,fontSize:12,lineHeight:19,marginVertical:8},errorPanel:{backgroundColor:'#FFFFFF',marginTop:18,borderRadius:23,padding:24,
    gap:13,alignItems:'center',...theme.shadow},
 });
