@@ -1,0 +1,10 @@
+import type {DocTemplate,DocField} from './professionalDocuments.mjs';
+export const featuredJobDocuments:string[];
+export function documentGuide(template:DocTemplate,section:number):{purpose:string;section:string};
+export function documentPrompt(template:DocTemplate,field:DocField):string;
+export function documentProgress(template:DocTemplate,values:Record<string,string>):{done:boolean;entered:number;remaining:number;optional:boolean;status:string}[];
+export function documentReview(template:DocTemplate,values:Record<string,string>):{errors:string[];section:number};
+export function documentPdfName(title:unknown):string;
+export type DocumentEntryColumn={label:string;hint:string;required:boolean};
+export function documentEntryColumns(template:DocTemplate,field:DocField):DocumentEntryColumn[];
+export function appendDocumentEntry(value:string,columns:DocumentEntryColumn[],parts:string[]):{value:string;error?:never}|{error:string;value?:never};

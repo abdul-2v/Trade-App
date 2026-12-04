@@ -1,9 +1,10 @@
 import type {BusinessFeature} from '../TradeBusinessSuiteScreen';
 import type {NextFeature} from '../NextWorkflowScreen';
+import type {NativeDocumentKind} from '../TradarrDocumentBuilderScreen';
 
 export type ToolRoute='tradeInvoices'|'tradeQuotes'|'tradeProfit'|'tradeDiary'|'tradeHours'|'tradeRoutes'|'tradeGrid'|'tradeDocuments'|'tradeMaterials'|'tradeCustomers'|'tradeCollective'|'tradeCrew'|'tradePro';
 type IconKey='invoice'|'quote'|'money'|'profit'|'insights'|'voice'|'diary'|'radar'|'tasks'|'clock'|'route'|'compass'|'folder'|'messages'|'search'|'box'|'assistant'|'spark'|'people'|'repeat'|'bell'|'profile'|'crew';
-export type ToolDestination={route:ToolRoute;create?:boolean}|{suite:BusinessFeature}|{next:NextFeature};
+export type ToolDestination={route:ToolRoute;create?:boolean}|{suite:BusinessFeature}|{next:NextFeature}|{document:NativeDocumentKind};
 export type Tool={id:string;title:string;detail:string;icon:IconKey;keywords:string;destination:ToolDestination};
 export type ToolGroup={id:string;title:string;detail:string;icon:IconKey;tools:Tool[]};
 const tool=(id:string,title:string,detail:string,icon:IconKey,keywords:string,destination:ToolDestination):Tool=>({id,title,detail,icon,keywords,destination});
@@ -90,4 +91,26 @@ export function searchTradeTools(query:string):Tool[]{
   return [{...record,score:weights.reduce<number>((sum,n)=>sum+n,0)+((record.title===normalized||record.title.startsWith(normalized+' '))?12:0)}];
  });
  return scored.sort((a,b)=>b.score-a.score||a.groupIndex-b.groupIndex||a.itemIndex-b.itemIndex).map(record=>record.item);
+}
+
+// A matching paperwork search can offer the exact template without skipping its
+// own validation or creating a draft. Generic searches still show the catalog.
+const templateLinks:Array<{title:string;kind:NativeDocumentKind;terms:string[]}>= [
+ {title:'Risk assessment',kind:'risk-assessment',terms:['risk assessment','ram','rams']},
+ {title:'Method statement',kind:'method-statement',terms:['method statement','ram','rams']},
+ {title:'Job sheet',kind:'job',terms:['job sheet','job card','work sheet']},
+ {title:'Completion report',kind:'completion',terms:['completion','completion report','handover pack']},
+ {title:'Inspection report',kind:'inspection',terms:['inspection','inspection report','snag inspection']},
+ {title:'Service report',kind:'service',terms:['service report','service record']},
+ {title:'Timesheet',kind:'timesheet',terms:['timesheet','timesheets','time sheet']},
+ {title:'Payment receipt',kind:'payment-receipt',terms:['payment receipt','customer receipt']},
+ {title:'Variation record',kind:'variation',terms:['variation','extra work','change order']},
+ {title:'Certificate register',kind:'certificate-register',terms:['certificate register','certificates']},
+];
+export function searchDocumentTemplates(query:string):Tool[]{
+ const term=normalize(query);
+ if(term.length<3)return [];
+ return templateLinks.filter(x=>x.terms.some(choice=>choice===term)).map(x=>tool(
+  'template-'+x.kind,x.title,'Open this template in Job documents.','quote',x.terms.join(' '),{document:x.kind}
+ ));
 }

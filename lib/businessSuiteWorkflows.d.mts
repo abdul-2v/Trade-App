@@ -28,3 +28,18 @@ export type SmartGridDraft={date:string;time:string;duration:number};
 export type DiaryOpening=SmartGridDraft&{startsAt:string;endsAt:string;minutes:number};
 export function londonClock(value:string|number|Date):string;
 export function findDiaryOpenings(input:{now:Date;workingHours:Hours[];appointments:Interval[];gridSlots:Interval[];minimum?:number;buffer?:number;horizon?:number},ukSlotToISO:(day:string,time:string)=>string|null):DiaryOpening[];
+export function peekToolReceipt(storage:StoragePort,owner:string,table:string,values:Record<string,unknown>):string|null;
+export function vaultFileFingerprint(bytes:Uint8Array):string;
+type CollectionInvoice={id:string;status:string;total?:unknown;due_date?:unknown;invoice_date?:unknown};
+type CollectionPayment={id:string;invoice_id:string;amount:unknown};
+type CollectionRow<I>={
+ id:string;invoice:I;totalPence:number;recordedPence:number;remainingPence:number;paidStatusGapPence:number;dueDay:string|null;
+ queue:'paid'|'overdue'|'soon'|'later';
+};
+export function invoiceCollections<I extends CollectionInvoice>(invoices:I[],payments:CollectionPayment[],today:string):{
+ rows:CollectionRow<I>[];overdue:CollectionRow<I>[];soon:CollectionRow<I>[];later:CollectionRow<I>[];received:CollectionRow<I>[];
+ outstandingPence:number;overduePence:number;recordedPence:number;paidStatusGapPence:number;
+};
+export function quotePerformance(quotes:Array<{created_at?:unknown;status?:unknown}>,cutoff:string):{
+ won:number;declined:number;awaiting:number;issued:number;draft:number;winRate:number|null;
+};

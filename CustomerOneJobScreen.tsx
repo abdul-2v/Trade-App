@@ -1,175 +1,218 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
-import {ArrowLeft,BriefcaseBusiness,Check,ChevronDown,ChevronRight,ClipboardList,Plus,Trash2,Users} from 'lucide-react-native';
+import {ArrowLeft,ArrowDown,ArrowUp,BriefcaseBusiness,Check,ChevronRight,ClipboardList,Plus,Trash2,Users} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {oneJobTrades,oneJobTemplates,oneJobStatuses,oneJobIssue,moveOneJobStage,stageDateLabel,type OneJobProject,type OneJobDraft,type OneJobStage} from './lib/customerOneJob';
+
 const C=theme.colors;
-type StageStatus='planned'|'requested'|'booked'|'done';
-type Stage={id:string;trade:string;task:string;status:StageStatus};
-type Project={id:string;customer_id:string;title:string;address:string|null;brief:string|null;stages:Stage[];updated_at:string};
-const trades=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer'];
-const templates=[
- {name:'Bathroom refurbishment',stages:[['Plumber','Plumbing and sanitaryware'],['Electrician','Bathroom electrical work'],['Builder','Tiling and finishing']]},
- {name:'Kitchen renovation',stages:[['Builder','Preparation and installation'],['Plumber','Kitchen plumbing'],['Electrician','Sockets, lighting and testing']]},
- {name:'General renovation',stages:[['Builder','Site preparation and structural work'],['Electrician','Electrical work'],['Plumber','Plumbing work'],['Carpenter','Final carpentry and finishing']]},
-] as const;
-const statusName:Record<StageStatus,string>={planned:'To arrange',requested:'Finding a trade',booked:'Booked (manual)',done:'Completed (manual)'};
-const generateId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
-function Field({label,value,onChange,placeholder,multiline}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;multiline?:boolean}){
+const projectFields='id,customer_id,title,address,brief,stages,updated_at';
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+const emptyDraft=():OneJobDraft=>({title:'',address:'',brief:'',stages:[]});
+const toDraft=(p:OneJobProject):OneJobDraft=>({title:p.title,address:p.address||'',brief:p.brief||'',stages:p.stages});
+const stageOrder=Object.entries(oneJobStatuses) as Array<[OneJobStage['status'],string]>;
+type LeaveGuard=React.RefObject<((leave:()=>void)=>void)|null>;
+
+function Field({label,value,onChange,placeholder,multiline,maxLength,editable}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;multiline?:boolean;maxLength:number;editable:boolean}){
  return <View style={s.field}><Text style={s.label}>{label}</Text>
-  <TextInput multiline={multiline} textAlignVertical={multiline?'top':'center'} value={value} onChangeText={onChange}
-   style={[s.input,multiline&&{minHeight:88}]} placeholder={placeholder} placeholderTextColor="#9AA5A5"/></View>;
+  <TextInput accessibilityLabel={label} multiline={multiline} textAlignVertical={multiline?'top':'center'} value={value} onChangeText={onChange}
+   editable={editable} maxLength={maxLength} style={[s.input,multiline&&{minHeight:88}]} placeholder={placeholder} placeholderTextColor={C.muted}/></View>;
 }
-export default function CustomerOneJobScreen({goBack,onFindTrade}:{goBack:()=>void;onFindTrade:(trade:string,task:string)=>void}){
+
+export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{goBack:()=>void;onFindTrade:(trade:string,task:string)=>void;leaveGuard?:LeaveGuard}){
  const [uid,setUid]=useState(''),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
- const [loadError,setLoadError]=useState('');
+ const [loadError,setLoadError]=useState(''),[saveError,setSaveError]=useState('');
  const [reloadKey,setReloadKey]=useState(0);
- const [projects,setProjects]=useState<Project[]>([]),[selectedId,setSelectedId]=useState<string|null>(null);
- const [creating,setCreating]=useState(false),[title,setTitle]=useState(''),[address,setAddress]=useState(''),[brief,setBrief]=useState('');
- const [stages,setStages]=useState<Stage[]>([]),[addTrade,setAddTrade]=useState('Plumber'),[addTask,setAddTask]=useState(''),[editStages,setEditStages]=useState(false);
+ const [projects,setProjects]=useState<OneJobProject[]>([]),[selectedId,setSelectedId]=useState<string|null>(null);
+ const [editor,setEditor]=useState<{base:OneJobProject|null;draft:OneJobDraft}|null>(null);
+ const [dirty,setDirty]=useState(false);
+ const [activeStage,setActiveStage]=useState<string|null>(null);
+ const busy=useRef(false);
  const selected=projects.find(p=>p.id===selectedId)||null;
- const load=async()=>{
-  const {data:a}=await supabase.auth.getUser();
-  if(!a.user){setLoadError('Sign in to view your projects.');setLoading(false);return;}setUid(a.user.id);
-  const {data,error}=await supabase.from('customer_onejob_projects').select('*').eq('customer_id',a.user.id)
-   .order('updated_at',{ascending:false}).limit(100);
-  if(error)setLoadError('Could not load projects: '+error.message);
-  else{setLoadError('');setProjects((data||[]) as Project[]);}
-  setLoading(false);
+ const draft=editor?.draft;
+ const loadAgain=()=>{setLoading(true);setSaveError('');setReloadKey(n=>n+1);};
+ useEffect(()=>{
+  let active=true;
+  async function load(){
+   setLoadError('');
+   try{
+    const {data:a,error:authError}=await supabase.auth.getUser();
+    if(!active)return;
+    if(!a.user){
+     setUid('');setProjects([]);setSelectedId(null);
+     setLoadError(authError&&authError.name!=='AuthSessionMissingError'?'Could not confirm your account. Check your connection.':'Sign in to view your private projects.');
+     return;
+    }
+    const {data,error}=await supabase.from('customer_onejob_projects').select(projectFields).eq('customer_id',a.user.id)
+     .order('updated_at',{ascending:false}).limit(100);
+    if(!active)return;
+    if(error)throw error;
+    setUid(a.user.id);
+    setProjects((data||[]) as OneJobProject[]);
+   }catch{
+    if(active)setLoadError('Could not load your projects. Check your connection and try again.');
+   }finally{if(active)setLoading(false);}
+  }
+  void load();
+  return()=>{active=false;};
+ },[reloadKey]);
+ const requestLeave=(leave:()=>void)=>{
+  if(busy.current)return;
+  if(dirty)Alert.alert('Discard unsaved changes?','Your last saved project is not affected.',[
+   {text:'Keep editing',style:'cancel'},{text:'Discard changes',style:'destructive',onPress:()=>{if(!busy.current)leave();}}
+  ]);
+  else leave();
  };
- useEffect(()=>{void load();},[reloadKey]);
- const create=async()=>{
-  if(saving||!uid)return;
-  if(title.trim().length<3||!stages.length){Alert.alert('Project details needed','Enter a project title and at least one trade stage.');return;}
-  setSaving(true);
-  const {data,error}=await supabase.from('customer_onejob_projects').insert({
-   customer_id:uid,title:title.trim(),address:address.trim()||null,brief:brief.trim()||null,stages
-  }).select('*').single();
-  setSaving(false);
-  if(error||!data){Alert.alert('Unable to create project',error?.message||'Try again.');return;}
-  setProjects(old=>[data as Project,...old]);setSelectedId(data.id);setCreating(false);setTitle('');setBrief('');setAddress('');setStages([]);
+ useEffect(()=>{
+  if(!leaveGuard)return;
+  leaveGuard.current=requestLeave;
+  return()=>{if(leaveGuard.current===requestLeave)leaveGuard.current=null;};
+ },[dirty,leaveGuard]);
+ const closeEditor=()=>{setEditor(null);setActiveStage(null);setDirty(false);setSaveError('');};
+ const openEditor=(base:OneJobProject|null,stageId:string|null=null)=>{
+  if(busy.current)return;
+  setEditor({base,draft:base?toDraft(base):emptyDraft()});setDirty(false);setSaveError('');setActiveStage(stageId);
  };
- const chooseTemplate=(t:typeof templates[number])=>{
-  setTitle(t.name);
-  setStages(t.stages.map(([trade,task])=>({id:generateId(),trade,task,status:'planned'})));
+ const back=()=>editor?requestLeave(closeEditor):selected?requestLeave(()=>{setSelectedId(null);setSaveError('');}):requestLeave(goBack);
+ const patch=(update:(d:OneJobDraft)=>OneJobDraft)=>{
+  if(busy.current)return;
+  setEditor(old=>old?{...old,draft:update(old.draft)}:old);setDirty(true);setSaveError('');
+ };
+ const updateStage=(id:string,fields:Partial<OneJobStage>)=>patch(d=>({...d,stages:d.stages.map(x=>x.id===id?{...x,...fields}:x)}));
+ const chooseTemplate=(template:typeof oneJobTemplates[number])=>{
+  const apply=()=>{patch(d=>({...d,title:template.name,stages:template.stages.map(([trade,task])=>({id:newId(),trade,task,status:'planned'}))}));setActiveStage(null);};
+  if(draft&&(draft.title.trim()||draft.stages.length))Alert.alert('Replace the title and stages?','This keeps your address and project brief.',[
+   {text:'Cancel',style:'cancel'},{text:'Use template',onPress:apply}
+  ]);
+  else apply();
  };
  const addStage=()=>{
-  if(!addTask.trim()){Alert.alert('Describe the work','Give this stage a task, such as installing sockets or fitting pipework.');return;}
-  if(stages.length>=20){Alert.alert('Stage limit','Projects can have up to 20 stages.');return;}
-  setStages(old=>[...old,{id:generateId(),trade:addTrade,task:addTask.trim(),status:'planned'}]);setAddTask('');
+  if(!draft||draft.stages.length>=20||busy.current)return;
+  const id=newId();
+  patch(d=>({...d,stages:d.stages.length<20?[...d.stages,{id,trade:'Plumber',task:'',status:'planned'}]:d.stages}));
+  setActiveStage(id);
  };
- const updateStage=async(id:string,status:StageStatus)=>{
-  if(!selected||saving)return;
-  const changed=selected.stages.map(x=>x.id===id?{...x,status}:x);
-  await persist(selected,changed);
- };
- const persist=async(project:Project,nextStages:Stage[])=>{
-  setSaving(true);
+ const removeStage=(stage:OneJobStage)=>Alert.alert('Remove this stage?',stage.task||'Untitled stage',[
+  {text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>{
+   if(busy.current)return;
+   patch(d=>({...d,stages:d.stages.filter(x=>x.id!==stage.id)}));if(activeStage===stage.id)setActiveStage(null);
+  }}
+ ]);
+ const save=async()=>{
+  if(!editor||!uid||busy.current||loading)return;
+  const {base,draft:next}=editor;
+  const issue=oneJobIssue(next);
+  if(issue){setSaveError(issue);return;}
+  const fields={title:next.title.trim(),address:next.address.trim()||null,brief:next.brief.trim()||null,
+   stages:next.stages.map(x=>({...x,task:x.task.trim(),note:x.note?.trim()||undefined,targetDate:x.targetDate?.trim()||undefined}))};
+  busy.current=true;setSaving(true);setSaveError('');
   try{
-   const {data,error}=await supabase.from('customer_onejob_projects').update({stages:nextStages,updated_at:new Date().toISOString()})
-    .eq('id',project.id).eq('customer_id',uid).select('*').single();
-   if(error||!data)throw new Error(error?.message||'The project update was not saved.');
-   setProjects(old=>old.map(x=>x.id===project.id?data as Project:x));
-   return true;
-  }catch(e:any){
-   Alert.alert('Unable to save project',e?.message||'Check your connection and retry.');
-   return false;
-  }finally{setSaving(false);}
+   const table=supabase.from('customer_onejob_projects');
+   const result=await (base
+    ?table.update({...fields,updated_at:new Date(Math.max(Date.now(),Date.parse(base.updated_at)+1)).toISOString()})
+      .eq('id',base.id).eq('customer_id',uid).eq('updated_at',base.updated_at).select(projectFields).maybeSingle()
+    :table.insert({...fields,customer_id:uid}).select(projectFields).single());
+   if(result.error)throw result.error;
+   if(!result.data){setSaveError('This project changed or was removed on another device. Your edits are still here. Copy anything you want to keep before loading the latest version.');return;}
+   const saved=result.data as OneJobProject;
+   setProjects(old=>[saved,...old.filter(x=>x.id!==saved.id)]);setSelectedId(saved.id);closeEditor();
+  }catch{setSaveError('Could not save the project. Your edits are still here. Check your connection and try again.');}
+  finally{busy.current=false;setSaving(false);}
  };
- const deleteProject=(p:Project)=>Alert.alert('Delete this project?',p.title,[{text:'Cancel',style:'cancel'},
+ const deleteProject=(p:OneJobProject)=>Alert.alert('Delete this saved project?',p.title,[{text:'Cancel',style:'cancel'},
   {text:'Delete',style:'destructive',onPress:async()=>{
-   const {error}=await supabase.from('customer_onejob_projects').delete().eq('id',p.id).eq('customer_id',uid);
-   if(error)Alert.alert('Could not delete',error.message);
-   else{setProjects(old=>old.filter(v=>v.id!==p.id));setSelectedId(null);}
+   if(!uid||busy.current)return;
+   busy.current=true;setSaving(true);setSaveError('');
+   try{
+    const {data,error}=await supabase.from('customer_onejob_projects').delete().eq('id',p.id).eq('customer_id',uid)
+     .eq('updated_at',p.updated_at).select('id').maybeSingle();
+    if(error)throw error;
+    if(!data){setSaveError('This project changed or was removed on another device. Refresh your projects before trying again.');return;}
+    setProjects(old=>old.filter(v=>v.id!==p.id));setSelectedId(null);
+   }catch{setSaveError('Could not delete this project. Check your connection and try again.');}
+   finally{busy.current=false;setSaving(false);}
   }}]);
- const startStage=async(stage:Stage)=>{
-  if(!selected)return;
-  if(stage.status==='planned'){const ok=await persist(selected,selected.stages.map(x=>x.id===stage.id?{...x,status:'requested' as StageStatus}:x));
-    if(!ok)return;}
-  onFindTrade(stage.trade,selected.title+' — '+stage.task+(selected.brief?'. '+selected.brief:''));
+ const startStage=(stage:OneJobStage)=>{
+  if(!busy.current)onFindTrade(stage.trade,stage.task);
  };
- const selectStep=(index:number)=>{
-  if(!selected)return;
-  Alert.alert('Update stage',selected.stages[index].task,[
-   {text:'Cancel',style:'cancel'},
-   {text:'To arrange',onPress:()=>{void updateStage(selected.stages[index].id,'planned')}},
-   {text:'Booked',onPress:()=>{void updateStage(selected.stages[index].id,'booked')}},
-   {text:'Completed',onPress:()=>{void updateStage(selected.stages[index].id,'done')}}
-  ]);
- };
- const back=()=>selected?setSelectedId(null):creating?setCreating(false):goBack();
+ const refresh=()=>requestLeave(()=>{closeEditor();loadAgain();});
+ const nextStage=selected?.stages.find(x=>x.status!=='done');
+ const stageEditor=(x:OneJobStage,index:number)=><View key={x.id} style={s.card}>
+   <MotionPressable accessibilityRole="button" accessibilityLabel={'Edit stage '+(index+1)} accessibilityState={{expanded:activeStage===x.id}} onPress={()=>setActiveStage(id=>id===x.id?null:x.id)} style={s.row}>
+    <View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1,minWidth:0}}><Text style={s.projectTitle}>{x.task||'Untitled stage'}</Text><Text style={s.meta}>{x.trade} · {oneJobStatuses[x.status]}</Text></View><ChevronRight color={C.teal} size={20}/>
+   </MotionPressable>
+   {activeStage===x.id?<View style={{marginTop:12}}>
+    <Text style={s.label}>Trade</Text>
+    <View style={s.options}>{oneJobTrades.map(trade=><MotionPressable accessibilityRole="radio" accessibilityLabel={trade} accessibilityState={{checked:x.trade===trade}} disabled={saving} key={trade} style={[s.chip,x.trade===trade&&s.chipOn]} onPress={()=>updateStage(x.id,{trade})}><Text style={[s.chipText,x.trade===trade&&s.chipTextOn]}>{trade}</Text></MotionPressable>)}</View>
+    <Field label="Stage task" value={x.task} onChange={task=>updateStage(x.id,{task})} placeholder="e.g. Fit sockets and test" maxLength={220} editable={!saving}/>
+    <Field label="Target date (DD/MM/YYYY, optional)" value={x.targetDate||''} onChange={targetDate=>updateStage(x.id,{targetDate})} placeholder="e.g. 24/01/2027" maxLength={10} editable={!saving}/>
+    <Field label="Private stage note (optional)" value={x.note||''} onChange={note=>updateStage(x.id,{note})} placeholder="e.g. Finish first fix before the tiles go down" multiline maxLength={600} editable={!saving}/>
+    <Text style={s.label}>Status (your record)</Text>
+    <View style={s.options}>{stageOrder.map(([status,name])=><MotionPressable accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{checked:x.status===status}} disabled={saving} key={status} onPress={()=>updateStage(x.id,{status})} style={[s.chip,x.status===status&&s.chipOn]}><Text style={[s.chipText,x.status===status&&s.chipTextOn]}>{name}</Text></MotionPressable>)}</View>
+    <View style={s.actions}>
+     <MotionPressable style={[s.stageSecondary,index===0&&s.disabled]} accessibilityLabel="Move stage up" disabled={index===0||saving} onPress={()=>patch(d=>({...d,stages:moveOneJobStage(d.stages,index,-1)}))}><ArrowUp size={17} color={C.teal}/><Text style={s.outlineText}>Move up</Text></MotionPressable>
+     <MotionPressable style={[s.stageSecondary,index===(draft?.stages.length||0)-1&&s.disabled]} accessibilityLabel="Move stage down" disabled={index===(draft?.stages.length||0)-1||saving} onPress={()=>patch(d=>({...d,stages:moveOneJobStage(d.stages,index,1)}))}><ArrowDown size={17} color={C.teal}/><Text style={s.outlineText}>Move down</Text></MotionPressable>
+     <MotionPressable style={s.delete} accessibilityLabel="Remove this stage" disabled={saving} onPress={()=>removeStage(x)}><Trash2 size={18} color={C.coralDark}/><Text style={s.deleteText}>Remove</Text></MotionPressable>
+    </View>
+   </View>:null}
+ </View>;
  return <View style={s.root}>
-  <View style={s.header}><MotionPressable onPress={back} style={s.back}><ArrowLeft color={C.ink} size={22}/></MotionPressable>
-   <View style={{flex:1}}><Text style={s.eyebrow}>ONEJOB</Text><Text style={s.heading}>{selected?'Project plan':creating?'New project':'Organise the whole job'}</Text></View></View>
+  <View style={s.header}><MotionPressable disabled={saving} onPress={back} style={s.back} accessibilityRole="button" accessibilityLabel="Go back"><ArrowLeft color={C.ink} size={22}/></MotionPressable>
+   <View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>ONEJOB</Text><Text style={s.heading}>{draft?(editor?.base?'Edit project':'New project'):selected?'Project plan':'Organise the whole job'}</Text></View></View>
   {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:60}}/>:
    loadError?<View style={s.errorCard}>
-     <ClipboardList size={31} color={C.coralDark}/>
-     <Text style={s.heading}>Could not load your projects</Text>
-     <Text style={s.meta}>{loadError}</Text>
-     <MotionPressable onPress={()=>{setLoading(true);setReloadKey(n=>n+1);}} style={s.primary}
-       accessibilityRole="button" accessibilityLabel="Retry loading projects">
-       <Text style={s.primaryText}>Try again</Text>
-     </MotionPressable>
+     <ClipboardList size={31} color={C.coralDark}/><Text style={s.heading}>Could not load your projects</Text><Text style={s.meta}>{loadError}</Text>
+     <MotionPressable onPress={loadAgain} style={s.primary} accessibilityRole="button" accessibilityLabel="Retry loading projects"><Text style={s.primaryText}>Try again</Text></MotionPressable>
    </View>:
   <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-    {!selected&&!creating?<><View style={s.hero}><Users size={24} color="#D0E6E2"/>
-      <Text style={s.heroTitle}>One project. Every trade in order.</Text>
-      <Text style={s.heroSub}>Plan a renovation as one job, organise trade stages and find someone for each part without losing track of the bigger picture.</Text>
-     </View><MotionPressable style={s.primary} onPress={()=>setCreating(true)}><Plus size={18} color="#FFFFFF"/><Text style={s.primaryText}>Plan a multi-trade project</Text></MotionPressable>
-      <Text style={s.section}>Your projects</Text>
-      {projects.length?projects.map(p=><MotionPressable key={p.id} onPress={()=>setSelectedId(p.id)} style={s.project}>
-        <View style={s.projectIcon}><BriefcaseBusiness color={C.teal} size={23}/></View><View style={{flex:1}}>
-         <Text style={s.projectTitle}>{p.title}</Text>
-         <Text style={s.meta}>{p.stages.filter(x=>x.status==='done').length}/{p.stages.length} stages completed · {p.stages.length} trade stages</Text>
-        </View><ChevronRight size={20} color={C.teal}/></MotionPressable>):
-        <View style={s.empty}><ClipboardList size={31} color={C.teal}/><Text style={s.meta}>No multi-trade projects yet. Start with a bathroom, kitchen or your own plan.</Text></View>}
-     </>:creating?<><Text style={s.intro}>Start with a template or build your own sequence. Every stage is editable before you save.</Text>
-       <Text style={s.section}>Quick project templates</Text>
-       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.templates}>
-        {templates.map(t=><MotionPressable key={t.name} onPress={()=>chooseTemplate(t)} style={s.template}>
-         <Text style={s.templateText}>{t.name}</Text><Text style={s.templateSub}>{t.stages.length} trade stages</Text></MotionPressable>)}</ScrollView>
-       <View style={s.card}><Field label="Project name *" value={title} onChange={setTitle} placeholder="e.g. Bathroom refurbishment"/>
-        <Field label="Property address (optional)" value={address} onChange={setAddress}/>
-        <Field label="What do you want to achieve?" value={brief} onChange={setBrief} multiline
-         placeholder="e.g. Replace old suite and retile the room"/>
-       </View>
-       <Text style={s.section}>Work stages</Text>
-       {stages.map((x,i)=><View key={x.id} style={s.stage}>
-         <Text style={s.number}>{i+1}</Text><View style={{flex:1}}><Text style={s.projectTitle}>{x.task}</Text><Text style={s.meta}>{x.trade}</Text></View>
-         <MotionPressable onPress={()=>setStages(old=>old.filter(q=>q.id!==x.id))}><Trash2 size={18} color={C.coralDark}/></MotionPressable>
-       </View>)}
-       <View style={s.card}>
-        <Text style={s.cardTitle}>Add another stage</Text>
-        <ScrollView horizontal contentContainerStyle={s.trades} showsHorizontalScrollIndicator={false}>
-         {trades.map(k=><MotionPressable key={k} style={[s.chip,addTrade===k&&s.chipOn]} onPress={()=>setAddTrade(k)}>
-          <Text style={[s.chipText,addTrade===k&&s.chipTextOn]}>{k}</Text></MotionPressable>)}</ScrollView>
-        <Field label="What needs doing?" value={addTask} onChange={setAddTask} placeholder="e.g. Rewire kitchen sockets"/>
-        <MotionPressable style={s.outline} onPress={addStage}><Plus size={17} color={C.teal}/><Text style={s.outlineText}>Add stage to project</Text></MotionPressable>
-       </View>
-       <MotionPressable disabled={saving} style={s.primary} onPress={()=>{void create()}}>
-        {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Save project plan</Text>}</MotionPressable>
-      </>:selected?<><View style={s.hero}><Text style={s.heroLabel}>PROJECT WORKSPACE</Text>
-        <Text style={s.heroTitle}>{selected.title}</Text>
-        <Text style={s.heroSub}>{selected.address||'Address not added'}</Text>
-        {selected.brief?<Text style={s.heroSub}>{selected.brief}</Text>:null}
-        <Text style={s.heroSub}>{selected.stages.filter(x=>x.status==='done').length} of {selected.stages.length} stages complete</Text>
-       </View>
-       <Text style={s.section}>Coordinate the work</Text>
-       {selected.stages.map((stage,index)=><View key={stage.id} style={s.card}>
-        <View style={s.row}><View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1}}>
-         <Text style={s.projectTitle}>{stage.task}</Text><Text style={s.meta}>{stage.trade}</Text>
-         <Text style={s.status}>{statusName[stage.status]}</Text></View>
-         {stage.status==='done'?<Check size={21} color={C.teal}/>:null}
-        </View><View style={s.actions}>
-          {stage.status!=='done'?<MotionPressable style={s.stagePrimary} onPress={()=>{void startStage(stage)}} disabled={saving}>
-            <Text style={s.primaryText}>Find {stage.trade.toLowerCase()}</Text><ChevronRight color="#FFFFFF" size={16}/></MotionPressable>:null}
-          <MotionPressable onPress={()=>selectStep(index)} disabled={saving} style={s.stageSecondary}>
-           <Text style={s.outlineText}>Update status</Text><ChevronDown size={16} color={C.teal}/></MotionPressable>
-        </View></View>)}
-       <Text style={s.intro}>Stage statuses are updated manually. Each trade enquiry uses the existing Tradarr booking flow—this pilot doesn't automatically allocate a whole team or guarantee a project completion date.</Text>
-       <MotionPressable onPress={()=>deleteProject(selected)} style={s.delete}><Trash2 color={C.coralDark} size={16}/><Text style={s.deleteText}>Delete project</Text></MotionPressable>
-      </>:null}
+   {draft?<><Text style={s.intro}>Put stages in the order they need to happen. Set a target date and keep handover notes for your own reference.</Text>
+     {!editor?.base?<><Text style={s.section}>Quick project templates</Text><View style={s.options}>
+      {oneJobTemplates.map(t=><MotionPressable key={t.name} onPress={()=>chooseTemplate(t)} disabled={saving} accessibilityLabel={t.name} style={s.template}><Text style={s.templateText}>{t.name}</Text><Text style={s.templateSub}>{t.stages.length} trade stages</Text></MotionPressable>)}
+     </View></>:null}
+     <View style={s.card}><Field label="Project name" value={draft.title} onChange={title=>patch(d=>({...d,title}))} maxLength={160} editable={!saving} placeholder="e.g. Bathroom refurbishment"/>
+      <Field label="Property address (optional)" value={draft.address} onChange={address=>patch(d=>({...d,address}))} maxLength={300} editable={!saving}/>
+      <Field label="Private project brief (optional)" value={draft.brief} onChange={brief=>patch(d=>({...d,brief}))} multiline maxLength={1500} editable={!saving} placeholder="e.g. Replace old suite and retile the room"/>
+      <Text style={s.meta}>This is your private plan. Do not add door codes or payment details. Only the chosen stage task is put into trade search; review it before sending anything.</Text>
+     </View>
+     <Text style={s.section}>Trade stages ({draft.stages.length}/20)</Text>
+     {!draft.stages.length?<Text style={s.intro}>Add at least one stage so you know what to arrange first.</Text>:null}
+     {draft.stages.map(stageEditor)}
+     <MotionPressable accessibilityLabel="Add stage to project" style={[s.outline,draft.stages.length>=20&&s.disabled]} disabled={saving||draft.stages.length>=20} onPress={addStage}><Plus size={17} color={C.teal}/><Text style={s.outlineText}>Add stage to project</Text></MotionPressable>
+     {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
+     {saveError.startsWith('This project changed')?<MotionPressable accessibilityLabel="Load latest project" style={s.outline} onPress={refresh}><Text style={s.outlineText}>Load latest project</Text></MotionPressable>:null}
+     <MotionPressable accessibilityLabel="Save project plan" disabled={saving} style={s.primary} onPress={save}>{saving?<ActivityIndicator color={C.white}/>:<Text style={s.primaryText}>Save project plan</Text>}</MotionPressable>
+    </>:selected?<><View style={s.hero}><Text style={s.heroLabel}>PROJECT WORKSPACE</Text><Text style={s.heroTitle}>{selected.title}</Text>
+     {selected.address?<Text style={s.heroSub}>{selected.address}</Text>:null}
+     {selected.brief?<Text style={s.heroSub}>{selected.brief}</Text>:null}
+     <Text style={s.heroSub}>{selected.stages.filter(x=>x.status==='done').length} of {selected.stages.length} stages complete</Text>
+    </View>
+    <MotionPressable accessibilityLabel="Edit project plan" style={s.primary} disabled={saving} onPress={()=>openEditor(selected)}><Text style={s.primaryText}>Edit project plan</Text></MotionPressable>
+    <Text style={s.section}>Next step</Text>
+    <View style={s.card}>{nextStage?<><Text style={s.cardTitle}>{nextStage.task}</Text><Text style={s.meta}>{oneJobStatuses[nextStage.status]}{stageDateLabel(nextStage.targetDate)?' · Target '+stageDateLabel(nextStage.targetDate):''}</Text>
+     <Text style={s.meta}>{nextStage.status==='booked'?'Check the appointment details and mark this stage complete after the work is done.':nextStage.status==='requested'?'If you sent an enquiry, follow up in Messages. Mark the stage as booked only once agreed.':'Find a trade for this task, then keep its status up to date here.'}</Text>
+     {nextStage.status==='planned'?<View style={s.actions}><MotionPressable accessibilityLabel="Find trade for next stage" onPress={()=>startStage(nextStage)} disabled={saving} style={s.stagePrimary}><Text style={s.primaryText}>Find a trade</Text><ChevronRight color={C.white} size={16}/></MotionPressable></View>:null}
+    </>:<Text style={s.cardTitle}>{selected.stages.length?'All stages marked complete.':'No stages yet. Edit the plan to add one.'}</Text>}</View>
+    <Text style={s.section}>Coordinate the work</Text>
+    {selected.stages.map((stage,index)=><View key={stage.id} style={s.card}><View style={s.row}><View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1,minWidth:0}}>
+     <Text style={s.projectTitle}>{stage.task}</Text><Text style={s.meta}>{stage.trade}{stageDateLabel(stage.targetDate)?' · Target '+stageDateLabel(stage.targetDate):''}</Text><Text style={s.status}>{oneJobStatuses[stage.status]||'To arrange'}</Text></View>{stage.status==='done'?<Check size={21} color={C.teal}/>:null}</View>
+     {stage.note?<Text style={s.meta}>Private note: {stage.note}</Text>:null}
+     <View style={s.actions}>
+      {stage.status!=='done'&&stage.status!=='booked'?<MotionPressable accessibilityLabel={'Find trade for '+stage.task} style={s.stageSecondary} onPress={()=>startStage(stage)} disabled={saving}><Text style={s.outlineText}>Find {stage.trade.toLowerCase()}</Text><ChevronRight color={C.teal} size={16}/></MotionPressable>:null}
+      <MotionPressable accessibilityLabel={'Update '+stage.task} style={s.stageSecondary} onPress={()=>openEditor(selected,stage.id)} disabled={saving}><Text style={s.outlineText}>Update stage</Text></MotionPressable>
+     </View>
+    </View>)}
+    <Text style={s.intro}>Statuses are your own notes, not confirmed bookings. Opening the map does not send a request or change the plan.</Text>
+    {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
+    {saveError.startsWith('This project changed')?<MotionPressable accessibilityLabel="Load latest project" style={s.outline} onPress={refresh}><Text style={s.outlineText}>Load latest project</Text></MotionPressable>:null}
+    <MotionPressable accessibilityLabel="Delete project" onPress={()=>deleteProject(selected)} disabled={saving} style={s.delete}><Trash2 color={C.coralDark} size={16}/><Text style={s.deleteText}>Delete project</Text></MotionPressable>
+   </>:<><View style={s.hero}><Users size={24} color="#D0E6E2"/><Text style={s.heroTitle}>One project. Every trade in order.</Text><Text style={s.heroSub}>Break a renovation into stages, get clear on what happens next and track what you have arranged.</Text></View>
+    <MotionPressable accessibilityLabel="Plan a multi-trade project" style={s.primary} onPress={()=>openEditor(null)}><Plus size={18} color={C.white}/><Text style={s.primaryText}>Plan a multi-trade project</Text></MotionPressable>
+    <Text style={s.section}>Your projects</Text>
+    {projects.length?projects.map(p=><MotionPressable key={p.id} accessibilityLabel={'Open project '+p.title} onPress={()=>setSelectedId(p.id)} style={s.project}><View style={s.projectIcon}><BriefcaseBusiness color={C.teal} size={23}/></View><View style={{flex:1,minWidth:0}}>
+     <Text style={s.projectTitle}>{p.title}</Text><Text style={s.meta}>{p.stages.filter(x=>x.status==='done').length}/{p.stages.length} stages completed</Text></View><ChevronRight size={20} color={C.teal}/></MotionPressable>):
+     <View style={s.empty}><ClipboardList size={31} color={C.teal}/><Text style={s.meta}>No multi-trade projects yet. Use a bathroom or kitchen template or build your own.</Text></View>}
+   </>}
   </ScrollView>}
  </View>;
 }
@@ -212,11 +255,12 @@ const s=StyleSheet.create({
  stageNumber:{width:35,height:35,borderRadius:18,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
  stageNumberText:{fontWeight:'800',color:C.teal},
  status:{fontSize:11,color:C.teal,fontWeight:'800',marginTop:8},
- actions:{flexDirection:'row',gap:8,marginTop:16},
- stagePrimary:{flex:1,minHeight:46,borderRadius:18,backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7},
- stageSecondary:{flex:1,minHeight:46,backgroundColor:C.tealTint,borderRadius:18,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},
+ actions:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:16},
+ stagePrimary:{flexGrow:1,minHeight:46,paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7},
+ stageSecondary:{flexGrow:1,minHeight:46,paddingHorizontal:12,paddingVertical:8,backgroundColor:C.tealTint,borderRadius:18,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},
  delete:{flexDirection:'row',gap:7,alignSelf:'center',marginTop:12,padding:15},
  deleteText:{color:C.coralDark,fontSize:12,fontWeight:'800'},
+ options:{flexDirection:'row',flexWrap:'wrap',gap:8,marginBottom:14},disabled:{opacity:.45},errorText:{color:C.coralDark,fontSize:13,lineHeight:20,marginVertical:12},
  errorCard:{margin:19,padding:22,backgroundColor:'#FFFFFF',borderRadius:24,
    alignItems:'center',gap:11,...theme.shadow},
 });

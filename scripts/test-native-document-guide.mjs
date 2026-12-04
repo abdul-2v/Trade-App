@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {templates,validateDocument} from '../lib/professionalDocuments.mjs';
+import {tradarrDocumentHtml} from '../lib/professionalDocumentHtml.mjs';
+import {appendDocumentEntry,documentEntryColumns,documentGuide,documentPdfName,documentProgress,documentPrompt,documentReview,featuredJobDocuments} from '../lib/nativeDocumentGuide.mjs';
+
+const template=id=>Object.values(templates).flat().find(t=>t.id===id);
+const job=template('job'),material=job.groups.flatMap(g=>g.fields).find(f=>f.key==='materials');
+assert.deepEqual(featuredJobDocuments,['job','inspection','completion','variation','service']);
+const guide=documentGuide(job,2);
+assert.match(guide.section,/requested work.*actually completed/);
+assert.match(documentPrompt(job,material),/One line/);
+const columns=documentEntryColumns(job,material);
+assert.deepEqual(appendDocumentEntry('',columns,['Valve','']),{error:'Enter quantity before adding the entry.'});
+const existing='Old spare screw\nKeep empty line too\n\n';
+const result=appendDocumentEntry(existing,columns,['15 mm valve\n','2']);
+assert.equal(result.value,existing+'Part or material: 15 mm valve · Quantity: 2');
+assert.ok(appendDocumentEntry('x'.repeat(4000),columns,['Screw','2']).error);
+assert.equal(documentPdfName('../../Sink <test> — 42'), 'Sink-test-42.pdf');
+assert.equal(documentPdfName(' '), 'Trade-document.pdf');
+assert.equal(documentProgress(job,{date:'2026-12-04'})[0].status,'2 required fields left');
+assert.equal(documentProgress(job,{}).find(s=>s.optional).status,'Optional — not started');
+assert.equal(documentReview(job,{}).section,0);
+const fixture=t=>Object.fromEntries(t.groups.flatMap(g=>g.fields).filter(f=>f.required).map(f=>[f.key,
+ f.options?.[0]??(f.date?'2026-12-04':f.amount?'0':'Synthetic QA details')]));
+const jobDraft={...fixture(job),materials:result.value};
+assert.deepEqual(validateDocument(job,jobDraft),[]);
+const html=tradarrDocumentHtml(job,jobDraft);
+assert.match(html,/Old spare screw/);assert.match(html,/Quantity: 2/);
+assert.doesNotMatch(html,/Kitchen sink leak call-out/);
+const variation=template('variation'),approved={...fixture(variation),approval:'Approved'};
+assert.equal(documentReview(variation,approved).section,variation.groups.findIndex(g=>g.title==='Approval'));
+assert.match(documentReview(variation,approved).errors[0],/actual approval date/);
+const risk=template('risk-assessment'),partial={...fixture(risk),hazard2:'Fictional hazard'};
+assert.equal(documentReview(risk,partial).section,risk.groups.findIndex(g=>g.title==='Hazard 2 (if applicable)'));
+console.log('PASS native template guides, structured entries, compatible old data, file names, and section-specific errors');

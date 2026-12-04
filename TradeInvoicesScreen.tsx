@@ -89,7 +89,7 @@ function Pill({ label, active, onPress }: { label: string; active: boolean; onPr
   </MotionPressable>;
 }
 
-export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialCreate=false, initialVoiceDraft, onCreateOpened }: { goBack: () => void; initialPreviewId?: string | null; initialCreate?:boolean; initialVoiceDraft?:VoiceDraft|null; onCreateOpened?:()=>void }) {
+export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialCreate=false, initialVoiceDraft, onCreateOpened, returnFromPreview=false }: { goBack: () => void; initialPreviewId?: string | null; initialCreate?:boolean; initialVoiceDraft?:VoiceDraft|null; onCreateOpened?:()=>void;returnFromPreview?:boolean }) {
   const handledCreate=useRef(false);
   const preserveVoiceLines=useRef(false);
   const [loading, setLoading] = useState(true);
@@ -180,7 +180,23 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           supabase.from('trade_quotes').select('id,items,created_at,status').eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(100),
         ]);
         if (!alive) return;
-        const docs = (saved.data || []) as Invoice[];
+        const latestDocs=(saved.data||[]) as Invoice[];
+        let docs=latestDocs;
+        let focusTotal:number|undefined;
+        if(initialPreviewId){
+          const [exact,paidForInvoice]=await Promise.all([
+            supabase.from('trade_invoices').select('*').eq('tradesperson_id',user.id).eq('id',initialPreviewId).maybeSingle(),
+            supabase.from('trade_invoice_payments').select('amount').eq('tradesperson_id',user.id).eq('invoice_id',initialPreviewId)
+          ]);
+          if(!alive)return;
+          if(!exact.error&&exact.data&&!paidForInvoice.error){
+            const focused=exact.data as Invoice;
+            docs=[...latestDocs.filter(doc=>doc.id!==focused.id),focused];
+            focusTotal=(paidForInvoice.data||[]).reduce((sum,p)=>sum+Number(p.amount||0),0);
+          }else{
+            Alert.alert('Could not open this invoice','The invoice or its payment history could not be verified.');
+          }
+        }
         setInvoices(docs);
         setWorkHistory([...(docs||[]),...(previousQuotes.data||[])]);
         if (!invoicePayments.error) {
@@ -188,14 +204,17 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           (invoicePayments.data||[]).forEach(entry=>{
             totals[entry.invoice_id]=(totals[entry.invoice_id]||0)+Number(entry.amount||0);
           });
+          if(initialPreviewId&&focusTotal!==undefined)totals[initialPreviewId]=focusTotal;
           setPaymentTotals(totals);
+        }else if(initialPreviewId&&focusTotal!==undefined){
+          setPaymentTotals({[initialPreviewId]:focusTotal});
         }
         setSavedCustomers((privateCustomers.data || []) as SavedCustomer[]);
-        if (initialPreviewId && docs.some(doc => doc.id === initialPreviewId)) {
+        if (initialPreviewId && focusTotal!==undefined) {
           setSelectedInvoiceId(initialPreviewId);
           setScreen('preview');
         }
-        const last = docs[0];
+        const last = latestDocs[0];
         setBusinessName(last?.business_name || business.data?.business_name || business.data?.display_name || '');
         setLegalName(last?.business_legal_name || [profile.data?.first_name, profile.data?.last_name].filter(Boolean).join(' '));
         setBusinessAddress(last?.business_address || '');
@@ -242,16 +261,32 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   useEffect(()=>{
     if(!userId)return;
     return watchWorkspace(userId,async(isActive)=>{
-      const [saved,quotes,payments]=await Promise.all([
+      const [saved,quotes,payments,exact,exactPayments]=await Promise.all([
         supabase.from('trade_invoices').select('*').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
         supabase.from('trade_quotes').select('id,items,created_at,status').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
-        supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',userId).limit(500)
+        supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',userId).limit(500),
+        initialPreviewId?supabase.from('trade_invoices').select('*').eq('tradesperson_id',userId).eq('id',initialPreviewId).maybeSingle():Promise.resolve(null),
+        initialPreviewId?supabase.from('trade_invoice_payments').select('amount').eq('tradesperson_id',userId).eq('invoice_id',initialPreviewId):Promise.resolve(null),
       ]);
       if(!isActive())return;
-      if(!saved.error)setInvoices(((saved.data||[]) as Invoice[]).map(doc=>
-        doc.status==='sent'&&completedPayments.current.has(doc.id)?{...doc,status:'paid'}:doc));
+      if(!saved.error)setInvoices(current=>{
+        const loaded=(saved.data||[]) as Invoice[];
+        const fresh=initialPreviewId&&exact&&!exact.error?loaded.filter(doc=>doc.id!==initialPreviewId):loaded;
+        const focused=exact&&!exact.error?exact.data as Invoice|null:initialPreviewId?current.find(doc=>doc.id===initialPreviewId):null;
+        // The normal list is capped at 100. Fetch the focused invoice separately
+        // on workspace refresh instead of relying on that bounded list.
+        const records=focused&&!fresh.some(doc=>doc.id===focused.id)?[...fresh,focused]:fresh;
+        return records.map(doc=>doc.status==='sent'&&completedPayments.current.has(doc.id)?{...doc,status:'paid'}:doc);
+      });
       if(!saved.error&&!quotes.error)setWorkHistory([...(saved.data||[]),...(quotes.data||[])]);
-      if(!payments.error){const totals:Record<string,number>={};for(const p of payments.data||[])totals[p.invoice_id]=(totals[p.invoice_id]||0)+Number(p.amount||0);completedPayments.current.forEach((value,id)=>{totals[id]=Math.max(totals[id]||0,value);});setPaymentTotals(totals);}
+      if(!payments.error){const totals:Record<string,number>={};for(const p of payments.data||[])totals[p.invoice_id]=(totals[p.invoice_id]||0)+Number(p.amount||0);completedPayments.current.forEach((value,id)=>{totals[id]=Math.max(totals[id]||0,value);});
+                setPaymentTotals(previous=>{
+          if(!initialPreviewId)return totals;
+          const focusedTotal=exactPayments&&!exactPayments.error
+            ?(exactPayments.data||[]).reduce((sum,p)=>sum+Number(p.amount||0),0):previous[initialPreviewId];
+          return focusedTotal==null?totals:{...totals,[initialPreviewId]:Math.max(focusedTotal,completedPayments.current.get(initialPreviewId)||0)};
+        });}
+
     });
   },[userId]);
 
@@ -541,7 +576,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   const outstanding = invoices.filter(i => i.status === 'sent').reduce((n, i) =>
     n + Math.max(0,Number(i.total)-(paymentTotals[i.id]||0)),0);
   useSwipeActions(saving?{}:{
-   back:()=>{if(screen==='list'){goBack();return;}if(screen==='draftPreview'){setScreen('create');return;}if(screen==='preview'){setScreen('list');return;}
+   back:()=>{if(screen==='list'){goBack();return;}if(screen==='draftPreview'){setScreen('create');return;}if(screen==='preview'){if(returnFromPreview)goBack();else setScreen('list');return;}
     if(formStep>0)setFormStep(v=>v-1);else if(formStep===0)setFormStep(-1);else Alert.alert('Leave invoice?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>setScreen('list')}]);},
    forward:screen==='create'?(formStep<0?()=>setFormStep(0):goForward):undefined
   },20,screen==='draftPreview'||screen==='preview');
@@ -550,7 +585,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         amount={money(total)} preview={()=>setScreen('draftPreview')}/>;
   return <View style={s.root}>
     <View style={s.header}>
-      <MotionPressable style={s.back} onPress={screen === 'draftPreview' ? () => setScreen('create') : screen === 'create' ? () => formStep>=0?setFormStep(-1):setScreen('list') : screen === 'preview' ? () => setScreen('list') : goBack}
+      <MotionPressable style={s.back} onPress={screen === 'draftPreview' ? () => setScreen('create') : screen === 'create' ? () => formStep>=0?setFormStep(-1):setScreen('list') : screen === 'preview' ? (returnFromPreview?goBack:() => setScreen('list')) : goBack}
         accessibilityRole="button" accessibilityLabel="Back">
         <ArrowLeft size={23} color={theme.colors.ink} />
       </MotionPressable>

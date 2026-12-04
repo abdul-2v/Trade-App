@@ -17,7 +17,7 @@ import TradeCustomersScreen from './TradeCustomersScreen';
 import TradeDiaryScreen from './TradeDiaryScreen';
 import TradeProfitScreen from './TradeProfitScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
-import TradarrDocumentBuilderScreen from './TradarrDocumentBuilderScreen';
+import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
 import CustomerQuotesScreen from './CustomerQuotesScreen';
 import CustomerInvoicesScreen from './CustomerInvoicesScreen';
 import TradeTrustScreen from './TradeTrustScreen';
@@ -44,7 +44,7 @@ import TradarrCrewScreen from './TradarrCrewScreen';
 import TradeBusinessSuiteScreen from './TradeBusinessSuiteScreen';
 import TradeToolsHub,{overviewHub,type HubView} from './TradeToolsHub';
 import type {ToolDestination} from './lib/tradeToolsCatalog';
-import type {BusinessFeature,QuoteDraftFromSuite} from './TradeBusinessSuiteScreen';
+import type {BusinessFeature,QuoteDraftFromSuite,SmartGridDraft} from './TradeBusinessSuiteScreen';
 import WorkAreaMapPreview from './WorkAreaMapPreview';
 import {TradarrPulse,CustomerOpportunity,recordPulseSearch,recordPulseProfile} from './TradarrPulse';
 import CustomerHomeMapHero from './CustomerHomeMapHero';
@@ -604,6 +604,9 @@ function TradarrApp() {
   const [customerScreen, setCustomerScreen] = useState<CustomerScreen>('home');
   const planningLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const workingHoursLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
+  const oneJobLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
+  const firstFixLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
+  const customersLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const [homeBackScreen,setHomeBackScreen]=useState<CustomerScreen>('home');
   const [tradeScreen, setTradeScreen] = useState<TradeScreen>('tradeHome');
   const [nativeNotificationId,setNativeNotificationId]=useState<string|null>(null);
@@ -648,15 +651,24 @@ function TradarrApp() {
   // The bottom Tools tab is the explicit reset to the workspace root.
   const [tradeHub,setTradeHub]=useState<HubView>(overviewHub);
   const [proFromTools,setProFromTools]=useState(false);
-  useEffect(()=>{setTradeHub(overviewHub);setProFromTools(false);},[session?.user.id,mode]);
+  const [hoursFromTools,setHoursFromTools]=useState(false);
+  const [toolDocument,setToolDocument]=useState<NativeDocumentKind|undefined>();
+  const [smartGridDraft,setSmartGridDraft]=useState<SmartGridDraft|null>(null);
+  const [returnInvoiceToCustomer,setReturnInvoiceToCustomer]=useState<string|null>(null);
+  const [restoreCustomerBook,setRestoreCustomerBook]=useState<string|null>(null);
+  useEffect(()=>{setTradeHub(overviewHub);setProFromTools(false);setHoursFromTools(false);setToolDocument(undefined);setReturnInvoiceToCustomer(null);setRestoreCustomerBook(null);setSmartGridDraft(null);},[session?.user.id,mode]);
   const navigateTrade = (screen: TradeScreen, startCreate=false, toolEntry=false) => {
     if(screen==='tradeTools')setTradeHub(overviewHub);
     if(screen==='tradePro')setProFromTools(toolEntry);
+    if(screen==='tradeHours')setHoursFromTools(toolEntry);
+    if(screen==='tradeDocuments')setToolDocument(undefined);
+    if(screen==='tradeGrid')setSmartGridDraft(null);
+    if(screen==='tradeCustomers')setRestoreCustomerBook(null);
     const create=startCreate&&(screen==='tradeInvoices'||screen==='tradeQuotes'||screen==='tradeDiary');
     setTradeCreateEntry(create?screen:null);
     if(create&&screen==='tradeQuotes')setBusinessQuoteDraft(null);
     if (screen === 'tradeJobs') setTradeJobsEntry({ view: 'offers', filter: 'all' });
-    if (screen === 'tradeInvoices') {setInvoicePreviewId(null);setVoiceInvoiceDraft(null);}
+    if (screen === 'tradeInvoices') {setInvoicePreviewId(null);setVoiceInvoiceDraft(null);setReturnInvoiceToCustomer(null);}
     if (screen === 'tradeMaterials') setMaterialKitPreviewId(null);
     setTradeScreen(screen);
   };
@@ -664,10 +676,22 @@ function TradarrApp() {
     setTradeCreateEntry(null);
     setTradeScreen('tradeTools');
   };
+  const openStoredInvoice=(id:string,customerId?:string)=>{
+    navigateTrade('tradeInvoices');
+    setInvoicePreviewId(id);
+    setReturnInvoiceToCustomer(customerId??null);
+  };
+  const invoiceBack=()=>{
+    if(!returnInvoiceToCustomer){returnToTradeTools();return;}
+    setRestoreCustomerBook(returnInvoiceToCustomer);setReturnInvoiceToCustomer(null);
+    setTradeScreen('tradeCustomers');
+  };
   const openTradeTool=(destination:ToolDestination)=>{
     if('route' in destination){
       if(destination.route==='tradeQuotes')setBusinessQuoteDraft(null);
       navigateTrade(destination.route,destination.create,true);
+    }else if('document' in destination){
+      navigateTrade('tradeDocuments');setToolDocument(destination.document);
     }else if('suite' in destination){
       setBusinessFeature(destination.suite);navigateTrade('tradeBusinessSuite');
     }else{
@@ -997,18 +1021,23 @@ function TradarrApp() {
       },
     };
 
-    if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeInvoicesScreen
-      initialPreviewId={invoicePreviewId} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={returnToTradeTools} /></TradeShell>;
+    if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:invoiceBack}} swipeEdgeOnly={false}><TradeInvoicesScreen
+      initialPreviewId={invoicePreviewId} returnFromPreview={!!returnInvoiceToCustomer} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={invoiceBack} /></TradeShell>;
     if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeQuotesScreen
       goBack={() => {setBusinessQuoteDraft(null);returnToTradeTools();}}
       initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
       onInvoiceCreated={id => { setInvoicePreviewId(id); setTradeScreen('tradeInvoices'); }}
       onMaterialsCreated={id => { setMaterialKitPreviewId(id); setTradeScreen('tradeMaterials'); }} /></TradeShell>;
-    if (tradeScreen === 'tradeCustomers') return <TradeShell current="tradeCustomers" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeCustomersScreen goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeCustomers') return <TradeShell current="tradeCustomers" navigate={next=>{
+      const leave=()=>navigateTrade(next);
+      if(customersLeaveGuard.current)customersLeaveGuard.current(leave);else leave();
+    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeCustomersScreen key={session.user.id}
+      initialCustomerId={restoreCustomerBook} leaveGuard={customersLeaveGuard} goBack={returnToTradeTools}
+      onOpenHistory={(kind,id,customerId)=>{if(kind==='invoices')openStoredInvoice(id,customerId);}}/></TradeShell>;
     if (tradeScreen === 'tradeDiary') return <TradeShell current="tradeDiary" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeProfitScreen goBack={returnToTradeTools}/></TradeShell>;
-    if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" key={toolDocument??'document-catalog'} initialKind={toolDocument} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeMaterials') return <TradeShell current="tradeMaterials" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeMaterialsScreen initialKitId={materialKitPreviewId} goBack={returnToTradeTools}
         openMerchants={() => navigateTrade('tradeMap')}
@@ -1016,6 +1045,8 @@ function TradarrApp() {
     if (tradeScreen === 'tradeBusinessSuite') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeBusinessSuiteScreen feature={businessFeature} goBack={returnToTradeTools}
         openTool={screen => navigateTrade(screen as TradeScreen)}
+        openGridDraft={draft=>{navigateTrade('tradeGrid');setSmartGridDraft(draft);}}
+        openInvoicePreview={id=>openStoredInvoice(id)}
         openQuoteDraft={draft=>{setBusinessQuoteDraft(draft);navigateTrade('tradeQuotes');}} />
     </TradeShell>;
     if (tradeScreen === 'tradeCrew') return <TradeShell current="tradeCrew" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
@@ -1044,19 +1075,22 @@ function TradarrApp() {
         goToCustomer={() => {setMode('customer');setCustomerScreen('home');}}
         goToTradesperson={() => {setMode('tradesperson');setTradeScreen('tradeHome');}}/>
     </TradeShell>;
-    if (tradeScreen === 'tradeHours') return <TradeShell current="tradeTools" navigate={next=>{
-      const leave=()=>navigateTrade(next);
-      if(workingHoursLeaveGuard.current)workingHoursLeaveGuard.current(leave);else leave();
-    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
-      <TradeWorkingHoursScreen key={session.user.id} leaveGuard={workingHoursLeaveGuard} goBack={returnToTradeTools}/>
-    </TradeShell>;
+    if (tradeScreen === 'tradeHours') {
+      const back=hoursFromTools?returnToTradeTools:()=>navigateTrade('tradeProfile');
+      return <TradeShell current={hoursFromTools?'tradeTools':'tradeProfile'} navigate={next=>{
+        const leave=()=>navigateTrade(next);
+        if(workingHoursLeaveGuard.current)workingHoursLeaveGuard.current(leave);else leave();
+      }} swipeActions={{back}} swipeEdgeOnly={false}>
+        <TradeWorkingHoursScreen key={session.user.id} leaveGuard={workingHoursLeaveGuard} goBack={back}/>
+      </TradeShell>;
+    }
     if (tradeScreen === 'tradeRoutes') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeRoutePlannerScreen goBack={returnToTradeTools}
         openDiary={() => navigateTrade('tradeDiary')}
         openMessages={() => navigateTrade('tradeMessages')} />
     </TradeShell>;
     if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
-      <TradeGridScreen goBack={returnToTradeTools}/></TradeShell>;
+      <TradeGridScreen initialDraft={smartGridDraft} onDraftOpened={()=>setSmartGridDraft(null)} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeNext') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <NextWorkflowScreen key={nextFeature} role="tradesperson" feature={nextFeature} goBack={returnToTradeTools}
         openVoiceDraft={draft=>{navigateTrade('tradeInvoices',true);setVoiceInvoiceDraft(draft);}}
@@ -1377,18 +1411,30 @@ function TradarrApp() {
 
   if (customerScreen === 'grid') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}>
     <CustomerGridScreen goBack={() => setCustomerScreen('discover')} openMessages={() => setCustomerScreen('messages')}/></CustomerShell>;
-  if (customerScreen === 'oneJob') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}>
-    <CustomerOneJobScreen goBack={() => setCustomerScreen('discover')} onFindTrade={(trade,task)=>{
-      setSelectedCategory(trade as TradeCategory);
-      setServiceIntent({trade:trade as TradeCategory,service:task,timing:'Next few days'});
-      setCustomerScreen('map');
-    }}/></CustomerShell>;
-  if (customerScreen === 'firstFix') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}>
-    <CustomerFirstFixScreen goBack={() => setCustomerScreen('discover')} onUseBrief={(trade,summary)=>{
-      setSelectedCategory(trade as TradeCategory);
-      setServiceIntent({trade:trade as TradeCategory,service:summary,timing:'Next few days'});
-      setCustomerScreen('map');
-    }}/></CustomerShell>;
+  if (customerScreen === 'oneJob') {
+    const guardedNavigate=(next:CustomerScreen)=>{
+      const leave=()=>setCustomerScreen(next);
+      if(oneJobLeaveGuard.current)oneJobLeaveGuard.current(leave);else leave();
+    };
+    return <CustomerShell current="discover" navigate={guardedNavigate} swipeActions={{back:()=>guardedNavigate('discover')}} swipeEdgeOnly={false}>
+      <CustomerOneJobScreen key={session.user.id} leaveGuard={oneJobLeaveGuard} goBack={()=>setCustomerScreen('discover')} onFindTrade={(trade,task)=>{
+        setSelectedCategory(trade as TradeCategory);
+        setServiceIntent({trade:trade as TradeCategory,service:task,timing:'Next few days'});
+        setCustomerScreen('map');
+      }}/></CustomerShell>;
+  }
+  if (customerScreen === 'firstFix') {
+    const guardedNavigate=(next:CustomerScreen)=>{
+      const leave=()=>setCustomerScreen(next);
+      if(firstFixLeaveGuard.current)firstFixLeaveGuard.current(leave);else leave();
+    };
+    return <CustomerShell current="discover" navigate={guardedNavigate} swipeActions={{back:()=>guardedNavigate('discover')}} swipeEdgeOnly={false}>
+      <CustomerFirstFixScreen key={session.user.id} leaveGuard={firstFixLeaveGuard} goBack={()=>setCustomerScreen('discover')} onUseBrief={(trade,summary)=>{
+        setSelectedCategory(trade as TradeCategory);
+        setServiceIntent({trade:trade as TradeCategory,service:summary,timing:'Next few days'});
+        setCustomerScreen('map');
+      }}/></CustomerShell>;
+  }
   if (customerScreen === 'priceLens') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}>
     <CustomerPriceLensScreen goBack={() => setCustomerScreen('discover')}
       openQuoteCentre={() => setCustomerScreen('customerQuotes')}/>

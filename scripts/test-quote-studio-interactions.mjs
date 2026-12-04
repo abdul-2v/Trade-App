@@ -49,7 +49,7 @@ function mount(builderDraft){
   useEffect(fn,deps){const n=i++,prev=state[n];if(!prev||deps.some((d,j)=>d!==prev[0][j]))effects.push(()=>{prev?.[1]?.();state[n]=[deps,fn()];});},
   useRef(initial){const n=i++;return state[n]??(state[n]={current:initial});},useMemo:fn=>fn(),
  };
- const modules={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-document-picker':{},'expo-file-system':{},'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase:client},'./theme':{theme:{colors:icons,font:icons}},'./lib/businessSuiteWorkflows.mjs':workflows,'./lib/confirmedWrite.mjs':confirmed,'./lib/requestDeadline.mjs':deadlines};
+ const modules={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-document-picker':{},'expo-file-system':{},'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase:client},'./theme':{theme:{colors:icons,font:icons}},'./lib/scheduling':{},'./lib/businessSuiteWorkflows.mjs':workflows,'./lib/confirmedWrite.mjs':confirmed,'./lib/requestDeadline.mjs':deadlines};
  if(builderDraft){
   const quoteClient={...client,from(table){if(table==='trade_suite_templates')return client.from(table);
    const chain={select(){return chain},eq(){return chain},order(){return chain},limit(){return chain},in(){return chain},
@@ -97,7 +97,11 @@ for(const [key,value] of [['Project title *','Fixture bathroom'],['What does the
 }
 builder.nodes().find(n=>n.type==='FormFlowSteps').props.onSelect(1);
 assert.deepEqual(builder.nodes().filter(n=>n.props.name==='Price per unit (£)').map(n=>n.props.value),['100.25','32.95']);
-builder.nodes().find(n=>n.props.onPress&&n.children.some(child=>child?.children?.includes('Edit scope')))?.props.onPress();
-// The form-step navigation above leaves an unsent, editable quote; no backend write was allowed by this fixture.
+builder.nodes().find(n=>n.type==='FormFlowFooter').props.onNext();
+overview().props.onPreview();
+const webview=builder.nodes().find(n=>n.type==='WebView');
+assert.equal(webview.props.javaScriptEnabled,false);
+for(const expected of ['Fixture bathroom','Fit sanitaryware','Tiling','Parking access','£133.20','£32.95'])assert.ok(webview.props.source.html.includes(expected),'preview contains '+expected);
+// Builder and rendered preview never created or sent a quote; only the template was saved.
 assert.equal(mutations,1);
-console.log('PASS Quote Workbench reopens actual native builder with full scope, amount and rounded price lines');
+console.log('PASS Quote Workbench reopens actual native builder and unsent HTML preview with full scope, amount and rounded price lines');

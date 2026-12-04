@@ -1,6 +1,6 @@
 import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
 import {ArrowLeft,CalendarDays,ChevronRight,Check,Clock3,MapPin,Plus,Pencil,Users,Trash2} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
@@ -9,13 +9,13 @@ import {theme} from './theme';
 import BookingReschedulePanel from './BookingReschedulePanel';
 import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
 import {DocumentPresetBar} from './SavedWorkLibrary';
-import {formatUKDateTime,ukSlotToISO,advanceISOByMinutes,ukDayOf} from './lib/scheduling';
+import {ukSlotToISO,advanceISOByMinutes,ukDayOf} from './lib/scheduling';
+import {confirmedWrite,createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
+import {confirmDiaryBooking,createDiaryAttempts,diaryWeek,shiftDiaryDay,appointmentsInDay,type DiaryDraft} from './lib/tradeDiary.mjs';
 
 const C=theme.colors;
 type Customer={id:string;name:string;address:string|null};
-type Appointment={id:string;tradesperson_id:string;customer_id:string|null;customer_name:string|null;title:string;address:string|null;notes:string|null;starts_at:string;ends_at:string;job_id:string|null;grid_request_id:string|null;status:'scheduled'|'completed'|'cancelled'};
-const day=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const clock=(d:Date)=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+type Appointment={id:string;tradesperson_id:string;customer_id:string|null;customer_name:string|null;title:string;address:string|null;notes:string|null;starts_at:string;ends_at:string;job_id:string|null;grid_request_id:string|null;updated_at:string;status:'scheduled'|'completed'|'cancelled'};
 function Field({label,value,change,multi,placeholder}:{label:string;value:string;change:(v:string)=>void;multi?:boolean;placeholder?:string}){
  return <View style={s.field}><Text style={s.label}>{label}</Text>
  <TextInput value={value} onChangeText={change} placeholder={placeholder} placeholderTextColor="#94A2A2"
@@ -26,9 +26,24 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  const [uid,setUid]=useState('');
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
+ const [loadError,setLoadError]=useState('');
+ const [customerError,setCustomerError]=useState(false);
+ const [reload,setReload]=useState(0);
+ const [hasLoaded,setHasLoaded]=useState(false);
+ const writes=useRef(createSingleFlight()).current;
+ const refreshRequests=useRef(createLatestRequest()).current;
+ const attemptedCreates=useRef(createDiaryAttempts()).current;
+ const editRow=useRef<Appointment|null>(null);
+ const diaryOwner=useRef('');
+ const originalSlot=useRef<{date:string;time:string;duration:number}|null>(null);
+ const initialDraft=useRef('');
+ const [privateBusy,setPrivateBusy]=useState(false);
  const [items,setItems]=useState<Appointment[]>([]);
  const [customers,setCustomers]=useState<Customer[]>([]);
- const [view,setView]=useState<'upcoming'|'past'>('upcoming');
+ const [view,setView]=useState<'upcoming'|'past'|'week'>('upcoming');
+ const [weekDay,setWeekDay]=useState(ukDayOf(new Date()));
+ const {width,fontScale}=useWindowDimensions();
+ const weekWrap=width<390||fontScale>1.15;
  const [editing,setEditing]=useState(false);
  const [bookingStep,setBookingStep]=useState(0);
  const bookingScrollRef=useRef<ScrollViewInstance>(null);
@@ -40,95 +55,201 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  const [name,setName]=useState('');
  const [address,setAddress]=useState('');
  const [notes,setNotes]=useState('');
- const [date,setDate]=useState(day(new Date()));
+ const [date,setDate]=useState(ukDayOf(new Date()));
  const [time,setTime]=useState('09:00');
  const [duration,setDuration]=useState(60);
- useEffect(()=>{let alive=true;(async()=>{
-  const {data:a}=await supabase.auth.getUser();const id=a.user?.id;
-  if(!id||!alive){if(alive)setLoading(false);return;}
-  setUid(id);
-  const [appointments,people]=await Promise.all([
-   supabase.from('trade_appointments').select('*').eq('tradesperson_id',id).order('starts_at',{ascending:true}).limit(400),
-   supabase.from('trade_customers').select('id,name,address').eq('tradesperson_id',id).order('name'),
+ const draftKey=(fields:unknown[])=>JSON.stringify(fields);
+ const currentDraft=()=>draftKey([customerId,title,name,address,notes,date,time,duration]);
+ const fetchAppointments=async(id:string)=>{
+  const now=new Date().toISOString();
+  const [upcoming,past]=await Promise.all([
+   supabase.from('trade_appointments').select('*').eq('tradesperson_id',id).eq('status','scheduled')
+    .gte('ends_at',now).order('starts_at').order('id').limit(400),
+   supabase.from('trade_appointments').select('*').eq('tradesperson_id',id)
+    .or('status.neq.scheduled,ends_at.lt.'+now).order('starts_at',{ascending:false}).order('id').limit(400),
   ]);
-  if(!alive)return;
-  if(appointments.error)Alert.alert('Could not load diary',appointments.error.message);
-  setItems((appointments.data||[]) as Appointment[]);
-  setCustomers((people.data||[]) as Customer[]);
-  setLoading(false);
- })().catch(e=>{if(alive){setLoading(false);Alert.alert('Diary error',String(e))}});
- return()=>{alive=false};},[]);
+  if(upcoming.error||past.error)throw upcoming.error||past.error;
+  return [...new Map([...(upcoming.data||[]),...(past.data||[])].map(row=>[row.id,row])).values()] as Appointment[];
+ };
+ useEffect(()=>{
+  const current=refreshRequests.start();
+  setLoading(true);setLoadError('');setCustomerError(false);
+  void (async()=>{
+   try{
+    const {data:a,error:authError}=await supabase.auth.getUser();
+    if(authError||!a.user){
+     if(current()){setUid('');setItems([]);setCustomers([]);setHasLoaded(false);diaryOwner.current='';}
+     throw Error('Sign in or reconnect to load your diary.');
+    }
+    const id=a.user.id;
+    if(!current())return;
+    if(diaryOwner.current!==id){setItems([]);setCustomers([]);setHasLoaded(false);diaryOwner.current=id;}
+    setUid(id);
+    const [appointments,people]=await Promise.allSettled([fetchAppointments(id),
+     supabase.from('trade_customers').select('id,name,address').eq('tradesperson_id',id).order('name'),
+    ]);
+    if(!current())return;
+    if(people.status==='fulfilled'&&!people.value.error)setCustomers((people.value.data||[]) as Customer[]);
+    else setCustomerError(true);
+    if(appointments.status==='rejected')throw Error('Could not load your appointments. Check your connection and try again.');
+    setItems(appointments.value);setHasLoaded(true);
+   }catch(e:any){if(current())setLoadError(e?.message||'Could not load your diary.');}
+   finally{if(current())setLoading(false);}
+  })();
+  return ()=>{refreshRequests.invalidate();};
+ },[reload,refreshRequests]);
  const refreshAppointments=async()=>{
   if(!uid)return;
-  const {data,error}=await supabase.from('trade_appointments').select('*')
-   .eq('tradesperson_id',uid).order('starts_at',{ascending:true}).limit(400);
-  if(!error)setItems((data||[]) as Appointment[]);
+  const current=refreshRequests.start();
+  try{
+   const data=await fetchAppointments(uid);
+   if(current()){setItems(data);setLoadError('');setHasLoaded(true);}
+  }catch{if(current())setLoadError('Could not refresh the diary. You may be seeing older bookings.');}
  };
- const startNew=()=>{setEditId(null);setCustomerId(null);setTitle('');setName('');setAddress('');setNotes('');setDate(ukDayOf(new Date()));setTime('09:00');setDuration(60);setBookingStep(0);setEditing(true)};
+ const startNew=(preferredDay?:string)=>{
+  if(writes.busy()||!uid||!hasLoaded)return;
+  const today=ukDayOf(new Date());
+  const chosenDay=preferredDay&&preferredDay>=today?preferredDay:today;
+  initialDraft.current=draftKey([null,'','','','',chosenDay,'09:00',60]);editRow.current=null;originalSlot.current=null;
+  setEditId(null);setCustomerId(null);setTitle('');setName('');setAddress('');setNotes('');setDate(chosenDay);
+  setTime('09:00');setDuration(60);setBookingStep(0);setPickCustomer(false);setEditing(true);
+ };
  // Use the same appointment composer and conflict checks as the Add button.
  useEffect(()=>{
-  if(!initialCreate||loading||!uid||handledCreate.current)return;
+  if(!initialCreate||loading||!uid||!hasLoaded||handledCreate.current)return;
   handledCreate.current=true;
   if(!editing)startNew();
   onCreateOpened?.();
- },[initialCreate,loading,uid,editing]);
- const startEdit=(v:Appointment)=>{const a=new Date(v.starts_at),b=new Date(v.ends_at);
+ },[initialCreate,loading,uid,hasLoaded,editing]);
+ const startEdit=(v:Appointment)=>{
+  if(writes.busy())return;
   if(v.job_id){Alert.alert('Confirmed booking','To change the time of an accepted Tradarr job, use Request a different time below. Both parties must agree.');return;}
   if(v.grid_request_id){Alert.alert('Grid booking','This slot is tied to an accepted Grid request. Its time cannot be edited here.');return;}
+  if(v.status!=='scheduled'){Alert.alert('Booking history','Completed and cancelled bookings cannot be changed.');return;}
+  const a=new Date(v.starts_at);
+  const localDate=ukDayOf(a);
+  const localTime=a.toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const mins=Math.max(15,Math.round((Date.parse(v.ends_at)-a.getTime())/60000));
+  initialDraft.current=draftKey([v.customer_id,v.title,v.customer_name||'',v.address||'',v.notes||'',localDate,localTime,mins]);
+  editRow.current=v;originalSlot.current={date:localDate,time:localTime,duration:mins};
   setEditId(v.id);setCustomerId(v.customer_id);setTitle(v.title);setName(v.customer_name||'');setAddress(v.address||'');setNotes(v.notes||'');
-  setDate(ukDayOf(a));setTime(a.toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
-  setDuration(Math.max(15,Math.round((b.getTime()-a.getTime())/60000)));setBookingStep(0);setEditing(true);
+  setDate(localDate);setTime(localTime);setDuration(mins);setBookingStep(0);setPickCustomer(false);setEditing(true);
  };
  const setCustomer=(v:Customer|null)=>{setCustomerId(v?.id||null);if(v){setName(v.name);setAddress(v.address||'')}setPickCustomer(false)};
- const persist=async(a:Date,b:Date)=>{setSaving(true);
-  const payload={tradesperson_id:uid,customer_id:customerId,customer_name:name.trim()||null,title:title.trim(),address:address.trim()||null,notes:notes.trim()||null,
-  starts_at:a.toISOString(),ends_at:b.toISOString(),updated_at:new Date().toISOString()};
-  const result=editId?
-  await supabase.from('trade_appointments').update(payload).eq('id',editId).eq('tradesperson_id',uid).select('*').single():
-  await supabase.from('trade_appointments').insert({...payload,status:'scheduled'}).select('*').single();
-  setSaving(false);
-  if(result.error||!result.data){Alert.alert('Could not save',result.error?.message||'Please try again');return;}
-  setItems(old=>[...old.filter(i=>i.id!==result.data.id),result.data as Appointment]);
-  setEditing(false);setView('upcoming');
- };
+ const remember=(row:Appointment)=>setItems(old=>[...old.filter(i=>i.id!==row.id),row]);
+ const noticeFor=(error:any)=>error?.code==='23P01'?'That time now overlaps an existing booking. Choose another time and try again.':
+  error?.code==='42501'?'Your account cannot change this booking.':error?.message||'Reconnect and try again.';
  const save=async()=>{
-  if(!uid||saving)return;
-  if(!title.trim()){Alert.alert('Enter a job title');return;}
-  const iso=ukSlotToISO(date,time);
-  const endIso=iso?advanceISOByMinutes(iso,duration):null;
-  if(!iso||!endIso||Date.parse(iso)<Date.now()-120000){
-   Alert.alert('Check the appointment','Enter a valid UK date and time. A new appointment must be in the future.');return;
+  if(!uid||writes.busy())return;
+  if(!title.trim()||title.trim().length>240){Alert.alert('Enter a job title','Use a title between 1 and 240 characters.');return;}
+  const snapshot=editRow.current;
+  const slot=originalSlot.current;
+  // Do not silently move the second occurrence of a UK DST fallback hour
+  // (or rounded seconds) when the user edits only the booking details.
+  const sameSlot=!!snapshot&&slot?.date===date&&slot.time===time&&slot.duration===duration;
+  const start=sameSlot?snapshot.starts_at:ukSlotToISO(date,time);
+  const end=sameSlot?snapshot.ends_at:start?advanceISOByMinutes(start,duration):null;
+  if(!start||!end){Alert.alert('Check the appointment','Enter a valid UK date, time and duration between 15 minutes and 12 hours.');return;}
+  const draft:DiaryDraft={tradesperson_id:uid,customer_id:customerId,customer_name:name.trim()||null,title:title.trim(),
+   address:address.trim()||null,notes:notes.trim()||null,starts_at:start,ends_at:end,status:'scheduled'};
+  const previous=snapshot?undefined:attemptedCreates.previous(draft);
+  // An ambiguous attempt may already be on the server or its time may have
+  // just started. Still reconcile it; these checks apply to new writes.
+  if(!previous){
+   if(Date.parse(start)<Date.now()-120000){Alert.alert('Check the appointment','Choose a future start time.');return;}
+   const overlap=items.find(v=>v.id!==snapshot?.id&&v.status==='scheduled'&&Date.parse(start)<Date.parse(v.ends_at)&&Date.parse(end)>Date.parse(v.starts_at));
+   if(overlap){Alert.alert('Time already booked','This overlaps '+overlap.title+'. Choose another appointment time.');return;}
   }
-  const a=new Date(iso),b=new Date(endIso);
-  const overlap=items.find(v=>v.id!==editId&&v.status==='scheduled'&&a.getTime()<Date.parse(v.ends_at)&&b.getTime()>Date.parse(v.starts_at));
-  if(overlap){Alert.alert('Time already booked','This overlaps '+overlap.title+'. Choose another appointment time.');return;}
-  await persist(a,b);
+  const finish=writes.start();if(!finish)return;
+  setSaving(true);refreshRequests.invalidate();
+  try{
+   const updated_at=new Date(Math.max(Date.now(),snapshot?(Date.parse(snapshot.updated_at)||0)+1:0)).toISOString();
+   const {attempt,checkFirst}=snapshot?{attempt:{...draft,id:snapshot.id},checkFirst:false}:attemptedCreates.prepare(draft);
+   const read=()=>supabase.from('trade_appointments').select('*').eq('id',attempt.id).eq('tradesperson_id',uid).maybeSingle();
+   const row=await confirmDiaryBooking<Appointment>({attempt,checkFirst,read,
+    write:()=>snapshot?supabase.from('trade_appointments').update({...draft,updated_at})
+     .eq('id',snapshot.id).eq('tradesperson_id',uid).eq('updated_at',snapshot.updated_at)
+     .eq('status','scheduled').is('job_id',null).is('grid_request_id',null).select('*').maybeSingle():
+     supabase.from('trade_appointments').insert({...attempt,updated_at}).select('*').single(),
+   });
+   if(!snapshot)attemptedCreates.forget(draft);
+   remember(row);setEditing(false);if(view==='week')setWeekDay(ukDayOf(new Date(row.starts_at)));else setView('upcoming');editRow.current=null;
+  }catch(e:any){
+   if(snapshot){
+    // Reload, but retain the user's unsaved draft until they choose to leave it.
+    void refreshAppointments();
+    Alert.alert('Could not confirm the update',noticeFor(e)+' If it changed elsewhere, reopen the latest booking.');
+   }else Alert.alert('Could not confirm the booking',e?.code?noticeFor(e):'Reconnect and tap Save again without changing the draft to check the same booking.');
+  }finally{finish();setSaving(false);}
  };
- const updateStatus=async(v:Appointment,status:Appointment['status'])=>{
-  const {data,error}=await supabase.from('trade_appointments').update({status,updated_at:new Date().toISOString()}).eq('id',v.id).eq('tradesperson_id',uid).select('*').single();
-  if(error||!data){Alert.alert('Unable to update',error?.message||'Try again');return;}
-  setItems(old=>old.map(x=>x.id===v.id?data as Appointment:x));
+ const mutatePrivate=async(v:Appointment,action:'completed'|'cancelled'|'delete')=>{
+  if(!uid||v.job_id||v.grid_request_id)return;
+  const finish=writes.start();if(!finish)return;
+  setPrivateBusy(true);refreshRequests.invalidate();
+  const scope=()=>supabase.from('trade_appointments');
+  const read=()=>scope().select('*').eq('id',v.id).eq('tradesperson_id',uid).maybeSingle();
+  try{
+   if(action==='delete'){
+    let error:unknown;
+    try{
+     const result=await scope().delete().eq('id',v.id).eq('tradesperson_id',uid)
+      .eq('updated_at',v.updated_at).is('job_id',null).is('grid_request_id',null).select('id').maybeSingle();
+     if(result.data?.id===v.id&&!result.error){setItems(old=>old.filter(x=>x.id!==v.id));return;}
+     error=result.error;
+    }catch(e){error=e;}
+    const latest=await read();
+    if(!latest.error&&!latest.data){setItems(old=>old.filter(x=>x.id!==v.id));return;}
+    throw error??latest.error??Error('The booking has changed. Reopen the latest version.');
+   }
+   const row=await confirmedWrite<Appointment>({
+    write:()=>scope().update({status:action,updated_at:new Date().toISOString()}).eq('id',v.id)
+     .eq('tradesperson_id',uid).eq('updated_at',v.updated_at).eq('status','scheduled')
+     .is('job_id',null).is('grid_request_id',null).select('*').maybeSingle(),
+    verify:read,
+    matches:row=>!!row&&row.tradesperson_id===uid&&row.id===v.id&&!row.job_id&&!row.grid_request_id&&row.status===action,
+   });
+   remember(row);
+  }catch(e:any){Alert.alert('Could not update your diary',noticeFor(e));void refreshAppointments();}
+  finally{finish();setPrivateBusy(false);}
  };
  const remove=(v:Appointment)=>Alert.alert('Delete booking?',v.title,[{text:'Cancel',style:'cancel'},
-  {text:'Delete',style:'destructive',onPress:async()=>{const {error}=await supabase.from('trade_appointments').delete().eq('id',v.id).eq('tradesperson_id',uid);
-   if(error)Alert.alert('Could not delete',error.message);else setItems(old=>old.filter(x=>x.id!==v.id));}}]);
+  {text:'Delete',style:'destructive',onPress:()=>void mutatePrivate(v,'delete')}]);
+ const cancelBooking=(v:Appointment)=>Alert.alert('Cancel private booking?',v.title,[{text:'Keep booking',style:'cancel'},
+  {text:'Cancel booking',style:'destructive',onPress:()=>void mutatePrivate(v,'cancelled')}]);
+ const leave=()=>{
+  if(writes.busy())return;
+  if(!editing){goBack();return;}
+  const close=()=>{setEditing(false);setPickCustomer(false);editRow.current=null;};
+  if(currentDraft()===initialDraft.current){close();return;}
+  Alert.alert('Discard unsaved booking changes?','Your existing diary bookings will not change.',[
+   {text:'Keep editing',style:'cancel'},{text:'Discard changes',style:'destructive',onPress:close},
+  ]);
+ };
  const now=Date.now();
- const visible=items.filter(v=>view==='upcoming'?
-  v.status==='scheduled'&&new Date(v.ends_at).getTime()>=now:
-  v.status!=='scheduled'||new Date(v.ends_at).getTime()<now
- ).sort((a,b)=>(view==='upcoming'?1:-1)*(new Date(a.starts_at).getTime()-new Date(b.starts_at).getTime()));
+ const today=ukDayOf(new Date(now));
+ const weekDays=view==='week'?diaryWeek(weekDay):[];
+ const onDay=(value:string)=>appointmentsInDay(items,ukSlotToISO(value,'00:00')!,ukSlotToISO(shiftDiaryDay(value,1),'00:00')!);
+ const visible=(view==='week'?onDay(weekDay):items.filter(v=>view==='upcoming'?
+  v.status==='scheduled'&&Date.parse(v.ends_at)>=now:
+  v.status!=='scheduled'||Date.parse(v.ends_at)<now
+ )).sort((a,b)=>(view==='past'?-1:1)*(Date.parse(a.starts_at)-Date.parse(b.starts_at)));
+ const dayLabel=(value:string,full=false)=>new Intl.DateTimeFormat('en-GB',{
+  timeZone:'Europe/London',weekday:full?'long':'short',day:'numeric',month:full?'long':undefined,
+ }).format(new Date(value+'T12:00:00Z'));
  const nextBookingSection=()=>{if(bookingStep===0&&!title.trim()){Alert.alert('Add an appointment title','Describe the work before continuing.');return;}if(bookingStep<2)setBookingStep(v=>v+1);};
- useSwipeActions(saving?{}:{
-  back:()=>{if(!editing){goBack();return;}if(bookingStep>0){setBookingStep(v=>v-1);return;}Alert.alert('Leave booking?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>setEditing(false)}]);},
-  forward:editing&&bookingStep<2?nextBookingSection:undefined
+ useSwipeActions(saving||privateBusy?{}:{
+  back:()=>{if(bookingStep>0&&editing&&!writes.busy()){setBookingStep(v=>v-1);return;}leave();},
+  forward:editing&&bookingStep<2?nextBookingSection:undefined,
  },20);
  return <View style={s.root}>
  <View style={s.header}>
- <MotionPressable style={s.back} onPress={editing?()=>setEditing(false):goBack}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
+ <MotionPressable style={s.back} onPress={leave} accessibilityRole="button" accessibilityLabel="Back" disabled={saving||privateBusy}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
  <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text><Text style={s.title}>{editing?(editId?'Edit booking':'New booking'):'Job diary'}</Text></View>
- {!editing?<MotionPressable onPress={startNew} style={s.new}><Plus size={20} color="#FFFFFF"/><Text style={s.newText}>Add</Text></MotionPressable>:null}
+ {!editing&&hasLoaded&&!!uid?<MotionPressable disabled={privateBusy} onPress={()=>startNew(view==='week'?weekDay:undefined)} style={s.new}><Plus size={20} color="#FFFFFF"/><Text style={s.newText}>Add</Text></MotionPressable>:null}
  </View>
  {loading?<ActivityIndicator style={{marginTop:50}} size="large" color={C.teal}/>:
+ !hasLoaded||!uid?<View style={s.page}><Text accessibilityRole="alert" style={s.explain}>{loadError||'Sign in to see your diary.'}</Text>
+ <MotionPressable accessibilityRole="button" style={s.primary} onPress={()=>setReload(n=>n+1)}><Text style={s.primaryText}>Retry diary</Text></MotionPressable></View>:
  editing?<View style={{flex:1}}><ScrollView ref={bookingScrollRef} automaticallyAdjustKeyboardInsets contentContainerStyle={[s.page,{paddingBottom:110}]} keyboardShouldPersistTaps="handled">
  <DocumentPresetBar ownerId={uid} scope="document" documentKind="appointment"
   snapshot={{title,notes,duration,address}}
@@ -136,11 +257,11 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
    if(!payload||typeof payload!=='object')return;
    setTitle(String(payload.title||''));setNotes(String(payload.notes||''));
    setAddress(String(payload.address||''));
-   setDuration(Math.max(15,Math.min(1440,Number(payload.duration)||60)));
+   setDuration(Math.max(15,Math.min(720,Math.round(Number(payload.duration)||60))));
    setBookingStep(0);
    // Customer and appointment time deliberately remain unchanged: never silently rebook a previous customer.
   }}/>
- <FormFlowSteps labels={['Job details','Time','Review']} active={bookingStep} onSelect={setBookingStep}
+ <FormFlowSteps labels={['Job details','Time','Review']} active={bookingStep} onSelect={step=>{if(!writes.busy())setBookingStep(step);}}
  subtitle={['Who and where is the appointment for?','Choose when the work takes place.','Check everything before adding it to the diary.'][bookingStep]}/>
  {bookingStep===0&&<View style={s.card}>
  <Field label="Work / appointment title *" value={title} change={setTitle} placeholder="e.g. Replace radiator valves"/>
@@ -149,7 +270,8 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
   The customer must agree before the booking enters your diary.
  </Text>
  <Text style={s.label}>Customer (optional)</Text>
- <MotionPressable style={s.customerPick} onPress={()=>setPickCustomer(x=>!x)}>
+ {customerError&&<Text accessibilityRole="alert" style={s.explain}>Saved customers could not load. You can type a customer name instead.</Text>}
+ <MotionPressable style={s.customerPick} onPress={()=>setPickCustomer(x=>!x)} disabled={customerError}>
  <Users size={18} color={C.teal}/><Text style={{flex:1,color:C.teal,fontSize:13,fontWeight:'800'}}>{customerId?customers.find(x=>x.id===customerId)?.name:'Choose saved customer'}</Text><ChevronRight size={18} color={C.teal}/>
  </MotionPressable>
  {pickCustomer?<View style={s.pickList}>
@@ -179,20 +301,42 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  </View>}
  </ScrollView>
  <FormFlowFooter active={bookingStep} total={3}
- onPrevious={()=>setBookingStep(v=>Math.max(0,v-1))}
+ onPrevious={()=>{if(!writes.busy())setBookingStep(v=>Math.max(0,v-1));}}
  onNext={()=>{
+   if(writes.busy())return;
    if(bookingStep===0&&!title.trim()){Alert.alert('Add an appointment title','Describe the work before continuing.');return;}
    if(bookingStep<2)setBookingStep(v=>v+1);else void save();
  }}
  nextDisabled={saving} primaryLabel={bookingStep===2?(saving?'Saving…':'Save appointment'):'Continue'}/>
  </View>:
  <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page}>
+ {loadError&&<View><Text accessibilityRole="alert" style={s.explain}>{loadError}</Text>
+ <MotionPressable accessibilityRole="button" disabled={privateBusy} onPress={()=>setReload(n=>n+1)} style={s.primary}><Text style={s.primaryText}>Retry diary</Text></MotionPressable></View>}
  <Text style={s.explain}>Appointments from accepted Tradarr jobs and Grid slots appear alongside your private diary. Confirmed times cannot overlap.</Text>
  <View style={s.summary}><CalendarDays size={26} color={C.teal}/>
  <View style={{flex:1}}><Text style={s.summaryBig}>{items.filter(x=>x.status==='scheduled'&&new Date(x.ends_at).getTime()>=now).length} upcoming</Text>
  <Text style={s.summarySub}>Scheduled appointments</Text></View></View>
- <View style={s.tabs}>{(['upcoming','past'] as const).map(x=><MotionPressable key={x} onPress={()=>setView(x)} style={[s.tab,view===x&&s.tabOn]}>
- <Text style={[s.tabText,view===x&&s.tabTextOn]}>{x==='upcoming'?'Upcoming':'Past & completed'}</Text></MotionPressable>)}</View>
+ <View style={[s.tabs,weekWrap&&{flexWrap:'wrap'}]}>{(['upcoming','week','past'] as const).map(x=><MotionPressable key={x} onPress={()=>setView(x)} style={[s.tab,weekWrap&&{minWidth:92},view===x&&s.tabOn]}
+  accessibilityRole="button" accessibilityState={{selected:view===x}}>
+ <Text style={[s.tabText,view===x&&s.tabTextOn]}>{x==='upcoming'?'Upcoming':x==='week'?'Week':'Past & completed'}</Text></MotionPressable>)}</View>
+ {view==='week'&&<View style={s.card}>
+  <View style={s.weekNav}>
+   <MotionPressable accessibilityRole="button" accessibilityLabel="Previous week" style={s.smallBtn} onPress={()=>setWeekDay(shiftDiaryDay(weekDay,-7))}><Text style={s.smallText}>Previous</Text></MotionPressable>
+   <MotionPressable accessibilityRole="button" style={s.smallBtn} onPress={()=>setWeekDay(today)}><Text style={s.smallText}>Today</Text></MotionPressable>
+   <MotionPressable accessibilityRole="button" accessibilityLabel="Next week" style={s.smallBtn} onPress={()=>setWeekDay(shiftDiaryDay(weekDay,7))}><Text style={s.smallText}>Next</Text></MotionPressable>
+  </View>
+  <Text style={s.date}>Week of {dayLabel(weekDays[0],true)}</Text>
+  <View style={s.weekDays}>{weekDays.map(d=>{
+   const count=onDay(d).length;
+   return <MotionPressable key={d} accessibilityRole="button" accessibilityLabel={dayLabel(d,true)+', '+count+' appointments'}
+    accessibilityState={{selected:d===weekDay}} onPress={()=>setWeekDay(d)}
+    style={[s.weekDay,weekWrap&&{minWidth:50},d===weekDay&&s.tabOn]}>
+    <Text style={[s.tabText,d===weekDay&&s.tabTextOn]}>{dayLabel(d)}</Text>
+    <Text style={s.summarySub}>{count}</Text>
+   </MotionPressable>;
+  })}</View>
+  <Text style={s.emptyTitle}>{dayLabel(weekDay,true)}</Text>
+ </View>}
  {visible.length?visible.map(x=><View key={x.id} style={s.card}>
  <View style={s.entryHead}><View style={{flex:1}}><Text style={s.date}>{new Date(x.starts_at).toLocaleDateString('en-GB',{timeZone:'Europe/London',weekday:'short',day:'numeric',month:'short'})}</Text>
  <Text style={s.entryTitle}>{x.title}</Text></View>
@@ -200,20 +344,21 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  <View style={s.info}><Clock3 size={15} color={C.muted}/><Text style={s.sub}>{Math.round((new Date(x.ends_at).getTime()-new Date(x.starts_at).getTime())/60000)} mins · {x.status}</Text></View>
  {x.customer_name?<View style={s.info}><Users size={15} color={C.muted}/><Text style={s.sub}>{x.customer_name}</Text></View>:null}
  {x.address?<View style={s.info}><MapPin size={15} color={C.muted}/><Text style={s.sub}>{x.address}</Text></View>:null}
+ {view==='week'&&ukDayOf(new Date(x.starts_at))!==weekDay?<Text style={s.note}>Continued from a previous day</Text>:null}
  {x.notes?<Text style={s.note}>{x.notes}</Text>:null}
  {x.job_id&&x.status==='scheduled'?<BookingReschedulePanel jobId={x.job_id}
    currentStart={x.starts_at} currentEnd={x.ends_at} onUpdated={()=>{void refreshAppointments()}}/>:null}
  {x.grid_request_id?<Text style={s.note}>Grid booking · exact time reserved</Text>:null}
  <View style={s.actions}>
- {!x.job_id&&!x.grid_request_id?<MotionPressable onPress={()=>startEdit(x)} style={s.smallBtn}>
+ {!x.job_id&&!x.grid_request_id&&x.status==='scheduled'?<MotionPressable disabled={privateBusy} onPress={()=>startEdit(x)} style={s.smallBtn}>
   <Pencil size={16} color={C.teal}/><Text style={s.smallText}>Edit</Text></MotionPressable>:null}
- {!x.job_id&&!x.grid_request_id&&x.status==='scheduled'?<><MotionPressable onPress={()=>updateStatus(x,'completed')} style={s.smallBtn}><Check size={16} color={C.teal}/><Text style={s.smallText}>Complete</Text></MotionPressable>
- <MotionPressable onPress={()=>updateStatus(x,'cancelled')} style={s.smallBtn}><Text style={s.smallText}>Cancel</Text></MotionPressable></>:null}
+ {!x.job_id&&!x.grid_request_id&&x.status==='scheduled'?<><MotionPressable disabled={privateBusy} onPress={()=>void mutatePrivate(x,'completed')} style={s.smallBtn}><Check size={16} color={C.teal}/><Text style={s.smallText}>Complete</Text></MotionPressable>
+ <MotionPressable disabled={privateBusy} onPress={()=>cancelBooking(x)} style={s.smallBtn}><Text style={s.smallText}>Cancel</Text></MotionPressable></>:null}
  {!x.job_id&&!x.grid_request_id?<MotionPressable style={{marginLeft:'auto',padding:9}}
- onPress={()=>remove(x)}><Trash2 size={17} color={C.coralDark}/></MotionPressable>:null}</View>
- </View>):<View style={s.empty}><CalendarDays size={35} color={C.teal}/><Text style={s.emptyTitle}>{view==='upcoming'?'No upcoming bookings':'No past appointments'}</Text>
- <Text style={s.explain}>{view==='upcoming'?'Add a private job or appointment to organise your day.':'Completed or past bookings appear here.'}</Text>
- {view==='upcoming'?<MotionPressable onPress={startNew} style={s.primary}><Plus size={19} color="#FFFFFF"/><Text style={s.primaryText}>Add booking</Text></MotionPressable>:null}</View>}
+ accessibilityRole="button" accessibilityLabel={'Delete '+x.title} disabled={privateBusy} onPress={()=>remove(x)}><Trash2 size={17} color={C.coralDark}/></MotionPressable>:null}</View>
+ </View>):<View style={s.empty}><CalendarDays size={35} color={C.teal}/><Text style={s.emptyTitle}>{view==='upcoming'?'No upcoming bookings':view==='week'?'No appointments on this day':'No past appointments'}</Text>
+ <Text style={s.explain}>{view==='past'?'Completed or past bookings appear here.':'Add a private job or appointment to organise your day.'}</Text>
+ {(view==='upcoming'||(view==='week'&&weekDay>=today))?<MotionPressable onPress={()=>startNew(view==='week'?weekDay:undefined)} style={s.primary}><Plus size={19} color="#FFFFFF"/><Text style={s.primaryText}>Add booking</Text></MotionPressable>:null}</View>}
  </ScrollView>}
  </View>;
 }
@@ -240,7 +385,9 @@ const s=StyleSheet.create({
  summaryBig:{fontSize:19,fontWeight:'800',color:C.ink},summarySub:{fontSize:12,color:C.muted,marginTop:5},
  tabs:{flexDirection:'row',gap:5,padding:4,backgroundColor:'#E7EFED',borderRadius:18,marginVertical:18},
  tab:{flex:1,minHeight:46,borderRadius:15,alignItems:'center',justifyContent:'center'},tabOn:{backgroundColor:'#FFFFFF'},
- tabText:{color:C.muted,fontWeight:'700',fontSize:13},tabTextOn:{color:C.ink,fontWeight:'800'},
+ weekNav:{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:12},weekDays:{flexDirection:'row',flexWrap:'wrap',gap:5,marginVertical:12},
+ weekDay:{flex:1,minWidth:0,minHeight:48,borderRadius:12,backgroundColor:'#E7EFED',paddingHorizontal:3,paddingVertical:5,alignItems:'center',justifyContent:'center'},
+ tabText:{color:C.muted,fontWeight:'700',fontSize:13,textAlign:'center'},tabTextOn:{color:C.ink,fontWeight:'800'},
  entryHead:{flexDirection:'row',alignItems:'center'},date:{fontSize:12,fontWeight:'800',color:C.teal},
  entryTitle:{fontSize:17,fontWeight:'800',color:C.ink,marginTop:6},time:{fontSize:13,fontWeight:'800',color:C.teal,backgroundColor:C.tealTint,padding:9,borderRadius:12,overflow:'hidden'},
  info:{flexDirection:'row',gap:8,alignItems:'center',marginTop:10},sub:{flex:1,fontSize:12,color:C.muted},

@@ -8,7 +8,7 @@ import {
 import {FadeSlideIn,MotionPressable} from './Motion';
 import {usePhoneViewport} from './PhoneLayout';
 import {overflowCanScroll} from './lib/phoneLayout.mjs';
-import {allTools,playbooks,quickTools,searchTradeTools,toolById,toolGroups,type Tool,type ToolDestination} from './lib/tradeToolsCatalog';
+import {allTools,playbooks,quickTools,searchDocumentTemplates,searchTradeTools,toolById,toolGroups,type Tool,type ToolDestination} from './lib/tradeToolsCatalog';
 import {theme} from './theme';
 
 const C=theme.colors;
@@ -39,7 +39,7 @@ export default function TradeToolsHub({view,onChange,onOpen}:{
  const group=toolGroups.find(g=>g.id===view.group);
  const playbook=playbooks.find(p=>p.id===view.playbook);
  const query=view.query??'';
- const hits=useMemo(()=>searchTradeTools(query),[query]);
+ const hits=useMemo(()=>[...searchDocumentTemplates(query),...searchTradeTools(query)],[query]);
  const heightForPage=viewport>0?viewport:Math.max(0,height-78);
  const pageSize=Math.max(2,Math.min(7,Math.floor((heightForPage-206)/(fontScale>1.2?92:72))));
  const pageCount=Math.max(1,Math.ceil((group?.tools.length??0)/pageSize));

@@ -67,3 +67,62 @@ const repeated=findDiaryOpenings({now:new Date('2027-10-31T01:00:00Z'),horizon:1
  workingHours:[{weekday:0,enabled:true,start_local:'00:30',end_local:'04:00'}],appointments:[],gridSlots:[]},schedule.exports.ukSlotToISO);
 assert.equal(repeated[0].time,'02:00','Skip ambiguous second-hour starts that would shift in Grid');
 console.log('PASS Smart Diary excludes existing work, travel buffers, published slots and closed days across UK clock changes');
+
+const {peekToolReceipt,vaultFileFingerprint}=await import('../lib/businessSuiteWorkflows.mjs');
+assert.equal(vaultFileFingerprint(Uint8Array.from([37,80,68,70,45,49])),vaultFileFingerprint(Uint8Array.from([37,80,68,70,45,49])));
+assert.notEqual(vaultFileFingerprint(Uint8Array.from([37,80,68,70,45,49])),vaultFileFingerprint(Uint8Array.from([37,80,68,70,45,50])));
+const vaultPayload={label:'Private receipt',fileFingerprint:'binary-1',expiry_date:null};
+assert.equal(peekToolReceipt(storage,'owner-1','vault',vaultPayload),null);
+assert.equal(startToolReceipt(storage,'owner-1','vault',vaultPayload,()=> 'vault-id'),'vault-id');
+assert.equal(peekToolReceipt(storage,'owner-1','vault',vaultPayload),'vault-id');
+assert.equal(peekToolReceipt(storage,'owner-2','vault',vaultPayload),null);
+const source=readFileSync(new URL('../TradeBusinessSuiteScreen.tsx',import.meta.url),'utf8');
+const vault=source.slice(source.indexOf(' const submitDocument='),source.indexOf(' const deleteDocument='));
+assert.ok(vault.indexOf('civilUKDay(documentExpiry)')<vault.indexOf('bucket.upload'));
+assert.match(vault,/bucket\.exists\(path\)/);
+assert.match(vault,/\.eq\('id',id\)\.eq\('tradesperson_id',uid\)/);
+assert.doesNotMatch(vault,/\.remove\(/,'An uncertain store must never delete the binary');
+console.log('PASS Vault strict date preflight, distinct file identity, owner-only durable receipts and loss-safe storage wiring');
+const grid=readFileSync(new URL('../TradeGridScreen.tsx',import.meta.url),'utf8');
+assert.match(grid,/setDate\(initialDraft\.date\);setTime\(initialDraft\.time\)/);
+assert.match(grid,/setReviewingDiary\(true\);setCreating\(true\);onDraftOpened\?\.\(\)/);
+assert.match(grid,/const start=ukSlotToISO\(date\.trim\(\),time\.trim\(\)\)/);
+assert.match(grid,/\.lt\('starts_at',end\)\.gt\('ends_at',start\)/);
+assert.match(grid,/confirmedWrite<Slot>/);
+assert.match(grid,/\.eq\('id',id\)\.eq\('tradesperson_id',uid\)/);
+assert.match(grid,/Nothing has been published/);
+console.log('PASS editable Grid review, UK-local parsing, schedule recheck and exact publication reconciliation wiring');
+
+const {invoiceCollections,quotePerformance}=await import('../lib/businessSuiteWorkflows.mjs');
+const collect=invoiceCollections([
+ {id:'partial',status:'sent',total:'100.00',due_date:'2027-06-29'},
+ {id:'due-soon',status:'sent',total:50,due_date:'2027-07-04'},
+ {id:'later',status:'sent',total:20,due_date:null},
+ {id:'legacy-paid',status:'paid',total:100},
+ {id:'draft',status:'draft',total:300},
+ {id:'void',status:'void',total:1000},
+],[
+ {id:'p1',invoice_id:'partial',amount:'29.93'},
+ {id:'p1',invoice_id:'partial',amount:'29.93'},
+ {id:'p2',invoice_id:'partial',amount:'10.07'},
+ {id:'p3',invoice_id:'draft',amount:1000},
+ {id:'unknown',invoice_id:'other owner invoice',amount:9999}
+],'2027-07-01');
+assert.equal(collect.outstandingPence,13000);
+assert.equal(collect.overduePence,6000);
+assert.equal(collect.recordedPence,4000);
+assert.equal(collect.paidStatusGapPence,10000);
+assert.equal(collect.overdue[0].id,'partial');
+assert.equal(collect.soon[0].id,'due-soon');
+assert.equal(collect.later[0].id,'later');
+assert.equal(collect.received.length,2);
+const quotes=quotePerformance([
+ {status:'accepted',created_at:'2027-06-30T23:30:00Z'},
+ {status:'declined',created_at:'2027-07-01T11:00:00Z'},
+ {status:'sent',created_at:'2027-07-01T11:00:00Z'},
+ {status:'draft',created_at:'2027-07-01T11:00:00Z'},
+ {status:'converted',created_at:'2027-06-29T11:00:00Z'},
+],'2027-07-01');
+assert.deepEqual(quotes,{won:1,declined:1,awaiting:1,issued:3,draft:1,winRate:50});
+assert.equal(quotePerformance([{status:'sent',created_at:'2027-07-01T11:00:00Z'}],'2027-07-01').winRate,null);
+console.log('PASS exact payment ledger balances, duplicate/unrelated entry exclusion, legacy status separation, and honest UK-period quote decisions');

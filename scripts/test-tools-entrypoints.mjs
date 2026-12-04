@@ -86,7 +86,7 @@ const knownTraderDestinations=[
  ['tradeMaterials','assistant','supply','memory'],
  ['tradeCustomers','repeatEngine','followUps','bookingProfile','tradeCollective','tradeCrew','crewOps','tradePro']
 ];
-const destinationId=v=>v.route??v.suite??v.next;
+const destinationId=v=>v.route??v.suite??v.next??v.document;
 const customer={
  'Plan & price work':['oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
  'Booking & opportunities':['grid','rescue','collective','timeline'],
@@ -157,7 +157,13 @@ for(const profile of profiles){
  search.props.onChangeText('RAMS');
  const beforeSubmit=hits.length;
  descendants(trade()).find(n=>n.props.accessibilityLabel==='Search tools').props.onSubmitEditing();
- assert.equal(destinationId(hits[beforeSubmit]),'tradeDocuments','single search hit opens directly');
+ assert.equal(hits.length,beforeSubmit,'ambiguous RAMS must not choose one template automatically');
+ for(const [label,kind] of [['Risk assessment','risk-assessment'],['Method statement','method-statement']]){
+  control(trade(),'Open '+label).props.onPress();assert.equal(destinationId(hits.at(-1)),kind);
+ }
+ search.props.onChangeText('Tradarr Pro');
+ descendants(trade()).find(n=>n.props.accessibilityLabel==='Search tools').props.onSubmitEditing();
+ assert.equal(destinationId(hits.at(-1)),'tradePro','single search result opens directly');
  control(trade(),'Back to all tools').props.onPress();
  control(trade(),'Open job playbooks').props.onPress();
  for(const [playbook,steps] of [
@@ -193,12 +199,19 @@ const listener=source.indexOf('  // Listener only in native builds.',routeStart)
 const proStart=source.indexOf("    if (tradeScreen === 'tradePro') {");
 const proEnd=source.indexOf("    if (tradeScreen === 'tradeSupport')",proStart);
 assert.ok(routeStart>=0&&listener>routeStart&&proStart>=0&&proEnd>proStart,'Both App routing branches are present');
+const hoursStart=source.indexOf("    if (tradeScreen === 'tradeHours') {");
+const hoursEnd=source.indexOf("    if (tradeScreen === 'tradeRoutes')",hoursStart);
+assert.ok(hoursStart>=0&&hoursEnd>hoursStart);
+let hoursFromTools=false;const hoursGuard={current:null};
+let documentKind=null;
 let fromTools=false,screen='',hub={section:'search',query:'premium'};
 const dispatch=compile(source.slice(routeStart,listener)+'\n'+
  'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;'+
- 'exports.renderPro=(tradeScreen,proFromTools)=>{'+source.slice(proStart,proEnd)+'};',{},[
+ 'exports.renderPro=(tradeScreen,proFromTools)=>{'+source.slice(proStart,proEnd)+'};'+
+ 'exports.renderHours=(tradeScreen,hoursFromTools)=>{'+source.slice(hoursStart,hoursEnd)+'};',{},[
  ['overviewHub',{section:'overview'}],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
- ['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',()=>{}],
+ ['setHoursFromTools',x=>hoursFromTools=x],['setToolDocument',kind=>documentKind=kind],['session',{user:{id:'fixture'}}],
+ ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',()=>{}],
  ['setInvoicePreviewId',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
  ['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
  ['React',{createElement:(type,props,...children)=>({type,props,children})}],
@@ -218,3 +231,30 @@ assert.equal(screen,'tradeProfile');
 dispatch.navigateTrade('tradeTools');
 assert.deepEqual(hub,{section:'overview'},'explicit tab selection resets the hub');
 console.log('PASS actual App Pro route/screen and Back actions respect Tools vs Profile entry');
+
+hub={section:'search',query:'hours'};
+dispatch.openTradeTool({route:'tradeHours'});
+assert.equal(screen,'tradeHours');assert.equal(hoursFromTools,true);
+const hoursTools=dispatch.renderHours(screen,hoursFromTools);
+assert.equal(hoursTools.props.current,'tradeTools');
+hoursTools.children[0].props.goBack();assert.equal(screen,'tradeTools');
+assert.deepEqual(hub,{section:'search',query:'hours'});
+dispatch.navigateTrade('tradeHours');
+assert.equal(hoursFromTools,false);
+const hoursProfile=dispatch.renderHours(screen,hoursFromTools);
+assert.equal(hoursProfile.props.current,'tradeProfile');
+let leaveHours=null;hoursGuard.current=leave=>{leaveHours=leave;};
+hoursProfile.props.navigate('tradeJobs');assert.equal(screen,'tradeHours','global tab choice goes through the registered leave guard');
+assert.equal(typeof leaveHours,'function');
+leaveHours();assert.equal(screen,'tradeJobs');
+dispatch.navigateTrade('tradeHours');
+dispatch.renderHours(screen,hoursFromTools).children[0].props.goBack();assert.equal(screen,'tradeProfile');
+console.log('PASS native Working Hours preserves Tools vs Profile origin and honours the registered global tab leave guard');
+
+dispatch.openTradeTool({document:'risk-assessment'});
+assert.equal(screen,'tradeDocuments');
+assert.equal(documentKind,'risk-assessment');
+dispatch.openTradeTool({route:'tradeDocuments'});
+assert.equal(screen,'tradeDocuments');
+assert.equal(documentKind,undefined,'generic open must not inherit prior document kind');
+console.log('PASS native paperwork search opens each exact template without making generic Tools entry sticky');

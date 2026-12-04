@@ -1,14 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, ChevronRight, Plus, Search, Users, FileText, Receipt, CalendarDays, Pencil, Trash2 } from 'lucide-react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ArrowLeft, ChevronRight, Plus, Search, Users, FileText, Receipt, CalendarDays, Pencil, Trash2, Phone, Mail, Lock } from 'lucide-react-native';
 import { MotionPressable } from './Motion';
 import { supabase } from './lib/supabase';
 import { theme } from './theme';
+import { confirmedWrite, createSingleFlight, makeClientWriteId } from './lib/confirmedWrite.mjs';
+import { withRequestDeadline } from './lib/requestDeadline.mjs';
+import { useSwipeActions } from './SwipeNavigation';
 
 type Customer = {
   id: string; tradesperson_id: string; name: string; phone: string | null; email: string | null;
   address: string | null; notes: string | null; created_at: string; updated_at: string;
 };
+type HistoryKind='quotes'|'invoices'|'diary';
+type History={customer:string;quotes:Doc[];invoices:Doc[];diary:Doc[];errors:HistoryKind[]};
+type ContactDraft={name:string;phone:string|null;email:string|null;address:string|null;notes:string|null};
+const kindTitles={quotes:'Quotes',invoices:'Invoices',diary:'Diary'};
+const kindIcons={quotes:FileText,invoices:Receipt,diary:CalendarDays};
+const errorText=(e:unknown)=>e&&typeof e==='object'&&'message' in e?String(e.message):'Check your connection and try again.';
+const sameContact=(row:Customer|null,id:string,owner:string,draft:ContactDraft)=>Boolean(row&&row.id===id&&row.tradesperson_id===owner&&row.name===draft.name&&row.phone===draft.phone&&row.email===draft.email&&row.address===draft.address&&row.notes===draft.notes);
+const recentDate=(stamp?:string)=>stamp&&Number.isFinite(Date.parse(stamp))?new Date(stamp).toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',year:'numeric'}):'';
 type Doc = { id: string; customer_id: string | null; title?: string; customer_name?: string; total?: number; quote_no?: number; invoice_no?: number; status: string; created_at?: string; starts_at?: string };
 const C = theme.colors;
 
@@ -19,21 +30,20 @@ function Field({ label, value, change, placeholder, multiline }: {
     <Text style={s.fieldLabel}>{label}</Text>
     <TextInput value={value} onChangeText={change} style={[s.input, multiline && { minHeight: 92 }]}
       multiline={multiline} textAlignVertical={multiline ? 'top' : 'center'}
-      placeholder={placeholder} placeholderTextColor="#92A0A3" autoCapitalize="sentences" />
+      placeholder={placeholder} placeholderTextColor="#687B7E" accessibilityLabel={label} autoCapitalize={label.startsWith('Email')?'none':'sentences'} keyboardType={label.startsWith('Email')?'email-address':label.startsWith('Phone')?'phone-pad':'default'} />
   </View>;
 }
 
-export default function TradeCustomersScreen({ goBack }: { goBack: () => void }) {
+export default function TradeCustomersScreen({goBack,onOpenHistory,leaveGuard,initialCustomerId}:{goBack:()=>void;onOpenHistory?:(kind:HistoryKind,id:string,customerId:string)=>void;leaveGuard?:React.RefObject<((leave:()=>void)=>void)|null>;initialCustomerId?:string|null}){
   const [userId, setUserId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError,setLoadError]=useState('');
-  const [historyError,setHistoryError]=useState('');
+  const [history,setHistory]=useState<History|null>(null);
+  const [historyKind,setHistoryKind]=useState<HistoryKind>('quotes');
+  const [historyRetry,setHistoryRetry]=useState(0);
   const [loadKey,setLoadKey]=useState(0);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [quotes, setQuotes] = useState<Doc[]>([]);
-  const [invoices, setInvoices] = useState<Doc[]>([]);
-  const [appointments, setAppointments] = useState<Doc[]>([]);
   const [search, setSearch] = useState('');
   const [screen, setScreen] = useState<'list' | 'edit' | 'detail'>('list');
   const [showContactExtras,setShowContactExtras]=useState(false);
@@ -43,49 +53,77 @@ export default function TradeCustomersScreen({ goBack }: { goBack: () => void })
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const alive=useRef(false);
+  const flight=useRef(createSingleFlight()).current;
+  const createAttempt=useRef<{id:string;key:string}|null>(null);
+  const initialDraft=useRef('');
+  const currentDraft=JSON.stringify([name,phone,email,address,notes]);
   const selected = customers.find(c => c.id === selectedId) || null;
   const visible = useMemo(() => customers.filter(c =>
     (c.name + ' ' + (c.phone || '') + ' ' + (c.email || '') + ' ' + (c.address || '')).toLowerCase().includes(search.trim().toLowerCase())
   ), [customers, search]);
 
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      const uid = auth.user?.id;
-      if (!uid || !alive) { if (alive){setLoadError('Sign in to see your customer book.');setLoading(false);} return; }
-      setUserId(uid);
-      const [c, q, i, a] = await Promise.all([
-        supabase.from('trade_customers').select('*').eq('tradesperson_id', uid).order('name'),
-        supabase.from('trade_quotes').select('id,customer_id,title,total,quote_no,status,created_at').eq('tradesperson_id', uid).order('created_at', { ascending: false }).limit(250),
-        supabase.from('trade_invoices').select('id,customer_id,customer_name,total,invoice_no,status,created_at').eq('tradesperson_id', uid).order('created_at', { ascending: false }).limit(250),
-        supabase.from('trade_appointments').select('id,customer_id,title,status,starts_at').eq('tradesperson_id', uid).order('starts_at', { ascending: false }).limit(250),
-      ]);
-      if (!alive) return;
-      if (c.error){
-        setLoadError('Could not load your saved customers: '+c.error.message);
-        setLoading(false);return;
-      }
-      setLoadError('');
-      setHistoryError(q.error||i.error||a.error
-        ?'Some work history could not be loaded. The customer list is still available; totals may be incomplete.'
-        :'');
-      setCustomers((c.data || []) as Customer[]);
-      setQuotes((q.data || []) as Doc[]);
-      setInvoices((i.data || []) as Doc[]);
-      setAppointments((a.data || []) as Doc[]);
-      setLoading(false);
-    })().catch(err => { if (alive) {
-      setLoadError('Customer book unavailable: '+(err?.message||String(err)));setLoading(false);
-    }});
-    return () => { alive = false; };
-  }, [loadKey]);
+    let active=true;
+    (async()=>{
+      const {data:auth,error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not verify your sign-in.');
+      const uid=auth.user?.id;
+      if(authError||!uid)throw new Error('Sign in to see your customer book.');
+      const result=await withRequestDeadline(()=>supabase.from('trade_customers').select('*').eq('tradesperson_id',uid).order('name'),12000,'Loading customers timed out.');
+      if(result.error||!result.data)throw result.error??new Error('Could not check your customer book.');
+      if(!active)return;
+      setUserId(uid);setCustomers(result.data as Customer[]);setLoadError('');
+      if(initialCustomerId&&result.data.some(c=>c.id===initialCustomerId)){setSelectedId(initialCustomerId);setHistoryKind('invoices');setScreen('detail');}
+    })().catch(e=>{if(active){setUserId('');setLoadError('Customer book unavailable: '+errorText(e));}})
+    .finally(()=>{if(active)setLoading(false);});
+    return()=>{active=false;};
+  },[loadKey]);
+  useEffect(()=>{
+    if(!userId||!selectedId||screen!=='detail')return;
+    let active=true;
+    const id=selectedId;
+    const specs=[
+      ['quotes','trade_quotes','id,customer_id,title,total,quote_no,status,created_at','created_at'],
+      ['invoices','trade_invoices','id,customer_id,total,invoice_no,status,created_at','created_at'],
+      ['diary','trade_appointments','id,customer_id,title,status,starts_at','starts_at'],
+    ] as const;
+    setHistory(null);
+    void Promise.all(specs.map(async([kind,table,columns,order])=>{
+      try{
+        const result=await withRequestDeadline(()=>supabase.from(table).select(columns).eq('tradesperson_id',userId).eq('customer_id',id).order(order,{ascending:false}).limit(25),12000,'Loading work history timed out.');
+        return {kind,error:Boolean(result.error),rows:(result.data??[]) as unknown as Doc[]};
+      }catch{return {kind,error:true,rows:[] as Doc[]};}
+    })).then(results=>{
+      if(!active)return;
+      const combined:History={customer:id,quotes:[],invoices:[],diary:[],errors:[]};
+      for(const part of results){combined[part.kind]=part.rows;if(part.error)combined.errors.push(part.kind);}
+      setHistory(combined);
+    });
+    return()=>{active=false;};
+  },[userId,selectedId,screen,historyRetry]);
+
+  const requestLeave=(leave:()=>void)=>{
+    if(flight.busy()){Alert.alert('Saving customer','Wait until the change is confirmed.');return;}
+    if(screen!=='edit'||currentDraft===initialDraft.current){leave();return;}
+    Alert.alert('Discard customer changes?','The saved customer record won’t be changed.',[
+      {text:'Keep editing',style:'cancel'},{text:'Discard',style:'destructive',onPress:leave},
+    ]);
+  };
+  useEffect(()=>{
+    if(!leaveGuard)return;
+    leaveGuard.current=requestLeave;
+    return()=>{if(leaveGuard.current===requestLeave)leaveGuard.current=null;};
+  },[leaveGuard,screen,currentDraft,flight]);
 
   const newCustomer = () => {
+    if(loading||loadError||!userId)return;
+    createAttempt.current=null;initialDraft.current=JSON.stringify(['','','','','']);
     setSelectedId(null); setName(''); setPhone(''); setEmail(''); setAddress(''); setNotes('');
     setShowContactExtras(false);setScreen('edit');
   };
   const editCustomer = (customer: Customer) => {
+    initialDraft.current=JSON.stringify([customer.name,customer.phone||'',customer.email||'',customer.address||'',customer.notes||'']);
     setSelectedId(customer.id); setName(customer.name); setPhone(customer.phone || '');
     setEmail(customer.email || ''); setAddress(customer.address || ''); setNotes(customer.notes || '');
     setShowContactExtras(true);setScreen('edit');
@@ -103,41 +141,67 @@ export default function TradeCustomersScreen({ goBack }: { goBack: () => void })
       Alert.alert('Check phone number','Enter a valid phone number or leave it blank.');return;
     }
     if (!userId) { Alert.alert('Sign in required', 'Sign in to save customers.'); return; }
+    const finish=flight.start();if(!finish)return;
+    const owner=userId;
+    const draft={name:name.trim(),phone:normalisedPhone||null,email:normalisedEmail||null,address:address.trim()||null,notes:notes.trim()||null};
+    const key=JSON.stringify([owner,draft]);
+    if(!selectedId&&createAttempt.current?.key!==key)createAttempt.current={key,id:makeClientWriteId()};
+    const id=selectedId??createAttempt.current!.id;
+    const revision=selected?.updated_at;
     setSaving(true);
     try{
-    const payload = {
-      tradesperson_id: userId, name: name.trim(), phone: normalisedPhone || null,
-      email: normalisedEmail || null, address: address.trim() || null, notes: notes.trim() || null,
-      updated_at: new Date().toISOString(),
-    };
-    const result = selectedId
-      ? await supabase.from('trade_customers').update(payload).eq('id', selectedId).eq('tradesperson_id', userId).select('*').single()
-      : await supabase.from('trade_customers').insert(payload).select('*').single();
-    if (result.error || !result.data) { Alert.alert('Could not save customer', result.error?.message || 'Please try again.'); return; }
-    const item = result.data as Customer;
-    setCustomers(old => [...old.filter(c => c.id !== item.id), item].sort((a,b) => a.name.localeCompare(b.name)));
-    setSelectedId(item.id);
-    setScreen('detail');
-    }catch(error:any){Alert.alert('Could not save customer',error?.message||'Check your connection and try again.');}
-    finally{setSaving(false);}
+      const verified=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not verify your sign-in.');
+      if(verified.error||verified.data.user?.id!==owner||!alive.current)throw new Error('Sign in to the original account before saving.');
+      const payload={tradesperson_id:owner,...draft,updated_at:new Date().toISOString()};
+      const write=()=>selectedId
+        ?supabase.from('trade_customers').update(payload).eq('id',id).eq('tradesperson_id',owner).eq('updated_at',revision??'').select('*').maybeSingle()
+        :supabase.from('trade_customers').insert({id,...payload}).select('*').single();
+      const item=await confirmedWrite<Customer>({
+        write:()=>withRequestDeadline(()=>write(),12000,'The save was not confirmed.'),
+        verify:()=>withRequestDeadline(()=>supabase.from('trade_customers').select('*').eq('id',id).eq('tradesperson_id',owner).maybeSingle(),10000,'Could not verify the saved contact.'),
+        matches:row=>sameContact(row,id,owner,draft),
+      });
+      if(!alive.current)return;
+      createAttempt.current=null;
+      setCustomers(old=>[...old.filter(c=>c.id!==item.id),item].sort((a,b)=>a.name.localeCompare(b.name)));
+      setSelectedId(item.id);setHistoryKind('quotes');setScreen('detail');
+    }catch(e){if(alive.current)Alert.alert('Could not confirm customer save',errorText(e)+' Your edits are still here.');}
+    finally{finish();if(alive.current)setSaving(false);}
   };
-  const removeCustomer = (customer: Customer) => {
-    Alert.alert('Delete this customer?', 'This removes the contact from your book. Existing invoices and quotes remain in your account.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        try {
-          const { error } = await supabase.from('trade_customers').delete().eq('id', customer.id).eq('tradesperson_id', userId);
-          if (error) throw error;
-          setCustomers(old => old.filter(c => c.id !== customer.id));
-          setScreen('list');
-        }catch(error:any){Alert.alert('Could not delete customer',error?.message||'Try again.');}
-      } },
-    ]);
+  const removeCustomer=(customer:Customer)=>Alert.alert('Delete this customer?',
+   'The contact leaves your book. Existing quotes and invoices remain, but won’t be linked to this contact.',[
+    {text:'Cancel',style:'cancel'},
+    {text:'Delete',style:'destructive',onPress:async()=>{
+      const finish=flight.start();if(!finish)return;
+      setSaving(true);
+      try{
+        const read=()=>supabase.from('trade_customers').select('id').eq('id',customer.id).eq('tradesperson_id',userId).maybeSingle();
+        const removed=await withRequestDeadline(()=>supabase.from('trade_customers').delete().eq('id',customer.id)
+          .eq('tradesperson_id',userId).eq('updated_at',customer.updated_at).select('id').maybeSingle(),12000,'The delete was not confirmed.').catch(()=>null);
+        if(removed?.data?.id!==customer.id){
+          if(removed?.error)throw removed.error;
+          const result=await withRequestDeadline(()=>read(),10000,'Could not check the contact after deletion.');
+          if(result.error||result.data)throw result.error??new Error('The contact may have changed. Reload before deleting it.');
+        }
+        if(alive.current){setCustomers(old=>old.filter(c=>c.id!==customer.id));setSelectedId(null);setScreen('list');}
+      }catch(e){if(alive.current)Alert.alert('Could not confirm deletion',errorText(e));}
+      finally{finish();if(alive.current)setSaving(false);}
+    }},
+   ]);
+  const back=()=>requestLeave(()=>{
+    if(screen==='detail')setScreen('list');
+    else if(screen==='edit')setScreen(selectedId?'detail':'list');
+    else goBack();
+  });
+  useSwipeActions({back},20);
+  const displayed=history?.customer===selectedId?history:null;
+  const contactLink=async(kind:'phone'|'email',value:string)=>{
+    // Only open the operating system's dialler or composer on an explicit tap.
+    const target=kind==='phone'?value.replace(/[^+\d]/g,''):value.trim();
+    if(kind==='phone'?!/^\+?\d{7,18}$/.test(target):!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))return;
+    try{await Linking.openURL(kind==='phone'?'tel:'+target:'mailto:'+encodeURIComponent(target));}
+    catch{Alert.alert(kind==='phone'?'Phone app unavailable':'Email app unavailable','You can still use the contact details shown here.');}
   };
-  const back = () => screen === 'detail' ? setScreen('list') : screen === 'edit' ? setScreen(selectedId ? 'detail' : 'list') : goBack();
-  const quotesFor = quotes.filter(q => q.customer_id === selectedId);
-  const invoicesFor = invoices.filter(i => i.customer_id === selectedId);
-  const appointmentsFor = appointments.filter(a => a.customer_id === selectedId);
   return <View style={s.root}>
     <View style={s.header}>
       <MotionPressable onPress={back} style={s.back} accessibilityRole="button" accessibilityLabel="Back">
@@ -148,7 +212,7 @@ export default function TradeCustomersScreen({ goBack }: { goBack: () => void })
         <Text style={s.title}>{screen === 'edit' ? (selectedId ? 'Edit customer' : 'New customer') :
           screen === 'detail' ? 'Customer' : 'Customer book'}</Text>
       </View>
-      {screen === 'list' ? <MotionPressable onPress={newCustomer} style={s.new}>
+      {screen === 'list' && !loading && !loadError ? <MotionPressable onPress={newCustomer} style={s.new} accessibilityLabel="New customer">
         <Plus size={20} color="#FFFFFF"/><Text style={s.newText}>New</Text>
       </MotionPressable> : null}
     </View>
@@ -164,12 +228,11 @@ export default function TradeCustomersScreen({ goBack }: { goBack: () => void })
       </View>:
       screen === 'list' ? <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <Text style={s.intro}>Keep private customer contact details and work history together. Only your business account can see this book.</Text>
-        {historyError?<Text style={s.warning}>{historyError}</Text>:null}
         <View style={s.searchRow}><Search size={19} color={C.muted}/>
           <TextInput value={search} onChangeText={setSearch} placeholder="Search customers"
-            style={s.searchInput} placeholderTextColor="#8C999C" />
+            style={s.searchInput} accessibilityLabel="Search customer book" placeholderTextColor="#8C999C" />
         </View>
-        {visible.length ? visible.map(item => <MotionPressable key={item.id} onPress={() => { setSelectedId(item.id); setScreen('detail'); }}
+        {visible.length ? visible.map(item => <MotionPressable key={item.id} onPress={() => { setHistory(null);setHistoryKind('quotes');setSelectedId(item.id); setScreen('detail'); }}
           style={s.customerCard} accessibilityRole="button" accessibilityLabel={'Open '+item.name}>
           <View style={s.avatar}><Text style={s.avatarText}>{item.name.slice(0,1).toUpperCase()}</Text></View>
           <View style={{ flex: 1 }}>
@@ -215,29 +278,43 @@ export default function TradeCustomersScreen({ goBack }: { goBack: () => void })
           {selected.phone ? <View style={s.detailLine}><Text style={s.detailLabel}>Phone</Text><Text style={s.detailValue}>{selected.phone}</Text></View> : null}
           {selected.email ? <View style={s.detailLine}><Text style={s.detailLabel}>Email</Text><Text style={s.detailValue}>{selected.email}</Text></View> : null}
           {selected.address ? <View style={s.detailLine}><Text style={s.detailLabel}>Address</Text><Text style={s.detailValue}>{selected.address}</Text></View> : null}
-          {selected.notes ? <View style={s.detailLine}><Text style={s.detailLabel}>Private notes</Text><Text style={s.detailValue}>{selected.notes}</Text></View> : null}
+          {selected.notes ? <View style={s.privateNote}><View style={s.privateHead}><Lock size={14} color={C.teal}/><Text style={s.detailLabel}>Private job notes</Text></View><Text style={s.detailValue}>{selected.notes}</Text></View> : null}
+          {(selected.phone||selected.email)&&<View style={s.contactActions}>
+           {selected.phone&&<MotionPressable onPress={()=>void contactLink('phone',selected.phone!)} accessibilityLabel="Open phone dialler" style={s.contactButton}><Phone size={17} color={C.teal}/><Text style={s.contactText}>Call</Text></MotionPressable>}
+           {selected.email&&<MotionPressable onPress={()=>void contactLink('email',selected.email!)} accessibilityLabel="Open email draft" style={s.contactButton}><Mail size={18} color={C.teal}/><Text style={s.contactText}>Email</Text></MotionPressable>}
+          </View>}
         </View>
-        <Text style={s.section}>Work history</Text>
-        {historyError?<Text style={s.warning}>{historyError}</Text>:null}
-        <View style={s.stats}>
-          <View style={s.stat}><FileText size={20} color={C.teal}/><Text style={s.statN}>{quotesFor.length}</Text><Text style={s.statLabel}>Quotes</Text></View>
-          <View style={s.stat}><Receipt size={20} color={C.teal}/><Text style={s.statN}>{invoicesFor.length}</Text><Text style={s.statLabel}>Invoices</Text></View>
-          <View style={s.stat}><CalendarDays size={20} color={C.teal}/><Text style={s.statN}>{appointmentsFor.length}</Text><Text style={s.statLabel}>Diary</Text></View>
-        </View>
-        <Text style={s.helper}>Records are linked when you select this customer in a quote, appointment or invoice.</Text>
-        {quotesFor.slice(0,5).map(item => <View key={item.id} style={s.history}><Text style={s.cardTitle}>Quote {item.quote_no} · {item.title}</Text>
-          <Text style={s.cardSub}>£{Number(item.total || 0).toFixed(2)} · {item.status}</Text></View>)}
-        {invoicesFor.slice(0,5).map(item => <View key={item.id} style={s.history}><Text style={s.cardTitle}>Invoice {item.invoice_no}</Text>
-          <Text style={s.cardSub}>£{Number(item.total || 0).toFixed(2)} · {item.status}</Text></View>)}
-        {appointmentsFor.slice(0,5).map(item => <View key={item.id} style={s.history}><Text style={s.cardTitle}>{item.title}</Text>
-          <Text style={s.cardSub}>{item.starts_at ? new Date(item.starts_at).toLocaleDateString('en-GB') : ''} · {item.status}</Text></View>)}
-        <MotionPressable onPress={() => removeCustomer(selected)} style={s.delete}>
+        <Text accessibilityRole="header" style={s.section}>Work history</Text>
+        <View style={s.stats}>{(['quotes','invoices','diary'] as const).map(kind=>{
+          const Icon=kindIcons[kind],count=displayed&&!displayed.errors.includes(kind)?displayed[kind].length:null;
+          return <MotionPressable onPress={()=>setHistoryKind(kind)} accessibilityLabel={kindTitles[kind]+' history'} accessibilityState={{selected:historyKind===kind}} key={kind} style={[s.stat,historyKind===kind&&s.statSelected]}>
+            <Icon size={19} color={C.teal}/><Text style={s.statN}>{count===null?'·':count===25?'25+':count}</Text><Text style={s.statLabel}>{kindTitles[kind]}</Text>
+          </MotionPressable>;
+        })}</View>
+        {!displayed?<ActivityIndicator accessibilityLabel="Loading linked customer records" color={C.teal} style={{marginVertical:20}}/>:
+         displayed.errors.includes(historyKind)?<View style={s.history}><Text style={s.cardTitle}>Couldn’t load {kindTitles[historyKind].toLowerCase()}</Text>
+          <MotionPressable onPress={()=>setHistoryRetry(x=>x+1)} accessibilityLabel="Retry customer history" style={s.contactButton}><Text style={s.contactText}>Try again</Text></MotionPressable>
+         </View>:displayed[historyKind].length?<>
+          <Text style={s.helper}>Up to 25 of this contact’s most recent linked records.</Text>
+          {displayed[historyKind].map(item=>{
+           const title=historyKind==='quotes'?'Quote '+item.quote_no+' · '+(item.title||'Untitled'):
+             historyKind==='invoices'?'Invoice '+item.invoice_no:item.title||'Appointment';
+           const cost=item.total==null?'':new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(Number(item.total));
+           const sub=[cost,recentDate(item.starts_at??item.created_at),item.status].filter(Boolean).join(' · ');
+           const open=historyKind==='invoices'&&!!onOpenHistory;
+           const summary=<View style={s.flex}><Text style={s.cardTitle}>{title}</Text><Text style={s.cardSub}>{sub}</Text></View>;
+           return open?<MotionPressable key={item.id} onPress={()=>onOpenHistory?.(historyKind,item.id,selected.id)} style={[s.history,s.historyRow]} accessibilityLabel={'Open '+title}>{summary}<ChevronRight size={18} color={C.teal}/></MotionPressable>:<View key={item.id} style={s.history}>{summary}</View>;
+          })}
+         </>:<View style={s.history}><Text style={s.cardTitle}>No linked {kindTitles[historyKind].toLowerCase()} yet</Text>
+          <Text style={s.cardSub}>Select this customer when creating the record to link it here.</Text></View>}
+        <MotionPressable disabled={saving} onPress={() => removeCustomer(selected)} style={s.delete} accessibilityLabel="Delete saved customer">
           <Trash2 size={17} color={C.coralDark}/><Text style={s.deleteText}>Delete customer</Text>
         </MotionPressable>
       </ScrollView> : <Text style={s.emptySub}>This customer is no longer available.</Text>}
   </View>;
 }
 const s=StyleSheet.create({
+  flex:{flex:1,minWidth:0},
   root:{ flex:1,backgroundColor:theme.colors.proBackground },
   extraToggle:{flexDirection:'row',alignItems:'center',gap:10,minHeight:65,padding:14,backgroundColor:theme.colors.tealTint,borderRadius:16,marginBottom:14},
   extraToggleTitle:{fontSize:13,fontWeight:'800',color:theme.colors.teal},
@@ -270,12 +347,16 @@ const s=StyleSheet.create({
   detailTop:{flexDirection:'row',alignItems:'center',gap:13,marginBottom:18},
   detailName:{fontSize:20,fontWeight:'800',color:theme.colors.ink},
   editButton:{width:43,height:43,borderRadius:15,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
+  privateNote:{backgroundColor:C.tealTint,borderRadius:12,padding:11,gap:7,marginTop:5},privateHead:{flexDirection:'row',alignItems:'center',gap:6},
+  contactActions:{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:9},contactButton:{minHeight:44,paddingHorizontal:11,flexDirection:'row',alignItems:'center',gap:6,borderRadius:12,backgroundColor:C.tealTint,alignSelf:'flex-start'},contactText:{fontSize:13,fontWeight:'800',color:C.teal},
   detailLine:{paddingVertical:11,borderTopWidth:1,borderColor:theme.colors.line,gap:5},
   detailLabel:{fontSize:11,fontWeight:'800',color:theme.colors.muted},
   detailValue:{fontSize:14,color:theme.colors.ink,lineHeight:21},
   section:{fontSize:19,fontWeight:'800',color:theme.colors.ink,marginTop:23,marginBottom:13},
-  stats:{flexDirection:'row',gap:10},
-  stat:{flex:1,backgroundColor:'#FFFFFF',borderRadius:19,padding:13,alignItems:'center',gap:5,...theme.shadow},
+  stats:{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:8},
+  stat:{flex:1,minWidth:66,backgroundColor:'#FFFFFF',borderRadius:15,padding:8,alignItems:'center',gap:5,borderWidth:1,borderColor:C.line},
+  statSelected:{backgroundColor:C.tealTint,borderColor:'#9AB8B2'},
+  historyRow:{flexDirection:'row',alignItems:'center',gap:7},
   statN:{fontSize:19,fontWeight:'800',color:theme.colors.ink},
   statLabel:{fontSize:11,color:theme.colors.muted},
   helper:{fontSize:11,color:theme.colors.muted,lineHeight:17,marginTop:12,marginBottom:10},

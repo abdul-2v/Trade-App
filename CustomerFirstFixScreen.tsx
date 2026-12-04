@@ -1,25 +1,43 @@
-import React,{useEffect,useState} from 'react';
-import {ActivityIndicator,Alert,Image,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Image,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import {ArrowLeft,Camera,ChevronRight,ClipboardCheck,FileText,Plus,Send,ShieldAlert,Trash2,Wrench} from 'lucide-react-native';
+import {ArrowLeft,Camera,ChevronRight,ClipboardCheck,FileText,Plus,MapPin,Phone,ShieldAlert,Trash2,Wrench} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 const C=theme.colors;
 const BUCKET='tradarr-firstfix';
 type Brief={id:string;customer_id:string;trade:string;title:string;symptoms:string;appliance_model:string|null;
- access_notes:string|null;photo_paths:string[];created_at:string};
-const trades=['Plumber','Heating','Electrician','Builder','Locksmith','Carpenter','Roofer'];
-const prompts:Record<string,string>={
- Plumber:'When did the leak or issue start? Is the water isolated? Where is the problem?',
- Heating:'What is the make/model? What happens when you use the heating? Are any error codes shown?',
- Electrician:'Which room or circuit is affected? What has stopped working? Do not touch exposed wiring.',
- Builder:'What work is needed? Are there access restrictions or measurements you can provide?'
-};
-function Field({label,value,onChange,multi,placeholder}:{label:string;value:string;onChange:(v:string)=>void;multi?:boolean;placeholder?:string}){
- return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput value={value} onChangeText={onChange} multiline={multi}
-  textAlignVertical={multi?'top':'center'} placeholder={placeholder} placeholderTextColor="#93A3A5"
+ access_notes:string|null;photo_paths:string[];created_at:string;updated_at:string};
+const catalog={
+ Plumber:['Leak or drip','Drainage problem','Water pressure','General plumbing repair'],
+ Heating:['No heating or hot water','Heating making a noise','Heating controls','General heating repair'],
+ Electrician:['No power','Light or socket not working','General electrical repair'],
+ Builder:['Wall or ceiling damage','Door or window opening','General building repair'],
+ Locksmith:['Lock not working','Lost keys or lockout','General lock repair'],
+ Carpenter:['Door or frame issue','Flooring issue','General carpentry repair'],
+ Roofer:['Roof leak','Damaged roof covering','Guttering issue','General roof repair']
+} as const;
+type Trade=keyof typeof catalog;
+type Hazard='gas'|'immediate'|null;
+const trades=Object.keys(catalog) as Trade[];
+const neutralSearch:Record<Trade,string>={Plumber:'Plumbing repair',Heating:'Heating repair',Electrician:'Electrical repair',Builder:'Building repair',Locksmith:'Lock repair',Carpenter:'Carpentry repair',Roofer:'Roof repair'};
+const fieldProjection='id,customer_id,trade,title,symptoms,appliance_model,access_notes,photo_paths,created_at,updated_at';
+const appearances=['Not sure','Just started','Last few days','Longer than a week'];
+const patterns=['Not sure','Constant','Intermittent','When in use'];
+// UK referral sources: gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers and nationalgas.com/emergency-response.
+const dangerNumbers={gas:'0800 111 999',immediate:'999'} as const;
+type LeaveGuard=React.RefObject<((leave:()=>void)=>void)|null>;
+
+function Field({label,value,onChange,multi,placeholder,maxLength,editable}:{label:string;value:string;onChange:(v:string)=>void;multi?:boolean;placeholder?:string;maxLength:number;editable:boolean}){
+ return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} editable={editable} maxLength={maxLength} value={value} onChangeText={onChange} multiline={multi}
+  textAlignVertical={multi?'top':'center'} placeholder={placeholder} placeholderTextColor={C.muted}
   style={[s.input,multi&&{minHeight:104}]}/></View>;
+}
+function Chips({names,value,choose,disabled}:{names:readonly string[];value:string;choose:(next:string)=>void;disabled?:boolean}){
+ return <View style={s.tradeChips}>{names.map(name=><MotionPressable key={name} disabled={disabled} accessibilityRole="radio" accessibilityState={{checked:value===name}} accessibilityLabel={name} style={[s.chip,value===name&&s.chipOn]} onPress={()=>choose(name)}>
+  <Text style={[s.chipText,value===name&&s.chipTextOn]}>{name}</Text>
+ </MotionPressable>)}</View>;
 }
 function decodeBase64(input:string):ArrayBuffer{
  const raw=input.replace(/\s/g,'');
@@ -38,146 +56,238 @@ function decodeBase64(input:string):ArrayBuffer{
  }
  return bytes.buffer as ArrayBuffer;
 }
-const makeSummary=(v:Brief)=>[
- v.title,'Trade needed: '+v.trade,'Problem: '+v.symptoms,
- v.appliance_model?'Make/model: '+v.appliance_model:null,
- v.access_notes?'Access/details: '+v.access_notes:null,
- 'Photos: '+v.photo_paths.length+' stored privately in Tradarr FirstFix (not automatically sent).'
-].filter(Boolean).join('\n');
-export default function CustomerFirstFixScreen({goBack,onUseBrief}:{goBack:()=>void;onUseBrief:(trade:string,summary:string)=>void}){
+export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard}:{goBack:()=>void;onUseBrief:(trade:string,summary:string)=>void;leaveGuard?:LeaveGuard}){
  const [uid,setUid]=useState(''),[rows,setRows]=useState<Brief[]>([]),[busy,setBusy]=useState(true),[saving,setSaving]=useState(false);
+ const [loadError,setLoadError]=useState(''),[reloadKey,setReloadKey]=useState(0),[saveError,setSaveError]=useState('');
  const [creating,setCreating]=useState(false),[selectedId,setSelectedId]=useState<string|null>(null);
- const [showMoreDetails,setShowMoreDetails]=useState(false);
- const [trade,setTrade]=useState('Plumber'),[title,setTitle]=useState(''),[symptoms,setSymptoms]=useState('');
+ const [showMoreDetails,setShowMoreDetails]=useState(false),[dirty,setDirty]=useState(false);
+ const [trade,setTrade]=useState<Trade>('Plumber'),[title,setTitle]=useState(''),[symptoms,setSymptoms]=useState('');
+ const [kind,setKind]=useState(''),[where,setWhere]=useState(''),[started,setStarted]=useState(''),[pattern,setPattern]=useState('');
+ const [hazard,setHazard]=useState<Hazard>(null);
+ const [preview,setPreview]=useState(false),[publicText,setPublicText]=useState('');
  const [model,setModel]=useState(''),[access,setAccess]=useState(''),[photoUrls,setPhotoUrls]=useState<Record<string,string>>({});
+ const writeLock=useRef(false);
  const selected=rows.find(r=>r.id===selectedId)||null;
+ const launchRead=()=>{setBusy(true);setLoadError('');setSaveError('');setReloadKey(n=>n+1);};
+ const resetDraft=()=>{
+  setTrade('Plumber');setTitle('');setSymptoms('');setKind('');setWhere('');setStarted('');setPattern('');
+  setHazard(null);setModel('');setAccess('');setDirty(false);setSaveError('');setShowMoreDetails(false);
+ };
+ const change=(setter:(v:string)=>void)=>(v:string)=>{if(!writeLock.current){setter(v);setDirty(true);setSaveError('');}};
+ const requestLeave=(leave:()=>void)=>{
+  if(writeLock.current)return;
+  if(dirty||preview&&!!publicText.trim())Alert.alert('Discard unsaved changes?','Your saved briefs are unchanged.',[
+   {text:'Keep editing',style:'cancel'},{text:'Discard changes',style:'destructive',onPress:()=>{if(!writeLock.current)leave();}}
+  ]);else leave();
+ };
+ useEffect(()=>{
+  if(!leaveGuard)return;leaveGuard.current=requestLeave;
+  return()=>{if(leaveGuard.current===requestLeave)leaveGuard.current=null;};
+ },[dirty,preview,publicText,leaveGuard]);
  useEffect(()=>{let active=true;(async()=>{
-  const {data:a}=await supabase.auth.getUser();const id=a.user?.id;
-  if(!id){if(active)setBusy(false);return;}setUid(id);
-  const {data,error}=await supabase.from('customer_firstfix_briefs').select('*').eq('customer_id',id)
+  try{
+   const {data:a,error:authError}=await supabase.auth.getUser();const id=a.user?.id;
+   if(!active)return;
+   if(!id){
+    setUid('');setRows([]);setSelectedId(null);
+    setLoadError(authError&&authError.name!=='AuthSessionMissingError'?'Could not verify your account. Check your connection.':'Sign in to see your private repair briefs.');
+    return;
+   }
+   const {data,error}=await supabase.from('customer_firstfix_briefs').select(fieldProjection).eq('customer_id',id)
     .order('created_at',{ascending:false}).limit(100);
-  if(active){if(error)Alert.alert('FirstFix unavailable',error.message);else setRows((data||[]) as Brief[]);setBusy(false);}
- })().catch(e=>{if(active){setBusy(false);Alert.alert('Could not load FirstFix',String(e))}});return()=>{active=false};},[]);
- useEffect(()=>{let active=true;const paths=selected?.photo_paths||[];
-  (async()=>{const entries=await Promise.all(paths.map(async path=>{
-   const {data}=await supabase.storage.from(BUCKET).createSignedUrl(path,3600);
+   if(!active)return;
+   if(error)throw error;
+   setUid(id);setRows((data||[]) as Brief[]);
+  }catch{if(active)setLoadError('Could not load your repair briefs. Check your connection and try again.');}
+  finally{if(active)setBusy(false);}
+ })();return()=>{active=false};},[reloadKey]);
+ useEffect(()=>{let active=true;const paths=selected?.photo_paths||[];setPhotoUrls({});
+  (async()=>{const entries=await Promise.all(paths.filter(path=>path.startsWith(uid+'/')).map(async path=>{
+   const {data}=await supabase.storage.from(BUCKET).createSignedUrl(path,300);
    return [path,data?.signedUrl||''] as const;
   }));if(active)setPhotoUrls(Object.fromEntries(entries));})().catch(()=>{if(active)setPhotoUrls({})});
   return()=>{active=false};
- },[selected?.id,selected?.photo_paths.join('|')]);
+ },[uid,selected?.id,selected?.photo_paths.join('|')]);
  const save=async()=>{
-  if(saving||!uid)return;
-  if(title.trim().length<3||symptoms.trim().length<8){Alert.alert('Describe the issue','Add a clear issue title and a few details about what is happening.');return;}
-  setSaving(true);
-  const {data,error}=await supabase.from('customer_firstfix_briefs').insert({
-   customer_id:uid,trade,title:title.trim(),symptoms:symptoms.trim(),appliance_model:model.trim()||null,access_notes:access.trim()||null
-  }).select('*').single();
-  setSaving(false);
-  if(error||!data){Alert.alert('Unable to save repair brief',error?.message||'Try again.');return;}
-  setRows(old=>[data as Brief,...old]);setSelectedId(data.id);setCreating(false);setTitle('');setSymptoms('');setModel('');setAccess('');
+  if(writeLock.current||!uid||hazard)return;
+  const observation=symptoms.trim();
+  if(title.trim().length<3||observation.length<8){setSaveError('Add a repair title (at least 3 characters) and describe what you observed (at least 8 characters).');return;}
+  const description=[
+   observation,kind?'Issue category: '+kind:null,where.trim()?'Area: '+where.trim():null,
+   started?'Started: '+started:null,pattern?'Pattern: '+pattern:null
+  ].filter(Boolean).join('\n');
+  if(description.length>1200){setSaveError('Shorten the description and observations to 1,200 characters total.');return;}
+  writeLock.current=true;setSaving(true);setSaveError('');
+  try{
+   const {data,error}=await supabase.from('customer_firstfix_briefs').insert({
+    customer_id:uid,trade,title:title.trim(),symptoms:description,appliance_model:model.trim()||null,access_notes:access.trim()||null
+   }).select(fieldProjection).single();
+   if(error||!data)throw error||Error('No saved brief');
+   setRows(old=>[data as Brief,...old]);setSelectedId(data.id);setCreating(false);resetDraft();
+  }catch{setSaveError('Could not save the repair brief. Your notes are still here. Check your connection and try again.');}
+  finally{writeLock.current=false;setSaving(false);}
+ };
+ const startMap=(brief:Brief)=>{
+  if(writeLock.current)return;
+  if(!trades.includes(brief.trade as Trade))return;
+  const group=brief.trade as Trade;
+  const choices:readonly string[]=catalog[group];
+  const category=brief.symptoms.split(String.fromCharCode(10)).reverse().find(line=>line.startsWith('Issue category: '));
+  const label=category?.slice('Issue category: '.length);
+  onUseBrief(group,label&&choices.includes(label)?label:neutralSearch[group]);
+ };
+ const callForHelp=(issue:Exclude<Hazard,null>)=>{
+  const number=dangerNumbers[issue];
+  void Linking.openURL('tel:'+number.replace(/\s/g,'')).catch(()=>Alert.alert('Could not open the dialler','Call '+number+' directly.'));
+ };
+ const changePhotos=async(brief:Brief,paths:string[])=>{
+  const {data,error}=await supabase.from('customer_firstfix_briefs').update({
+   photo_paths:paths,updated_at:new Date(Math.max(Date.now(),Date.parse(brief.updated_at)+1)).toISOString()
+  }).eq('id',brief.id).eq('customer_id',uid).eq('updated_at',brief.updated_at).select(fieldProjection).maybeSingle();
+  if(error)throw error;
+  if(!data)throw Error('The brief changed on another device. Refresh before trying again.');
+  setRows(old=>old.map(r=>r.id===brief.id?data as Brief:r));
+ };
+ const discardFiles=async(paths:string[])=>{
+  const own=paths.filter(path=>path.startsWith(uid+'/'));
+  if(!own.length)return true;
+  try{return !(await supabase.storage.from(BUCKET).remove(own)).error;}catch{return false;}
  };
  const uploadPhoto=async()=>{
-  if(!selected||!uid||saving)return;
-  if(selected.photo_paths.length>=3){Alert.alert('Three photos maximum','Remove a photo before adding another.');return;}
-  const permissions=await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if(!permissions.granted){Alert.alert('Photo access needed','Allow photo library access to attach a repair photo.');return;}
-  const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:false,quality:0.55,base64:true});
-  if(picked.canceled||!picked.assets?.[0])return;
-  const asset=picked.assets[0];
-  if(!asset.base64){Alert.alert('Photo unavailable','Your device did not return image data. Try another image.');return;}
-  setSaving(true);
+  if(!selected||!uid||writeLock.current||selected.photo_paths.length>=3)return;
+  writeLock.current=true;setSaving(true);setSaveError('');
   try{
-   const binary=decodeBase64(asset.base64);
-   if(binary.byteLength>4*1024*1024)throw new Error('Please choose a smaller image (under 4MB).');
-   const contentType=asset.mimeType==='image/png'?'image/png':'image/jpeg';
-   const extension=contentType==='image/png'?'png':'jpg';
-   const path=uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+extension;
-   const upload=await supabase.storage.from(BUCKET).upload(path,binary,{contentType,upsert:false});
-   if(upload.error)throw upload.error;
-   const {data,error}=await supabase.from('customer_firstfix_briefs').update({
-    photo_paths:[...selected.photo_paths,path],updated_at:new Date().toISOString()
-   }).eq('id',selected.id).eq('customer_id',uid).select('*').single();
-   if(error||!data){await supabase.storage.from(BUCKET).remove([path]);throw error||new Error('Could not save photo to brief.');}
-   setRows(old=>old.map(r=>r.id===selected.id?data as Brief:r));
-  }catch(e){Alert.alert('Could not attach photo',String(e))}
-  finally{setSaving(false);}
+   const permissions=await ImagePicker.requestMediaLibraryPermissionsAsync();
+   if(!permissions.granted){setSaveError('Allow photo library access to attach an image.');return;}
+   const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:false,quality:0.55,base64:true});
+   if(picked.canceled||!picked.assets?.[0])return;
+   const data=picked.assets[0].base64;
+   if(!data){setSaveError('Your device did not return image data. Try another image.');return;}
+   if(data.length>6*1024*1024){setSaveError('Choose a JPEG or PNG under 4 MB.');return;}
+   const binary=decodeBase64(data);
+   const bytes=new Uint8Array(binary);
+   const png=[137,80,78,71,13,10,26,10].every((value,index)=>bytes[index]===value);
+   const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+   if(binary.byteLength>4*1024*1024||!png&&!jpeg){setSaveError('Choose a JPEG or PNG under 4 MB.');return;}
+   const path=uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(png?'.png':'.jpg');
+   const uploaded=await supabase.storage.from(BUCKET).upload(path,binary,{contentType:png?'image/png':'image/jpeg',upsert:false});
+   if(uploaded.error)throw uploaded.error;
+   // A transport failure can hide a committed update. Verify the current row before cleaning up.
+   try{await changePhotos(selected,[...selected.photo_paths,path]);}
+   catch{
+    const {data:latest,error}=await supabase.from('customer_firstfix_briefs').select(fieldProjection).eq('id',selected.id).eq('customer_id',uid).maybeSingle();
+    if(!error&&latest?.photo_paths.includes(path)){setRows(old=>old.map(r=>r.id===selected.id?latest as Brief:r));return;}
+    if(!error)await discardFiles([path]);
+    throw Error('Could not confirm the attachment');
+   }
+  }catch{setSaveError('Could not confirm the photo attachment. Refresh the brief before retrying.');}
+  finally{writeLock.current=false;setSaving(false);}
  };
- const removePhoto=async(path:string)=>{
-  if(!selected||saving)return;
-  setSaving(true);
-  const {data,error}=await supabase.from('customer_firstfix_briefs')
-   .update({photo_paths:selected.photo_paths.filter(p=>p!==path),updated_at:new Date().toISOString()})
-   .eq('id',selected.id).eq('customer_id',uid).select('*').single();
-  if(error||!data){setSaving(false);Alert.alert('Could not update brief',error?.message||'Try again.');return;}
-  setRows(old=>old.map(r=>r.id===selected.id?data as Brief:r));
-  const deleted=await supabase.storage.from(BUCKET).remove([path]);
-  setSaving(false);
-  if(deleted.error)Alert.alert('Photo cleanup pending','The photo is no longer attached to your brief, but removing its stored copy needs another attempt.');
- };
+ const removePhoto=(path:string)=>Alert.alert('Remove this photo?','It will be removed from the repair brief.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:async()=>{
+  if(!selected||!uid||writeLock.current)return;
+  writeLock.current=true;setSaving(true);setSaveError('');
+  try{
+   await changePhotos(selected,selected.photo_paths.filter(x=>x!==path));
+   if(!await discardFiles([path]))setSaveError('The photo was detached, but could not be deleted from storage.');
+  }catch{setSaveError('Could not confirm the photo removal. Refresh the brief before retrying.');}
+  finally{writeLock.current=false;setSaving(false);}
+ }}]);
  const deleteBrief=(v:Brief)=>Alert.alert('Delete repair brief?',v.title,[{text:'Cancel',style:'cancel'},
   {text:'Delete',style:'destructive',onPress:async()=>{
-    const {error}=await supabase.from('customer_firstfix_briefs').delete().eq('id',v.id).eq('customer_id',uid);
-    if(error){Alert.alert('Unable to delete',error.message);return;}
-    if(v.photo_paths.length)await supabase.storage.from(BUCKET).remove(v.photo_paths);
+   if(!uid||writeLock.current)return;
+   writeLock.current=true;setSaving(true);setSaveError('');
+   try{
+    const {data,error}=await supabase.from('customer_firstfix_briefs').delete().eq('id',v.id).eq('customer_id',uid).eq('updated_at',v.updated_at).select('id').maybeSingle();
+    if(error||!data){setSaveError('Could not delete this version. Refresh the brief before retrying.');return;}
     setRows(old=>old.filter(x=>x.id!==v.id));setSelectedId(null);
+    if(!await discardFiles(v.photo_paths))setSaveError('The brief was deleted, but one or more photos could not be removed from storage.');
+   }catch{setSaveError('Could not confirm deletion. Refresh the list before retrying.');}
+   finally{writeLock.current=false;setSaving(false);}
   }}]);
+ const back=()=>{
+  if(preview){requestLeave(()=>{setPreview(false);setPublicText('');});return;}
+  if(creating){requestLeave(()=>{resetDraft();setCreating(false);});return;}
+  if(selected){requestLeave(()=>{setSelectedId(null);setSaveError('');});return;}
+  requestLeave(goBack);
+ };
  return <View style={s.root}><View style={s.head}>
-  <MotionPressable style={s.back} onPress={()=>selected?setSelectedId(null):creating?setCreating(false):goBack()}>
-   <ArrowLeft size={22} color={C.ink}/></MotionPressable>
-  <View style={{flex:1}}><Text style={s.eyebrow}>FIRSTFIX</Text><Text style={s.heading}>{selected?'Repair brief':creating?'Prepare a repair':'Arrive ready'}</Text></View></View>
+  <MotionPressable accessibilityLabel="Go back" style={s.back} onPress={back} disabled={saving}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
+  <View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>FIRSTFIX</Text><Text style={s.heading}>{preview?'Review sharing':selected?'Repair brief':creating?'Prepare a repair':'Arrive ready'}</Text></View></View>
   {busy?<ActivityIndicator size="large" color={C.teal} style={{marginTop:60}}/>:
    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-   {!selected&&!creating?<><View style={s.hero}><Camera size={27} color="#D1E6E2"/>
-     <Text style={s.heroTitle}>Help your tradesperson prepare before arriving.</Text>
-     <Text style={s.heroText}>Create a proper repair brief with symptoms, model details and private photos. Fewer surprises, clearer enquiries.</Text>
-    </View><MotionPressable style={s.primary} onPress={()=>setCreating(true)}>
-     <Plus size={18} color="#FFFFFF"/><Text style={s.primaryText}>Prepare a repair brief</Text></MotionPressable>
+   {loadError?<View style={s.card}><Text style={s.cardTitle}>{loadError}</Text><MotionPressable accessibilityLabel="Retry loading briefs" style={s.outline} onPress={launchRead}><Text style={s.outlineText}>Try again</Text></MotionPressable></View>:
+   preview&&selected?<><View style={s.card}><Text style={s.cardTitle}>Write what you want to share</Text>
+    <Text style={s.meta}>Only this text will go to your device’s share sheet. Your saved notes, address, appliance details and photos are not copied. Nothing is sent until you choose how to share.</Text>
+    <Field label="Text to share" value={publicText} onChange={setPublicText} multi maxLength={1200} editable={!saving} placeholder="e.g. The kitchen tap has been dripping since Monday."/>
+    <MotionPressable accessibilityLabel="Open share sheet" style={[s.primary,!publicText.trim()&&s.disabled]} disabled={!publicText.trim()||saving} onPress={async()=>{
+     try{await Share.share({message:publicText.trim()});}catch{Alert.alert('Could not share','Your text is still here. Try again.');}
+    }}><FileText size={18} color={C.white}/><Text style={s.primaryText}>Open share sheet</Text></MotionPressable>
+   </View></>:
+   !selected&&!creating?<><View style={s.hero}><Camera size={27} color="#D1E6E2"/>
+     <Text style={s.heroTitle}>Get the repair details ready.</Text><Text style={s.heroText}>Record what you noticed, when it started and where it happened. Keep photos and notes private until you decide what to share.</Text>
+    </View><MotionPressable accessibilityLabel="Prepare a repair brief" style={s.primary} onPress={()=>{resetDraft();setCreating(true);}}>
+     <Plus size={18} color={C.white}/><Text style={s.primaryText}>Prepare a repair brief</Text></MotionPressable>
     <Text style={s.section}>Your repair briefs</Text>
-    {rows.length?rows.map(v=><MotionPressable key={v.id} style={s.listRow} onPress={()=>setSelectedId(v.id)}>
-      <View style={s.iconBox}><Wrench size={21} color={C.teal}/></View><View style={{flex:1}}>
+    {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
+    {rows.length?rows.map(v=><MotionPressable key={v.id} accessibilityLabel={'Open repair brief '+v.title} style={s.listRow} onPress={()=>{setSelectedId(v.id);setSaveError('');}}>
+      <View style={s.iconBox}><Wrench size={21} color={C.teal}/></View><View style={{flex:1,minWidth:0}}>
       <Text style={s.cardTitle}>{v.title}</Text><Text style={s.meta}>{v.trade} · {v.photo_paths.length} photos</Text></View>
       <ChevronRight size={19} color={C.teal}/></MotionPressable>):
      <View style={s.empty}><ClipboardCheck size={31} color={C.teal}/><Text style={s.meta}>No briefs yet. Start with the issue you need fixing.</Text></View>}
-    </>:creating?<><Text style={s.intro}>We'll turn your notes into a clear job description. You can attach up to three photos after saving.</Text>
-      <Text style={s.section}>Which trade?</Text><ScrollView horizontal contentContainerStyle={s.tradeChips} showsHorizontalScrollIndicator={false}>
-      {trades.map(v=><MotionPressable key={v} style={[s.chip,trade===v&&s.chipOn]} onPress={()=>setTrade(v)}>
-       <Text style={[s.chipText,trade===v&&s.chipTextOn]}>{v}</Text></MotionPressable>)}</ScrollView>
-      <View style={s.card}><Field label="Repair title *" value={title} onChange={setTitle} placeholder="e.g. Leaking radiator valve"/>
-       <Field label="What's happening? *" value={symptoms} onChange={setSymptoms} multi placeholder={prompts[trade]||'What happened, where is it, and when did it start?'}/>
+    </>:creating?<><View style={s.card}><Text style={s.cardTitle}>Is there a safety emergency?</Text>
+      <Text style={s.meta}>FirstFix does not diagnose faults or arrange an emergency response.</Text>
+      <View style={s.tradeChips}>
+       <MotionPressable accessibilityLabel="Suspected gas or carbon monoxide" disabled={saving} accessibilityRole="radio" accessibilityState={{checked:hazard==='gas'}} style={[s.chip,hazard==='gas'&&s.chipOn]} onPress={()=>setHazard('gas')}><Text style={s.chipText}>Suspected gas or carbon monoxide</Text></MotionPressable>
+       <MotionPressable accessibilityLabel="Fire or immediate danger" disabled={saving} accessibilityRole="radio" accessibilityState={{checked:hazard==='immediate'}} style={[s.chip,hazard==='immediate'&&s.chipOn]} onPress={()=>setHazard('immediate')}><Text style={s.chipText}>Fire or immediate danger</Text></MotionPressable>
+      </View>
+      {hazard?<><View style={s.warning}><ShieldAlert size={21} color={C.teal}/><Text style={s.warningText}>{hazard==='gas'?'In Great Britain, call the National Gas Emergency Service immediately. If there is a fire or immediate danger to life, call 999.':'In the UK, call emergency services on 999. Do not wait to fill in a brief or book a trade.'}</Text></View>
+       <MotionPressable accessibilityLabel={'Call '+dangerNumbers[hazard]} style={s.primary} onPress={()=>callForHelp(hazard)}><Phone size={18} color={C.white}/><Text style={s.primaryText}>Call {dangerNumbers[hazard]}</Text></MotionPressable>
+       <MotionPressable accessibilityLabel="Return to routine repair" style={s.outline} onPress={()=>setHazard(null)}><Text style={s.outlineText}>Return to routine repair</Text></MotionPressable></>:null}
+     </View>
+     {!hazard?<><Text style={s.section}>Which trade?</Text>
+      <Chips names={trades} value={trade} disabled={saving} choose={v=>{if(writeLock.current)return;setTrade(v as Trade);setKind('');setDirty(true);}}/>
+      <View style={s.card}>
+       <Text style={s.label}>Issue category (optional)</Text><Chips names={catalog[trade]} value={kind} choose={change(setKind)} disabled={saving}/>
+       <Field label="Repair title" value={title} onChange={change(setTitle)} maxLength={160} editable={!saving} placeholder="e.g. Leaking radiator valve"/>
+       <Field label="What did you observe?" value={symptoms} onChange={change(setSymptoms)} multi maxLength={900} editable={!saving} placeholder="Describe what happened and what is affected. Only record what you can safely see."/>
+       <Field label="Room or area (optional)" value={where} onChange={change(setWhere)} maxLength={100} editable={!saving} placeholder="e.g. Upstairs bathroom"/>
+       <Text style={s.label}>When did it start?</Text><Chips names={appearances} value={started} choose={change(setStarted)} disabled={saving}/>
+       <Text style={s.label}>How often does it happen?</Text><Chips names={patterns} value={pattern} choose={change(setPattern)} disabled={saving}/>
        <MotionPressable style={s.extraToggle} onPress={()=>setShowMoreDetails(v=>!v)} accessibilityRole="button"
          accessibilityLabel="Add helpful optional details" accessibilityState={{expanded:showMoreDetails}}>
-        <View style={{flex:1}}><Text style={s.extraToggleTitle}>Add useful details</Text>
-        <Text style={s.extraToggleSub}>Appliance model, access and site information</Text></View>
+        <View style={{flex:1,minWidth:0}}><Text style={s.extraToggleTitle}>Add private details</Text><Text style={s.extraToggleSub}>Appliance model and site information</Text></View>
         <ChevronRight size={18} color={C.teal} style={showMoreDetails?{transform:[{rotate:'90deg'}]}:undefined}/>
        </MotionPressable>
        {showMoreDetails?<View>
-        <Field label="Appliance make / model (optional)" value={model} onChange={setModel} placeholder="e.g. Ideal Logic 30, error code F1"/>
-        <Field label="Access or site details (optional)" value={access} onChange={setAccess} multi placeholder="e.g. Stopcock location, parking, photos available"/>
+        <Field label="Appliance make / model (optional)" value={model} onChange={change(setModel)} maxLength={160} editable={!saving} placeholder="Only if already known"/>
+        <Field label="Private access or site notes (optional)" value={access} onChange={change(setAccess)} multi maxLength={600} editable={!saving} placeholder="e.g. Parking restrictions. Do not add door codes."/>
        </View>:null}
-      </View><View style={s.warning}><ShieldAlert size={21} color={C.teal}/><Text style={s.warningText}>This is not a diagnosis. Suspected gas leaks or dangerous electrical faults require urgent professional safety advice, not app troubleshooting.</Text></View>
-      <MotionPressable disabled={saving} style={s.primary} onPress={()=>{void save()}}>
-       {saving?<ActivityIndicator color="#FFFFFF"/>:<><FileText size={19} color="#FFFFFF"/><Text style={s.primaryText}>Save repair brief</Text></>}</MotionPressable>
-    </>:selected?<><View style={s.hero}><Text style={s.overline}>REPAIR BRIEF</Text>
-      <Text style={s.heroTitle}>{selected.title}</Text><Text style={s.heroText}>{selected.trade} · Prepared for your job request</Text></View>
-     <View style={s.card}><Text style={s.cardTitle}>The problem</Text><Text style={s.body}>{selected.symptoms}</Text>
+       <Text style={s.meta}>The brief is private. Save it before adding photos. Do not include passwords, access codes or payment details.</Text>
+      </View>
+      {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
+      <MotionPressable accessibilityLabel="Save repair brief" disabled={saving} style={s.primary} onPress={save}>
+       {saving?<ActivityIndicator color={C.white}/>:<><FileText size={19} color={C.white}/><Text style={s.primaryText}>Save repair brief</Text></>}</MotionPressable></>:null}
+    </>:selected?<><View style={s.hero}><Text style={s.overline}>PRIVATE REPAIR BRIEF</Text>
+      <Text style={s.heroTitle}>{selected.title}</Text><Text style={s.heroText}>{selected.trade} · Not sent to anyone</Text></View>
+     <View style={s.card}><Text style={s.cardTitle}>What you observed</Text><Text style={s.body}>{selected.symptoms}</Text>
       {selected.appliance_model?<><Text style={s.cardTitle}>Make / model</Text><Text style={s.body}>{selected.appliance_model}</Text></>:null}
-      {selected.access_notes?<><Text style={s.cardTitle}>Access notes</Text><Text style={s.body}>{selected.access_notes}</Text></>:null}</View>
+      {selected.access_notes?<><Text style={s.cardTitle}>Private access notes</Text><Text style={s.body}>{selected.access_notes}</Text></>:null}</View>
      <View style={s.card}><Text style={s.cardTitle}>Your photos · {selected.photo_paths.length}/3</Text>
-      <Text style={s.meta}>Photos are stored privately in your account. They are not automatically shared with tradespeople when you post a job.</Text>
-      <View style={s.photoGrid}>{selected.photo_paths.map(path=><View key={path} style={s.photo}>
-        {photoUrls[path]?<Image source={{uri:photoUrls[path]}} style={s.photoImage}/>:<Camera size={25} color={C.muted}/>}
-        <MotionPressable onPress={()=>{void removePhoto(path)}} disabled={saving} style={s.photoDelete}>
+      <Text style={s.meta}>Images stay private to your account. Only take photos if it is safe to do so.</Text>
+      <View style={s.photoGrid}>{selected.photo_paths.map((path,index)=><View key={path} style={s.photo}>
+        {photoUrls[path]?<Image accessibilityLabel={'Repair photo '+(index+1)} source={{uri:photoUrls[path]}} style={s.photoImage}/>:<Camera size={25} color={C.muted}/>}
+        <MotionPressable accessibilityLabel={'Remove repair photo '+(index+1)} onPress={()=>removePhoto(path)} disabled={saving} style={s.photoDelete}>
          <Trash2 size={15} color={C.coralDark}/></MotionPressable></View>)}</View>
-      {selected.photo_paths.length<3?<MotionPressable disabled={saving} style={s.outline} onPress={()=>{void uploadPhoto()}}>
+      {selected.photo_paths.length<3?<MotionPressable accessibilityLabel="Add a photo" disabled={saving} style={s.outline} onPress={uploadPhoto}>
        {saving?<ActivityIndicator color={C.teal}/>:<><Camera size={18} color={C.teal}/><Text style={s.outlineText}>Add a photo</Text></>}</MotionPressable>:null}
      </View>
-     <MotionPressable onPress={()=>onUseBrief(selected.trade,selected.title+'\n'+selected.symptoms+
-      (selected.appliance_model?'\nModel: '+selected.appliance_model:'')+(selected.access_notes?'\nAccess: '+selected.access_notes:''))}
-      style={s.primary}><Send size={18} color="#FFFFFF"/><Text style={s.primaryText}>Use in a job request</Text></MotionPressable>
-     <MotionPressable onPress={()=>{void Share.share({message:makeSummary(selected)}).catch(e=>Alert.alert('Unable to share',String(e)))}} style={s.outline}>
-       <FileText size={18} color={C.teal}/><Text style={s.outlineText}>Share written brief</Text></MotionPressable>
-     <Text style={s.intro}>You'll confirm the booking using the normal Tradarr flow. Images are private to your account unless separately shared by you.</Text>
-     <MotionPressable style={s.delete} onPress={()=>deleteBrief(selected)}><Trash2 size={16} color={C.coralDark}/><Text style={s.deleteText}>Delete brief</Text></MotionPressable>
+     <MotionPressable accessibilityLabel="Find a trade on the map" onPress={()=>startMap(selected)} disabled={saving||!trades.includes(selected.trade as Trade)}
+      style={s.primary}><MapPin size={18} color={C.white}/><Text style={s.primaryText}>Find a trade on the map</Text></MotionPressable>
+     <Text style={s.intro}>Opens the map with the selected repair category, not this brief. It does not contact anyone, send a job request or book work.</Text>
+     <MotionPressable accessibilityLabel="Write text to share" onPress={()=>{setPublicText('');setPreview(true);}} disabled={saving} style={s.outline}>
+       <FileText size={18} color={C.teal}/><Text style={s.outlineText}>Write text to share</Text></MotionPressable>
+     {saveError?<><Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text><MotionPressable accessibilityLabel="Refresh repair brief" style={s.outline} disabled={saving} onPress={launchRead}><Text style={s.outlineText}>Refresh brief</Text></MotionPressable></>:null}
+     <MotionPressable accessibilityLabel="Delete repair brief" style={s.delete} disabled={saving} onPress={()=>deleteBrief(selected)}><Trash2 size={16} color={C.coralDark}/><Text style={s.deleteText}>Delete brief</Text></MotionPressable>
     </>:null}
    </ScrollView>}
  </View>;
@@ -197,8 +307,8 @@ const s=StyleSheet.create({
  primary:{minHeight:53,paddingHorizontal:15,marginTop:17,backgroundColor:C.darkTeal,borderRadius:27,
   flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9},
  primaryText:{fontSize:13,color:'#FFFFFF',fontWeight:'800'},
- tradeChips:{gap:7,marginBottom:15,paddingRight:25},
- chip:{paddingHorizontal:13,paddingVertical:10,borderRadius:18,borderWidth:1,borderColor:C.line,backgroundColor:'#FFFFFF'},
+ tradeChips:{flexDirection:'row',flexWrap:'wrap',gap:7,marginVertical:10},
+ chip:{minHeight:44,justifyContent:'center',paddingHorizontal:13,paddingVertical:10,borderRadius:18,borderWidth:1,borderColor:C.line,backgroundColor:'#FFFFFF'},
  chipOn:{backgroundColor:C.tealTint,borderColor:C.teal},
  chipText:{fontSize:12,fontWeight:'800',color:C.muted},chipTextOn:{color:C.teal},
  intro:{fontSize:12,lineHeight:19,color:C.muted,marginBottom:13},
@@ -218,7 +328,7 @@ const s=StyleSheet.create({
  photoImage:{width:88,height:88},photoDelete:{position:'absolute',right:0,top:0,backgroundColor:'#FFFFFF',padding:7,borderBottomLeftRadius:10},
  outline:{minHeight:49,flexDirection:'row',gap:8,alignItems:'center',justifyContent:'center',borderRadius:23,
   backgroundColor:C.tealTint,marginTop:11},
- outlineText:{fontSize:12,fontWeight:'800',color:C.teal},
+ outlineText:{fontSize:12,fontWeight:'800',color:C.teal},disabled:{opacity:.5},errorText:{color:C.coralDark,fontSize:13,lineHeight:20,marginVertical:12},
  delete:{padding:15,alignSelf:'center',flexDirection:'row',gap:8,alignItems:'center',marginTop:12},
  deleteText:{color:C.coralDark,fontWeight:'800',fontSize:12}
 });

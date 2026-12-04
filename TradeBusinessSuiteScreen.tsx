@@ -10,7 +10,7 @@ import {
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
@@ -102,9 +102,9 @@ function Empty({children}:{children:string}){return <View style={sx.empty}>
 function Metric({label,value}:{label:string;value:string|number}){return <View style={sx.metric}>
  <Text style={sx.metricValue}>{value}</Text><Text style={sx.muted}>{label}</Text></View>}
 
-export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQuoteDraft,openGridDraft}:{
+export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQuoteDraft,openGridDraft,openInvoicePreview}:{
  feature:BusinessFeature;goBack:()=>void;openTool:(screen:string)=>void;
- openQuoteDraft:(draft:QuoteDraftFromSuite)=>void;openGridDraft?:(draft:SmartGridDraft)=>void;
+ openQuoteDraft:(draft:QuoteDraftFromSuite)=>void;openGridDraft?:(draft:SmartGridDraft)=>void;openInvoicePreview?:(invoiceId:string)=>void;
 }){
  const [uid,setUid]=useState('');
  const [rows,setRows]=useState<Record<string,R[]>>({});
@@ -129,6 +129,8 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [materials,setMaterials]=useState('');
  const [markup,setMarkup]=useState('0');
  const [question,setQuestion]=useState<'quotes'|'money'|'customers'>('quotes');
+ const [collectionTab,setCollectionTab]=useState<'overdue'|'soon'|'later'|'received'>('overdue');
+ const [insightDays,setInsightDays]=useState(30);
  const [selectedJob,setSelectedJob]=useState<{id:string;kind:'standard'|'urgent';title:string}|null>(null);
  const [taskTitle,setTaskTitle]=useState('');
  const [taskStage,setTaskStage]=useState<ChecklistStage>('Before visit');
@@ -153,6 +155,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [documentLabel,setDocumentLabel]=useState('');
  const [documentKind,setDocumentKind]=useState('other');
  const [documentExpiry,setDocumentExpiry]=useState('');
+ const [vaultFilter,setVaultFilter]=useState('all');
  const [chosen,setChosen]=useState<{name:string;uri:string;size:number}|null>(null);
  const [templateType,setTemplateType]=useState<'follow_up'|'review'|'general'>('follow_up');
  const [templateTitle,setTemplateTitle]=useState('');
@@ -178,6 +181,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   const result=await withRequestDeadline(()=>Promise.all(names.map(async table=>{
    let req=supabase.from(table).select('*').limit(250);
    if(ownerField[table])req=req.eq(ownerField[table],id);
+   if(['moneyHub','assistant','insights'].includes(feature)&&['trade_quotes','trade_invoices','trade_job_costs'].includes(table))req=req.order('created_at',{ascending:false});
    if(feature==='smartDiary'&&['trade_appointments','trade_grid_slots'].includes(table)){
     const now=new Date(),horizon=new Date(now.getTime()+15*86400000);
     req=req.gt('ends_at',new Date(now.getTime()-30*60000).toISOString()).lt('starts_at',horizon.toISOString()).order('starts_at');
@@ -190,6 +194,23 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   if(failed){setProblem('Could not refresh these records. Try again when connected.');setLoading(false);return;}
   const next:Record<string,R[]>={};
   result.forEach(x=>{next[x.table]=x.data;});
+  if(['moneyHub','assistant','insights'].includes(feature)){
+   const invoiceIds=(next.trade_invoices||[]).filter(row=>['sent','paid'].includes(row.status)).map(row=>row.id);
+   const chunks=Array.from({length:Math.ceil(invoiceIds.length/60)},(_,i)=>invoiceIds.slice(i*60,(i+1)*60));
+   const found=await withRequestDeadline(()=>Promise.all(chunks.map(async ids=>{
+    const payments:R[]=[];
+    for(let page=0;page<8;page++){
+     const response=await supabase.from('trade_invoice_payments').select('id,invoice_id,amount')
+      .eq('tradesperson_id',id).in('invoice_id',ids).order('id').range(page*250,page*250+249);
+     if(response.error)throw response.error;
+     payments.push(...(response.data||[]));
+     if((response.data||[]).length<250)return payments;
+    }
+    throw Error('Too many payment records to calculate a reliable balance here.');
+   })),12000,'Could not read the payment ledger.');
+   if(!current())return;
+   next.trade_invoice_payments=found.flat();
+  }
   if(feature==='radar'){
    const m=(next.job_offers||[]).filter(x=>x.status==='offered').map(x=>({id:x.id,kind:'standard',source_id:x.job_id,distance:num(x.distance_miles),value:x.quoted_price??x.route_price}));
    const u=(next.urgent_request_offers||[]).filter(x=>x.status==='offered').map(x=>({id:x.id,kind:'urgent',source_id:x.request_id,distance:num(x.distance_miles),value:null}));
@@ -260,13 +281,14 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   (Number(minValue)<=0||(x.value!=null&&num(x.value)>=Number(minValue)))&&
   (!tradeFilter.trim()||(String(x.job?.trade||'')).toLowerCase()
      .includes(tradeFilter.trim().toLowerCase())));
- const sentQuotes=quotes.filter(x=>['sent','accepted','converted'].includes(x.status));
- const wonQuotes=quotes.filter(x=>['accepted','converted'].includes(x.status));
- const issuedInvoices=invoices.filter(x=>x.status!=='draft'&&x.status!=='void');
- const paidInvoices=invoices.filter(x=>x.status==='paid');
- const dueInvoices=invoices.filter(x=>x.status==='sent');
- const totalRevenue=sum(paidInvoices,'total');
+ const today=londonDay();
+ const waitingQuotes=quotes.filter(x=>x.status==='sent');
+ const collection=invoiceCollections(invoices as Array<R&{id:string;status:string}>,
+  list('trade_invoice_payments') as Array<R&{id:string;invoice_id:string;amount:unknown}>,today);
  const totalCosts=sum(costs,'amount');
+ const recentQuotes=quotePerformance(quotes,addCivilDays(today,1-insightDays)||today);
+ const collectionLimited=invoices.length>=250;
+ const viewInvoice=(invoiceId:string)=>openInvoicePreview?openInvoicePreview(invoiceId):openTool('tradeInvoices');
  const shareText=async(title:string,body:string)=>{
   await Share.share({title,message:body});
  };
@@ -370,7 +392,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    hours:h,hourly_cost:rate,note:hoursNote.trim()});
   setHoursCount('');setHoursNote('');
  });
- const today=londonDay(),reminders=list('trade_suite_reminders');
+ const reminders=list('trade_suite_reminders');
  const reminderQueue=(group:'due'|'soon'|'later'|'done')=>reminders.filter(r=>reminderGroup(r,today)===group)
   .sort((a,b)=>String(a.due_on).localeCompare(String(b.due_on)));
  const matchingCustomers=customers.filter(c=>!customerSearch.trim()||String(c.name||'').toLowerCase().includes(customerSearch.trim().toLowerCase()));
@@ -415,32 +437,73 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   }catch(e){Alert.alert('Document',err(e));}
  };
  const submitDocument=()=>void run(async()=>{
-  if(!chosen||!uid||documentLabel.trim().length<3)throw new Error('Choose a document and label it.');
-  if(documentExpiry&&(!/^\d{4}-\d{2}-\d{2}$/.test(documentExpiry)||Number.isNaN(new Date(documentExpiry).getTime())))
-   throw new Error('Use YYYY-MM-DD for expiry.');
+  const label=documentLabel.trim(),expiry=documentExpiry.trim()?civilUKDay(documentExpiry):null;
+  if(!chosen||!uid||label.length<3||label.length>140)throw new Error('Choose a document and enter a name between 3 and 140 characters.');
+  if(documentExpiry.trim()&&!expiry)throw new Error('Enter a real expiry date in YYYY-MM-DD format.');
   const lower=chosen.name.toLowerCase();
   const ext=lower.endsWith('.pdf')?'pdf':lower.endsWith('.jpg')||lower.endsWith('.jpeg')?'jpg':
     lower.endsWith('.png')?'png':lower.endsWith('.webp')?'webp':lower.endsWith('.docx')?'docx':'';
   if(!ext)throw new Error('PDF, JPG, PNG, WebP and DOCX only.');
+  const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not verify your account.');
+  if(auth.error||auth.data.user?.id!==uid)throw new Error('Sign in to the same business account to store this document.');
   const mime:Record<string,string>={pdf:'application/pdf',jpg:'image/jpeg',png:'image/png',
    webp:'image/webp',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
   const file=new File(chosen.uri);if(file.size<8||file.size>10*1024*1024)throw new Error('File must be 8 bytes to 10 MB.');
   const bytes=await file.bytes();
   if(bytes.length<8||bytes.length>10*1024*1024)throw new Error('File size is not permitted.');
-  const path=uid+'/'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,15)+'.'+ext;
-  const upload=await supabase.storage.from('tradarr-trade-vault').upload(path,bytes,
-    {contentType:mime[ext],upsert:false});
-  if(upload.error)throw upload.error;
-  try{await create('trade_suite_documents',{object_path:path,label:documentLabel.trim(),
-    category:documentKind,expiry_date:documentExpiry||null});}
-  catch(e){await supabase.storage.from('tradarr-trade-vault').remove([path]);throw e;}
+  const source={label,category:documentKind,expiry_date:expiry,fileFingerprint:vaultFileFingerprint(bytes),ext};
+  const table='trade_suite_documents';
+  const pending=peekToolReceipt(localStorage,uid,table,source);
+  const id=pending??startToolReceipt(localStorage,uid,table,source,makeClientWriteId);
+  const path=uid+'/'+id+'.'+ext;
+  const values={object_path:path,label,category:documentKind,expiry_date:expiry};
+  const bucket=supabase.storage.from('tradarr-trade-vault');
+  const storedObject=async()=>{
+   const {data,error}=await withRequestDeadline(()=>bucket.exists(path),9000,'File storage could not be checked.');
+   const status=error&&'status' in error?Number(error.status):0;
+   if(error&&status!==400&&status!==404)throw error;
+   return data===true;
+  };
+  const problem='Upload not confirmed. Keep this file and its details, then tap Store document privately when connected.';
+  let stored=false;
+  try{
+   if(pending)stored=await storedObject();
+   if(!stored){
+    try{
+     const response=await withRequestDeadline(()=>bucket.upload(path,bytes,{contentType:mime[ext],upsert:false}),18000,problem);
+     stored=!response.error;
+    }catch{/* The upload could have succeeded before the connection dropped. */}
+    if(!stored)stored=await storedObject();
+   }
+  }catch{throw Error(problem);}
+  if(!stored)throw Error(problem);
+  // Metadata can already be committed when its reply is lost. Never delete
+  // a file because metadata confirmation could not be received.
+  const saved=await confirmedWrite<R>({
+   write:()=>withRequestDeadline(()=>supabase.from(table).insert({id,tradesperson_id:uid,...values}).select('*').maybeSingle(),9000,problem),
+   verify:()=>withRequestDeadline(()=>supabase.from(table).select('*').eq('id',id).eq('tradesperson_id',uid).maybeSingle(),9000,problem),
+   matches:row=>!!row&&row.id===id&&row.tradesperson_id===uid&&Object.entries(values).every(([field,value])=>row[field]===value)
+  }).catch(()=>{throw Error('Document save not confirmed. Retry with the same file and details; the stored file has not been removed.');});
+  try{clearToolReceipt(localStorage,uid,table,source,id);}catch{/* A retained receipt still reconciles to the same row. */}
+  if(dataOwner.current!==uid)return;
+  setRows(old=>({...old,[table]:[...(old[table]||[]).filter(row=>row.id!==id),saved]}));
   setChosen(null);setDocumentLabel('');setDocumentExpiry('');
   Alert.alert('Stored privately','Your document is only visible to this business account.');
  });
  const deleteDocument=(d:R)=>confirmDelete('Delete private document?',async()=>{
-  const remove=await supabase.storage.from('tradarr-trade-vault').remove([d.object_path]);
-  if(remove.error)throw remove.error;
-  await changeDelete('trade_suite_documents',d.id);
+  if(!uid||d.tradesperson_id!==uid||typeof d.object_path!=='string'||!d.object_path.startsWith(uid+'/'))throw Error('Could not verify this document.');
+  const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not verify your account.');
+  if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to the same business account to delete the document.');
+  const table='trade_suite_documents';
+  try{await withRequestDeadline(()=>supabase.from(table).delete().eq('id',d.id).eq('tradesperson_id',uid),9000,'Document removal not confirmed.');}
+  catch{/* Recheck before touching the binary. */}
+  const check=await withRequestDeadline(()=>supabase.from(table).select('id').eq('id',d.id).eq('tradesperson_id',uid).maybeSingle(),9000,'Document removal not confirmed.');
+  if(check.error||check.data)throw Error('Document removal not confirmed. The original file is intact.');
+  setRows(old=>({...old,[table]:(old[table]||[]).filter(row=>row.id!==d.id)}));
+  try{
+   const removal=await withRequestDeadline(()=>supabase.storage.from('tradarr-trade-vault').remove([d.object_path]),9000,'File cleanup not confirmed.');
+   if(removal.error)throw removal.error;
+  }catch{throw Error('Removed from your Vault list, but private file cleanup could not be confirmed.');}
  });
  const changeDelete=async(table:string,id:string)=>{
   const {error}=await supabase.from(table).delete().eq('id',id).eq('tradesperson_id',uid);
@@ -454,15 +517,13 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   setTemplateTitle('');setTemplateBody('');
  });
  const insightsContent=()=>{
-  const outstanding=sum(dueInvoices,'total');
-  const unanswered=quotes.filter(q=>q.status==='sent').length;
-  const upcoming=appointments.filter(a=>a.status==='scheduled'&&new Date(a.starts_at)>new Date()).length;
-  const facts:string[]=[];
-  facts.push(unanswered?unanswered+' sent quote(s) are still awaiting a decision. Review them in Quotes.':'No sent quotes are currently awaiting a decision.');
-  facts.push(outstanding?'You have '+pound(outstanding)+' in invoices marked sent but unpaid.':'No invoices are currently marked sent but unpaid.');
-  facts.push(upcoming?'Your diary contains '+upcoming+' future scheduled appointment(s).':'You have no future appointments currently scheduled.');
-  if(customers.length)facts.push('Your saved customer book contains '+customers.length+' contact(s).');
-  return facts;
+  const upcoming=appointments.filter(a=>a.status==='scheduled'&&Date.parse(a.starts_at)>Date.now()).length;
+  const cards:Array<{label:string;detail:string;route:string}>=[];
+  if(collection.overdue.length)cards.push({label:'Review overdue invoices',detail:pound(collection.overduePence/100)+' outstanding across '+collection.overdue.length+' overdue invoices.',route:'tradeInvoices'});
+  if(waitingQuotes.length)cards.push({label:'Review sent quotations',detail:waitingQuotes.length+' quotations still await a decision.',route:'tradeQuotes'});
+  if(upcoming)cards.push({label:'Prepare upcoming jobs',detail:upcoming+' scheduled visits ahead. Review the diary and agree any changes before travelling.',route:'tradeDiary'});
+  if(!cards.length)cards.push({label:'Keep customer records ready',detail:'Nothing urgent stands out in the records loaded. Keep customer and job details current.',route:'tradeCustomers'});
+  return cards;
  };
  return <View style={sx.root}>
   <View style={sx.header}>
@@ -477,7 +538,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   </View>
   <ScrollView automaticallyAdjustKeyboardInsets style={{flex:1}} contentContainerStyle={sx.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
    {loading?<ActivityIndicator size="large" color={C.teal}/>:null}
-   {workflowError&&!['quoteStudio','commandCentre','repeatEngine'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
+   {workflowError&&!['quoteStudio','commandCentre','repeatEngine','documentVault'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
    {problem?<Card><Text style={sx.warning} accessibilityRole="alert">{problem}</Text><Btn label="Try again" secondary onPress={()=>void refresh()}/></Card>:null}
    {showTools&&feature==='radar'?<>
     <Card><Text style={sx.heading}>Your opportunity preferences</Text>
@@ -554,16 +615,16 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <View style={sx.wrap}>{([
       ['quotes','Quotations'],['money','Money'],['customers','Customers']] as const)
       .map(([id,label])=><Pill key={id} label={label} active={question===id} onPress={()=>setQuestion(id)}/>)}</View>
-     {question==='quotes'?<Text style={sx.smallBody}>{sentQuotes.length} quotations sent/accepted/converted. {quotes.filter(q=>q.status==='sent').length} currently awaiting a decision. Review outstanding estimates and confirm scope before sending.</Text>:null}
-     {question==='money'?<Text style={sx.smallBody}>{pound(sum(dueInvoices,'total'))} is marked invoiced and unpaid. {pound(totalRevenue)} is recorded as paid. Costs recorded: {pound(totalCosts)}. These figures are not bank-verified.</Text>:null}
+     {question==='quotes'?<Text style={sx.smallBody}>{waitingQuotes.length} quotations currently awaiting a decision. Review outstanding estimates and confirm scope before sending.</Text>:null}
+     {question==='money'?<Text style={sx.smallBody}>{pound(collection.outstandingPence/100)} remains on issued invoices after recorded payments. {pound(collection.recordedPence/100)} is in the payment ledger. These figures are not bank-verified.</Text>:null}
      {question==='customers'?<Text style={sx.smallBody}>{customers.length} customer contacts and {appointments.filter(x=>x.status==='scheduled'&&new Date(x.starts_at)>new Date()).length} future appointments are recorded. Check for legitimate service follow-ups.</Text>:null}
      <Btn label={question==='quotes'?'Review quotes':question==='money'?'View invoices':'Open customer book'}
        onPress={()=>openTool(question==='quotes'?'tradeQuotes':question==='money'?'tradeInvoices':'tradeCustomers')}/>
     </Card>
     <Card><Text style={sx.heading}>Suggested priorities</Text>
-     {insightsContent().map((item,i)=><View key={i} style={sx.row}>
-       <Check size={19} color={C.teal}/>
-       <Text style={[sx.smallBody,{flex:1}]}>{item}</Text>
+     {insightsContent().map(item=><View key={item.label} style={sx.line}>
+       <Text style={sx.smallBody}>{item.detail}</Text>
+       <Btn label={item.label} secondary onPress={()=>openTool(item.route)}/>
       </View>)}
      <Btn label="Open profit tracker" secondary onPress={()=>openTool('tradeProfit')}/>
      <Text style={sx.muted}>Suggestions use your own saved records, not generative AI. Nothing is sent or changed automatically.</Text>
@@ -651,18 +712,28 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
     <Btn label="Open Jobs" secondary onPress={()=>openTool('tradeJobs')}/>
    </>:null}
    {showTools&&feature==='moneyHub'?<>
-    <View style={sx.metrics}><Metric label="Marked paid" value={pound(totalRevenue)}/>
-     <Metric label="Sent & outstanding" value={pound(sum(dueInvoices,'total'))}/>
-     <Metric label="Recorded costs" value={pound(totalCosts)}/>
-     <Metric label="Paid minus costs (rough)" value={pound(totalRevenue-totalCosts)}/></View>
-    <Card><Text style={sx.heading}>Outstanding invoices</Text>
-     {dueInvoices.slice(0,12).map(x=><View key={x.id} style={sx.line}>
-      <Text style={sx.smallBody}>{x.customer_name||'Customer'} · {pound(x.total)}</Text>
-      <Text style={sx.muted}>Due {shortDate(x.due_date)}</Text></View>)}
-     {!dueInvoices.length?<Text style={sx.muted}>No invoices currently marked sent and unpaid.</Text>:null}
-     <Text style={sx.muted}>Figures come from invoices manually marked paid and recorded costs. This is not tax advice, bank reconciliation or Making Tax Digital filing.</Text>
-     <Btn label={invoices.length?'Open invoices':'Create your first invoice'} onPress={()=>openTool('tradeInvoices')}/>
-     <Btn label="Open job costs and profit" secondary onPress={()=>openTool('tradeProfit')}/>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>COLLECTIONS · RECORDED BALANCES</Text>
+     <Text style={sx.bookingPreviewName}>{pound(collection.outstandingPence/100)} outstanding</Text>
+     <Text style={sx.bookingPreviewBody}>{pound(collection.overduePence/100)} overdue · {pound(collection.recordedPence/100)} logged as received</Text>
+    </View>
+    {collectionLimited?<Text style={sx.warning}>Showing the latest {invoices.length} invoices. These are not full-business totals.</Text>:null}
+    {collection.paidStatusGapPence>0?<Text style={sx.muted}>{pound(collection.paidStatusGapPence/100)} marked paid but missing a matching ledger entry.</Text>:null}
+    <View style={sx.wrap}>{([['overdue','Overdue'],['soon','Due in 7 days'],['later','Later'],['received','Received']] as const).map(([key,label])=>
+     <Pill key={key} label={label} active={collectionTab===key} onPress={()=>setCollectionTab(key)}/>)}</View>
+    {collection[collectionTab].slice(0,25).map(row=><Card key={row.id}>
+     <Text style={sx.cardTitle}>{row.invoice.customer_name||'Customer'} · {pound((collectionTab==='received'?row.recordedPence:row.remainingPence)/100)}</Text>
+     <Text style={sx.muted}>{row.dueDay?'Due '+formatCivilDay(row.dueDay):'No due date saved'} · Invoice total {pound(row.totalPence/100)}</Text>
+     {row.recordedPence>0&&collectionTab!=='received'?<Text style={sx.smallBody}>{pound(row.recordedPence/100)} already logged as received</Text>:null}
+     {row.paidStatusGapPence>0?<Text style={sx.warning}>{pound(row.paidStatusGapPence/100)} marked paid on the invoice without a matching ledger entry.</Text>:null}
+     <Btn label={openInvoicePreview?'Open invoice':'Open Invoices'} secondary onPress={()=>viewInvoice(row.id)}/>
+    </Card>)}
+    {!collection[collectionTab].length?<Empty>No invoices in this queue.</Empty>:null}
+    {collection[collectionTab].length>25?<Text style={sx.muted}>Showing 25 of {collection[collectionTab].length} in this queue.</Text>:null}
+    <Card><Text style={sx.heading}>Payment records are not bank balances</Text>
+     <Text style={sx.muted}>Part payments reduce the balance. Marked-paid amounts without an entry are kept separate and do not count as cash received here.</Text>
+     <Btn label="Open Invoices" onPress={()=>openTool('tradeInvoices')}/>
+     <Btn label="Open job costs" secondary onPress={()=>openTool('tradeProfit')}/>
     </Card>
    </>:null}
    {showTools&&feature==='crewOps'?<>
@@ -757,6 +828,11 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
     </Card>
    </>:null}
    {showTools&&feature==='documentVault'?<>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>PRIVATE BUSINESS FILES</Text>
+     <Text style={sx.bookingPreviewName}>{list('trade_suite_documents').length} stored documents</Text>
+     <Text style={sx.bookingPreviewBody}>Keep evidence, receipts and warranties ready without making them public.</Text>
+    </View>
     <Card><Text style={sx.heading}>Upload a private business document</Text>
      <Text style={sx.muted}>PDF, JPG, PNG, WebP or Word (.docx), up to 10 MB. Files are private to your business account and not automatically published as verified evidence.</Text>
      <Btn label={chosen?'Selected: '+chosen.name:'Choose file'} secondary onPress={()=>void pickDocument()}/>
@@ -765,40 +841,59 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <View style={sx.wrap}>{['insurance','qualification','receipt','warranty','other'].map(x=><Pill key={x}
       label={x} active={documentKind===x} onPress={()=>setDocumentKind(x)}/>)}</View>
      <Input label="Expiry date, if any (YYYY-MM-DD)" value={documentExpiry} onChange={setDocumentExpiry}/>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
      <Btn label="Store document privately" onPress={submitDocument} disabled={busy||!chosen}/>
     </Card>
     <Text style={sx.heading}>Your document vault</Text>
-    {list('trade_suite_documents').map(d=><Card key={d.id}>
+    <View style={sx.wrap}>{['all','insurance','qualification','receipt','warranty','other'].map(category=>
+     <Pill key={category} label={category==='all'?'All files':category.charAt(0).toUpperCase()+category.slice(1)}
+      active={vaultFilter===category} onPress={()=>setVaultFilter(category)}/>)}</View>
+    {list('trade_suite_documents').filter(d=>vaultFilter==='all'||d.category===vaultFilter).map(d=><Card key={d.id}>
      <Text style={sx.cardTitle}>{d.label}</Text>
      <Text style={sx.muted}>{d.category} · Added {shortDate(d.created_at)}</Text>
-     {d.expiry_date?<Text style={sx.warning}>Expires {shortDate(d.expiry_date)}</Text>:null}
+     {d.expiry_date?<Text style={sx.warning}>{d.expiry_date<today?'Expired':'Expires'} {formatCivilDay(d.expiry_date)}</Text>:null}
      <Btn label="Open private document" secondary onPress={()=>void run(async()=>{
-      const {data,error}=await supabase.storage.from('tradarr-trade-vault').createSignedUrl(d.object_path,120);
+      const {data,error}=await withRequestDeadline(()=>supabase.storage.from('tradarr-trade-vault').createSignedUrl(d.object_path,120),9000,'Could not open this document. Try again when connected.');
       if(error||!data?.signedUrl)throw Error(error?.message||'Could not access document.');
       await Linking.openURL(data.signedUrl);
      })}/>
      <Btn label="Delete document" secondary onPress={()=>deleteDocument(d)}/>
     </Card>)}
-    {!list('trade_suite_documents').length?<Empty>No private documents saved yet.</Empty>:null}
+    {!list('trade_suite_documents').some(d=>vaultFilter==='all'||d.category===vaultFilter)?<Empty>No private documents in this category yet.</Empty>:null}
    </>:null}
    {showTools&&feature==='insights'?<>
-    <View style={sx.metrics}><Metric label="Quotes prepared" value={quotes.length}/>
-     <Metric label="Accepted or invoiced" value={wonQuotes.length}/>
-     <Metric label="Quote win rate" value={sentQuotes.length?Math.round(wonQuotes.length/sentQuotes.length*100)+'%':'—'}/>
-     <Metric label="Booked customers" value={customers.length}/>
-     <Metric label="Paid invoices" value={paidInvoices.length}/>
-     <Metric label="Payment recorded" value={pound(totalRevenue)}/>
-     <Metric label="Sent & unpaid" value={pound(sum(dueInvoices,'total'))}/>
-     <Metric label="Recorded costs" value={pound(totalCosts)}/></View>
-    {quotes.length+invoices.length+customers.length===0?<Card>
-       <Text style={sx.heading}>Build your business dashboard</Text>
-       <Text style={sx.muted}>Start with a customer, quote or invoice. As work is recorded, the figures and follow-ups will appear here.</Text>
-       <Btn label="Create an invoice" onPress={()=>openTool('tradeInvoices')}/>
-       <Btn label="Add a customer" secondary onPress={()=>openTool('tradeCustomers')}/>
-     </Card>:null}
-    <Card><Text style={sx.heading}>Suggested next actions</Text>
-     {insightsContent().map((x,i)=><View style={sx.line} key={i}><Text style={sx.smallBody}>{x}</Text></View>)}
-     <Text style={sx.muted}>Figures are based on your saved records, which may be incomplete. They do not include bank reconciliation, tax calculations or every off-app job.</Text>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>BUSINESS INSIGHTS</Text>
+     <Text style={sx.bookingPreviewName}>Know what needs attention</Text>
+     <Text style={sx.bookingPreviewBody}>Quote decisions, recorded collections and the next business action.</Text>
+    </View>
+    <Card><Text style={sx.heading}>Quote performance by creation date</Text>
+     <View style={sx.wrap}>{[30,90].map(days=><Pill key={days} label={days+' days'} active={insightDays===days} onPress={()=>setInsightDays(days)}/>)}</View>
+     <View style={sx.metrics}>
+      <Metric label="Awaiting decision" value={recentQuotes.awaiting}/>
+      <Metric label="Accepted or converted" value={recentQuotes.won}/>
+      <Metric label="Declined" value={recentQuotes.declined}/>
+      <Metric label="Win rate of decided quotes" value={recentQuotes.winRate===null?'—':recentQuotes.winRate+'%'}/>
+     </View>
+     <Text style={sx.muted}>Uses the current status of quotes created in the period. Drafts and unanswered quotes do not count against the win rate.</Text>
+     {quotes.length>=250?<Text style={sx.warning}>Only the latest {quotes.length} quotation records are shown.</Text>:null}
+     <Btn label="Open Quotes" secondary onPress={()=>openTool('tradeQuotes')}/>
+    </Card>
+    <Card><Text style={sx.heading}>Collections snapshot</Text>
+     <View style={sx.metrics}>
+      <Metric label="Payments logged" value={pound(collection.recordedPence/100)}/>
+      <Metric label="Outstanding" value={pound(collection.outstandingPence/100)}/>
+      <Metric label="Overdue" value={pound(collection.overduePence/100)}/>
+      <Metric label="Loaded recorded costs" value={pound(totalCosts)}/>
+     </View>
+     {collectionLimited?<Text style={sx.warning}>Limited to the latest {invoices.length} invoices.</Text>:null}
+     <Text style={sx.muted}>The collections snapshot is for the invoices loaded, not the selected quote period. It isn’t tax reporting or bank reconciliation.</Text>
+     <Btn label="Open Invoices" secondary onPress={()=>openTool('tradeInvoices')}/>
+    </Card>
+    <Card><Text style={sx.heading}>Recommended next steps</Text>
+     {insightsContent().map(item=><View style={sx.line} key={item.label}>
+      <Text style={sx.smallBody}>{item.detail}</Text><Btn label={item.label} secondary onPress={()=>openTool(item.route)}/>
+     </View>)}
      <Btn label="Open profit tracker" secondary onPress={()=>openTool('tradeProfit')}/>
     </Card>
    </>:null}
