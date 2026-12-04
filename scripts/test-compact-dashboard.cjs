@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
 const a=fs.readFileSync('App.tsx','utf8');const parsed=ts.createSourceFile('App.tsx',a,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);assert.equal(parsed.parseDiagnostics.length,0,parsed.parseDiagnostics.map(d=>d.messageText).join('\n'));
 const screen=n=>{const i=a.indexOf('function '+n+'(');assert(i>=0);return a.slice(i,a.indexOf('\nfunction ',i+10))};
-const home=screen('TradeHomeScreen'),tools=screen('TradeToolsScreen'),jobs=screen('TradeJobsScreen'),frame=screen('CompactDashboardFrame');
+const home=screen('TradeHomeScreen'),jobs=screen('TradeJobsScreen'),frame=screen('CompactDashboardFrame');
 assert(home.includes('showHomePulse&&<TradarrPulse')&&home.includes('showHomeMore&&<>'));
 const homeSheet=home.indexOf('<Modal visible={showHomeExtras}');
 assert(homeSheet>0&&home.includes('onViewport={setHomeViewport}'));
@@ -19,22 +19,18 @@ assert(mainHome.includes('styles.referenceHomeQuickGrid')&&mainHome.includes('st
 assert(mainHome.indexOf('styles.referenceHomeMapCard')<mainHome.indexOf('Find your next job')&&mainHome.indexOf('styles.referenceHomeQuickGrid')<mainHome.indexOf('styles.referenceActiveJobs'),'Reference home layout order');
 assert(mainHome.includes("navigate('tradeRoutes')"),'Route jobs shortcut opens journey tools');
 assert(home.includes('homeViewport||680')&&home.includes('homeMapHeight'),'Map size follows actual safe-area height');
-assert(tools.includes('groups.map')&&tools.includes('selected.tools.slice')&&tools.includes('styles.tradeToolsTileGrid')&&tools.includes('styles.tradeToolsTileWide')&&tools.includes('index===groups.length-1')&&tools.includes('onViewport={setViewport}'));for(const title of ['Quotes & finance','Jobs & scheduling','Documents & reports','Materials & suppliers','Customers & team','New invoice','New booking','New quote','Upload file'])assert(tools.includes(title));
-assert.equal((tools.match(/\{(?:route|feature):'/g)||[]).length,25);
-assert.equal((tools.match(/\{next:'/g)||[]).length,7,'All seven new trade tools have separate rows');
-assert(frame.includes('scrollEnabled={overflow}')&&tools.includes('<CompactDashboardFrame')&&jobs.includes('<CompactDashboardFrame'));
+assert(frame.includes('scrollEnabled={overflow}')&&jobs.includes('<CompactDashboardFrame'));
 assert(jobs.includes('visibleJobs[currentPage]')&&jobs.includes('Job {currentPage+1} of {visibleJobs.length}'));for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
 for(const list of ['selectedActive','selectedMarketActive','selectedOffered','selectedMarketOffered'])assert(jobs.includes(list+'.map(job'));
 assert(jobs.includes('visible={showJobGuide}')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob)}'));
-assert(tools.includes('styles.restoredToolsFill')&&tools.includes('styles.tradeToolsTileAccent')&&tools.includes('group.tools.length} tools'));
-assert(!tools.includes('styles.compactToolCategories'),'Keep the original separate cards, not a compressed list');
 assert(jobs.includes('styles.restoredJobContent')&&jobs.includes('styles.restoredJobUtilities'));
 assert(a.includes("restoredJobContent:{flexGrow:1,justifyContent:'center'"),'Jobs must use the space between controls and bottom actions');
-assert(a.includes("restoredToolsFill:{justifyContent:'flex-start',paddingTop:24}"),'Tools should have a small top inset without creating an oversized gap');
-assert(!tools.includes('Your private business records are only shared when you choose to share them.'),'Do not restore the removed footer');
-assert(tools.includes('marginBottom:selected?14:16'),'Keep a small natural gap below the original Tools heading');
 assert(a.includes('restoredJobsPage:{paddingHorizontal:18,paddingTop:14,paddingBottom:10,flexGrow:1}'),'Keep the small Jobs viewport insets');
 assert(a.includes("restoredJobContent:{flexGrow:1,justifyContent:'center',paddingVertical:2}"),'Use available space without extra empty-state padding');
 assert(a.includes('restoredJobUtility:{minHeight:54'),'Keep bottom cards full-sized');
 assert(a.includes('tradeJobsEmptyArt:{width:146,height:95'),'Preserve the original animation size');
-console.log('Restored dashboard cards, all 25 original tools and seven new tools, job paging, spacing and detail actions passed');
+// The Tools hub is now a standalone component. The behavioral fixture exercises it
+// and the unchanged customer Discover screen across five viewports via real JSX.
+assert(a.includes('<TradeToolsHub'), 'Tools hub stays wired to the app shell');
+require('node:child_process').execFileSync(process.execPath,[require('node:path').join(__dirname,'test-tools-entrypoints.mjs')],{stdio:'inherit'});
+console.log('Home and Jobs dashboard spacing, paging and detail actions passed');

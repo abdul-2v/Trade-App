@@ -1,13 +1,15 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
-import {ArrowLeft,ArrowRight,Check,RefreshCw} from 'lucide-react-native';
+import {ArrowLeft,ArrowRight,RefreshCw} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
-import {ukDate,money,smartDay,followUps,typicalDurations,searchRecords,healthRecords,quoteComparison,basketComparison,invoiceFromDictation,accountingCSV,calendarICS} from './lib/nextWorkflows.mjs';
-import {learnedWork} from './lib/learnedWork.mjs';
+import {ukDate,money,smartDay,followUps,typicalDurations,healthRecords,quoteComparison,basketComparison,calendarICS} from './lib/nextWorkflows.mjs';
+import {ukSlotToISO} from './lib/scheduling';
+import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
+import {learnedBundles,learnedWork} from './lib/learnedWork.mjs';
 import {File,Paths} from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 type R=Record<string,any>;
@@ -18,8 +20,15 @@ export const nextTitles:Record<NextFeature,string>={voice:'Tradarr Voice',smartD
 const subtitles:Record<NextFeature,string>={voice:'Dictate work into an editable invoice.',smartDay:'Your real diary, open materials and money due.',followUps:'Review genuine follow-ups before contacting anyone.',memory:'Learn from your own previous work.',accounting:'Export recorded invoices and expenses for your accountant.',supply:'Compare a material basket using prices you confirm.',search:'Find records across your private workspace.',homeHealth:'Maintenance and service dates across your properties.',warranties:'Review your recorded warranties and expiry dates.',timeline:'Your job status, confirmed visits and shared ETA.',quoteIntelligence:'Compare quotations for the same job, not just price.'};
 const tradeTables:Record<string,[string,string]>={appointments:['trade_appointments','tradesperson_id'],invoices:['trade_invoices','tradesperson_id'],payments:['trade_invoice_payments','tradesperson_id'],kits:['trade_material_kits','tradesperson_id'],quotes:['trade_quotes','tradesperson_id'],reminders:['trade_suite_reminders','tradesperson_id'],credentials:['trade_credential_submissions','tradesperson_id'],costs:['trade_job_costs','tradesperson_id'],jobs:['jobs','accepted_tradesperson_id'],urgent:['urgent_requests','accepted_tradesperson_id'],customers:['trade_customers','tradesperson_id'],documents:['trade_suite_documents','tradesperson_id']};
 const customerTables:Record<string,[string,string]>={records:['customer_home_records','customer_id'],properties:['customer_properties','customer_id'],jobs:['jobs','customer_id'],urgent:['urgent_requests','customer_id'],proposals:['trade_customer_proposals','customer_id']};
-const needs:Record<NextFeature,string[]>={voice:[],smartDay:['appointments','invoices','payments','kits'],followUps:['invoices','payments','quotes','reminders','credentials','appointments'],memory:['invoices','quotes','appointments'],accounting:['invoices','costs'],supply:['kits'],search:['jobs','urgent','customers','invoices','quotes','documents','appointments','kits'],homeHealth:['records','properties'],warranties:['records','properties'],timeline:['jobs','urgent'],quoteIntelligence:['proposals']};
+const needs:Record<NextFeature,string[]>={voice:[],smartDay:['appointments','invoices','payments','kits'],followUps:['invoices','payments','quotes','reminders','credentials','appointments'],memory:['invoices','quotes','appointments'],accounting:['invoices','costs','payments'],supply:['kits'],search:['jobs','urgent','customers','invoices','quotes','documents','appointments','kits'],homeHealth:['records','properties'],warranties:['records','properties'],timeline:['jobs','urgent'],quoteIntelligence:['proposals']};
 const C=theme.colors;
+const cap=500;
+const todaySnapshot=()=>{
+ const today=ukDate(),next=new Date(today+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
+ return {today,start:ukSlotToISO(today,'00:00'),end:ukSlotToISO(next.toISOString().slice(0,10),'00:00')};
+};
+const orderField:Record<string,string>={appointments:'starts_at',invoices:'invoice_date',payments:'paid_on',reminders:'due_on',credentials:'valid_until',costs:'spent_on',records:'created_at',properties:'created_at',quotes:'created_at',jobs:'created_at',urgent:'created_at',kits:'updated_at',customers:'created_at',documents:'created_at',proposals:'delivered_at'};
+
 const time=(v:any)=>v?new Date(v).toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'}):'';
 const date=(v:any)=>v?ukDate(v):'Not recorded';
 const arr=(x:any):R[]=>Array.isArray(x)?x:[];
@@ -31,55 +40,151 @@ function Row({title,detail,onPress}:{title:string;detail?:string;onPress?:()=>vo
 function Empty({children}:{children:string}){return <Text style={s.muted}>{children}</Text>}
 export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoiceDraft}:{feature:NextFeature;role:'tradesperson'|'customer';goBack:()=>void;openTool:(route:string)=>void;openVoiceDraft?:(draft:VoiceDraft)=>void}){
  const [data,setData]=useState<Data>({}),[loading,setLoading]=useState(feature!=='voice'),[error,setError]=useState(''),[fetchedAt,setFetchedAt]=useState('');
- const [query,setQuery]=useState(''),[voice,setVoice]=useState(''),[draft,setDraft]=useState<VoiceDraft|null>(null),[warnings,setWarnings]=useState<string[]>([]);
+ const [limited,setLimited]=useState<string[]>([]);
+ const [query,setQuery]=useState(''),[searchSource,setSearchSource]=useState('all');
+ const [voice,setVoice]=useState(''),[draft,setDraft]=useState<VoiceDraft|null>(null),[warnings,setWarnings]=useState<string[]>([]),[draftApproved,setDraftApproved]=useState(false);
  const [from,setFrom]=useState(ukDate().slice(0,4)+'-01-01'),[to,setTo]=useState(ukDate());
- const [selected,setSelected]=useState(''),[merchant,setMerchant]=useState(''),[prices,setPrices]=useState<Record<string,string>>({}),[observations,setObservations]=useState<Array<{merchant:string;itemId:string;unitPrice:number}>>([]);
- const serial=useRef(0);
+ const [applied,setApplied]=useState(()=>({from:ukDate().slice(0,4)+'-01-01',to:ukDate()}));
+ const [sharing,setSharing]=useState(false);
+ const [selected,setSelected]=useState(''),[merchant,setMerchant]=useState(''),[prices,setPrices]=useState<Record<string,string>>({}),[observations,setObservations]=useState<SupplierObservation[]>([]);
+ const [comparisonDirty,setComparisonDirty]=useState(false),[comparisonSaved,setComparisonSaved]=useState(false);
+ const [reviewed,setReviewed]=useState<LocalReviews>({}),[showReviewed,setShowReviewed]=useState(false);
+ const [dayKey,setDayKey]=useState(ukDate()),[visibleReviews,setVisibleReviews]=useState(25),[visibleKits,setVisibleKits]=useState(24),[visiblePriceLines,setVisiblePriceLines]=useState(20);
+ const serial=useRef(0),ownerRef=useRef(''),shareLock=useRef(false);
  const [workspaceUid,setWorkspaceUid]=useState('');
  const load=useCallback(async(silent=false)=>{
   const version=++serial.current;if(!silent)setLoading(true);setError('');
   try{
-   const {data:a,error:e}=await supabase.auth.getUser();if(e||!a.user)throw Error('Sign in to view your records.');
-   const uid=a.user.id;if(version===serial.current)setWorkspaceUid(uid);const definitions=role==='tradesperson'?tradeTables:customerTables;
+   const {data:a,error:e}=await supabase.auth.getUser();
+   if(version!==serial.current)return;
+   if(!a?.user){if(!e||e.status===401||e.status===403){ownerRef.current='';setWorkspaceUid('');setData({});setFetchedAt('');setLimited([]);setReviewed({});setObservations([]);setComparisonSaved(false);setComparisonDirty(false);}
+    throw Error(e&&e.status!==401&&e.status!==403?'Could not check your connection. Try again.':'Sign in to view your records.');}
+   const uid=a.user.id;
+   if(ownerRef.current&&ownerRef.current!==uid){setData({});setFetchedAt('');setLimited([]);setSelected('');setObservations([]);setComparisonSaved(false);setComparisonDirty(false);setMerchant('');setPrices({});setReviewed({});}
+   ownerRef.current=uid;setWorkspaceUid(uid);
+   const definitions=role==='tradesperson'?tradeTables:customerTables;
+   const snapshot=todaySnapshot();
    const entries=await Promise.all(needs[feature].map(async key=>{
     const d=definitions[key];if(!d)throw Error('This tool is not available for your account.');
-    const {data:r,error}=await supabase.from(d[0]).select('*').eq(d[1],uid).limit(500);
-    if(error)throw Error('Could not load '+key+'. '+error.message);return [key,r||[]] as const;
+    let request=supabase.from(d[0]).select('*').eq(d[1],uid);
+    if(feature==='accounting'){
+     const field=orderField[key];
+     request=request.gte(field,applied.from).lte(field,applied.to);
+     if(key==='invoices')request=request.in('status',['sent','paid']);
+    }
+    if(key==='appointments'&&(feature==='smartDay'||feature==='followUps')){
+     if(!snapshot.start||!snapshot.end)throw Error('Could not determine today’s UK diary dates.');
+     request=request.eq('status','scheduled').gte('starts_at',snapshot.start).lt('starts_at',snapshot.end);
+    }
+    if(key==='appointments'&&feature==='memory')request=request.eq('status','completed');
+    const {data:r,error}=await request.order(orderField[key]||'id',{ascending:false,nullsFirst:false}).order('id',{ascending:false}).limit(cap+1);
+    if(error)throw Error('Could not load '+key+'. '+error.message);return [key,(r||[]).slice(0,cap),(r||[]).length>cap] as const;
    }));
-   const next:Data=Object.fromEntries(entries);
+   const next:Data=Object.fromEntries(entries.map(([key,rows])=>[key,rows]));
+   const more=entries.filter(e=>e[2]).map(e=>e[0]);
    if(feature==='timeline'){
     const ids=arr(next.jobs).map(x=>x.id);
-    if(ids.length){const {data:r,error}=await supabase.from('trade_appointments').select('id,job_id,title,starts_at,ends_at,status').in('job_id',ids).limit(500);if(error)throw Error('Could not load linked visits. '+error.message);next.appointments=r||[];}
+    if(ids.length){const {data:r,error}=await supabase.from('trade_appointments').select('id,job_id,title,starts_at,ends_at,status').in('job_id',ids).order('starts_at',{ascending:false}).limit(cap+1);if(error)throw Error('Could not load linked visits. '+error.message);next.appointments=(r||[]).slice(0,cap);if((r||[]).length>cap)more.push('appointments');}
    }
-   if(version===serial.current){setData(next);setFetchedAt(new Date().toISOString());}
+   if(version===serial.current){setData(next);setLimited(more);setDayKey(snapshot.today);setFetchedAt(new Date().toISOString());}
   }catch(e:any){if(version===serial.current)setError(e?.message||'Could not load records.');}
   finally{if(version===serial.current)setLoading(false);}
- },[role,feature]);
+ },[role,feature,applied.from,applied.to]);
  useEffect(()=>{if(feature!=='voice')void load();return()=>{serial.current++;};},[load,feature]);
  useWorkspaceRefresh(feature==='voice'?'':workspaceUid,'next-'+feature,()=>load(true),loading);
- const leave=()=>{if(feature==='voice'&&voice.trim())Alert.alert('Leave voice note?','Your current note has not been transferred to an invoice.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else if(feature==='supply'&&observations.length)Alert.alert('Leave comparison?','Price observations on this screen are not saved.',[{text:'Keep comparing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else goBack();};
+ const unsavedComparison=comparisonDirty||Object.values(prices).some(p=>p.trim());
+ const leave=()=>{if(feature==='voice'&&voice.trim())Alert.alert('Leave voice note?','Your current note has not been transferred to an invoice.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else if(feature==='supply'&&unsavedComparison)Alert.alert('Leave comparison?','Unsaved prices or changes will be lost.',[{text:'Keep comparing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else goBack();};
  useSwipeActions({back:leave},20);
- const day=useMemo(()=>smartDay({...data,appointments:data.appointments||[],kits:data.kits||[]}),[data]);
+ const financeLimited=limited.includes('invoices')||limited.includes('payments');
+ const day=useMemo(()=>smartDay({...data,appointments:data.appointments||[],kits:data.kits||[]}),[data,dayKey]);
  const allJobs=[...arr(data.jobs),...arr(data.urgent)];
  const kit=arr(data.kits).find(x=>x.id===selected)||arr(data.kits)[0];
- const items=arr(kit?.items).filter(i=>!i.done);
- const comparison=basketComparison(items,observations);
+ const kitId=String(kit?.id||'');
+ const items=useMemo(()=>arr(kit?.items).filter(i=>!i.done),[kit]);
+ const kitItemsRef=useRef(items);kitItemsRef.current=items;
+ useEffect(()=>{
+  if(feature!=='supply')return;
+  let saved:SupplierObservation[]=[];
+  if(workspaceUid&&kitId)try{saved=savedSupplierComparison(localStorage,workspaceUid,kitId,kitItemsRef.current);}catch{}
+  setObservations(saved);setPrices({});setMerchant('');setComparisonSaved(saved.length>0);setComparisonDirty(false);setVisiblePriceLines(20);
+ },[feature,workspaceUid,kitId]);
+ useEffect(()=>{
+  if(feature!=='followUps'||!workspaceUid)return;
+  try{setReviewed(readFollowUpReviews(localStorage,workspaceUid));}catch{setReviewed({});}
+ },[feature,workspaceUid]);
+ const activePrices=useMemo(()=>supplierPricesForItems(observations,items),[observations,items]);
+ const comparison=useMemo(()=>basketComparison(items,activePrices),[items,activePrices]);
+ const chooseKit=(id:string)=>{
+  if(id===kitId)return;
+  if(unsavedComparison)Alert.alert('Switch material list?','Unsaved prices or changes on this list will be lost.',[{text:'Stay here',style:'cancel'},{text:'Switch list',style:'destructive',onPress:()=>setSelected(id)}]);
+  else setSelected(id);
+ };
+ const queued=useMemo(()=>followUps({...data,invoices:financeLimited?[]:data.invoices,credentials:arr(data.credentials).filter(c=>c.status==='approved')}),[data,dayKey,financeLimited]);
+ const reviewRows=queued.filter(r=>hasFollowUpReview(r,reviewed)===showReviewed);
+ const changeReviewTab=(value:boolean)=>{setShowReviewed(value);setVisibleReviews(25);};
+ const matchingKits=arr(data.kits).filter(k=>!query.trim()||String(k.name||'').toLowerCase().includes(query.trim().toLowerCase()));
+ const markReview=(r:ReviewRow)=>{try{
+  if(!workspaceUid||ownerRef.current!==workspaceUid)throw Error('Sign in again to save your review.');
+  setReviewed(updateFollowUpReview(localStorage,workspaceUid,r,hasFollowUpReview(r,reviewed)));
+ }catch(e:any){Alert.alert('Could not save review',e?.message||'Try again.');}};
+ const records=useMemo(()=>searchToolRecords(data,query,searchSource),[data,query,searchSource]);
+ const memoryInput=useMemo(()=>[...arr(data.invoices),...arr(data.quotes)],[data.invoices,data.quotes]);
+ const memoryQuery=query.trim().toLowerCase();
+ const memoryLines=useMemo(()=>learnedWork(memoryInput),[memoryInput]).filter(r=>r.line.description.toLowerCase().includes(memoryQuery)).slice(0,25);
+ const memoryBundles=useMemo(()=>learnedBundles(memoryInput),[memoryInput]).filter(r=>r.label.toLowerCase().includes(memoryQuery)).slice(0,6);
+ const durations=useMemo(()=>typicalDurations(data.appointments),[data.appointments]);
+ const transferMemory=(description:string,lines:VoiceDraft['lines'])=>{
+  if(!openVoiceDraft||!lines.length)return;
+  Alert.alert('Start an editable invoice?', 'Uses your saved history as a starting point. Choose the customer and check every quantity, current price and VAT before issuing.',[{text:'Cancel',style:'cancel'},{text:'Open invoice editor',onPress:()=>openVoiceDraft({description,lines})}]);
+ };
  const recordName=(r:R)=>arr(data.properties).find(p=>p.id===r.property_id)?.label||'Property';
- const makeDraft=()=>{const result=invoiceFromDictation(voice);setDraft({description:result.description,lines:result.lines} as VoiceDraft);setWarnings(result.warnings);};
- const exportCSV=async()=>{try{
-  const csv=accountingCSV(data.invoices,data.costs,from,to);
-  const file=new File(Paths.cache,'tradarr-accounting-'+Date.now()+'.csv');file.create();file.write(csv);
-  try{if(!await Sharing.isAvailableAsync())throw Error('File sharing is unavailable on this device.');await Sharing.shareAsync(file.uri,{mimeType:'text/csv',dialogTitle:'Export accounting records'});}finally{try{file.delete()}catch{}}
- }catch(e:any){Alert.alert('Could not export',e.message||'Try again.');}};
- const exportCalendar=async()=>{try{
-  const file=new File(Paths.cache,'tradarr-diary-'+Date.now()+'.ics');file.create();file.write(calendarICS(day.visits));
-  try{if(!await Sharing.isAvailableAsync())throw Error('File sharing is unavailable on this device.');await Sharing.shareAsync(file.uri,{mimeType:'text/calendar',dialogTitle:'Share today’s calendar'});}finally{try{file.delete()}catch{}}
- }catch(e:any){Alert.alert('Could not export calendar',e.message||'Try again.');}};
- const addPrices=()=>{const name=merchant.trim();if(!name){Alert.alert('Supplier required','Enter the supplier name.');return;}
-  const valid=items.filter(i=>String(prices[i.id]||'').trim()&&Number.isFinite(Number(prices[i.id]))&&Number(prices[i.id])>=0&&Number(prices[i.id])<=1000000);
-  if(!valid.length){Alert.alert('Enter a price','Add at least one confirmed unit price.');return;}
-  if(items.some(i=>String(prices[i.id]||'').trim()&&!valid.some(x=>x.id===i.id))){Alert.alert('Check prices','Use a valid non-negative GBP amount for each price.');return;}
-  setObservations(old=>[...old.filter(x=>!(x.merchant.toLowerCase()===name.toLowerCase()&&valid.some(i=>i.id===x.itemId))),...valid.map(i=>({merchant:name,itemId:i.id,unitPrice:Number(prices[i.id])}))]);setPrices({});
+ const makeDraft=()=>{const result=reviewedDictation(voice);setDraft({description:result.description,lines:result.lines} as VoiceDraft);setWarnings(result.warnings);setDraftApproved(false);};
+ const periodsMatch=from===applied.from&&to===applied.to;
+ const accountingReady=periodsMatch&&!loading&&!error&&!limited.length&&!!fetchedAt;
+ const totals=feature==='accounting'?accountingOverview(data,applied.from,applied.to):null;
+ const loadPeriod=()=>{try{
+  const period=validAccountingRange(from,to);
+  if(periodsMatch){void load();return;}
+  setFetchedAt('');setData({});setLimited([]);setLoading(true);setApplied(period);
+ }catch(e:any){Alert.alert('Check date range',e?.message||'Use YYYY-MM-DD.');}};
+ const shareFile=async({name,body,mime,title}:{name:string;body:string;mime:string;title:string})=>{
+  if(shareLock.current)return;
+  shareLock.current=true;setSharing(true);
+  let file:File|undefined;
+  try{
+   if(!await Sharing.isAvailableAsync())throw Error('File sharing is unavailable on this device.');
+   file=new File(Paths.cache,name+Date.now()+(mime==='text/csv'?'.csv':'.ics'));file.create();file.write(body);
+   await Sharing.shareAsync(file.uri,{mimeType:mime,dialogTitle:title});
+  }catch(e:any){Alert.alert('Could not share',e?.message||'Try again.');}
+  finally{try{file?.delete()}catch{}shareLock.current=false;setSharing(false);}
+ };
+ const exportCSV=async(ledger=false)=>{
+  if(!accountingReady)return;
+  try{
+   const kind=ledger?'payments':'invoices-expenses';
+   const csv=ledger?accountingLedgerCSV(data.payments,applied.from,applied.to):accountingDocumentsCSV(data.invoices,data.costs,applied.from,applied.to);
+   await shareFile({name:'tradarr-'+kind+'-',body:'\ufeff'+csv,mime:'text/csv',title:ledger?'Share payment ledger CSV':'Share invoice and expenses CSV'});
+  }catch(e:any){Alert.alert('Could not prepare export',e?.message||'Try again.');}
+ };
+ const exportCalendar=()=>{if(day.visits.length&&!loading&&!error&&!limited.includes('appointments'))
+  return shareFile({name:'tradarr-diary-',body:calendarICS(day.visits),mime:'text/calendar',title:'Share today’s calendar'});};
+ const addPrices=()=>{try{
+  if(!kitId||!workspaceUid)throw Error('Choose a saved material list first.');
+  setObservations(mergeSupplierPrices(items,observations,merchant,prices));
+  setPrices({});setComparisonDirty(true);
+ }catch(e:any){Alert.alert('Check supplier prices',e?.message||'Try again.');}};
+ const savePrices=()=>{try{
+  if(!workspaceUid||ownerRef.current!==workspaceUid)throw Error('Sign in to save your comparison.');
+  const saved=saveSupplierComparison(localStorage,workspaceUid,kitId,items,activePrices);
+  setObservations(saved);setComparisonSaved(saved.length>0);setComparisonDirty(false);
+ }catch(e:any){Alert.alert('Could not save comparison',e?.message||'Try again.');}};
+ const removeSupplier=(name:string)=>{
+  setObservations(old=>old.filter(o=>o.merchant!==name));setComparisonDirty(true);
+ };
+ const sharePrices=async()=>{
+  if(!comparison.length)return;
+  try{await Share.share({message:[kit.name,...comparison.map(r=>r.merchant+': '+ money(r.total)+' ('+(r.complete?'complete basket':r.priced+'/'+items.length+' priced')+')'),'Manually recorded price observations, not live quotes.'].join('\n')});}
+  catch(e:any){Alert.alert('Could not share comparison',e?.message||'Try again.');}
  };
  const route=(v:string)=>openTool(v);
  return <View style={[s.root,role==='customer'&&{backgroundColor:C.customerBackground}]}>
@@ -89,19 +194,163 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
   {loading&&!fetchedAt?<ActivityIndicator color={C.teal}/>:null}
   {error?<Card><Text accessibilityRole="alert" style={{color:C.coralDark}}>{error}</Text>{fetchedAt?<Text style={s.muted}>Showing last successful data from this open session, not current records.</Text>:null}<Button label="Retry" onPress={()=>void load()}/></Card>:null}
   {(feature==='voice'||fetchedAt)&&<>
-  {feature==='voice'?<><Card><Text style={s.h2}>Tell Tradarr what you did</Text><Text style={s.muted}>Use the microphone on your iPhone or Android keyboard to dictate. Explicit amounts only; no audio is uploaded by Tradarr.</Text><Field label="Work note" value={voice} onChange={v=>{setVoice(v);setDraft(null);setWarnings([])}} multi/><Button label="Prepare invoice draft" onPress={makeDraft} disabled={!voice.trim()}/></Card>{draft?<Card><Text style={s.h2}>Review extracted amounts</Text><Text style={s.muted}>{draft.description}</Text>{draft.lines.map((l,i)=><Row key={i} title={l.kind==='material'?'Materials':label(l.kind)} detail={money(l.unit_price)}/>)}{warnings.map((w,i)=><Text key={i} style={{color:C.coralDark}}>{w}</Text>)}<Text style={s.h2}>Draft subtotal: {money(draft.lines.reduce((n,l)=>n+l.quantity*l.unit_price,0))}</Text><Text style={s.muted}>Choose the correct customer or job, check VAT, split materials and approve in the invoice editor. Nothing is sent or marked complete.</Text><Button label="Continue to invoice editor" disabled={!draft.lines.length||!openVoiceDraft} onPress={()=>{if(draft.lines.length)openVoiceDraft?.(draft)}}/></Card>:null}</>:null}
-  {feature==='smartDay'?<><Card><Text style={s.eyebrow}>{day.today}</Text><Text style={s.hero}>{day.visits.length} scheduled visits</Text><Text style={s.muted}>{money(day.outstanding)} outstanding across recorded sent invoices</Text><Button label="Open diary" onPress={()=>route('bookings')}/></Card><Card><Text style={s.h2}>Today's schedule</Text>{day.visits.length?day.visits.map((v:R)=><Row key={v.id} title={v.title||'Appointment'} detail={time(v.starts_at||v.when)+' – '+time(v.ends_at||v.endsAt)+' · '+(v.address||'No address recorded')}/>):<Empty>No scheduled visits today in the loaded diary.</Empty>}{day.visits.length?<><Button secondary label="Export today’s calendar" onPress={()=>void exportCalendar()}/><Text style={s.muted}>Import into your calendar manually. No customer addresses or private notes are included.</Text></>:null}</Card><Card><Text style={s.h2}>Potential diary gaps</Text>{day.gaps.length?day.gaps.map((g:R)=><Row key={g.start} title={time(g.start)+' – '+time(g.end)} detail={g.minutes+' minutes before travel and preparation'}/>):<Empty>No gaps of 30 minutes or more between today's visits.</Empty>}<Button secondary label="Review route opportunities" onPress={()=>route('routes')}/></Card><Card><Text style={s.h2}>Open materials across all lists</Text>{day.collectionStops.map((v:R)=><Row key={v.name} title={v.name} detail={v.count+' outstanding lines'}/>)}<Text style={s.muted}>{day.unassignedMaterials} lines without a supplier. These are not confirmed collection stops or stock availability.</Text><Button secondary label="Open materials planner" onPress={()=>route('materials')}/></Card></>:null}
-  {feature==='followUps'?<Card><Text style={s.h2}>Review queue</Text><Text style={s.muted}>Due invoices and reminders, upcoming credential expiries and today's appointments. No automated messages have been sent.</Text>{followUps(data).map((r:R)=><Row key={r.id} title={r.kind+' · '+r.title} detail={r.date+' · '+r.detail} onPress={()=>route(r.route)}/>)}{!followUps(data).length?<Empty>No recorded follow-ups due in the loaded records.</Empty>:null}</Card>:null}
-  {feature==='memory'?<><Card><Text style={s.h2}>Learned line items</Text><Text style={s.muted}>Median unit prices from previous non-draft, non-void documents. These are suggestions, never automatic quotes.</Text>{learnedWork([...arr(data.invoices),...arr(data.quotes)]).slice(0,25).map((r:any,i:number)=><Row key={i} title={r.line.description} detail={money(r.typicalPrice)+' / '+r.line.unit+' · '+r.count+' previous records'}/>)}<Button label="Open invoice work library" secondary onPress={()=>route('invoices')}/></Card><Card><Text style={s.h2}>Typical planned job durations</Text>{typicalDurations(data.appointments).map((r:R)=><Row key={r.title} title={r.title} detail={r.minutes+' minutes · '+r.count+' completed diary entries'}/>)}{!typicalDurations(data.appointments).length?<Empty>At least two completed appointments with matching titles are needed.</Empty>:null}<Text style={s.muted}>Based on scheduled duration, not actual time on site.</Text></Card></>:null}
-  {feature==='accounting'?<Card><Text style={s.h2}>Export recorded transactions</Text><Field label="From (YYYY-MM-DD)" value={from} onChange={setFrom}/><Field label="To (YYYY-MM-DD)" value={to} onChange={setTo}/><Text style={s.muted}>Sent/paid invoices with recorded VAT and expenses with gross amounts. Expense VAT is left blank when not recorded. Up to 500 rows per dataset; not a VAT return or direct accounting-system integration.</Text><Button label="Share accounting CSV" disabled={loading||!!error} onPress={()=>void exportCSV()}/><Button label="Review job costs" secondary onPress={()=>route('profit')}/></Card>:null}
-  {feature==='search'?<><Field label="Search jobs, invoices, customers or documents" value={query} onChange={setQuery}/><Card>{query.trim().length<2?<Empty>Enter at least two characters to search your loaded records.</Empty>:searchRecords({...data,jobs:allJobs},query).length?searchRecords({...data,jobs:allJobs},query).map((r:R)=><Row key={r.id} title={r.kind+' · '+r.title} detail={r.detail} onPress={()=>route(r.route)}/>):<Empty>No matches in the loaded records.</Empty>}</Card></>:null}
-  {feature==='supply'?<><Card><Text style={s.h2}>Choose a material list</Text>{arr(data.kits).map(k=><Row key={k.id} title={(kit?.id===k.id?'✓ ':'')+k.name} detail={arr(k.items).filter(i=>!i.done).length+' open lines'} onPress={()=>{setSelected(k.id);setPrices({});setObservations([])}}/>)}{!kit?<Button label="Create a material list" onPress={()=>route('materials')}/>:null}</Card>{kit&&items.length?<><Card><Text style={s.h2}>Record a supplier price</Text><Text style={s.muted}>Use current prices for identical specification, pack size and VAT basis. No supplier feed is connected; these are your confirmed observations, not live store prices.</Text><Field label="Supplier name" value={merchant} onChange={setMerchant}/>{items.map(i=><Field key={i.id} label={i.name+' · £ per '+(i.unit||'unit')+' × '+i.qty} value={prices[i.id]||''} onChange={v=>setPrices(old=>({...old,[i.id]:v}))} numeric/>)}<Button label="Add supplier prices" onPress={addPrices}/></Card><Card><Text style={s.h2}>Basket comparison</Text>{comparison.map((r:R)=><Row key={r.merchant} title={r.merchant+' · '+money(r.total)} detail={r.complete?'Complete basket':r.priced+'/'+items.length+' priced · missing '+r.missing.join(', ')}/>)}{!comparison.length?<Empty>Add confirmed prices from at least one supplier.</Empty>:null}<Button label="Share comparison" secondary disabled={!comparison.length} onPress={()=>void Share.share({message:kit.name+'\n'+comparison.map((r:R)=>r.merchant+': '+money(r.total)+' ('+(r.complete?'complete':'incomplete')+')').join('\n')+'\nManually recorded prices, not live quotes.'})}/><Button label="Open supplier map" secondary onPress={()=>route('suppliers')}/></Card></>:null}</>:null}
+  {feature==='voice'?<>
+   <Card>
+    <Text style={s.h2}>Tell Tradarr what you did</Text>
+    <Text style={s.muted}>Use your phone keyboard’s microphone or type. Try “Fitted a radiator, 180 pounds labour, 95 pounds materials”. Tradarr does not record or upload audio.</Text>
+    <Field label="Work note" value={voice} onChange={v=>{setVoice(v.slice(0,4000));setDraft(null);setWarnings([]);setDraftApproved(false)}} multi/>
+    <Button label="Prepare invoice draft" onPress={makeDraft} disabled={!voice.trim()}/>
+   </Card>
+   {draft?<Card>
+    <Text style={s.h2}>Review extracted amounts</Text>
+    <Text style={s.muted}>{draft.description}</Text>
+    {draft.lines.map((l,i)=><Row key={i} title={l.kind==='material'?'Materials':label(l.kind)} detail={money(l.unit_price)}/>)}
+    {warnings.map((w,i)=><Text key={i} style={{color:C.coralDark}}>{w}</Text>)}
+    {draft.lines.length?<Text style={s.h2}>Draft subtotal: {money(draft.lines.reduce((n,l)=>n+l.quantity*l.unit_price,0))}</Text>:null}
+    <Text style={s.muted}>Choose the customer or job, check prices and VAT, and approve in the invoice editor. Nothing is sent.</Text>
+    {warnings.length>0&&draft.lines.length>0?<Button label={draftApproved?'Warnings reviewed ✓':'I’ve checked the warnings'} secondary disabled={draftApproved} onPress={()=>setDraftApproved(true)}/>:null}
+    <Button label="Continue to invoice editor" disabled={!draft.lines.length||!openVoiceDraft||!!warnings.length&&!draftApproved} onPress={()=>{if(draft.lines.length&&(!warnings.length||draftApproved))openVoiceDraft?.(draft)}}/>
+   </Card>:null}
+  </>:null}
+  {feature==='smartDay'?<>
+   <Card>
+    <Text style={s.eyebrow}>{day.today}</Text>
+    <Text style={s.hero}>{day.visits.length}{limited.includes('appointments')?'+':''} scheduled visits</Text>
+    <Text style={s.muted}>{day.openMaterials} open material lines{limited.includes('kits')?' in the loaded lists':''} · {financeLimited?'Invoice balance unavailable in this snapshot':money(day.outstanding)+' outstanding on sent invoices'}</Text>
+    <Button label="Open diary" onPress={()=>route('bookings')}/>
+   </Card>
+   <Card>
+    <Text style={s.h2}>Today’s schedule</Text>
+    {day.visits.length?day.visits.slice(0,30).map(v=><Row key={v.id} title={v.title||'Appointment'} detail={time(v.starts_at||v.when)+' – '+time(v.ends_at||v.endsAt)+' · '+(v.address||'No address recorded')}/>):<Empty>No scheduled visits today in the loaded diary.</Empty>}
+    {day.visits.length>30?<Text style={s.muted}>Showing the first 30 visits. Open diary for the full list.</Text>:null}
+    {day.visits.length?<><Button secondary label="Export today’s calendar" disabled={sharing||loading||!!error||limited.includes('appointments')} onPress={()=>void exportCalendar()}/><Text style={s.muted}>Import it manually. Visit titles are included; address and notes fields are omitted.</Text></>:null}
+   </Card>
+   <Card>
+    <Text style={s.h2}>Potential gaps</Text>
+    {limited.includes('appointments')?<Empty>Not enough of the diary was loaded to calculate gaps safely.</Empty>:day.gaps.length?day.gaps.slice(0,30).map(g=><Row key={g.start} title={time(g.start)+' – '+time(g.end)} detail={g.minutes+' minutes before travel and preparation'}/>):<Empty>No gaps of 30 minutes or more between today’s visits.</Empty>}
+    <Button secondary label="Review route opportunities" onPress={()=>route('routes')}/>
+   </Card>
+   <Card>
+    <Text style={s.h2}>Open materials</Text>
+    {day.collectionStops.slice(0,30).map(v=><Row key={v.name} title={v.name} detail={v.count+' outstanding lines'}/>)}
+    <Text style={s.muted}>{day.unassignedMaterials} lines without a supplier. Not confirmed stock or collection stops.</Text>
+    <Button secondary label="Open materials planner" onPress={()=>route('materials')}/>
+   </Card>
+  </>:null}
+  {feature==='followUps'?<>
+   <Card>
+    <Text style={s.h2}>Review queue</Text>
+    <Text style={s.muted}>Invoices, quotation follow-ups, service reminders, approved credential expiry and today’s visits. Nothing is sent. Review status stays on this device and an updated record can reappear.</Text>
+    {financeLimited?<Text style={s.muted}>Invoice follow-ups are hidden because not all invoice or payment records were loaded.</Text>:null}
+    <View style={s.actions}><Button label={'To review ('+queued.filter(r=>!hasFollowUpReview(r,reviewed)).length+')'} secondary={showReviewed} onPress={()=>changeReviewTab(false)}/><Button label={'Reviewed ('+queued.filter(r=>hasFollowUpReview(r,reviewed)).length+')'} secondary={!showReviewed} onPress={()=>changeReviewTab(true)}/></View>
+   </Card>
+   <Card>
+    {!reviewRows.length?<Empty>{showReviewed?'No reviewed records on this device.':'No recorded follow-ups to review in the loaded records.'}</Empty>:null}
+    {reviewRows.slice(0,visibleReviews).map(r=><View key={r.id} style={s.rowBlock}>
+     <Row title={r.kind+' · '+r.title} detail={r.date+' · '+r.detail} onPress={()=>route(r.route)}/>
+     <Button label={showReviewed?'Return '+r.title+' to review':'Mark '+r.title+' reviewed'} secondary disabled={!!error||loading} onPress={()=>markReview(r)}/>
+    </View>)}
+    {reviewRows.length>visibleReviews?<Button label="Show more follow-ups" secondary onPress={()=>setVisibleReviews(n=>n+25)}/>:null}
+   </Card>
+  </>:null}
+  {feature==='memory'?<>
+   <Field label="Search learned work" value={query} onChange={setQuery}/>
+   {memoryBundles.length?<Card>
+    <Text style={s.h2}>Repeat job bundles</Text>
+    <Text style={s.muted}>Recurring line sets from your history. Quantities and prices come from the latest matching document, not an estimate.</Text>
+    {memoryBundles.map(r=><Row key={r.id} title={r.label} detail={r.lines.length+' lines · '+money(r.subtotal)+' previously · '+r.count+' jobs'} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.label,r.lines):undefined}/>)}
+   </Card>:null}
+   <Card>
+    <Text style={s.h2}>Learned line items</Text>
+    <Text style={s.muted}>Median prices from previous usable documents. Tap to review an invoice draft with one unit of that item; the price is not a live quote.</Text>
+    {memoryLines.map((r,i)=><Row key={i} title={r.line.description} detail={money(r.typicalPrice)+' / '+r.line.unit+' · '+r.count+' previous records'} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.line.description,[{...r.line,quantity:1,unit_price:r.typicalPrice}]):undefined}/>)}
+    {!memoryLines.length?<Empty>No matching lines in your recorded history.</Empty>:null}
+    <Button label="Open invoice work library" secondary onPress={()=>route('invoices')}/>
+   </Card>
+   <Card>
+    <Text style={s.h2}>Typical planned durations</Text>
+    {durations.map(r=><Row key={r.title} title={r.title} detail={r.minutes+' minutes · '+r.count+' completed diary entries'}/>)}
+    {!durations.length?<Empty>At least two completed appointments with matching titles are needed.</Empty>:null}
+    <Text style={s.muted}>Based on scheduled duration, not actual time on site.</Text>
+   </Card>
+  </>:null}
+  {feature==='accounting'?<>
+   <Card>
+    <Text style={s.h2}>Accounting period</Text>
+    <Field label="From (YYYY-MM-DD)" value={from} onChange={setFrom}/>
+    <Field label="To (YYYY-MM-DD)" value={to} onChange={setTo}/>
+    <Button label="Load date range" disabled={sharing||loading} onPress={loadPeriod}/>
+    {!periodsMatch?<Text style={s.muted}>Load your new dates before sharing.</Text>:null}
+   </Card>
+   {totals&&periodsMatch&&accountingReady?<Card>
+    <Text style={s.h2}>Recorded in this period</Text>
+    <Row title="Invoices issued" detail={money(totals.issued)+' gross · '+totals.invoiceCount+' invoices'}/>
+    <Row title="Payments recorded" detail={money(totals.recordedPayments)+' · '+totals.paymentCount+' ledger entries'}/>
+    <Row title="Expenses recorded" detail={money(totals.costs)+' gross · '+totals.costCount+' entries'}/>
+    <Text style={s.muted}>Issued and paid dates are different. Recorded payments are not bank verification; totals are not a VAT return.</Text>
+   </Card>:null}
+   <Card>
+    <Text style={s.h2}>Export for your accountant</Text>
+    {limited.length?<Text style={s.muted}>More than {cap} records in this period. Choose a shorter date range before exporting.</Text>:null}
+    <Text style={s.muted}>Invoice and expense export uses documented VAT only. Share the separate ledger for payment dates and references.</Text>
+    <Button label="Share invoices and expenses CSV" disabled={!accountingReady||sharing} onPress={()=>void exportCSV()}/>
+    <Button label="Share recorded payment ledger CSV" secondary disabled={!accountingReady||sharing} onPress={()=>void exportCSV(true)}/>
+    <Button label="Review job costs" secondary onPress={()=>route('profit')}/>
+   </Card>
+  </>:null}
+  {feature==='search'?<>
+   <Field label="Search jobs, invoices, customers or documents" value={query} onChange={setQuery}/>
+   <View style={s.actions}>
+    {[{id:'all',title:'All'},...searchKindsForTools].map(k=><MotionPressable key={k.id} accessibilityRole="button" accessibilityLabel={'Search '+k.title.toLowerCase()} accessibilityState={{selected:searchSource===k.id}} onPress={()=>setSearchSource(k.id)} style={[s.chip,searchSource===k.id&&s.chipPicked]}><Text style={[s.chipText,searchSource===k.id&&{color:C.white}]}>{k.title}</Text></MotionPressable>)}
+   </View>
+   <Card>
+    {query.trim().length<2?<Empty>Enter at least two characters to search your loaded records.</Empty>:records.length?records.map(r=><Row key={r.id} title={r.kind+' · '+r.title} detail={r.detail} onPress={()=>route(r.route)}/>):<Empty>No matches in the loaded records.</Empty>}
+    {records.length===60?<Text style={s.muted}>First 60 matches. Narrow the search to see others.</Text>:null}
+   </Card>
+  </>:null}
+  {feature==='supply'?<>
+   <Card>
+    <Text style={s.h2}>Choose a material list</Text>
+    {arr(data.kits).length>24?<Field label="Search material lists" value={query} onChange={v=>{setQuery(v);setVisibleKits(24);}}/>:null}
+    {matchingKits.slice(0,visibleKits).map(k=><Row key={k.id} title={(kitId===k.id?'✓ ':'')+k.name} detail={arr(k.items).filter(i=>!i.done).length+' open lines'} onPress={()=>chooseKit(k.id)}/>)}
+    {matchingKits.length>visibleKits?<Button label="Show more material lists" secondary onPress={()=>setVisibleKits(n=>n+24)}/>:null}
+    {!!kit&&!matchingKits.length?<Empty>No material lists match this search.</Empty>:null}
+    {!kit?<Button label="Create a material list" onPress={()=>route('materials')}/>:null}
+    {kit&&!items.length?<Empty>All items on this list are complete.</Empty>:null}
+   </Card>
+   {kit&&items.length?<><Card>
+    <Text style={s.h2}>Record supplier prices</Text>
+    <Text style={s.muted}>Compare the same spec, pack size and VAT basis. Prices are manually confirmed, not live supplier quotes.</Text>
+    <Field label="Supplier name" value={merchant} onChange={setMerchant}/>
+    {items.slice(0,visiblePriceLines).map(i=>i.quantity_confirmed===false
+     ?<Row key={i.id} title={i.name} detail="Confirm quantity in Materials Planner first."/>
+     :<Field key={i.id} label={i.name+' · £ per '+(i.unit||'unit')+' × '+i.qty} value={prices[i.id]||''} onChange={v=>setPrices(old=>({...old,[i.id]:v}))} numeric/>)}
+    {items.length>visiblePriceLines?<Button label="Show more material lines" secondary onPress={()=>setVisiblePriceLines(n=>n+20)}/>:null}
+    <Button label="Add supplier prices" disabled={!!error||loading||!items.some(i=>i.quantity_confirmed!==false)} onPress={addPrices}/>
+    {items.some(i=>i.quantity_confirmed===false)?<Button label="Confirm quantities in Materials Planner" secondary onPress={()=>route('materials')}/>:null}
+   </Card><Card>
+    <Text style={s.h2}>Basket comparison</Text>
+    <Text style={s.muted}>{comparisonDirty?'Changes not saved.':comparisonSaved?'Saved for this material list on this device.':'Save prices on this device only if you want to return to this comparison.'}</Text>
+    {comparison.map(r=>{
+     const observationsAt=activePrices.filter(p=>p.merchant===r.merchant).map(p=>p.observedAt).sort();
+     const oldest=observationsAt[0];const expired=oldest&&Date.now()-Date.parse(oldest)>7*86400000;
+     return <View key={r.merchant} style={s.rowBlock}>
+      <Row title={r.merchant+' · '+money(r.total)} detail={(r.complete?'Complete basket':r.priced+'/'+items.length+' priced · missing '+r.missing.join(', '))+(oldest?' · oldest price '+date(oldest):'')+(expired?' · verify current prices':'')}/>
+      <Button label={'Remove '+r.merchant} secondary onPress={()=>removeSupplier(r.merchant)}/>
+     </View>;
+    })}
+    {!comparison.length?<Empty>Add confirmed prices from at least one supplier.</Empty>:null}
+    <Button label="Save prices on this device" disabled={!!error||loading||!comparisonDirty} onPress={savePrices}/>
+    <Button label="Share comparison" secondary disabled={!comparison.length} onPress={()=>void sharePrices()}/>
+    <Button label="Open supplier map" secondary onPress={()=>route('suppliers')}/>
+   </Card></>:null}
+  </>:null}
   {feature==='homeHealth'||feature==='warranties'?<Card><Text style={s.h2}>{feature==='homeHealth'?'Due in the next 90 days or overdue':'Recorded warranties'}</Text>{(feature==='homeHealth'?healthRecords(data.records):arr(data.records).filter(r=>r.category==='warranty')).map((r:R)=><Row key={r.id} title={r.title} detail={recordName(r)+' · '+(r.next_due?date(r.next_due):'No expiry recorded')+' · '+(r.dueState||r.notes||'')}/>)}{!(feature==='homeHealth'?healthRecords(data.records):arr(data.records).filter(r=>r.category==='warranty')).length?<Empty>No matching property records yet.</Empty>:null}<Button label="Manage Home Passport records" onPress={()=>route('properties')}/></Card>:null}
   {feature==='timeline'?<Card><Text style={s.h2}>Your jobs</Text>{allJobs.map(j=>{const visits=arr(data.appointments).filter(a=>a.job_id===j.id);const eta=Number(j.estimated_arrival_minutes),updated=Date.parse(j.eta_updated_at||'');const age=Date.now()-updated;return <View key={j.id} style={s.rowBlock}><Text style={s.rowTitle}>{j.issue||j.trade||'Job'}</Text><Text style={s.muted}>Current status: {label(j.status)}</Text>{j.created_at?<Text style={s.muted}>Requested {date(j.created_at)}</Text>:null}{visits.map(v=><Text key={v.id} style={s.muted}>{label(v.status)} · {date(v.starts_at)} {time(v.starts_at)}</Text>)}{['en_route','on_my_way'].includes(j.status)&&j.estimated_arrival_minutes!=null&&Number.isFinite(eta)&&eta>=0&&age>=0&&age<30*60000?<Text style={s.rowTitle}>Shared ETA: {eta} minutes (updated {Math.floor(age/60000)} min ago)</Text>:null}{j.completed_at?<Text style={s.muted}>Completed {date(j.completed_at)}</Text>:null}</View>})}{!allJobs.length?<Empty>No jobs yet.</Empty>:null}<Button label="Open job activity" onPress={()=>route('jobs')}/></Card>:null}
   {feature==='quoteIntelligence'?<><Card><Text style={s.h2}>Choose a received quotation</Text>{arr(data.proposals).map(p=><Row key={p.id} title={(selected===p.id?'✓ ':'')+(p.document?.business_name||'Business')} detail={p.document?.title||'Quotation'} onPress={()=>setSelected(p.id)}/>)}{!arr(data.proposals).length?<Empty>No delivered quotes yet.</Empty>:null}</Card>{selected?<Card><Text style={s.h2}>Same-job comparison</Text>{quoteComparison(data.proposals,selected).map((q:R)=><View key={q.id} style={s.rowBlock}><Text style={s.rowTitle}>{q.title} · {money(q.total)}</Text><Text style={s.muted}>VAT: {money(q.vat)} · Deposit: {q.deposit===null?'Not stated':q.deposit+'%'}</Text><Text style={s.muted}>Included: {q.includes||'Not stated'}\nExcluded: {q.excludes||'Not stated'}\nDuration: {q.duration||'Not stated'}\nWarranty: {q.warranty||'Not stated'}\nPayment terms: {q.terms||'Not stated'}</Text>{q.items.map((i:R,n:number)=><Text key={n} style={s.muted}>{i.kind}: {i.description} · {i.quantity} {i.unit} · {money(Number(i.unit_price))}</Text>)}</View>)}<Button label="Open received quotes" onPress={()=>route('proposals')}/></Card>:null}</>:null}
   </>}
-  {fetchedAt?<Text style={s.fine}>Loaded {time(fetchedAt)} UK time · up to 500 records per source. Refresh before making a decision.</Text>:null}
+  {fetchedAt?<Text style={s.fine}>Loaded {time(fetchedAt)} UK time{limited.length?' · some lists show the most recent '+cap+' records':''}. Refresh before making a decision.</Text>:null}
   </ScrollView>
  </View>
 }
-const s=StyleSheet.create({root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',gap:10,padding:15},back:{minHeight:44,minWidth:44,alignItems:'center',justifyContent:'center',borderRadius:16,backgroundColor:C.white},eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.3,color:C.teal},title:{fontSize:25,fontFamily:theme.font.editorial,fontWeight:'800',color:C.ink},page:{paddingHorizontal:15,paddingBottom:24,gap:12},card:{backgroundColor:C.white,borderRadius:22,padding:15,gap:12,borderWidth:1,borderColor:C.line},h2:{fontSize:17,fontWeight:'800',color:C.ink},hero:{fontSize:26,fontWeight:'800',color:C.ink},muted:{fontSize:13,color:C.muted,lineHeight:19},fine:{fontSize:11,color:C.muted},label:{fontSize:13,fontWeight:'700',color:C.ink},input:{minHeight:48,padding:12,borderWidth:1,borderColor:C.line,borderRadius:14,backgroundColor:C.white,fontSize:16,color:C.ink},row:{flexDirection:'row',gap:8,alignItems:'center',minHeight:48,paddingVertical:8,borderBottomWidth:1,borderColor:C.line},rowBlock:{gap:5,paddingVertical:10,borderBottomWidth:1,borderColor:C.line},rowTitle:{fontSize:15,fontWeight:'700',color:C.ink},button:{minHeight:48,borderRadius:16,backgroundColor:C.darkTeal,padding:12,alignItems:'center',justifyContent:'center'},outline:{backgroundColor:C.tealTint},buttonText:{fontSize:14,fontWeight:'800',color:C.white,textAlign:'center'}});
+const s=StyleSheet.create({root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',gap:10,padding:15},back:{minHeight:44,minWidth:44,alignItems:'center',justifyContent:'center',borderRadius:16,backgroundColor:C.white},eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.3,color:C.teal},title:{fontSize:25,fontFamily:theme.font.editorial,fontWeight:'800',color:C.ink},page:{paddingHorizontal:15,paddingBottom:24,gap:12},card:{backgroundColor:C.white,borderRadius:22,padding:15,gap:12,borderWidth:1,borderColor:C.line},h2:{fontSize:17,fontWeight:'800',color:C.ink},hero:{fontSize:26,fontWeight:'800',color:C.ink},muted:{fontSize:13,color:C.muted,lineHeight:19},fine:{fontSize:11,color:C.muted},label:{fontSize:13,fontWeight:'700',color:C.ink},input:{minHeight:48,padding:12,borderWidth:1,borderColor:C.line,borderRadius:14,backgroundColor:C.white,fontSize:16,color:C.ink},row:{flexDirection:'row',gap:8,alignItems:'center',minHeight:48,paddingVertical:8,borderBottomWidth:1,borderColor:C.line},actions:{flexDirection:'row',flexWrap:'wrap',gap:8},chip:{minHeight:44,paddingHorizontal:12,paddingVertical:8,borderRadius:18,justifyContent:'center',backgroundColor:C.tealTint},chipPicked:{backgroundColor:C.darkTeal},chipText:{color:C.teal,fontWeight:'700',fontSize:13},rowBlock:{gap:5,paddingVertical:10,borderBottomWidth:1,borderColor:C.line},rowTitle:{fontSize:15,fontWeight:'700',color:C.ink},button:{minHeight:48,borderRadius:16,backgroundColor:C.darkTeal,padding:12,alignItems:'center',justifyContent:'center'},outline:{backgroundColor:C.tealTint},buttonText:{fontSize:14,fontWeight:'800',color:C.white,textAlign:'center'}});

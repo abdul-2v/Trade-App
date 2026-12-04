@@ -8,3 +8,19 @@ export function quoteItems(quote:unknown,makeId:()=>string):MaterialItem[];
 export function summarize(items?:MaterialItem[]):Summary;
 export function materialGroups(items?:MaterialItem[]):({name:string;items:MaterialItem[]}&Summary)[];
 export function priorMaterials(kits?:{name:string;items:MaterialItem[]}[],query?:string):{name:string;unit:string;unit_cost:number;merchant:string;source:string}[];
+export function createMaterialMutationGate():{run<T>(task:()=>Promise<T>):Promise<T|false>;snapshot():number;canRefresh(token:number):boolean;isBusy():boolean};
+export function nextMaterialRevision(previous:string,now?:number):string;
+export function shoppingChecklist(items:MaterialItem[],merchantName?:string):string;
+
+type MaterialDraft={tradesperson_id:string;name:string;job_address:string|null;items:MaterialItem[];source_quote_id?:string|null};
+type MaterialCreateAttempt=MaterialDraft&{id:string};
+export function makeMaterialCreateAttempts():{
+ prepare(draft:MaterialDraft):{attempt:MaterialCreateAttempt;checkFirst:boolean};
+ forget(attempt:MaterialCreateAttempt):void;
+};
+export function sameMaterialCreate(row:MaterialCreateAttempt|null,attempt:MaterialCreateAttempt):boolean;
+export function confirmMaterialCreate<T extends MaterialCreateAttempt>(options:{
+ attempt:MaterialCreateAttempt;checkFirst:boolean;
+ write:()=>PromiseLike<{data:T|null;error:unknown}>;
+ verify:()=>PromiseLike<{data:T|null;error:unknown}>;
+}):Promise<T>;

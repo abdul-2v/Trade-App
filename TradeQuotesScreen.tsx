@@ -1,5 +1,6 @@
 import {useSwipeActions} from './SwipeNavigation';
 import {linePence as pennies} from './lib/documentMoney.mjs';
+import {quoteMaterialsPence} from './lib/businessSuiteWorkflows.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Platform,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -295,8 +296,11 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   if(loading||!initialDraft)return;
   newQuote();
   setTitle(initialDraft.title);
-  setDescription(initialDraft.scope);
-  setIncluded(initialDraft.scope);
+  setDescription(initialDraft.included!==undefined
+   ?(initialDraft.assumptions?'Customer to confirm: '+initialDraft.assumptions:'')
+   :initialDraft.scope);
+  setIncluded(initialDraft.included??initialDraft.scope);
+  setExcluded(initialDraft.excluded??'');
   const lineItems:DraftLine[]=[];
   if(initialDraft.labour>0)lineItems.push({
    kind:'labour',description:'Labour',quantity:'1',
@@ -304,7 +308,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   });
   if(initialDraft.materials>0)lineItems.push({
    kind:'material',description:'Materials incl. estimated markup',
-   quantity:'1',unit_price:String(Math.round(initialDraft.materials*(1+initialDraft.markup/100)*100)/100),
+   quantity:'1',unit_price:String(quoteMaterialsPence(initialDraft.materials,initialDraft.markup)/100),
    unit:'item'
   });
   if(lineItems.length)setLines(lineItems);

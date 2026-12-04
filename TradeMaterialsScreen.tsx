@@ -7,13 +7,14 @@ import {ArrowLeft,Bookmark,Check,CheckCheck,ChevronRight,Coins,FileText,Layers,M
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {DocumentPresetBar} from './SavedWorkLibrary';
-import {jobTypes,starterFor,quoteItems,cleanItems,summarize,knownPrice,materialGroups,priorMaterials,type MaterialItem} from './lib/smartMaterials.mjs';
+import {jobTypes,starterFor,quoteItems,cleanItems,summarize,knownPrice,materialGroups,priorMaterials,createMaterialMutationGate,nextMaterialRevision,shoppingChecklist,makeMaterialCreateAttempts,confirmMaterialCreate,type MaterialItem} from './lib/smartMaterials.mjs';
 import {watchWorkspace} from './lib/workspaceSync';
 const C=theme.colors;
 type Item=MaterialItem;
 type SourceQuote={id:string;title:string;customer_address:string|null;items:unknown[];quote_no:number};
 const makeId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
-type Kit={id:string;tradesperson_id:string;name:string;job_address:string|null;items:Item[];created_at:string;updated_at:string};
+type SourceJob={id:string;trade:string|null;issue:string|null;location_label:string|null;status:string};
+type Kit={source_quote_id?:string|null;id:string;tradesperson_id:string;name:string;job_address:string|null;items:Item[];created_at:string;updated_at:string};
 const pounds=(n:number)=>'£'+Number(n||0).toFixed(2);
 const number=(s:string)=>Number(s.replace(',','.'));
 function Field({label,value,set,placeholder}:{label:string;value:string;set:(v:string)=>void;placeholder?:string}){
@@ -34,13 +35,17 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const [setupOpen,setSetupOpen]=useState(false);
  const [sourceLabel,setSourceLabel]=useState('');
  const projectRef=useRef<React.ElementRef<typeof TextInput>>(null);
- const saveLock=useRef(false);
+ const gate=useRef(createMaterialMutationGate()).current;
+ const quoteSource=useRef<string|null>(null);
+ const createAttempts=useRef(makeMaterialCreateAttempts()).current;
+ const sourceRequest=useRef(0);
  const [showJobAddress,setShowJobAddress]=useState(true);
  const [showPartExtras,setShowPartExtras]=useState(false);
  const [project,setProject]=useState(''),[address,setAddress]=useState('');
  const [starterItems,setStarterItems]=useState<Item[]>([]);
  const [sources,setSources]=useState<SourceQuote[]>([]);
- const [sourceMode,setSourceMode]=useState<'job'|'quote'|null>(null);
+ const [jobs,setJobs]=useState<SourceJob[]>([]);
+ const [sourceMode,setSourceMode]=useState<'job'|'quote'|'booking'|null>(null);
  const [editing,setEditing]=useState<string|null>(null);
  const editRevision=useRef<string|null>(null);
  const scroll=useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -48,6 +53,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const [part,setPart]=useState(''),[qty,setQty]=useState('1'),[unit,setUnit]=useState('each'),[cost,setCost]=useState(''),[merchant,setMerchant]=useState('');
  const [busyId,setBusyId]=useState<string|null>(null);
  const selected=kits.find(k=>k.id===selectedId)||null;
+ const visibleGroups=materialGroups((selected?.items||[]).filter(i=>filter==='all'||(filter==='needed'?!i.done:!knownPrice(i)||i.quantity_confirmed===false)));
  const total=(items:Item[])=>summarize(items).total;
  const remaining=(items:Item[])=>summarize(items).remaining;
  const past=useMemo(()=>priorMaterials(kits.filter(k=>k.id!==selectedId),part),[kits,selectedId,part]);
@@ -57,7 +63,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
   if(!alive)return;if(error)Alert.alert('Could not load materials',error.message);
   setKits((data||[]) as Kit[]);setLoading(false);
  })().catch(e=>{if(alive){Alert.alert('Materials error',String(e));setLoading(false)}});return()=>{alive=false};},[]);
- useEffect(()=>{if(!uid)return;return watchWorkspace(uid,async(active)=>{const [k,q]=await Promise.all([supabase.from('trade_material_kits').select('*').eq('tradesperson_id',uid).order('updated_at',{ascending:false}).limit(100),supabase.from('trade_quotes').select('id,title,customer_address,items,quote_no').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(50)]);if(!active())return;if(!k.error)setKits((k.data||[]) as Kit[]);if(!q.error)setSources((q.data||[]) as SourceQuote[]);});},[uid]);
+ useEffect(()=>{if(!uid)return;return watchWorkspace(uid,async(active)=>{const token=gate.snapshot();const [k,q]=await Promise.all([supabase.from('trade_material_kits').select('*').eq('tradesperson_id',uid).order('updated_at',{ascending:false}).limit(100),supabase.from('trade_quotes').select('id,title,customer_address,items,quote_no').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(50)]);if(!active())return;if(!k.error&&gate.canRefresh(token))setKits((k.data||[]) as Kit[]);if(!q.error)setSources((q.data||[]) as SourceQuote[]);});},[uid,gate]);
  const materialsSetup=selected?{name:selected.name,job_address:selected.job_address||'',items:selected.items}:
   {name:project,job_address:address,items:starterItems};
  const applyMaterialsSetup=(payload:any)=>{
@@ -69,27 +75,64 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
    unit_cost:Math.max(0,Number(item.unit_cost)||0),merchant:String(item.merchant||'').slice(0,150),done:false,price_known:knownPrice(item),quantity_confirmed:false
   })).filter((item:Item)=>item.name);
   setProject(String(payload.name||'').slice(0,120));setAddress(String(payload.job_address||'').slice(0,400));
-  setStarterItems(rehydrated);setSourceLabel('Saved setup');setSetupOpen(false);setShowJobAddress(true);setSourceMode(null);setSelectedId(null);setCreating(true);setAdding(false);
+  quoteSource.current=null;setStarterItems(rehydrated);setSourceLabel('Saved setup');setSetupOpen(false);setShowJobAddress(true);setSourceMode(null);setSelectedId(null);setCreating(true);setAdding(false);
  };
  const create=async()=>{
-  if(saveLock.current)return;
+  if(gate.isBusy())return;
   setNotice('');
   if(!project.trim()){setNotice('Enter a job or project name first.');projectRef.current?.focus();return;}
   if(!uid){setNotice('Your account is not ready. Reconnect or sign in, then try again.');return;}
   let items:Item[];try{items=cleanItems(starterItems)}catch(e:any){Alert.alert('Check materials',e.message);return;}
-  saveLock.current=true;setSaving(true);
-  try{const {data,error}=await supabase.from('trade_material_kits').insert({tradesperson_id:uid,name:project.trim(),job_address:address.trim()||null,items}).select('*').single();
-  if(error||!data)throw Error(error?.message||'No list returned.');
-  const row=data as Kit;setKits(old=>[row,...old.filter(k=>k.id!==row.id)]);setSelectedId(row.id);setCreating(false);setProject('');setAddress('');setStarterItems([]);setSourceLabel('');setSourceMode(null);scroll.current?.scrollTo({y:0,animated:false});
-  }catch(e:any){setNotice('Could not create list: '+(e?.message||'Please retry.'));}finally{saveLock.current=false;setSaving(false);}
+  const sourceQuoteId=quoteSource.current;
+  await gate.run(async()=>{setSaving(true);
+   const draft={tradesperson_id:uid,name:project.trim(),job_address:address.trim()||null,items,...(sourceQuoteId?{source_quote_id:sourceQuoteId}:{})};
+   const {attempt,checkFirst}=createAttempts.prepare(draft);
+   const openCreated=(row:Kit)=>{
+    createAttempts.forget(attempt);
+    setKits(old=>[row,...old.filter(k=>k.id!==row.id)]);openKit(row);
+    setProject('');setAddress('');quoteSource.current=null;setStarterItems([]);setSourceLabel('');setSourceMode(null);
+   };
+   try{
+    const data=await confirmMaterialCreate<Kit>({attempt,checkFirst,
+     write:()=>supabase.from('trade_material_kits').insert(attempt).select('*').single(),
+     verify:()=>supabase.from('trade_material_kits').select('*').eq('id',attempt.id).eq('tradesperson_id',uid).maybeSingle(),
+    });
+    openCreated(data);
+   }catch(e:any){
+    if(e?.code==='23505'&&sourceQuoteId){
+     // A different draft may already be linked to the quote. The independent
+     // one-list-per-quote rule still deliberately opens that quote's list.
+     try{
+      const {data:existing,error}=await supabase.from('trade_material_kits').select('*')
+       .eq('tradesperson_id',uid).eq('source_quote_id',sourceQuoteId).maybeSingle();
+      if(!error&&existing){openCreated(existing as Kit);return;}
+     }catch{/* The next attempt can safely recheck the same draft. */}
+    }
+    setNotice('Could not confirm this list. Retry Build smart list without editing to check the same draft. '+(e?.message||''));
+   }finally{setSaving(false);}
+  });
  };
  const updateItems=async(kit:Kit,items:Item[])=>{
-  if(busyId)return false;let clean:Item[];try{clean=cleanItems(items)}catch(e:any){Alert.alert('Check materials',e.message);return false;}setBusyId(kit.id);
-  const {data,error}=await supabase.from('trade_material_kits').update({items:clean,updated_at:new Date().toISOString()})
-   .eq('id',kit.id).eq('tradesperson_id',uid).eq('updated_at',kit.updated_at).select('*').single();
-  setBusyId(null);
-  if(error||!data){Alert.alert('Could not save materials',error?.message||'The list may have changed. Reopen the latest version.');return false;}
-  setKits(old=>old.map(k=>k.id===kit.id?data as Kit:k));return true;
+  if(!uid||gate.isBusy())return false;
+  let clean:Item[];try{clean=cleanItems(items)}catch(e:any){Alert.alert('Check materials',e.message);return false;}
+  return gate.run(async()=>{
+   setBusyId(kit.id);
+   try{
+    const {data,error}=await supabase.from('trade_material_kits').update({items:clean,updated_at:nextMaterialRevision(kit.updated_at)})
+     .eq('id',kit.id).eq('tradesperson_id',uid).eq('updated_at',kit.updated_at).select('*').maybeSingle();
+    if(error)throw error;
+    if(!data){
+     const {data:current,error:refreshError}=await supabase.from('trade_material_kits').select('*')
+      .eq('id',kit.id).eq('tradesperson_id',uid).maybeSingle();
+     if(refreshError)throw refreshError;
+     setKits(old=>current?old.map(k=>k.id===kit.id?current as Kit:k):old.filter(k=>k.id!==kit.id));
+     Alert.alert('List changed',current?'The latest version is loaded. Review it before trying again.':'This list is no longer available.');
+     return false;
+    }
+    setKits(old=>old.map(k=>k.id===kit.id?data as Kit:k));return true;
+   }catch(e:any){Alert.alert('Could not save materials',e?.message||'Reconnect and try again.');return false;}
+   finally{setBusyId(null);}
+  });
  };
  const addPart=async()=>{
   if(!selected||busyId)return;
@@ -106,24 +149,70 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
   }
  };
  const remove=(kit:Kit)=>Alert.alert('Delete materials list?',kit.name,[{text:'Cancel',style:'cancel'},
-  {text:'Delete',style:'destructive',onPress:async()=>{
-   const {error}=await supabase.from('trade_material_kits').delete().eq('id',kit.id).eq('tradesperson_id',uid);
-   if(error){Alert.alert('Could not delete',error.message);return;}
-   setKits(old=>old.filter(k=>k.id!==kit.id));setSelectedId(null);
-  }}]);
+  {text:'Delete',style:'destructive',onPress:()=>void gate.run(async()=>{
+   setBusyId(kit.id);
+   try{
+    const {data,error}=await supabase.from('trade_material_kits').delete().eq('id',kit.id).eq('tradesperson_id',uid)
+     .eq('updated_at',kit.updated_at).select('id').maybeSingle();
+    if(error)throw error;
+    if(!data){Alert.alert('List changed','Reopen the latest materials list before deleting.');return false;}
+    setKits(old=>old.filter(k=>k.id!==kit.id));setSelectedId(null);return true;
+   }catch(e:any){Alert.alert('Could not delete',e?.message||'Reconnect and try again.');return false;}
+   finally{setBusyId(null);}
+  })}]);
  const share=async(kit:Kit)=>{
   const text=[kit.name,kit.job_address||'', 'MATERIALS CHECKLIST',...kit.items.map(i=>
    (i.done?'✓ ':'□ ')+i.qty+' '+i.unit+' '+i.name+(i.merchant?' · '+i.merchant:'')
   )].filter(Boolean).join('\n');
   try{await Share.share({message:text})}catch(e){Alert.alert('Could not share list',String(e))}
  };
- const openNew=()=>{if(saveLock.current)return;setCreating(true);setSelectedId(null);setNotice('');scroll.current?.scrollTo({y:0,animated:false});projectRef.current?.focus();};
- const openSource=async(mode:'job'|'quote')=>{setSourceMode(mode);setSourceError('');if(mode==='job')return;setSourceLoading(true);try{const {data:a,error:authError}=await supabase.auth.getUser();if(authError||!a.user)throw Error('Sign in to load your quotes.');const {data,error}=await supabase.from('trade_quotes').select('id,title,customer_address,items,quote_no').eq('tradesperson_id',a.user.id).order('created_at',{ascending:false}).limit(50);if(error)throw error;setSources((data||[]) as SourceQuote[]);}catch(e:any){setSourceError(e?.message||'Unable to load quotes.');}finally{setSourceLoading(false);}};
- const useStarter=(id:string)=>{const job=jobTypes.find(t=>t.id===id);if(!job)return;setStarterItems(starterFor(id,makeId));setSourceLabel(job.label);if(!project.trim())setProject(job.label);setSourceMode(null);setNotice('');setCreating(true);};
+ const openNew=()=>{if(gate.isBusy())return;setCreating(true);setSelectedId(null);setNotice('');scroll.current?.scrollTo({y:0,animated:false});projectRef.current?.focus();};
+ const closeSource=()=>{sourceRequest.current++;setSourceMode(null);setSetupOpen(false);};
+ const openSource=async(mode:'job'|'quote'|'booking')=>{
+  const request=++sourceRequest.current;
+  setSourceMode(mode);setSourceError('');setSourceLoading(mode!=='job');
+  if(mode==='job')return;
+  try{
+   if(!uid)throw Error('Sign in to load your '+(mode==='quote'?'quotes.':'jobs.'));
+   if(mode==='booking'){
+    const {data,error}=await supabase.from('jobs').select('id,trade,issue,location_label,status')
+     .eq('accepted_tradesperson_id',uid).in('status',['accepted','in_progress','completed'])
+     .order('created_at',{ascending:false}).limit(50);
+    if(error)throw error;
+    if(request===sourceRequest.current)setJobs((data||[]) as SourceJob[]);
+   }else{
+    const {data,error}=await supabase.from('trade_quotes').select('id,title,customer_address,items,quote_no')
+     .eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(50);
+    if(error)throw error;
+    if(request===sourceRequest.current)setSources((data||[]) as SourceQuote[]);
+   }
+  }catch(e:any){if(request===sourceRequest.current)setSourceError(e?.message||'Unable to load sources.');}
+  finally{if(request===sourceRequest.current)setSourceLoading(false);}
+ };
+ const useQuote=(q:SourceQuote)=>{
+  const existing=kits.find(k=>k.source_quote_id===q.id);
+  if(existing){closeSource();openKit(existing);return;}
+  let items:Item[];try{items=quoteItems(q,makeId);}catch(e:any){setSourceError(e?.message||'Check quote materials first.');return;}
+  if(!items.length){setSourceError('No valid material lines on this quote.');return;}
+  quoteSource.current=q.id;setStarterItems(items);setProject(q.title||'Quote materials');setAddress(q.customer_address||'');
+  setSourceLabel('Quote '+q.quote_no);closeSource();setNotice('');
+ };
+ const useJob=(job:SourceJob)=>{
+  quoteSource.current=null;
+  setProject((job.issue||job.trade||'Job materials').slice(0,120));
+  setAddress((job.location_label||'').slice(0,400));setStarterItems([]);setSourceLabel('');closeSource();setNotice('');
+ };
+ const shareShopping=async(supplier?:string)=>{
+  if(!selected)return;
+  const message=shoppingChecklist(selected.items,supplier);
+  if(!message)return;
+  try{await Share.share({message});}catch(e){Alert.alert('Could not share shopping list',String(e));}
+ };
+ const useStarter=(id:string)=>{const job=jobTypes.find(t=>t.id===id);if(!job)return;quoteSource.current=null;setStarterItems(starterFor(id,makeId));setSourceLabel(job.label);if(!project.trim())setProject(job.label);setSourceMode(null);setNotice('');setCreating(true);};
  const openKit=(kit:Kit)=>{setSelectedId(kit.id);setEditing(null);setAdding(false);setCreating(false);setFilter('all');scroll.current?.scrollTo({y:0,animated:false});};
  const topSummary=useMemo(()=>({lists:kits.filter(k=>!k.items.length||k.items.some(i=>!i.done)).length,items:kits.reduce((n,k)=>n+k.items.filter(i=>!i.done).length,0),...summarize(kits.flatMap(k=>k.items))}),[kits]);
  useSwipeActions(saving||busyId?{}:{
-  back:()=>{if(sourceMode||setupOpen){setSourceMode(null);setSetupOpen(false);return;}
+  back:()=>{if(sourceMode||setupOpen){closeSource();return;}
    if(adding){if(part.trim())Alert.alert('Leave material editor?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>{setAdding(false);setEditing(null)}}]);else{setAdding(false);setEditing(null);}return;}
    if(selected){setSelectedId(null);setAdding(false);setCreating(true);return;}
    if(project.trim()||starterItems.length||address.trim())Alert.alert('Leave materials planner?','The new list has not been saved.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else goBack();}
@@ -145,8 +234,8 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
      <View style={{flex:1,minWidth:0}}><Text style={s.label}>Job / project name *</Text><TextInput ref={projectRef} value={project} onChangeText={v=>{setProject(v);setNotice('')}} maxLength={120} placeholder="e.g. Radiator installation" placeholderTextColor="#819492" style={s.input}/></View>
      <View style={{flex:1,minWidth:0}}><Text style={s.label}>Job address (optional)</Text><TextInput value={address} onChangeText={setAddress} maxLength={400} placeholder="e.g. LE1 1AA" placeholderTextColor="#819492" style={s.input}/></View>
     </View>
-    <View style={s.sourceChips}>{[{Icon:Wrench,label:'From job type',onPress:()=>void openSource('job')},{Icon:FileText,label:'From quote',onPress:()=>void openSource('quote')},{Icon:Bookmark,label:'From saved setup',onPress:()=>setSetupOpen(true)}].map(({Icon,label,onPress})=><Pressable key={label} accessibilityRole="button" onPress={onPress} style={({pressed})=>[s.sourceChip,pressed&&{opacity:.65}]}><Icon size={16} color={C.teal}/><Text style={s.sourceText}>{label}</Text></Pressable>)}</View>
-    {starterItems.length>0&&<View style={s.selection}><Text style={s.sourceText}>{sourceLabel||'Selected materials'} · {starterItems.length} items</Text><Text style={s.small}>Confirm quantities and purchase prices before ordering.</Text><Pressable accessibilityRole="button" onPress={()=>{setStarterItems([]);setSourceLabel('')}}><Text style={s.link}>Clear selection</Text></Pressable></View>}
+    <View style={s.sourceChips}>{[{Icon:MapPin,label:'From my jobs',onPress:()=>void openSource('booking')},{Icon:Wrench,label:'From job type',onPress:()=>void openSource('job')},{Icon:FileText,label:'From quote',onPress:()=>void openSource('quote')},{Icon:Bookmark,label:'From saved setup',onPress:()=>setSetupOpen(true)}].map(({Icon,label,onPress})=><Pressable key={label} accessibilityRole="button" onPress={onPress} style={({pressed})=>[s.sourceChip,pressed&&{opacity:.65}]}><Icon size={16} color={C.teal}/><Text style={s.sourceText}>{label}</Text></Pressable>)}</View>
+    {starterItems.length>0&&<View style={s.selection}><Text style={s.sourceText}>{sourceLabel||'Selected materials'} · {starterItems.length} items</Text><Text style={s.small}>Confirm quantities and purchase prices before ordering.</Text><Pressable accessibilityRole="button" onPress={()=>{quoteSource.current=null;setStarterItems([]);setSourceLabel('')}}><Text style={s.link}>Clear selection</Text></Pressable></View>}
     {!!notice&&<Text accessibilityRole="alert" style={s.error}>{notice}</Text>}
     <Pressable accessibilityRole="button" onPress={()=>void create()} disabled={saving} style={({pressed})=>[s.primary,pressed&&{opacity:.8},saving&&{opacity:.65}]}>{saving?<ActivityIndicator color="#FFFFFF"/>:<><Text style={s.primaryText}>Build smart list</Text><Sparkles size={18} color="#FFFFFF"/></>}</Pressable>
    </View>
@@ -184,7 +273,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
     <Pressable onPress={addPart} disabled={busyId!==null} style={s.primary}>
       {busyId?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>{editing?'Save material':'Add to checklist'}</Text>}</Pressable></View>:null}
    <Text style={s.section}>Your checklist</Text><View style={s.units}>{(['all','needed','review'] as const).map(f=><Pressable key={f} onPress={()=>setFilter(f)} style={[s.unit,filter===f&&s.unitOn]}><Text style={s.unitText}>{f==='all'?'All materials':f==='needed'?'To buy':'Needs review'}</Text></Pressable>)}</View>
-   {selected.items.length?materialGroups(selected.items.filter(i=>filter==='all'||(filter==='needed'?!i.done:!knownPrice(i)||i.quantity_confirmed===false))).map(group=><View key={group.name}><Text style={s.label}>{group.name} · {group.ready}/{group.count} ready</Text>{group.items.map(item=><View style={s.itemRow} key={item.id}>
+   {visibleGroups.length?visibleGroups.map(group=><View key={group.name}><Text style={s.label}>{group.name} · {group.ready}/{group.count} ready</Text>{group.items.some(i=>!i.done)&&<Pressable accessibilityRole="button" onPress={()=>void shareShopping(group.name)} style={s.inlineAction}><Share2 size={15} color={C.teal}/><Text style={s.link}>Share items to buy for {group.name==='Supplier not assigned'?'unassigned supplier':group.name}</Text></Pressable>}{group.items.map(item=><View style={s.itemRow} key={item.id}>
     <Pressable onPress={()=>updateItems(selected,selected.items.map(i=>i.id===item.id?{...i,done:!i.done}:i))}
       style={[s.check,item.done&&s.checkOn]} disabled={busyId!==null} accessibilityRole="checkbox"
       accessibilityState={{checked:item.done}} accessibilityLabel={'Mark '+item.name+' as '+(item.done?'needed':'bought')}>
@@ -194,18 +283,19 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
     <Text style={[s.itemMoney,{maxWidth:'25%',textAlign:'right'}]}>{knownPrice(item)?pounds(item.qty*item.unit_cost):'Unpriced'}</Text>
     <Pressable onPress={()=>updateItems(selected,selected.items.filter(i=>i.id!==item.id))}
       style={{padding:8}} disabled={busyId!==null}><Trash2 size={17} color={C.coralDark}/></Pressable>
-   </View>)}</View>):<View style={s.empty}><CheckCheck size={32} color={C.teal}/><Text style={s.emptyTitle}>Add the parts for this job</Text>
+   </View>)}</View>):<View style={s.empty}><CheckCheck size={32} color={C.teal}/><Text style={s.emptyTitle}>{selected.items.length?(filter==='needed'?'Nothing left to buy':'Nothing left to review'):'Add the parts for this job'}</Text>
     <Text style={s.emptySub}>Tick parts off as you buy them so nothing gets missed.</Text></View>}
    <View style={s.totalCard}><View style={s.totalRow}><Text style={s.totalLabel}>Full list estimate</Text><Text style={s.totalValue}>{pounds(total(selected.items))}</Text></View>
     <View style={s.totalRow}><Text style={s.totalLabel}>Remaining estimate</Text><Text style={s.totalValue}>{pounds(remaining(selected.items))}</Text></View>
     <Text style={s.fine}>{summarize(selected.items).unknown} items have no price. Totals exclude them. Prices are your estimates, not live merchant quotes. Purchasing an item doesn't automatically record a business expense.</Text></View>
+   {selected.items.some(i=>!i.done)&&<Pressable accessibilityRole="button" onPress={()=>void shareShopping()} style={s.mapAction}><Share2 size={19} color={C.teal}/><Text style={s.mapText}>Share shopping list by supplier</Text></Pressable>}
    <Pressable onPress={openMerchants} style={s.mapAction}><MapPin size={19} color={C.teal}/><Text style={s.mapText}>Find nearby merchants</Text><ChevronRight size={18} color={C.teal}/></Pressable>
    <Pressable onPress={openProfit} style={s.mapAction}><ShoppingCart size={19} color={C.teal}/><Text style={s.mapText}>Record actual costs in Job Profit</Text><ChevronRight size={18} color={C.teal}/></Pressable>
    <Pressable onPress={()=>remove(selected)} style={s.delete}><Trash2 size={17} color={C.coralDark}/><Text style={s.deleteText}>Delete this list</Text></Pressable>
   </>}
   </ScrollView>}
- <Modal visible={sourceMode!==null||setupOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>{setSourceMode(null);setSetupOpen(false)}}><ModalSafeArea style={s.sheet}><View style={s.sheetHeader}><View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>MATERIALS PLANNER</Text><Text style={s.title}>{setupOpen?'Saved setups':sourceMode==='job'?'Choose a job type':'Import from quote'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={()=>{setSourceMode(null);setSetupOpen(false)}} style={s.back}><X size={22} color={C.ink}/></Pressable></View><ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={s.page}>
- {setupOpen?<DocumentPresetBar initiallyOpen ownerId={uid} scope="document" documentKind="material-kit" snapshot={materialsSetup} onApply={applyMaterialsSetup}/>:sourceMode==='job'?jobTypes.map(t=><Pressable accessibilityRole="button" key={t.id} style={s.sourceRow} onPress={()=>useStarter(t.id)}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{t.label}</Text><Text style={s.cardSub}>{t.items.length} suggested items · confirm quantities</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>):sourceLoading?<ActivityIndicator color={C.teal}/>:sourceError?<><Text style={s.error}>{sourceError}</Text><Pressable accessibilityRole="button" onPress={()=>void openSource('quote')} style={s.primary}><Text style={s.primaryText}>Retry</Text></Pressable></>:<>{sources.filter(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material')).map(q=><Pressable accessibilityRole="button" key={q.id} style={s.sourceRow} onPress={()=>{setStarterItems(quoteItems(q,makeId));setProject(q.title||'Quote materials');setAddress(q.customer_address||'');setSourceLabel('Quote '+q.quote_no);setSourceMode(null);setNotice('')}}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{q.title}</Text><Text style={s.cardSub}>Quote {q.quote_no} · quantities only</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>)}{!sources.some(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material'))&&<Text style={s.cardSub}>No saved quotes with materials yet. Add material lines to a quote first.</Text>}</>}
+ <Modal visible={sourceMode!==null||setupOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeSource}><ModalSafeArea style={s.sheet}><View style={s.sheetHeader}><View style={{flex:1,minWidth:0}}><Text style={s.eyebrow}>MATERIALS PLANNER</Text><Text style={s.title}>{setupOpen?'Saved setups':sourceMode==='job'?'Choose a job type':sourceMode==='booking'?'Choose one of your jobs':'Import from quote'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeSource} style={s.back}><X size={22} color={C.ink}/></Pressable></View><ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={s.page}>
+ {setupOpen?<DocumentPresetBar initiallyOpen ownerId={uid} scope="document" documentKind="material-kit" snapshot={materialsSetup} onApply={applyMaterialsSetup}/>:sourceMode==='job'?jobTypes.map(t=><Pressable accessibilityRole="button" key={t.id} style={s.sourceRow} onPress={()=>useStarter(t.id)}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{t.label}</Text><Text style={s.cardSub}>{t.items.length} suggested items · confirm quantities</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>):sourceLoading?<ActivityIndicator color={C.teal}/>:sourceError?<><Text style={s.error}>{sourceError}</Text><Pressable accessibilityRole="button" onPress={()=>void openSource(sourceMode==='booking'?'booking':'quote')} style={s.primary}><Text style={s.primaryText}>Retry</Text></Pressable></>:sourceMode==='booking'?<>{jobs.length?jobs.map(job=><Pressable accessibilityRole="button" key={job.id} style={s.sourceRow} onPress={()=>useJob(job)}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{job.issue||job.trade||'Job'}</Text><Text style={s.cardSub}>{job.location_label||job.status.replace('_',' ')} · copy job details to a new list</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>):<Text style={s.cardSub}>No accepted, in-progress or completed jobs found. You can still create a list manually.</Text>}</>:<>{sources.filter(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material')).map(q=><Pressable accessibilityRole="button" key={q.id} style={s.sourceRow} onPress={()=>useQuote(q)}><View style={{flex:1,minWidth:0}}><Text style={s.listTitle}>{q.title}</Text><Text style={s.cardSub}>Quote {q.quote_no} · quantities only</Text></View><ChevronRight size={19} color={C.teal}/></Pressable>)}{!sources.some(q=>Array.isArray(q.items)&&q.items.some(i=>i&&typeof i==='object'&&(i as {kind?:string}).kind==='material'))&&<Text style={s.cardSub}>No saved quotes with materials yet. Add material lines to a quote first.</Text>}</>}
  </ScrollView></ModalSafeArea></Modal>
  </View>;
 }

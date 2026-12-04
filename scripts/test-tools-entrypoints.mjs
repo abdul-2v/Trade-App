@@ -1,0 +1,220 @@
+/* Execute the actual Tool/Discover menu JSX callbacks with minimal host components.
+ * This is deterministic routing and overflow-state QA, not a device layout render. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import ts from 'typescript';
+import {overflowCanScroll,phoneViewport} from '../lib/phoneLayout.mjs';
+
+const root=process.env.TRADARR_NATIVE_QA_ROOT||fileURLToPath(new URL('../',import.meta.url));
+const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+const source=read('App.tsx');
+const ast=ts.createSourceFile('App.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const fragment=name=>{
+ const node=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name);
+ assert.ok(node,name+' exists');
+ return node.getText(ast);
+};
+const icons=new Proxy({}, {get:(_,k)=>String(k)});
+function mount(name,viewport,props={}){
+ const code=fragment(name);
+ const state=[];
+ let cursor=0;
+ const scope=Object.fromEntries([...new Set(code.match(/\b[A-Z][a-zA-Z0-9]+\b/g))].map(k=>[k,k]));
+ // Empty host component models carry real props/children only.
+ Object.assign(scope,{
+  React:{createElement:(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity)})},
+  styles:icons,theme:{colors:icons,font:icons},overflowCanScroll,
+  StyleSheet:{create:x=>x,flatten:x=>x},Math,Array,
+  usePhoneViewport:()=>viewport,useState(initial){
+   const index=cursor++;
+   if(!(index in state))state[index]=typeof initial==='function'?initial():initial;
+   return [state[index],next=>{state[index]=typeof next==='function'?next(state[index]):next;}];
+  },
+ });
+ const js=ts.transpileModule(code+'\nresult='+name+';',{
+  compilerOptions:{module:ts.ModuleKind.None,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}
+ }).outputText;
+ vm.runInNewContext(js,scope);
+ const render=()=>{cursor=0;return scope.result(props);};
+ setupNames(name,render());
+ return render;
+}
+function descendants(node){
+ if(!node||typeof node!=='object'||!('type'in node))return [];
+ return [node,...node.children.flatMap(descendants)];
+}
+function setupNames(name,tree){assert.ok(tree&&tree.type,name+' renders a shell/frame');}
+function control(tree,label){
+ const found=descendants(tree).filter(x=>typeof x.props.onPress==='function'&&
+  (typeof label==='string'?x.props.accessibilityLabel===label:label.test(x.props.accessibilityLabel||'')));
+ assert.equal(found.length,1,String(label)+' resolves to exactly one visible control');
+ return found[0];
+}
+function compile(code,modules={},context=[]){
+ const exports={};
+ const js=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,
+  target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ new Function('exports','require',...context.map(x=>x[0]),js)(exports,k=>{
+  assert.ok(k in modules,'Unexpected module '+k);return modules[k];
+ },...context.map(x=>x[1]));
+ return exports;
+}
+const catalog=compile(read('lib/tradeToolsCatalog.ts'));
+function mountHub(screen,props){
+ const state=[];let cursor=0;
+ const runtime={createElement:(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity)}),
+  useMemo(f){return f();},useState(initial){
+   const i=cursor++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;
+   return [state[i],next=>{state[i]=typeof next==='function'?next(state[i]):next;}];
+  }};
+ const hosts=Object.fromEntries(['ScrollView','Text','TextInput','View'].map(x=>[x,x]));
+ Object.assign(hosts,{Keyboard:{dismiss(){}},StyleSheet:{create:x=>x,hairlineWidth:1}});
+ const Hub=compile(read('TradeToolsHub.tsx'),{react:{__esModule:true,default:runtime,...runtime},
+  'react-native':hosts,'lucide-react-native':icons,'./Motion':{FadeSlideIn:'FadeSlideIn',MotionPressable:'MotionPressable'},
+  './PhoneLayout':{usePhoneViewport:()=>screen},'./lib/phoneLayout.mjs':{overflowCanScroll},
+  './lib/tradeToolsCatalog':catalog,'./theme':{theme:{colors:icons,font:icons}}
+ }).default;
+ return ()=>{cursor=0;return Hub(props);};
+}
+const knownTraderDestinations=[
+ ['tradeInvoices','tradeQuotes','moneyHub','tradeProfit','insights','voice','accounting'],
+ ['tradeDiary','radar','commandCentre','smartDiary','tradeHours','tradeRoutes','tradeGrid','smartDay'],
+ ['tradeDocuments','documentVault','quoteStudio','growthKit','search'],
+ ['tradeMaterials','assistant','supply','memory'],
+ ['tradeCustomers','repeatEngine','followUps','bookingProfile','tradeCollective','tradeCrew','crewOps','tradePro']
+];
+const destinationId=v=>v.route??v.suite??v.next;
+const customer={
+ 'Plan & price work':['oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
+ 'Booking & opportunities':['grid','rescue','collective','timeline'],
+ 'Documents & home':['customerDocuments','myHome','homeHealth','warranties'],
+ 'Hire & finish well':['customerHireCheck','customerSnags']
+};
+const profiles=[
+ {name:'small Android',width:320,height:568,insets:{top:24,bottom:24},pixelRatio:2.25},
+ {name:'modern iPhone',width:393,height:852,insets:{top:59,bottom:34},pixelRatio:3},
+ {name:'large iPhone',width:440,height:956,insets:{top:59,bottom:34},pixelRatio:3},
+ {name:'large text',width:393,height:852,fontScale:1.65,insets:{top:59,bottom:34},pixelRatio:3},
+ {name:'landscape',width:852,height:393,insets:{left:59,right:59,bottom:21},pixelRatio:3},
+];
+for(const profile of profiles){
+ const view=phoneViewport(profile);
+ const hits=[];
+ const hub={view:{section:'overview'},onChange:next=>{hub.view=next;},onOpen:next=>hits.push(next)};
+ const trade=mountHub(view,hub);
+ const customerRender=mount('CustomerDiscoverScreen',view,{navigate:s=>hits.push(s)});
+ catalog.toolGroups.forEach(({title,label,tools},i)=>{
+  label='Open '+title+', '+tools.length+' tools';
+  control(trade(),label).props.onPress();
+  const before=hits.length;let pages=0;
+  for(let page=0;page<15;page++){
+   const tree=trade();
+   const rows=descendants(tree).filter(x=>String(x.props.accessibilityLabel).startsWith('Open ')&&x.props.onPress);
+   assert.ok(rows.length>0,title+' must have visible tools on page '+page);
+   if(profile.name==='small Android')assert.ok(rows.length<=4,'short small screen must paginate rows');
+   pages++;
+   for(const row of rows)row.props.onPress();
+   const next=descendants(tree).find(x=>x.props.accessibilityLabel==='Next tools page');
+   if(!next||next.props.disabled)break;
+   next.props.onPress();
+  }
+  assert.deepEqual(hits.slice(before).map(destinationId),knownTraderDestinations[i],profile.name+' '+title);
+  if(profile.name==='small Android')assert.ok(pages>=2);
+  control(trade(),'Back to all tools').props.onPress();
+ });
+  for(const [label,expected] of Object.entries(customer)){
+  control(customerRender(),'Open '+label+', '+expected.length+' tools').props.onPress();
+  const before=hits.length;
+  for(const row of descendants(customerRender()).filter(x=>x.props.onPress&&String(x.props.accessibilityLabel).includes(': ')))row.props.onPress();
+  assert.deepEqual(hits.slice(before),expected,profile.name+' '+label);
+  control(customerRender(),'Back to tool categories').props.onPress();
+ }
+ for(const [label,type,route,create] of [['New invoice','route','tradeInvoices',true],['New booking','route','tradeDiary',true],['New quote','route','tradeQuotes',true],['Upload file','feature','documentVault',false]]){
+  control(trade(),label).props.onPress();
+  assert.equal(destinationId(hits.at(-1)),route);
+  assert.equal(Boolean(hits.at(-1).create),create);
+ }
+ for(const [label,route] of [['Repair brief','firstFix'],['Compare quotes','priceLens'],['Plan budget','customerBudget'],['My home','myHome']]){
+  control(customerRender(),label).props.onPress();
+  assert.equal(hits.at(-1),route);
+ }
+ control(trade(),'Find a tool').props.onPress();
+ assert.equal(trade().props.scrollEnabled,true,'search results may scroll');
+ const suggestions=[['Risk assessment','tradeDocuments'],['Overdue invoices','tradeInvoices'],['Timesheets','crewOps'],['Supplier prices','supply'],['Appointment','tradeDiary']];
+ for(const [term,target] of suggestions){
+  control(trade(),'Find '+term).props.onPress();
+  const index=hits.length;
+  for(const row of descendants(trade()).filter(x=>x.props.onPress&&String(x.props.accessibilityLabel).startsWith('Open ')))row.props.onPress();
+  assert.ok(hits.slice(index).some(item=>destinationId(item)===target),term+' should reach '+target);
+  control(trade(),'Clear tool search').props.onPress();
+ }
+ const search=descendants(trade()).find(n=>n.props.accessibilityLabel==='Search tools');
+ search.props.onChangeText('no-real-tool-matches-zzq');
+ assert.ok(descendants(trade()).some(n=>n.children.includes('No matching tools')));
+ search.props.onChangeText('RAMS');
+ const beforeSubmit=hits.length;
+ descendants(trade()).find(n=>n.props.accessibilityLabel==='Search tools').props.onSubmitEditing();
+ assert.equal(destinationId(hits[beforeSubmit]),'tradeDocuments','single search hit opens directly');
+ control(trade(),'Back to all tools').props.onPress();
+ control(trade(),'Open job playbooks').props.onPress();
+ for(const [playbook,steps] of [
+  ['Price an enquiry',['quoteStudio','tradeMaterials','tradeQuotes']],
+  ['Get ready for site',['smartDay','commandCentre','tradeRoutes']],
+  ['Close out a job',['tradeDocuments','tradeInvoices','tradeProfit']]]){
+  control(trade(),playbook).props.onPress();
+  assert.equal(control(trade(),playbook).props.accessibilityState.selected,true);
+  const before=hits.length;
+  for(const row of descendants(trade()).filter(n=>n.props.onPress&&/^Open [1-3]\./.test(n.props.accessibilityLabel||'')))row.props.onPress();
+  assert.deepEqual(hits.slice(before).map(destinationId),steps);
+ }
+ control(trade(),'Back to all tools').props.onPress();
+ trade().props.onLayout({nativeEvent:{layout:{height:500}}});
+ trade().props.onContentSizeChange(300,500);
+ assert.equal(trade().props.scrollEnabled,false);
+ trade().props.onContentSizeChange(300,800);
+ assert.equal(trade().props.scrollEnabled,true);
+  const frame=mount('CompactDashboardFrame',view,{children:[],contentStyle:{},backgroundColor:'#fff'});
+ frame().props.onLayout({nativeEvent:{layout:{height:500}}});
+ frame().props.onContentSizeChange(300,500);
+ assert.equal(frame().props.scrollEnabled,false,'fitted content must never scroll');
+ frame().props.onContentSizeChange(300,800);
+ assert.equal(frame().props.scrollEnabled,true,'measured overflow must not make tools inaccessible');
+ console.log('PASS',profile.name,'32 trade entries, 15 customer entries, 8 shortcuts, search, playbooks, pagination, overflow-state transitions');
+}
+
+
+// Execute the App dispatch closures and the actual Pro route branch in
+// isolation. Both Tools-origin and Profile-origin must keep their Back target.
+const routeStart=source.indexOf('  const navigateTrade =');
+const listener=source.indexOf('  // Listener only in native builds.',routeStart);
+const proStart=source.indexOf("    if (tradeScreen === 'tradePro') {");
+const proEnd=source.indexOf("    if (tradeScreen === 'tradeSupport')",proStart);
+assert.ok(routeStart>=0&&listener>routeStart&&proStart>=0&&proEnd>proStart,'Both App routing branches are present');
+let fromTools=false,screen='',hub={section:'search',query:'premium'};
+const dispatch=compile(source.slice(routeStart,listener)+'\n'+
+ 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;'+
+ 'exports.renderPro=(tradeScreen,proFromTools)=>{'+source.slice(proStart,proEnd)+'};',{},[
+ ['overviewHub',{section:'overview'}],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
+ ['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',()=>{}],
+ ['setInvoicePreviewId',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
+ ['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
+ ['React',{createElement:(type,props,...children)=>({type,props,children})}],
+]);
+dispatch.openTradeTool({route:'tradePro'});
+assert.equal(screen,'tradePro');assert.equal(fromTools,true);
+const viaTools=dispatch.renderPro(screen,fromTools);
+assert.equal(viaTools.props.current,'tradePro');
+viaTools.props.swipeActions.back();
+assert.equal(screen,'tradeTools');assert.deepEqual(hub,{section:'search',query:'premium'},'return preserves original Tools view');
+dispatch.navigateTrade('tradePro');
+assert.equal(screen,'tradePro');assert.equal(fromTools,false);
+const viaProfile=dispatch.renderPro(screen,fromTools);
+assert.equal(viaProfile.props.current,'tradeProfile');
+viaProfile.children[0].props.goBack();
+assert.equal(screen,'tradeProfile');
+dispatch.navigateTrade('tradeTools');
+assert.deepEqual(hub,{section:'overview'},'explicit tab selection resets the hub');
+console.log('PASS actual App Pro route/screen and Back actions respect Tools vs Profile entry');

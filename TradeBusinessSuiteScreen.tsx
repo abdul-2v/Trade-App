@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import {File} from 'expo-file-system';
@@ -10,8 +10,13 @@ import {
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
+import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
 
-export type QuoteDraftFromSuite={title:string;scope:string;labour:number;materials:number;markup:number};
+export type {SmartGridDraft} from './lib/businessSuiteWorkflows.mjs';
+export type QuoteDraftFromSuite={title:string;scope:string;labour:number;materials:number;markup:number;included?:string;excluded?:string;assumptions?:string};
 export type BusinessFeature='radar'|'quoteStudio'|'assistant'|'smartDiary'|
  'commandCentre'|'moneyHub'|'crewOps'|'repeatEngine'|'bookingProfile'|
  'documentVault'|'insights'|'growthKit';
@@ -40,7 +45,7 @@ const subtitles:Record<BusinessFeature,string>={
 };
 const definitions:Record<BusinessFeature,string[]>={
  radar:['job_offers','urgent_request_offers','trade_suite_radar_prefs'],
- quoteStudio:['trade_suite_templates','trade_quotes'],
+ quoteStudio:['trade_suite_templates'],
  assistant:['trade_quotes','trade_invoices','trade_appointments','trade_customers','trade_job_costs'],
  smartDiary:['trade_appointments','trade_working_hours','trade_grid_slots'],
  commandCentre:['jobs','urgent_requests','trade_suite_job_tasks'],
@@ -73,7 +78,7 @@ function Input({label,value,onChange,multiline=false,placeholder,number=false}:{
  label:string;value:string;onChange:(v:string)=>void;multiline?:boolean;placeholder?:string;number?:boolean
 }){return <View style={sx.field}><Text style={sx.label}>{label}</Text>
  <TextInput value={value} onChangeText={onChange} placeholder={placeholder}
-  placeholderTextColor="#819391" multiline={multiline} textAlignVertical={multiline?'top':'center'}
+  accessibilityLabel={label} placeholderTextColor="#819391" multiline={multiline} textAlignVertical={multiline?'top':'center'}
   keyboardType={number?'decimal-pad':'default'} style={[sx.input,multiline&&{minHeight:95}]}/></View>}
 function Btn({label,onPress,secondary=false,disabled=false}:{
  label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean
@@ -97,9 +102,9 @@ function Empty({children}:{children:string}){return <View style={sx.empty}>
 function Metric({label,value}:{label:string;value:string|number}){return <View style={sx.metric}>
  <Text style={sx.metricValue}>{value}</Text><Text style={sx.muted}>{label}</Text></View>}
 
-export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQuoteDraft}:{
+export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQuoteDraft,openGridDraft}:{
  feature:BusinessFeature;goBack:()=>void;openTool:(screen:string)=>void;
- openQuoteDraft:(draft:QuoteDraftFromSuite)=>void;
+ openQuoteDraft:(draft:QuoteDraftFromSuite)=>void;openGridDraft?:(draft:SmartGridDraft)=>void;
 }){
  const [uid,setUid]=useState('');
  const [rows,setRows]=useState<Record<string,R[]>>({});
@@ -113,16 +118,30 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [urgentOnly,setUrgentOnly]=useState(false);
  const [scopeTitle,setScopeTitle]=useState('');
  const [scopeBody,setScopeBody]=useState('');
+ const [scopeExcluded,setScopeExcluded]=useState('');
+ const [scopeAssumptions,setScopeAssumptions]=useState('');
+ const [localQuoteOwner,setLocalQuoteOwner]=useState('');
+ const [quoteStep,setQuoteStep]=useState<'scope'|'pricing'|'library'>('scope');
+ const [workflowError,setWorkflowError]=useState('');
+ const requests=useRef(createLatestRequest()),operation=useRef(createSingleFlight());
+ const dataOwner=useRef('');
  const [labour,setLabour]=useState('');
  const [materials,setMaterials]=useState('');
  const [markup,setMarkup]=useState('0');
  const [question,setQuestion]=useState<'quotes'|'money'|'customers'>('quotes');
  const [selectedJob,setSelectedJob]=useState<{id:string;kind:'standard'|'urgent';title:string}|null>(null);
  const [taskTitle,setTaskTitle]=useState('');
+ const [taskStage,setTaskStage]=useState<ChecklistStage>('Before visit');
+ const [taskFilter,setTaskFilter]=useState<'all'|'open'|'done'>('all');
+ const [diaryMinutes,setDiaryMinutes]=useState(60),[diaryBuffer,setDiaryBuffer]=useState(15);
+ const [diaryClock,setDiaryClock]=useState(()=>Date.now());
  const [customerId,setCustomerId]=useState('');
  const [reminderTitle,setReminderTitle]=useState('');
  const [reminderDate,setReminderDate]=useState('');
  const [reminderNote,setReminderNote]=useState('');
+ const [repeatOwner,setRepeatOwner]=useState('');
+ const [repeatView,setRepeatView]=useState<'due'|'soon'|'later'|'done'|'new'>('due');
+ const [customerSearch,setCustomerSearch]=useState('');
  const [hoursApp,setHoursApp]=useState('');
  const [hoursDate,setHoursDate]=useState(new Date().toISOString().slice(0,10));
  const [hoursCount,setHoursCount]=useState('');
@@ -141,22 +160,34 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [radarItems,setRadarItems]=useState<R[]>([]);
 
  const list=(name:string)=>rows[name]||[];
+ const showTools=!loading&&(!problem||Object.keys(rows).length>0||(['quoteStudio','repeatEngine'].includes(feature)&&!!uid));
  const refresh=useCallback(async()=>{
+  const current=requests.current.start();
   setRefreshing(true);
   try {
-  const {data:{user},error:authError}=await supabase.auth.getUser();
-  if(authError||!user){setProblem('Please sign in as a tradesperson.');setLoading(false);return;}
+  const {data:{user},error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not reach your account. Try again when connected.');
+  if(!current())return;
+  if(authError||!user){
+   if(authError?.name==='AuthRetryableFetchError')throw authError;
+   dataOwner.current='';setProblem('Please sign in as a tradesperson.');setUid('');setRows({});setSelectedJob(null);setLoading(false);return;
+  }
   const id=user.id;
+  if(dataOwner.current!==id){dataOwner.current=id;setRows({});setRadarItems([]);setSelectedJob(null);setTaskTitle('');}
   setUid(id);
   const names=definitions[feature];
-  const result=await Promise.all(names.map(async table=>{
+  const result=await withRequestDeadline(()=>Promise.all(names.map(async table=>{
    let req=supabase.from(table).select('*').limit(250);
    if(ownerField[table])req=req.eq(ownerField[table],id);
+   if(feature==='smartDiary'&&['trade_appointments','trade_grid_slots'].includes(table)){
+    const now=new Date(),horizon=new Date(now.getTime()+15*86400000);
+    req=req.gt('ends_at',new Date(now.getTime()-30*60000).toISOString()).lt('starts_at',horizon.toISOString()).order('starts_at');
+   }
    const response=await req;
    return {table,data:(response.data||[]) as R[],error:response.error};
-  }));
+  })),12000,'Could not refresh your tools. Try again when connected.');
+  if(!current())return;
   const failed=result.find(x=>x.error);
-  if(failed){setProblem(failed.table+': '+err(failed.error));setLoading(false);return;}
+  if(failed){setProblem('Could not refresh these records. Try again when connected.');setLoading(false);return;}
   const next:Record<string,R[]>={};
   result.forEach(x=>{next[x.table]=x.data;});
   if(feature==='radar'){
@@ -170,6 +201,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    ]);
    const all=[...(mDetails.data||[]),...(uDetails.data||[])];
    const mapped=[...m,...u].map(x=>({...x,job:all.find(d=>d.id===x.source_id)}));
+   if(!current())return;
    setRadarItems(mapped);
   }
   const prefs=(next.trade_suite_radar_prefs||[])[0];
@@ -179,21 +211,33 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   if(booking){setBusinessHeadline(booking.headline||'');setBusinessServices(booking.services||'');
    setBookingNotes(booking.booking_instructions||'');}
   setRows(next);setProblem('');setLoading(false);
-  } catch(e) {setProblem(err(e));setLoading(false);}
-  finally {setRefreshing(false);}
+  } catch(e) {
+  if(current()&&['quoteStudio','repeatEngine'].includes(feature)&&!dataOwner.current){
+   const session=await withRequestDeadline(()=>supabase.auth.getSession(),2000,'Sign in to restore your draft.').catch(()=>null);
+   const id=session?.data.session?.user.id;
+   if(id&&current()){dataOwner.current=id;setUid(id);}
+  }
+  if(current()){setProblem('Could not refresh your tools. Try again when connected.');setLoading(false);}
+ }
+  finally {if(current())setRefreshing(false);}
  },[feature]);
- useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{setRows({});setLoading(true);void refresh();return()=>requests.current.invalidate();},[refresh]);
  const run=async(action:()=>Promise<void>)=>{
-  if(busy)return;
-  setBusy(true);setProblem('');
+  const release=operation.current.start();if(!release)return;
+  setBusy(true);setWorkflowError('');
   try{await action();await refresh();}
-  catch(e){Alert.alert('Tradarr Tools',err(e));}
-  finally{setBusy(false);}
+  catch(e){setWorkflowError(err(e));}
+  finally{release();setBusy(false);}
  };
  const changeExisting=async(table:string,id:string,changes:R)=>{
-  const {data,error}=await supabase.from(table).update(changes)
-   .eq('id',id).eq('tradesperson_id',uid).select('id').maybeSingle();
-  if(error||!data)throw new Error(error?.message||'No record was updated.');
+  const saved=await confirmedWrite<R>({
+   write:()=>withRequestDeadline(()=>supabase.from(table).update(changes)
+    .eq('id',id).eq('tradesperson_id',uid).select('*').maybeSingle(),9000,'Change not confirmed yet. Try again when connected.'),
+   verify:()=>withRequestDeadline(()=>supabase.from(table).select('*')
+    .eq('id',id).eq('tradesperson_id',uid).maybeSingle(),9000,'Change not confirmed yet.'),
+   matches:row=>!!row&&row.id===id&&row.tradesperson_id===uid&&Object.entries(changes).every(([field,value])=>row[field]===value),
+  });
+  if(dataOwner.current===uid)setRows(old=>({...old,[table]:(old[table]||[]).map(row=>row.id===id?saved:row)}));
  };
  const create=async(table:string,values:R)=>{
   const {data,error}=await supabase.from(table).insert({tradesperson_id:uid,...values}).select('id').single();
@@ -241,47 +285,77 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   if(q.error||!q.data)throw new Error(q.error?.message||'Could not save Radar settings.');
   Alert.alert('Radar saved','These preferences are used to filter your offers.');
  });
- const quoteDraft=()=>{
-  const l=Number(labour)||0,m=Number(materials)||0,p=Number(markup)||0;
-  const materialsWithMarkup=m*(1+p/100);
-  return 'PROJECT: '+(scopeTitle.trim()||'New quotation')+'\n\n'+
-   'PROPOSED SCOPE\n'+scopeBody.trim()+'\n\n'+
-   'Labour: '+pound(l)+'\nMaterials: '+pound(m)+'\nMaterials markup: '+p.toFixed(1)+'%\n'+
-   'Estimated subtotal (before any VAT): '+pound(l+materialsWithMarkup)+
-   '\n\nDraft only. Confirm quantities, VAT, costs and any regulated requirements before issuing.';
+ const quoteInputs={title:scopeTitle,included:scopeBody,excluded:scopeExcluded,assumptions:scopeAssumptions,labour,materials,markup};
+ const quotePreview=(()=>{try{return buildQuoteScope(quoteInputs);}catch{return null;}})();
+ useEffect(()=>{
+  if(!uid||feature!=='quoteStudio'||uid===localQuoteOwner)return;
+  const draft=readLocalToolDraft(localStorage,uid,'quote');
+  setScopeTitle(draft?.title||'');setScopeBody(draft?.included||'');setScopeExcluded(draft?.excluded||'');
+  setScopeAssumptions(draft?.assumptions||'');setLabour(draft?.labour||'');setMaterials(draft?.materials||'');setMarkup(draft?.markup||'0');
+  setLocalQuoteOwner(uid);
+ },[feature,uid,localQuoteOwner]);
+ useEffect(()=>{
+  if(feature==='quoteStudio'&&uid&&uid===localQuoteOwner)saveLocalToolDraft(localStorage,uid,'quote',quoteInputs);
+ },[feature,uid,localQuoteOwner,scopeTitle,scopeBody,scopeExcluded,scopeAssumptions,labour,materials,markup]);
+ const createWorkflowRow=async(table:string,values:R)=>{
+  if(!uid)throw new Error('Sign in before saving.');
+  const {data,error}=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not verify your account. Your draft is still here.');
+  if(error||data.user?.id!==uid)throw new Error('Could not verify your account. Your draft is still here.');
+  const id=startToolReceipt(localStorage,uid,table,values,makeClientWriteId);
+  const saved=await confirmedWrite<R>({
+   write:()=>withRequestDeadline(()=>supabase.from(table).insert({id,tradesperson_id:uid,...values}).select('*').maybeSingle(),9000,'Save not confirmed yet. Try again when connected.'),
+   verify:()=>withRequestDeadline(()=>supabase.from(table).select('*').eq('id',id).eq('tradesperson_id',uid).maybeSingle(),9000,'Save not confirmed yet.'),
+   matches:row=>!!row&&row.id===id&&row.tradesperson_id===uid&&Object.entries(values).every(([field,value])=>row[field]===value)
+  });
+  try{clearToolReceipt(localStorage,uid,table,values,id);}catch{/* Reusing the retained ID is still safe. */}
+  if(dataOwner.current===uid)setRows(old=>({...old,[table]:[...(old[table]||[]).filter(row=>row.id!==id),saved]}));
  };
  const saveQuoteTemplate=()=>void run(async()=>{
-  if(scopeTitle.trim().length<2||scopeBody.trim().length<5)
-   throw new Error('Add a template name and meaningful job scope.');
-  if([labour,materials,markup].some(v=>v.trim()&&!Number.isFinite(Number(v))))
-   throw new Error('Labour, materials and markup must be valid numbers.');
-  if(Number(labour)<0||Number(materials)<0||Number(markup)<0||Number(markup)>1000)
-   throw new Error('Costs cannot be negative; markup must be 0–1000%.');
-  await create('trade_suite_templates',{category:'quote',title:scopeTitle.trim(),body:quoteDraft()});
-  Alert.alert('Template saved','You can reuse or share this scope alongside the full Quotes tool.');
+  const draft=buildQuoteScope(quoteInputs);
+  await createWorkflowRow('trade_suite_templates',{category:'quote',title:draft.title,body:formatQuoteScope(draft)});
+  setQuoteStep('library');
  });
- const latestTwo=useMemo(()=>appointments.filter(x=>x.status!=='cancelled'
-  &&new Date(x.ends_at).getTime()>Date.now()).sort((a,b)=>String(a.starts_at).localeCompare(String(b.starts_at))),
- [appointments]);
- const gaps=useMemo(()=>{
-  const result:{start:string;end:string;minutes:number}[]=[];
-  for(let i=0;i<latestTwo.length-1;i++){
-   const a=latestTwo[i],b=latestTwo[i+1];
-   const d1=new Date(a.ends_at),d2=new Date(b.starts_at);
-   if(d1.toDateString()===d2.toDateString()){
-    const minutes=Math.round((d2.getTime()-d1.getTime())/60000);
-    if(minutes>=60)result.push({start:a.ends_at,end:b.starts_at,minutes});
-   }
-  }
-  return result.slice(0,12);
- },[latestTwo]);
- const jobOptions=[...list('jobs').map(x=>({id:x.id,kind:'standard' as const,title:x.issue||x.trade})),
- ...list('urgent_requests').map(x=>({id:x.id,kind:'urgent' as const,title:x.issue||x.trade}))];
+ const handoffQuote=(share=false)=>{
+  setWorkflowError('');
+  try{
+   const draft=buildQuoteScope(quoteInputs);
+   if(share)void shareText('Draft quote',formatQuoteScope(draft)).catch(e=>setWorkflowError(err(e)));
+   else openQuoteDraft(draft);
+  }catch(e){setWorkflowError(err(e));}
+ };
+ useEffect(()=>{
+  if(feature!=='smartDiary')return;
+  setDiaryClock(Date.now());
+  const timer=setInterval(()=>setDiaryClock(Date.now()),60000);
+  return()=>clearInterval(timer);
+ },[feature]);
+ const workingHours=list('trade_working_hours'),gridSlots=list('trade_grid_slots');
+ const datedAppointments=appointments.filter(x=>x.status==='scheduled'&&Date.parse(x.ends_at)>diaryClock);
+ const diaryIncomplete=appointments.length>=250||gridSlots.length>=250;
+ const gaps=feature==='smartDiary'&&!diaryIncomplete&&!problem?findDiaryOpenings({
+  now:new Date(diaryClock),workingHours,appointments,gridSlots,minimum:diaryMinutes,buffer:diaryBuffer,horizon:14
+ },ukSlotToISO):[];
+ const jobOptions=[...list('jobs').map(x=>({id:x.id,kind:'standard' as const,title:x.issue||x.trade||'Marketplace job'})),
+ ...list('urgent_requests').map(x=>({id:x.id,kind:'urgent' as const,title:x.issue||x.trade||'Urgent callout'}))];
+ const tasksFor=(job:{id:string;kind:'standard'|'urgent'})=>tasks.filter(t=>t.job_id===job.id&&t.job_kind===job.kind);
+ const selectedTasks=selectedJob?tasksFor(selectedJob):[];
+ const selectedTaskCount=selectedTasks.filter(t=>t.is_done).length;
+ const writeChecklistTask=(job:NonNullable<typeof selectedJob>,title:string)=>createWorkflowRow('trade_suite_job_tasks',
+  {job_id:job.id,job_kind:job.kind,title,is_done:false});
  const addTask=()=>void run(async()=>{
-  if(!selectedJob||taskTitle.trim().length<2)throw new Error('Choose a job and enter the task.');
-  await create('trade_suite_job_tasks',{job_id:selectedJob.id,job_kind:selectedJob.kind,title:taskTitle.trim(),is_done:false});
-  setTaskTitle('');
+  if(!selectedJob)throw new Error('Choose a job first.');
+  await writeChecklistTask(selectedJob,formatChecklistTask(taskStage,taskTitle));setTaskTitle('');
  });
+ const addStarterChecklist=()=>void run(async()=>{
+  if(!selectedJob)throw new Error('Choose a job first.');
+  const titles=new Set(selectedTasks.map(t=>t.title));
+  const missing=STARTER_TASKS.map(t=>formatChecklistTask(t.stage,t.title)).filter(title=>!titles.has(title));
+  if(!missing.length)return;
+  try{
+   for(const title of missing)await writeChecklistTask(selectedJob,title);
+  }catch(e){await refresh();throw e;}
+ });
+ const setTaskDone=(task:R)=>void run(()=>changeExisting('trade_suite_job_tasks',task.id,{is_done:!task.is_done}));
  const acceptedCrew=list('crew_applications').filter(x=>x.status==='accepted'&&
   list('crew_requests').some(r=>r.id===x.request_id&&r.owner_id===uid));
  const logHours=()=>void run(async()=>{
@@ -296,14 +370,26 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    hours:h,hourly_cost:rate,note:hoursNote.trim()});
   setHoursCount('');setHoursNote('');
  });
+ const today=londonDay(),reminders=list('trade_suite_reminders');
+ const reminderQueue=(group:'due'|'soon'|'later'|'done')=>reminders.filter(r=>reminderGroup(r,today)===group)
+  .sort((a,b)=>String(a.due_on).localeCompare(String(b.due_on)));
+ const matchingCustomers=customers.filter(c=>!customerSearch.trim()||String(c.name||'').toLowerCase().includes(customerSearch.trim().toLowerCase()));
+ useEffect(()=>{
+  if(!uid||feature!=='repeatEngine'||uid===repeatOwner)return;
+  const draft=readLocalToolDraft(localStorage,uid,'repeat');
+  setCustomerId(draft?.customerId||'');setReminderTitle(draft?.title||'');setReminderDate(draft?.date||'');setReminderNote(draft?.note||'');
+  setRepeatOwner(uid);
+ },[feature,uid,repeatOwner]);
+ useEffect(()=>{
+  if(feature==='repeatEngine'&&uid&&uid===repeatOwner)saveLocalToolDraft(localStorage,uid,'repeat',
+   {customerId,title:reminderTitle,date:reminderDate,note:reminderNote});
+ },[feature,uid,repeatOwner,customerId,reminderTitle,reminderDate,reminderNote]);
  const addReminder=()=>void run(async()=>{
-  if(!customers.some(c=>c.id===customerId))throw new Error('Choose a customer.');
-  if(reminderTitle.trim().length<3)throw new Error('Add a reminder title.');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(reminderDate)||Number.isNaN(new Date(reminderDate).getTime()))
-   throw new Error('Use a valid YYYY-MM-DD due date.');
-  await create('trade_suite_reminders',{customer_id:customerId,
-   title:reminderTitle.trim(),due_on:reminderDate,note:reminderNote.trim(),status:'due'});
-  setReminderTitle('');setReminderNote('');
+  if(!customers.some(c=>c.id===customerId))throw new Error('Choose an available customer.');
+  const reminder=validateServiceReminder({customerId,title:reminderTitle,date:reminderDate,note:reminderNote});
+  await createWorkflowRow('trade_suite_reminders',reminder);
+  setReminderTitle('');setReminderNote('');setReminderDate('');
+  setRepeatView(reminderGroup(reminder,today));
  });
  const bookingProfile=list('tradesperson_profiles')[0];
  const saveBooking=()=>void run(async()=>{
@@ -391,8 +477,9 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   </View>
   <ScrollView automaticallyAdjustKeyboardInsets style={{flex:1}} contentContainerStyle={sx.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
    {loading?<ActivityIndicator size="large" color={C.teal}/>:null}
-   {problem?<Card><Text style={sx.warning}>{problem}</Text><Btn label="Try again" secondary onPress={()=>void refresh()}/></Card>:null}
-   {!loading&&!problem&&feature==='radar'?<>
+   {workflowError&&!['quoteStudio','commandCentre','repeatEngine'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
+   {problem?<Card><Text style={sx.warning} accessibilityRole="alert">{problem}</Text><Btn label="Try again" secondary onPress={()=>void refresh()}/></Card>:null}
+   {showTools&&feature==='radar'?<>
     <Card><Text style={sx.heading}>Your opportunity preferences</Text>
      <Input label="Trade (leave blank for all)" value={tradeFilter} onChange={setTradeFilter} placeholder="Plumbing"/>
      <Input label="Maximum distance (miles)" value={maxMiles} onChange={setMaxMiles} number/>
@@ -417,43 +504,51 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      </Card>:null}
     <Btn label="Open full job marketplace" onPress={()=>openTool('tradeJobs')}/>
    </>:null}
-   {!loading&&!problem&&feature==='quoteStudio'?<>
-    <Card><Text style={sx.heading}>Build a reusable quote scope</Text>
-     <Input label="Template / project name" value={scopeTitle} onChange={setScopeTitle} placeholder="Bathroom installation"/>
-     <Input label="Work included" value={scopeBody} onChange={setScopeBody} multiline placeholder="Preparation, labour, included materials and exclusions..."/>
+   {showTools&&feature==='quoteStudio'?<>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>QUOTE WORKBENCH</Text>
+     <Text style={sx.bookingPreviewName}>{quotePreview?pound(quotePreview.subtotal):'Build your price'}</Text>
+     <Text style={sx.bookingPreviewBody}>Separate scope from price. Review everything in Quotes before issuing.</Text>
+    </View>
+    <View style={sx.wrap}>{([['scope','1. Scope'],['pricing','2. Pricing'],['library','Saved templates']] as const).map(([key,label])=>
+     <Pill key={key} label={label} active={quoteStep===key} onPress={()=>setQuoteStep(key)}/>)}</View>
+    {quoteStep==='scope'?<Card><Text style={sx.heading}>What have you agreed?</Text>
+     <Input label="Project or template name" value={scopeTitle} onChange={setScopeTitle} placeholder="Bathroom installation"/>
+     <Input label="Work included" value={scopeBody} onChange={setScopeBody} multiline placeholder="Remove existing units, fit replacements and make good"/>
+     <Input label="Not included (optional)" value={scopeExcluded} onChange={setScopeExcluded} multiline placeholder="Tiles supplied separately"/>
+     <Input label="Customer to confirm (optional)" value={scopeAssumptions} onChange={setScopeAssumptions} placeholder="Confirm access and preferred fixtures"/>
+     <Btn label="Continue to pricing" onPress={()=>setQuoteStep('pricing')}/>
+    </Card>:null}
+    {quoteStep==='pricing'?<Card><Text style={sx.heading}>Build a pre-VAT estimate</Text>
      <Input label="Labour estimate (£)" value={labour} onChange={setLabour} number/>
-     <Input label="Materials estimate (£)" value={materials} onChange={setMaterials} number/>
+     <Input label="Materials cost (£)" value={materials} onChange={setMaterials} number/>
      <Input label="Materials markup (%)" value={markup} onChange={setMarkup} number/>
-     <View style={sx.summary}><Text style={sx.heading}>Indicative subtotal: {pound((num(labour)+num(materials)*(1+num(markup)/100)))}</Text>
-      <Text style={sx.muted}>Before any VAT. Draft only — no invoice or payment is created.</Text></View>
-     <Btn label="Save as quote template" onPress={saveQuoteTemplate} disabled={busy}/>
-     <Btn label="Share draft scope" secondary onPress={()=>{
-       if(!scopeTitle.trim()||!scopeBody.trim()){
-        Alert.alert('Add scope details','Enter a title and scope before sharing.');return;
-       }
-       void shareText('Draft quote',quoteDraft());
-     }}/>
-     <Btn label="Continue in full quote builder" secondary onPress={()=>{
-       if(!scopeTitle.trim()||!scopeBody.trim()){
-         Alert.alert('Add a scope first','Enter a template title and work scope first.');return;
-       }
-       openQuoteDraft({title:scopeTitle.trim(),scope:scopeBody.trim(),
-        labour:Math.max(0,num(labour)),materials:Math.max(0,num(materials)),markup:Math.max(0,num(markup))});
-     }}/>
-     <Btn label="Open Quotes without draft" secondary onPress={()=>openTool('tradeQuotes')}/>
-    </Card>
-    <Text style={sx.heading}>Saved quote templates</Text>
-    {list('trade_suite_templates').filter(x=>x.category==='quote').map(t=><Card key={t.id}>
-     <Text style={sx.cardTitle}>{t.title}</Text><Text style={sx.smallBody}>{t.body}</Text>
-     <Btn label="Copy or share" secondary onPress={()=>void shareText(t.title,t.body)}/>
-     <Btn label="Use template in full quote" secondary onPress={()=>openQuoteDraft({
-       title:t.title,scope:t.body,labour:0,materials:0,markup:0
-     })}/>
-     <Btn label="Delete template" secondary onPress={()=>confirmDelete('Delete template?',()=>changeDelete('trade_suite_templates',t.id))}/>
-    </Card>)}
-    {!list('trade_suite_templates').some(x=>x.category==='quote')?<Empty>No saved quote scopes yet.</Empty>:null}
+     {quotePreview?<View style={sx.summary}><Text style={sx.heading}>{pound(quotePreview.subtotal)} estimated subtotal</Text>
+      <Text style={sx.muted}>Labour {pound(quotePreview.labour)} · Materials with markup {pound(quotePreview.subtotal-quotePreview.labour)}</Text>
+     </View>:<Text style={sx.muted}>Complete the project scope and use valid amounts to see the estimate.</Text>}
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <Btn label="Continue in full quote builder" onPress={()=>handoffQuote()}/>
+     <Btn label="Save as quote template" secondary onPress={saveQuoteTemplate} disabled={busy}/>
+     <Btn label="Share draft scope" secondary onPress={()=>handoffQuote(true)}/>
+    </Card>:null}
+    {quoteStep==='library'?<>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     {list('trade_suite_templates').filter(x=>x.category==='quote').map(t=>{
+      const draft=restoreQuoteScope(t.title,t.body);
+      return <Card key={t.id}>
+       <Text style={sx.cardTitle}>{draft.title}</Text>
+       <Text style={sx.smallBody} numberOfLines={4}>{draft.scope}</Text>
+       {(draft.labour||draft.materials)?<Text style={sx.muted}>Labour {pound(draft.labour)} · Materials {pound(draft.materials)} · Markup {draft.markup}%</Text>:null}
+       <Btn label="Use template in full quote" onPress={()=>openQuoteDraft(draft)}/>
+       <Btn label="Copy or share" secondary onPress={()=>void shareText(t.title,t.body).catch(e=>setWorkflowError(err(e)))}/>
+       <Btn label="Delete template" secondary onPress={()=>confirmDelete('Delete template?',()=>changeDelete('trade_suite_templates',t.id))}/>
+      </Card>;
+     })}
+     {!list('trade_suite_templates').some(x=>x.category==='quote')?<Empty>No saved quote scopes yet.</Empty>:null}
+    </>:null}
+    <Btn label="Open Quotes without draft" secondary onPress={()=>openTool('tradeQuotes')}/>
    </>:null}
-   {!loading&&!problem&&feature==='assistant'?<>
+   {showTools&&feature==='assistant'?<>
     <Card><View style={sx.iconHeading}><Lightbulb color={C.teal} size={25}/><Text style={sx.heading}>Based on your real records</Text></View>
      <Text style={sx.muted}>The assistant currently provides calculated business guidance. It does not invent an AI answer, access private customer messages or take actions on your behalf.</Text>
      <View style={sx.wrap}>{([
@@ -474,44 +569,88 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Text style={sx.muted}>Suggestions use your own saved records, not generative AI. Nothing is sent or changed automatically.</Text>
     </Card>
    </>:null}
-   {!loading&&!problem&&feature==='smartDiary'?<>
-    <Card><Text style={sx.heading}>Your future bookings</Text>
-     <Metric label="Upcoming appointments" value={latestTwo.length}/>
-     <Text style={sx.muted}>Gap suggestions use confirmed diary times, not a live travel-time calculation. Check your working hours and journey before offering a slot.</Text>
-     <Btn label="Open full diary" onPress={()=>openTool('tradeDiary')}/>
-     <Btn label="Working hours" secondary onPress={()=>openTool('tradeHours')}/>
+   {showTools&&feature==='smartDiary'?<>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>NEXT 14 DAYS · UK TIME</Text>
+     <Text style={sx.bookingPreviewName}>{gaps.length} possible {gaps.length===1?'opening':'openings'}</Text>
+     <Text style={sx.bookingPreviewBody}>{datedAppointments.length} scheduled visits · {workingHours.filter(x=>x.enabled).length} working days in your weekly schedule</Text>
+    </View>
+    <Card><Text style={sx.heading}>Find time for another job</Text>
+     <Text style={sx.label}>Minimum job length</Text><View style={sx.wrap}>{[60,90,120].map(min=>
+      <Pill key={min} label={min+' min'} active={diaryMinutes===min} onPress={()=>setDiaryMinutes(min)}/>)}</View>
+     <Text style={sx.label}>Travel buffer on each appointment</Text><View style={sx.wrap}>{[0,15,30].map(min=>
+      <Pill key={min} label={min+' min buffer'} active={diaryBuffer===min} onPress={()=>setDiaryBuffer(min)}/>)}</View>
+     <Text style={sx.muted}>Uses your saved working hours, scheduled visits and Grid openings. The buffer is your estimate, not live traffic. Nothing is booked or published here.</Text>
+     <Btn label="Edit working hours" secondary onPress={()=>openTool('tradeHours')}/>
     </Card>
-    <Text style={sx.heading}>Possible gaps between bookings</Text>
-    {gaps.map((g,i)=><Card key={i}><Text style={sx.cardTitle}>{shortDate(g.start)} · {time(g.start)} to {time(g.end)}</Text>
-     <Text style={sx.muted}>Approximately {g.minutes} minutes between existing appointments</Text>
-     <Btn label="Review / publish a Grid opening" secondary onPress={()=>openTool('tradeGrid')}/></Card>)}
-    {!gaps.length?<Empty>No gaps of at least an hour between upcoming appointments were found. Empty diary days can still be scheduled manually.</Empty>:null}
+    {diaryIncomplete?<Empty>Your schedule has too many records to safely calculate openings here. Review the full diary instead.</Empty>:
+     !workingHours.some(x=>x.enabled)?<Empty>Set working hours before looking for spare time. Tradarr won’t guess when you’re open.</Empty>:
+     !gaps.length?<Empty>No opening matches these settings. Try a shorter job or review your saved diary.</Empty>:null}
+    {gaps.slice(0,14).map(g=><Card key={g.startsAt}>
+     <Text style={sx.cardTitle}>{formatUKDateTime(g.startsAt)}–{londonClock(g.endsAt)}</Text>
+     <Text style={sx.muted}>{g.minutes} min free · review a {g.duration} min opening</Text>
+     <Btn label={openGridDraft?'Review this Grid opening':'Open Grid to review'} secondary
+      onPress={()=>openGridDraft?openGridDraft({date:g.date,time:g.time,duration:g.duration}):openTool('tradeGrid')}/>
+    </Card>)}
+    <Btn label="Open full diary" onPress={()=>openTool('tradeDiary')}/>
     <Btn label="Plan On My Way / Street Run" secondary onPress={()=>openTool('tradeRoutes')}/>
    </>:null}
-   {!loading&&!problem&&feature==='commandCentre'?<>
-    <Text style={sx.heading}>Your accepted jobs</Text>
-    {!jobOptions.length?<Empty>No accepted marketplace jobs yet. New jobs will appear here when you accept customer work.</Empty>:null}
-    {jobOptions.map(j=><MotionPressable accessibilityRole="button" accessibilityLabel={'Open checklist for '+j.title}
-      key={j.kind+j.id} style={sx.card} onPress={()=>setSelectedJob(j)}>
-      <View style={sx.row}><BriefcaseBusiness color={C.teal} size={22}/><View style={{flex:1}}>
-       <Text style={sx.cardTitle}>{j.title}</Text>
-       <Text style={sx.muted}>{tasks.filter(t=>t.job_id===j.id&&t.job_kind===j.kind&&t.is_done).length} / {tasks.filter(t=>t.job_id===j.id&&t.job_kind===j.kind).length} checklist items done</Text>
-      </View><ChevronRight color={C.teal} size={20}/></View>
-    </MotionPressable>)}
-    {selectedJob?<Card><Text style={sx.heading}>Checklist · {selectedJob.title}</Text>
-     {tasks.filter(t=>t.job_id===selectedJob.id&&t.job_kind===selectedJob.kind).map(t=>
-      <View key={t.id} style={sx.row}><MotionPressable onPress={()=>void run(()=>changeExisting('trade_suite_job_tasks',t.id,{is_done:!t.is_done}))}
-        style={[sx.check,t.is_done&&{backgroundColor:C.teal}]}>
-       {t.is_done?<Check color="#FFFFFF" size={16}/>:null}</MotionPressable>
-       <Text style={[sx.smallBody,{flex:1},t.is_done&&{textDecorationLine:'line-through'}]}>{t.title}</Text>
-       <MotionPressable onPress={()=>confirmDelete('Delete job task?',()=>changeDelete('trade_suite_job_tasks',t.id))}>
-        <Trash2 color={C.muted} size={18}/></MotionPressable></View>)}
-     <Input label="New checklist task" value={taskTitle} onChange={setTaskTitle} placeholder="Photograph finished work"/>
-     <Btn label="Add task" onPress={addTask} disabled={busy}/>
-     <Btn label="Open Jobs" secondary onPress={()=>openTool('tradeJobs')}/>
-    </Card>:null}
+   {showTools&&feature==='commandCentre'?<>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>JOB CHECKLISTS</Text>
+     <Text style={sx.bookingPreviewName}>{selectedJob?selectedJob.title:'From arrival to handover'}</Text>
+     <Text style={sx.bookingPreviewBody}>{selectedJob?selectedTaskCount+' of '+selectedTasks.length+' tasks complete':'Choose an accepted job to turn the agreed work into a clear checklist.'}</Text>
+     {selectedJob&&selectedTasks.length?<View accessibilityRole="progressbar" accessibilityValue={{min:0,max:selectedTasks.length,now:selectedTaskCount}}
+       style={sx.progressTrack}><View style={[sx.progressFill,{width:(selectedTaskCount/selectedTasks.length*100)+'%' as `${number}%`}]}/></View>:null}
+    </View>
+    {!selectedJob?<>
+     <Text style={sx.heading}>Your accepted jobs</Text>
+     {!jobOptions.length?<Empty>No accepted marketplace jobs yet. New jobs will appear here when you accept customer work.</Empty>:null}
+     {jobOptions.map(j=>{
+      const entries=tasksFor(j);
+      return <MotionPressable accessibilityRole="button" accessibilityLabel={'Open checklist for '+j.title}
+       key={j.kind+j.id} style={sx.card} onPress={()=>{setSelectedJob(j);setTaskFilter('all');}}>
+       <View style={sx.row}><BriefcaseBusiness color={C.teal} size={22}/><View style={{flex:1,minWidth:0}}>
+        <Text style={sx.cardTitle}>{j.title}</Text><Text style={sx.muted}>{j.kind==='urgent'?'Urgent callout':'Marketplace job'} · {entries.filter(t=>t.is_done).length}/{entries.length} complete</Text>
+       </View><ChevronRight color={C.teal} size={20}/></View>
+      </MotionPressable>;
+     })}
+    </>:<>
+     <Btn label="Change job" secondary onPress={()=>{setSelectedJob(null);setTaskTitle('');}}/>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <View style={sx.wrap}>{([['all','All tasks'],['open','To do'],['done','Done']] as const).map(([key,label])=>
+      <Pill key={key} label={label} active={taskFilter===key} onPress={()=>setTaskFilter(key)}/>)}</View>
+     {([...CHECKLIST_STAGES,'Existing tasks'] as const).map(stage=>{
+      const group=selectedTasks.filter(t=>readChecklistTask(t.title).stage===stage&&(taskFilter==='all'||(taskFilter==='done')===Boolean(t.is_done)));
+      if(!group.length)return null;
+      return <Card key={stage}><Text style={sx.heading}>{stage}</Text>
+       {group.map(t=>{
+        const parsed=readChecklistTask(t.title);
+        return <View key={t.id} style={sx.row}>
+         <MotionPressable onPress={()=>setTaskDone(t)} disabled={busy} accessibilityRole="checkbox" accessibilityState={{checked:Boolean(t.is_done)}}
+          accessibilityLabel={parsed.title} style={sx.checkTouch}>
+          <View style={[sx.check,t.is_done&&{backgroundColor:C.teal}]}>{t.is_done?<Check color="#FFFFFF" size={16}/>:null}</View>
+         </MotionPressable>
+         <Text style={[sx.smallBody,{flex:1,minWidth:0},t.is_done&&{textDecorationLine:'line-through'}]}>{parsed.title}</Text>
+         <MotionPressable accessibilityLabel={'Delete '+parsed.title} style={sx.checkTouch}
+          onPress={()=>confirmDelete('Delete job task?',()=>changeDelete('trade_suite_job_tasks',t.id))}><Trash2 color={C.muted} size={18}/></MotionPressable>
+        </View>;
+       })}
+      </Card>;
+     })}
+     {!selectedTasks.length?<Empty>Add your own tasks or start from an editable six-step checklist.</Empty>:null}
+     <Card><Text style={sx.heading}>Add a next action</Text>
+      <View style={sx.wrap}>{CHECKLIST_STAGES.map(stage=><Pill key={stage} label={stage} active={taskStage===stage} onPress={()=>setTaskStage(stage)}/>)}</View>
+      <Input label="New checklist task" value={taskTitle} onChange={setTaskTitle} placeholder="Photograph finished work"/>
+      {workflowError?<Text style={sx.warning}>{workflowError}</Text>:null}
+      <Btn label="Add task" onPress={addTask} disabled={busy}/>
+      {STARTER_TASKS.some(t=>!selectedTasks.some(saved=>saved.title===formatChecklistTask(t.stage,t.title)))?
+       <Btn label="Add missing starter tasks" secondary onPress={addStarterChecklist} disabled={busy}/>:null}
+     </Card>
+    </>}
+    <Btn label="Open Jobs" secondary onPress={()=>openTool('tradeJobs')}/>
    </>:null}
-   {!loading&&!problem&&feature==='moneyHub'?<>
+   {showTools&&feature==='moneyHub'?<>
     <View style={sx.metrics}><Metric label="Marked paid" value={pound(totalRevenue)}/>
      <Metric label="Sent & outstanding" value={pound(sum(dueInvoices,'total'))}/>
      <Metric label="Recorded costs" value={pound(totalCosts)}/>
@@ -526,7 +665,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Btn label="Open job costs and profit" secondary onPress={()=>openTool('tradeProfit')}/>
     </Card>
    </>:null}
-   {!loading&&!problem&&feature==='crewOps'?<>
+   {showTools&&feature==='crewOps'?<>
     <Card><Text style={sx.heading}>Crew team records</Text>
      <Metric label="Accepted Crew applications" value={acceptedCrew.length}/>
      <Text style={sx.muted}>Log time and agreed costs for accepted Crew workers. These are internal business notes, not payroll records, a contract or proof of payment.</Text>
@@ -550,32 +689,51 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Btn label="Remove log" secondary onPress={()=>confirmDelete('Delete hours record?',()=>changeDelete('trade_suite_crew_hours',x.id))}/>
     </Card>)}
    </>:null}
-   {!loading&&!problem&&feature==='repeatEngine'?<>
-    <Card><Text style={sx.heading}>Schedule a service follow-up</Text>
-     <Text style={sx.muted}>Save your reminder first. Nothing is sent automatically to customers.</Text>
-     <Text style={sx.label}>Select customer</Text>
-     <View style={sx.wrap}>{customers.map(c=><Pill key={c.id} label={c.name} active={customerId===c.id} onPress={()=>setCustomerId(c.id)}/>)}</View>
+   {showTools&&feature==='repeatEngine'?<>
+    <View style={sx.bookingPreview}>
+     <Text style={sx.bookingPreviewEyebrow}>SERVICE FOLLOW-UPS</Text>
+     <Text style={sx.bookingPreviewName}>{reminderQueue('due').length} due · {reminderQueue('soon').length} next 7 days</Text>
+     <Text style={sx.bookingPreviewBody}>Stay ahead of repeat work. Reminders stay private and nothing is sent to a customer automatically.</Text>
+    </View>
+    <View style={sx.wrap}>{([['due','Due'],['soon','Next 7 days'],['later','Later'],['done','Completed'],['new','Schedule new']] as const).map(([key,label])=>
+     <Pill key={key} label={label} active={repeatView===key} onPress={()=>setRepeatView(key)}/>)}</View>
+    {repeatView!=='new'&&workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+    {repeatView==='new'?<Card><Text style={sx.heading}>Schedule a service follow-up</Text>
+     <Input label="Find a customer" value={customerSearch} onChange={setCustomerSearch} placeholder="Search name"/>
+     <View style={sx.wrap}>{matchingCustomers.slice(0,14).map(c=><Pill key={c.id} label={c.name} active={customerId===c.id} onPress={()=>setCustomerId(c.id)}/>)}</View>
+     {customers.some(c=>c.id===customerId)?<Text style={sx.muted}>Selected: {customers.find(c=>c.id===customerId)?.name}</Text>:null}
      {!customers.length?<Btn label="Add customer first" secondary onPress={()=>openTool('tradeCustomers')}/>:null}
+     <View style={sx.wrap}>{['Annual service','Maintenance check','Warranty follow-up'].map(label=>
+      <Pill label={label} active={reminderTitle===label} key={label} onPress={()=>setReminderTitle(label)}/>)}</View>
      <Input label="Reminder" value={reminderTitle} onChange={setReminderTitle} placeholder="Annual boiler service"/>
+     <View style={sx.wrap}>{[7,30,90].map(days=>{
+      const date=addCivilDays(today,days)||'';
+      return <Pill key={days} label={'In '+days+' days'} active={reminderDate===date} onPress={()=>setReminderDate(date)}/>;
+     })}</View>
      <Input label="Due date (YYYY-MM-DD)" value={reminderDate} onChange={setReminderDate}/>
-     <Input label="Internal notes" value={reminderNote} onChange={setReminderNote} multiline/>
+     <Input label="Internal notes (optional)" value={reminderNote} onChange={setReminderNote} multiline/>
+     {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
      <Btn label="Save service reminder" onPress={addReminder} disabled={busy||!customers.length}/>
-    </Card>
-    <Text style={sx.heading}>Your reminders</Text>
-    {list('trade_suite_reminders').sort((a,b)=>String(a.due_on).localeCompare(String(b.due_on))).map(x=>{
-     const c=customers.find(a=>a.id===x.customer_id);
-     return <Card key={x.id}><Text style={sx.cardTitle}>{x.title}</Text>
-      <Text style={sx.muted}>{c?.name||'Customer'} · {shortDate(x.due_on)} · {x.status}</Text>
-      {x.note?<Text style={sx.smallBody}>{x.note}</Text>:null}
-      {x.status==='due'?<Btn label="Mark as completed" secondary onPress={()=>void run(()=>changeExisting('trade_suite_reminders',x.id,{status:'done'}))}/>:null}
-      <Btn label="Prepare manual reminder message" secondary onPress={()=>void shareText('Service reminder',
-       'Hello '+(c?.name||'')+', just a reminder about '+x.title+'. Please contact us if you would like to arrange a suitable appointment.')}/>
-      <Btn label="Delete reminder" secondary onPress={()=>confirmDelete('Delete reminder?',()=>changeDelete('trade_suite_reminders',x.id))}/>
-     </Card>;
-    })}
-    <Text style={sx.muted}>Promotional or rebooking messages may be direct marketing. Check permission or the full UK soft opt-in conditions and honour opt-outs before contacting anyone.</Text>
+    </Card>:<>
+     {reminderQueue(repeatView).map(x=>{
+      const customer=customers.find(a=>a.id===x.customer_id);
+      return <Card key={x.id}>
+       <Text style={sx.cardTitle}>{x.title}</Text>
+       <Text style={sx.muted}>{customer?.name||'Customer'} · {formatCivilDay(x.due_on)} {x.due_on<today&&x.status==='due'?'· Overdue':''}</Text>
+       {x.note?<Text style={sx.smallBody}>{x.note}</Text>:null}
+       {x.status==='due'?<>
+         <Btn label="Prepare manual reminder message" secondary onPress={()=>void shareText('Service reminder',
+          'Hello '+(customer?.name||'')+', just a reminder about '+x.title+'. Please contact us if you would like to arrange a suitable appointment.').catch(e=>setWorkflowError(err(e)))}/>
+         <Btn label="Mark as completed" secondary disabled={busy} onPress={()=>void run(()=>changeExisting('trade_suite_reminders',x.id,{status:'done'}))}/>
+       </>:<Btn label="Reopen reminder" secondary disabled={busy} onPress={()=>void run(()=>changeExisting('trade_suite_reminders',x.id,{status:'due'}))}/>}
+       <Btn label="Delete reminder" secondary onPress={()=>confirmDelete('Delete reminder?',()=>changeDelete('trade_suite_reminders',x.id))}/>
+      </Card>;
+     })}
+     {!reminderQueue(repeatView).length?<Empty>Nothing in this reminder queue. Schedule a follow-up when the customer needs one.</Empty>:null}
+    </>}
+    <Text style={sx.muted}>Promotional or rebooking messages may be direct marketing. Check permission and honour opt-outs before contacting anyone.</Text>
    </>:null}
-   {!loading&&!problem&&feature==='bookingProfile'?<>
+   {showTools&&feature==='bookingProfile'?<>
     <Card><Text style={sx.heading}>Your shareable contact card</Text>
      <Text style={sx.muted}>Prepare a professional introduction to share with customers. Saving here does not create a public website or change your public listing.</Text>
      <View style={sx.bookingPreview}>
@@ -598,7 +756,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Btn label="Edit public tradesperson profile" secondary onPress={()=>openTool('tradeProfile')}/>
     </Card>
    </>:null}
-   {!loading&&!problem&&feature==='documentVault'?<>
+   {showTools&&feature==='documentVault'?<>
     <Card><Text style={sx.heading}>Upload a private business document</Text>
      <Text style={sx.muted}>PDF, JPG, PNG, WebP or Word (.docx), up to 10 MB. Files are private to your business account and not automatically published as verified evidence.</Text>
      <Btn label={chosen?'Selected: '+chosen.name:'Choose file'} secondary onPress={()=>void pickDocument()}/>
@@ -623,7 +781,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
     </Card>)}
     {!list('trade_suite_documents').length?<Empty>No private documents saved yet.</Empty>:null}
    </>:null}
-   {!loading&&!problem&&feature==='insights'?<>
+   {showTools&&feature==='insights'?<>
     <View style={sx.metrics}><Metric label="Quotes prepared" value={quotes.length}/>
      <Metric label="Accepted or invoiced" value={wonQuotes.length}/>
      <Metric label="Quote win rate" value={sentQuotes.length?Math.round(wonQuotes.length/sentQuotes.length*100)+'%':'—'}/>
@@ -644,7 +802,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Btn label="Open profit tracker" secondary onPress={()=>openTool('tradeProfit')}/>
     </Card>
    </>:null}
-   {!loading&&!problem&&feature==='growthKit'?<>
+   {showTools&&feature==='growthKit'?<>
     <Card><Text style={sx.heading}>Communication templates</Text>
      <Text style={sx.muted}>Save messages for follow-ups, reviews and general customer care. Tradarr never sends them automatically from this tool.</Text>
      <Text style={sx.label}>Template type</Text>
@@ -724,6 +882,9 @@ const sx=StyleSheet.create({
  bookingPreviewBody:{fontSize:13,color:'#E4F0EB',lineHeight:19},
  line:{borderBottomWidth:1,borderBottomColor:'#EDF0EE',paddingBottom:10,gap:5},
  row:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:5},
+ checkTouch:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+ progressTrack:{height:7,borderRadius:5,backgroundColor:'#FFFFFF3D',overflow:'hidden'},
+ progressFill:{height:7,borderRadius:5,backgroundColor:'#C2E4DA'},
  check:{width:25,height:25,borderWidth:1.5,borderColor:C.teal,borderRadius:7,alignItems:'center',justifyContent:'center'},
  summary:{backgroundColor:'#F0F5F2',borderRadius:15,padding:14,gap:6},
  iconHeading:{flexDirection:'row',gap:10,alignItems:'center'},

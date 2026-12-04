@@ -1,0 +1,10 @@
+export type WeeklyDay={weekday:number;name:string;enabled:boolean;start:string;end:string};
+export type HoursRow={weekday:number;enabled:boolean;start_local:string;end_local:string};
+export type HoursWrite=HoursRow&{tradesperson_id:string;updated_at:string};
+export const weeklyDays:WeeklyDay[];
+export function timeMinutes(value:unknown):number|null;
+export function validInterval(start:unknown,end:unknown):boolean;
+export function scheduleMinutes(days:WeeklyDay[]):number;
+export function loadWeeklyHours(rows:HoursRow[]):WeeklyDay[];
+export function weeklyPayload(days:WeeklyDay[],baseline:WeeklyDay[],owner:string,stamp:string):HoursWrite[];
+export function matchHours(returned:unknown,wanted:HoursRow[]):boolean;

@@ -42,6 +42,8 @@ import CustomerPlanningScreen from './CustomerPlanningScreen';
 import TradeCollectiveScreen from './TradeCollectiveScreen';
 import TradarrCrewScreen from './TradarrCrewScreen';
 import TradeBusinessSuiteScreen from './TradeBusinessSuiteScreen';
+import TradeToolsHub,{overviewHub,type HubView} from './TradeToolsHub';
+import type {ToolDestination} from './lib/tradeToolsCatalog';
 import type {BusinessFeature,QuoteDraftFromSuite} from './TradeBusinessSuiteScreen';
 import WorkAreaMapPreview from './WorkAreaMapPreview';
 import {TradarrPulse,CustomerOpportunity,recordPulseSearch,recordPulseProfile} from './TradarrPulse';
@@ -601,6 +603,7 @@ function TradarrApp() {
   const [mode, setMode] = useState<Mode>('customer');
   const [customerScreen, setCustomerScreen] = useState<CustomerScreen>('home');
   const planningLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
+  const workingHoursLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const [homeBackScreen,setHomeBackScreen]=useState<CustomerScreen>('home');
   const [tradeScreen, setTradeScreen] = useState<TradeScreen>('tradeHome');
   const [nativeNotificationId,setNativeNotificationId]=useState<string|null>(null);
@@ -641,7 +644,14 @@ function TradarrApp() {
   const [tradeCreateEntry,setTradeCreateEntry]=useState<TradeScreen|null>(null);
   const [materialKitPreviewId,setMaterialKitPreviewId]=useState<string|null>(null);
   const [tradeJobsEntry, setTradeJobsEntry] = useState<TradeJobsEntry>({ view: 'offers', filter: 'all' });
-  const navigateTrade = (screen: TradeScreen, startCreate=false) => {
+  // The tool Back action restores the user's category, search or playbook.
+  // The bottom Tools tab is the explicit reset to the workspace root.
+  const [tradeHub,setTradeHub]=useState<HubView>(overviewHub);
+  const [proFromTools,setProFromTools]=useState(false);
+  useEffect(()=>{setTradeHub(overviewHub);setProFromTools(false);},[session?.user.id,mode]);
+  const navigateTrade = (screen: TradeScreen, startCreate=false, toolEntry=false) => {
+    if(screen==='tradeTools')setTradeHub(overviewHub);
+    if(screen==='tradePro')setProFromTools(toolEntry);
     const create=startCreate&&(screen==='tradeInvoices'||screen==='tradeQuotes'||screen==='tradeDiary');
     setTradeCreateEntry(create?screen:null);
     if(create&&screen==='tradeQuotes')setBusinessQuoteDraft(null);
@@ -649,6 +659,20 @@ function TradarrApp() {
     if (screen === 'tradeInvoices') {setInvoicePreviewId(null);setVoiceInvoiceDraft(null);}
     if (screen === 'tradeMaterials') setMaterialKitPreviewId(null);
     setTradeScreen(screen);
+  };
+  const returnToTradeTools=()=>{
+    setTradeCreateEntry(null);
+    setTradeScreen('tradeTools');
+  };
+  const openTradeTool=(destination:ToolDestination)=>{
+    if('route' in destination){
+      if(destination.route==='tradeQuotes')setBusinessQuoteDraft(null);
+      navigateTrade(destination.route,destination.create,true);
+    }else if('suite' in destination){
+      setBusinessFeature(destination.suite);navigateTrade('tradeBusinessSuite');
+    }else{
+      setNextFeature(destination.next);navigateTrade('tradeNext');
+    }
   };
   // Listener only in native builds. Never import the native push module in
   // Expo Go, which still supports the ordinary in-app Activity feed.
@@ -973,39 +997,42 @@ function TradarrApp() {
       },
     };
 
-    if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeInvoicesScreen
-      initialPreviewId={invoicePreviewId} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={() => navigateTrade('tradeTools')} /></TradeShell>;
-    if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeQuotesScreen
-      goBack={() => {setBusinessQuoteDraft(null);navigateTrade('tradeTools');}}
+    if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeInvoicesScreen
+      initialPreviewId={invoicePreviewId} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={returnToTradeTools} /></TradeShell>;
+    if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeQuotesScreen
+      goBack={() => {setBusinessQuoteDraft(null);returnToTradeTools();}}
       initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
       onInvoiceCreated={id => { setInvoicePreviewId(id); setTradeScreen('tradeInvoices'); }}
       onMaterialsCreated={id => { setMaterialKitPreviewId(id); setTradeScreen('tradeMaterials'); }} /></TradeShell>;
-    if (tradeScreen === 'tradeCustomers') return <TradeShell current="tradeCustomers" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeCustomersScreen goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
-    if (tradeScreen === 'tradeDiary') return <TradeShell current="tradeDiary" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradeDiaryScreen initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
-    if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradeProfitScreen goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
-    if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" goBack={()=>navigateTrade('tradeTools')}/></TradeShell>;
-    if (tradeScreen === 'tradeMaterials') return <TradeShell current="tradeMaterials" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradeMaterialsScreen initialKitId={materialKitPreviewId} goBack={() => navigateTrade('tradeTools')}
+    if (tradeScreen === 'tradeCustomers') return <TradeShell current="tradeCustomers" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeCustomersScreen goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeDiary') return <TradeShell current="tradeDiary" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradeProfitScreen goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeMaterials') return <TradeShell current="tradeMaterials" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradeMaterialsScreen initialKitId={materialKitPreviewId} goBack={returnToTradeTools}
         openMerchants={() => navigateTrade('tradeMap')}
         openProfit={() => navigateTrade('tradeProfit')}/></TradeShell>;
-    if (tradeScreen === 'tradeBusinessSuite') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradeBusinessSuiteScreen feature={businessFeature} goBack={() => navigateTrade('tradeTools')}
+    if (tradeScreen === 'tradeBusinessSuite') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradeBusinessSuiteScreen feature={businessFeature} goBack={returnToTradeTools}
         openTool={screen => navigateTrade(screen as TradeScreen)}
         openQuoteDraft={draft=>{setBusinessQuoteDraft(draft);navigateTrade('tradeQuotes');}} />
     </TradeShell>;
-    if (tradeScreen === 'tradeCrew') return <TradeShell current="tradeCrew" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradarrCrewScreen viewerRole="tradesperson" goBack={() => navigateTrade('tradeTools')}/>
+    if (tradeScreen === 'tradeCrew') return <TradeShell current="tradeCrew" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradarrCrewScreen viewerRole="tradesperson" goBack={returnToTradeTools}/>
     </TradeShell>;
-    if (tradeScreen === 'tradeCollective') return <TradeShell current="tradeCollective" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradeCollectiveScreen goBack={() => navigateTrade('tradeTools')}/>
+    if (tradeScreen === 'tradeCollective') return <TradeShell current="tradeCollective" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradeCollectiveScreen goBack={returnToTradeTools}/>
     </TradeShell>;
     if (tradeScreen === 'tradeTrust') return <TradeShell current="tradeProfile" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeProfile')}} swipeEdgeOnly={false}>
       <TradeTrustScreen goBack={() => navigateTrade('tradeProfile')}/>
     </TradeShell>;
-    if (tradeScreen === 'tradePro') return <TradeShell current="tradeProfile" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeProfile')}} swipeEdgeOnly={false}>
-      <TradarrProScreen goBack={() => navigateTrade('tradeProfile')}/>
-    </TradeShell>;
+    if (tradeScreen === 'tradePro') {
+      const back=proFromTools?returnToTradeTools:()=>navigateTrade('tradeProfile');
+      return <TradeShell current={proFromTools?'tradePro':'tradeProfile'} navigate={navigateTrade} swipeActions={{back}} swipeEdgeOnly={false}>
+        <TradarrProScreen goBack={back}/>
+      </TradeShell>;
+    }
     if (tradeScreen === 'tradeSupport') return <TradeShell current="tradeProfile" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeProfile')}} swipeEdgeOnly={false}>
       <TradarrSupportScreen role="tradesperson" goBack={() => navigateTrade('tradeProfile')}/>
     </TradeShell>;
@@ -1017,24 +1044,28 @@ function TradarrApp() {
         goToCustomer={() => {setMode('customer');setCustomerScreen('home');}}
         goToTradesperson={() => {setMode('tradesperson');setTradeScreen('tradeHome');}}/>
     </TradeShell>;
-    if (tradeScreen === 'tradeHours') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradeWorkingHoursScreen goBack={() => navigateTrade('tradeTools')}/>
+    if (tradeScreen === 'tradeHours') return <TradeShell current="tradeTools" navigate={next=>{
+      const leave=()=>navigateTrade(next);
+      if(workingHoursLeaveGuard.current)workingHoursLeaveGuard.current(leave);else leave();
+    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradeWorkingHoursScreen key={session.user.id} leaveGuard={workingHoursLeaveGuard} goBack={returnToTradeTools}/>
     </TradeShell>;
-    if (tradeScreen === 'tradeRoutes') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradeRoutePlannerScreen goBack={() => navigateTrade('tradeTools')}
+    if (tradeScreen === 'tradeRoutes') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradeRoutePlannerScreen goBack={returnToTradeTools}
         openDiary={() => navigateTrade('tradeDiary')}
         openMessages={() => navigateTrade('tradeMessages')} />
     </TradeShell>;
-    if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <TradeGridScreen goBack={() => navigateTrade('tradeTools')}/></TradeShell>;
-    if (tradeScreen === 'tradeNext') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeTools')}} swipeEdgeOnly={false}>
-      <NextWorkflowScreen key={nextFeature} role="tradesperson" feature={nextFeature} goBack={()=>navigateTrade('tradeTools')}
+    if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <TradeGridScreen goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeNext') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <NextWorkflowScreen key={nextFeature} role="tradesperson" feature={nextFeature} goBack={returnToTradeTools}
         openVoiceDraft={draft=>{navigateTrade('tradeInvoices',true);setVoiceInvoiceDraft(draft);}}
         openTool={route=>{const routes:Record<string,TradeScreen>={invoices:'tradeInvoices',quotes:'tradeQuotes',customers:'tradeCustomers',bookings:'tradeDiary',jobs:'tradeJobs',materials:'tradeMaterials',routes:'tradeRoutes',suppliers:'tradeMap',profit:'tradeProfit',documents:'tradeDocuments',credentials:'tradeTrust'};if(route==='reminders'){setBusinessFeature('repeatEngine');navigateTrade('tradeBusinessSuite');}else if(routes[route])navigateTrade(routes[route]);}}/>
       </TradeShell>;
-    if (tradeScreen === 'tradeTools') return <TradeToolsScreen navigate={navigateTrade}
-      openNext={feature=>{setNextFeature(feature);navigateTrade('tradeNext');}}
-      openBusinessSuite={feature=>{setBusinessFeature(feature);navigateTrade('tradeBusinessSuite');}} />;
+    if (tradeScreen === 'tradeTools') return <TradeShell current="tradeTools" navigate={navigateTrade}
+      onTabReselect={()=>setTradeHub(overviewHub)} swipeActions={tradeHub.section!=='overview'?{back:()=>setTradeHub(overviewHub)}:undefined}>
+      <TradeToolsHub key={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool}/>
+    </TradeShell>;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
     </TradeShell>;
@@ -6195,7 +6226,7 @@ function TradeShell({
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
       {!keyboardShown?<View style={[styles.premiumTabBar,bar]}>
         {items.map(({ label, Icon, route }) => {
-          const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeNext'].includes(current));
+          const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeNext','tradePro'].includes(current));
           return (
             <MotionPressable
               key={route}
@@ -6269,136 +6300,6 @@ function CompactDashboardFrame({children,contentStyle,onViewport,backgroundColor
   keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
   showsVerticalScrollIndicator={overflow} onLayout={e=>{const h=e.nativeEvent.layout.height;setViewport(h);onViewport?.(h)}}
   onContentSizeChange={(_,h)=>setContent(h)}>{children}</ScrollView>;
-}
-
-function TradeToolsScreen({navigate,openBusinessSuite,openNext}:{
- navigate:(screen:TradeScreen,startCreate?:boolean)=>void;openBusinessSuite:(feature:BusinessFeature)=>void;openNext:(feature:NextFeature)=>void;
-}){
- const [category,setCategory]=useState('');
- type ToolEntry={title:string;detail:string;Icon:typeof FileText;route?:TradeScreen;feature?:BusinessFeature;next?:NextFeature};
- const groups:Array<{id:string;title:string;detail:string;Icon:typeof FileText;tools:ToolEntry[]}>= [
-  {id:'essentials',title:'Quotes & finance',detail:'Invoices, quotes, payments and profit',Icon:FileText,tools:[
-   {route:'tradeInvoices',title:'Invoices & payments',detail:'Create PDF invoices and track money due',Icon:ClipboardList},
-   {route:'tradeQuotes',title:'Create a quote',detail:'Estimate and share a job price',Icon:FileText},
-   {feature:'moneyHub',title:'Money Hub',detail:'See costs, invoices and outstanding amounts',Icon:HandCoins},
-   {route:'tradeProfit',title:'Job profit & expenses',detail:'Track spending and profit margins',Icon:TrendingUp},
-   {feature:'insights',title:'Business Insights',detail:'Review performance and key figures',Icon:BarChart3},
-   {next:'voice',title:'Tradarr Voice',detail:'Dictate into an editable invoice',Icon:MessageCircle},
-   {next:'accounting',title:'Accounting Centre',detail:'Export invoice and expense records',Icon:HandCoins}
-  ]},
-  {id:'work',title:'Jobs & scheduling',detail:'Bookings, routes and active jobs',Icon:CalendarDays,tools:[
-   {route:'tradeDiary',title:'Add a booking',detail:'Plan an appointment in your diary',Icon:CalendarDays},
-   {feature:'radar',title:'Opportunity Radar',detail:'Find relevant local work requests',Icon:Radar},
-   {feature:'commandCentre',title:'Job Command Centre',detail:'Manage active-job checklists',Icon:ClipboardCheck},
-   {feature:'smartDiary',title:'Smart Diary',detail:'Review gaps in your schedule',Icon:CalendarClock},
-   {route:'tradeHours',title:'Working hours & availability',detail:'Set and manage bookable hours',Icon:Clock3},
-   {route:'tradeRoutes',title:'On My Way & Street Run',detail:'Plan journeys and route-friendly jobs',Icon:Route},
-   {route:'tradeGrid',title:'Grid availability',detail:'Publish openings and manage enquiries',Icon:CalendarDays},
-   {next:'smartDay',title:'Smart Day',detail:'Today’s visits, gaps and open materials',Icon:Compass}
-  ]},
-  {id:'documents',title:'Documents & reports',detail:'Job paperwork, files and templates',Icon:FolderLock,tools:[
-   {route:'tradeDocuments',title:'Create job documents',detail:'Job sheets, inspections, completion and extra work',Icon:FileText},
-   {feature:'documentVault',title:'Document Vault',detail:'Store and find private business files',Icon:FolderLock},
-   {feature:'quoteStudio',title:'Smart Quote Studio',detail:'Reusable scope and estimate templates',Icon:ClipboardCheck},
-   {feature:'growthKit',title:'Business templates',detail:'Reusable customer message templates',Icon:Megaphone},
-   {next:'search',title:'Search business records',detail:'Find jobs, invoices, documents and contacts',Icon:Search}
-  ]},
-  {id:'materials',title:'Materials & suppliers',detail:'Purchases, stock and suppliers',Icon:Package,tools:[
-   {route:'tradeMaterials',title:'Materials planner',detail:'Shopping lists and local trade suppliers',Icon:Package},
-   {feature:'assistant',title:'Business Assistant',detail:'Suggestions based on your business records',Icon:Bot},
-   {next:'supply',title:'Merchant comparison',detail:'Compare confirmed prices for your material basket',Icon:Package},
-   {next:'memory',title:'Business Memory',detail:'Learned prices and typical planned durations',Icon:Sparkles}
-  ]},
-  {id:'people',title:'Customers & team',detail:'Customers, crews and follow-ups',Icon:Users,tools:[
-   {route:'tradeCustomers',title:'Customer book',detail:'Contacts, notes and previous jobs',Icon:Users},
-   {feature:'repeatEngine',title:'Repeat Customer Engine',detail:'Reminders and follow-ups',Icon:Repeat},
-   {next:'followUps',title:'Autopilot review',detail:'Due invoices, service reminders and renewals',Icon:Bell},
-   {feature:'bookingProfile',title:'Business Booking Profile',detail:'Shareable business contact details',Icon:Globe},
-   {route:'tradeCollective',title:'Collective group offers',detail:'Local group enquiries and offers',Icon:Users},
-   {route:'tradeCrew',title:'Tradarr Crew',detail:'Local helpers and extra hands',Icon:Users},
-   {feature:'crewOps',title:'Crew Operations',detail:'Manage agreed helper hours',Icon:BriefcaseBusiness},
-   {route:'tradePro',title:'Tradarr Pro',detail:'Membership and available upgrades',Icon:Sparkles}
-  ]}
- ];
- const selected=groups.find(group=>group.id===category);
- const {width,height,fontScale}=usePhoneViewport();
- const [toolPage,setToolPage]=useState(0);
- const pageSize=height<700||fontScale>1.2?3:height<790?5:7;
- const pages=Math.max(1,Math.ceil((selected?.tools.length||0)/pageSize));
- const currentPage=Math.min(toolPage,pages-1);
- const compact=width<350||fontScale>1.2;
- const showOrbit=width>=350&&fontScale<=1.2;
- const [viewport,setViewport]=useState(0);
- const tall=viewport>=720;
- const short=viewport>0&&viewport<630;
- const tileHeight=tall?150:short?126:136;
- const wideHeight=tall?102:short?78:88;
- const shortcuts:Array<{title:string;Icon:typeof FileText;onPress:()=>void;hint:string}>=[
-  {title:'New invoice',Icon:ClipboardList,onPress:()=>navigate('tradeInvoices',true),hint:'Start a new editable invoice draft'},
-  {title:'New booking',Icon:CalendarDays,onPress:()=>navigate('tradeDiary',true),hint:'Start a new appointment'},
-  {title:'New quote',Icon:FileText,onPress:()=>navigate('tradeQuotes',true),hint:'Start a new editable quotation'},
-  {title:'Upload file',Icon:FolderLock,onPress:()=>openBusinessSuite('documentVault'),hint:'Open the document vault to upload a file'},
- ];
- return <TradeShell current="tradeTools" navigate={navigate} onTabReselect={()=>{setCategory('');setToolPage(0)}} swipeActions={selected?{back:()=>{if(currentPage>0)setToolPage(currentPage-1);else{setCategory('');setToolPage(0)}},forward:currentPage<pages-1?()=>setToolPage(currentPage+1):undefined}:undefined}>
-  <CompactDashboardFrame key={category||'categories'} onViewport={setViewport} contentStyle={[styles.premiumPage,styles.tradeToolsUnifiedPage,styles.restoredToolsPage,!selected&&styles.restoredToolsFill]}>
-   {selected?<MotionPressable onPress={()=>{setCategory('');setToolPage(0)}} accessibilityRole="button"
-     accessibilityLabel="Back to tool categories" style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
-     <ArrowLeft size={18} color={theme.colors.teal}/>
-     <Text style={{fontFamily:theme.font.heading,color:theme.colors.teal,fontWeight:'800',fontSize:13}}>All categories</Text>
-    </MotionPressable>:null}
-   <View style={[styles.premiumScreenHeading,{marginBottom:selected?14:16,gap:9}]}>
-    <View style={{flex:1}}>
-     <Text style={styles.premiumEyebrow}>Run your business</Text>
-     <Text style={styles.premiumPageTitle}>{selected?selected.title:'Tools'}</Text>
-     <Text style={styles.premiumScreenSub}>{selected?selected.detail:'Your business, all in one place.'}</Text>
-    </View>
-    {!selected&&showOrbit?<View style={[styles.restoredOrbitFrame,short&&{width:100,height:88}]}><View style={[styles.restoredOrbitInner,short&&{transform:[{scale:.76}],left:-16,top:-14}]}><TradeToolsOrbit/></View></View>:null}
-   </View>
-   {!selected?<FadeSlideIn>
-    <View style={[styles.tradeToolsShortcutBar,styles.restoredToolShortcuts,compact&&{flexWrap:'wrap'}]}>
-     {shortcuts.map(({title,Icon,onPress,hint},index)=><MotionPressable key={title} onPress={onPress}
-      accessibilityLabel={title} accessibilityHint={hint} pressScale={.96}
-      style={[styles.tradeToolsShortcutButton,styles.restoredToolShortcut,compact&&{flexBasis:'48%',flexGrow:1},!compact&&index>0&&styles.tradeToolsShortcutDivider]}>
-      <View style={styles.tradeToolsShortcutGlyph}><Icon size={23} color={theme.colors.teal} strokeWidth={1.9}/></View>
-      <Text style={styles.tradeToolsShortcutLabel}>{title}</Text>
-     </MotionPressable>)}
-    </View>
-    <View style={styles.tradeToolsIndexRow}>
-     <Text style={styles.tradeToolsSectionTitleNew}>All tools</Text>
-     <Text style={styles.tradeToolsIndexMeta}>{groups.reduce((sum,group)=>sum+group.tools.length,0)} tools · {groups.length} categories</Text>
-    </View>
-    <View style={styles.tradeToolsTileGrid}>
-     {groups.map((group,index)=>{
-      const wide=compact||index===groups.length-1;
-      return <MotionPressable key={group.id} onPress={()=>{setCategory(group.id);setToolPage(0)}}
-       accessibilityRole="button" accessibilityLabel={'Open '+group.title+', '+group.tools.length+' tools'}
-       accessibilityHint={group.detail} pressScale={.975}
-       style={[styles.tradeToolsTile,styles.restoredToolTile,{minHeight:tileHeight},wide&&styles.tradeToolsTileWide,wide&&{minHeight:wideHeight}]}>
-       <View pointerEvents="none" style={styles.tradeToolsTileAccent}/>
-       <View style={[styles.tradeToolsTileGlyph,styles.restoredToolGlyph,wide&&{marginBottom:0}]}><group.Icon size={24} color={theme.colors.teal} strokeWidth={1.9}/></View>
-       <View style={styles.tradeToolsTileBody}>
-        <View><Text style={styles.tradeToolsTileTitle}>{group.title}</Text><Text style={styles.restoredToolDetail}>{group.detail}</Text></View>
-        <View style={styles.restoredToolCount}><Text style={styles.tradeToolsTileCountText}>{group.tools.length} tools</Text></View>
-       </View>
-       <View style={wide?styles.tradeToolsTileArrowWide:styles.tradeToolsTileArrow}><ChevronRight size={17} color={theme.colors.teal}/></View>
-      </MotionPressable>;
-     })}
-    </View>
-   </FadeSlideIn>:<FadeSlideIn><View style={styles.tradeToolsUnifiedList}>
-     {selected.tools.slice(currentPage*pageSize,(currentPage+1)*pageSize).map((item,index)=>{const Icon=item.Icon;return <MotionPressable key={item.title}
-       accessibilityRole="button" accessibilityLabel={'Open '+item.title} accessibilityHint={item.detail}
-       onPress={()=>item.route?navigate(item.route):item.feature?openBusinessSuite(item.feature):item.next?openNext(item.next):undefined}
-       style={[styles.tradeToolsUnifiedRow,styles.restoredToolItem,index>0&&styles.tradeToolsRowDivider]}>
-       <View style={styles.tradeToolsRowIcon}><Icon size={21} color={theme.colors.teal} strokeWidth={1.9}/></View>
-       <View style={{flex:1}}>
-        <Text style={styles.tradeToolsRowTitle}>{item.title}</Text>
-        <Text style={styles.tradeToolsRowDesc}>{item.detail}</Text>
-       </View>
-       <ChevronRight size={19} color="#82958D"/>
-      </MotionPressable>})}
-    </View>{pages>1&&<View style={styles.dashboardPager}><MotionPressable accessibilityRole="button" accessibilityLabel="Previous tools page" disabled={currentPage===0} onPress={()=>setToolPage(currentPage-1)} style={[styles.dashboardPageButton,currentPage===0&&{opacity:.35}]}><ArrowLeft size={19} color={theme.colors.teal}/></MotionPressable><Text style={styles.dashboardPageText}>Page {currentPage+1} of {pages}</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Next tools page" disabled={currentPage===pages-1} onPress={()=>setToolPage(currentPage+1)} style={[styles.dashboardPageButton,currentPage===pages-1&&{opacity:.35}]}><ArrowRight size={19} color={theme.colors.teal}/></MotionPressable></View>}</FadeSlideIn>}
-  </CompactDashboardFrame>
- </TradeShell>;
 }
 
 function TradeHomeScreen({

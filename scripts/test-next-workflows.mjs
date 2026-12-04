@@ -49,3 +49,66 @@ console.log('Native private workspace refresh guards: PASS');
 
 assert.ok(read('TradarrCrewScreen.tsx').includes(".order('created_at',{ascending:false}).order('id',{ascending:false}).limit(150)")&&read('TradarrCrewScreen.tsx').includes('if(sequence!==threadSequence.current)return;'));
 console.log('Crew message history and stale thread guards: PASS');
+
+const {
+ parseSupplierPrice,mergeSupplierPrices,savedSupplierComparison,saveSupplierComparison,supplierPricesForItems,
+ readFollowUpReviews,updateFollowUpReview,hasFollowUpReview,searchToolRecords,accountingOverview,accountingLedgerCSV,
+ validAccountingRange,reviewedDictation
+}=await import('../lib/nativeWorkflowTools.mjs');
+const fakeStorage=(()=>{
+ const map=new Map();
+ return {getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,value),removeItem:key=>map.delete(key)};
+})();
+const observationTime=Date.parse('2026-06-30T12:00:00Z');
+assert.equal(parseSupplierPrice('£1,230.50'),1230.5);
+assert.equal(parseSupplierPrice('12,34'),12.34);
+for(const invalid of ['-1','1e2','0xA','1.234','2,3,4','NaN','1000000.01','',null])assert.equal(parseSupplierPrice(invalid),null);
+const kitItems=[{id:'valve',name:'Valve',unit:'each',qty:2,quantity_confirmed:true},{id:'pipe',name:'Copper pipe',unit:'metre',qty:3,quantity_confirmed:false}];
+let observed=mergeSupplierPrices(kitItems,[],'Merchant A',{valve:'£3.21'},observationTime);
+assert.equal(observed[0].unitPrice,3.21);
+observed=mergeSupplierPrices(kitItems,observed,'merchant a',{valve:'4.20'},observationTime+60);
+assert.equal(observed.length,1);
+assert.equal(observed[0].merchant,'Merchant A');
+assert.throws(()=>mergeSupplierPrices(kitItems,observed,'A',{pipe:'4'},observationTime),/confirm the quantity/i);
+assert.deepEqual(savedSupplierComparison(fakeStorage,'owner-a','kit-a',kitItems,observationTime),[]);
+saveSupplierComparison(fakeStorage,'owner-a','kit-a',kitItems,observed,observationTime+60);
+assert.deepEqual(savedSupplierComparison(fakeStorage,'owner-a','kit-a',kitItems,observationTime+60),observed);
+assert.deepEqual(savedSupplierComparison(fakeStorage,'owner-about','kit-a',kitItems,observationTime+60),[]);
+assert.deepEqual(savedSupplierComparison(fakeStorage,'owner-a','kit-b',kitItems,observationTime+60),[]);
+assert.deepEqual(supplierPricesForItems(observed,[{...kitItems[0],unit:'pack'}],observationTime+60),[]);
+assert.deepEqual(supplierPricesForItems(observed,[{...kitItems[0],done:true}],observationTime+60),[]);
+saveSupplierComparison(fakeStorage,'owner-a','kit-a',kitItems,[],observationTime+60);
+assert.deepEqual(savedSupplierComparison(fakeStorage,'owner-a','kit-a',kitItems,observationTime+60),[]);
+const row=followUps({invoices},now)[0];
+let review=updateFollowUpReview(fakeStorage,'owner-a',row,false,observationTime);
+assert.ok(hasFollowUpReview(row,review));
+assert.ok(!hasFollowUpReview({...row,detail:'Balance changed'},review));
+assert.deepEqual(readFollowUpReviews(fakeStorage,'owner-b',observationTime),{});
+review=updateFollowUpReview(fakeStorage,'owner-a',row,true,observationTime+60);
+assert.ok(!hasFollowUpReview(row,review));
+const searchFixture={
+ jobs:[{id:'same',issue:'Radiator work',trade:'Heating',status:'listed'}],
+ urgent:[{id:'same',issue:'Radiator emergency',location_label:'Leicester',status:'accepted'}],
+ quotes:[{id:'quote',title:'Radiator renewal',quote_no:'Q123',customer_name:'Béa'}],
+ kits:[{id:'kit',name:'Kit 1',items:[{name:'Copper valve'}]}],
+};
+assert.equal(searchToolRecords(searchFixture,'accepted radiator')[0].id,'urgent:same');
+assert.equal(searchToolRecords(searchFixture,'bea Q123','quotes')[0].id,'quotes:quote');
+assert.equal(searchToolRecords(searchFixture,'copper valve','kits')[0].id,'kits:kit');
+assert.deepEqual(searchToolRecords(searchFixture,'leicester','jobs'),[]);
+assert.equal(searchToolRecords(searchFixture,'radiator emergency')[0].kind,'Urgent job');
+const finances={
+ invoices,
+ payments:[{id:'later',invoice_id:'a',paid_on:'2026-06-20',amount:'19.55',reference:'=unsafe'},
+  {id:'earlier',invoice_id:'a',paid_on:'2026-06-12',amount:30},{id:'outside',paid_on:'2026-07-01',amount:2}],
+ costs:[{id:'cost',spent_on:'2026-06-30',amount:'10.45'}],
+};
+assert.deepEqual(accountingOverview(finances,'2026-06-01','2026-06-30'),{issued:120,recordedPayments:49.55,costs:10.45,invoiceCount:1,paymentCount:2,costCount:1});
+const ledger=accountingLedgerCSV(finances.payments,'2026-06-01','2026-06-30');
+assert.match(ledger,/'=unsafe/);assert.doesNotMatch(ledger,/outside/);assert.ok(ledger.indexOf('earlier')<ledger.indexOf('later'));
+assert.throws(()=>validAccountingRange('2026-12-31','2026-06-01'),/earliest/i);
+const spoken=reviewedDictation('Fitted a radiator, 180 pounds labour, materials GBP95');
+assert.deepEqual(spoken.lines.map(x=>x.unit_price),[180,95]);
+for(const note of ['labour -180 pounds','labour −£180','minus £180 labour','credit note £180 labour','labour £25 and fifty pence','1.234 pounds labour'])assert.equal(reviewedDictation(note).lines.length,0,note);
+assert.match(reviewedDictation('labour 80 pounds per hour').warnings.join(' '),/per-unit/);
+console.log('Native Tool contracts: explicit price ownership, review fingerprints, scoped search, cash-vs-billed CSV, safe voice inputs PASS');
