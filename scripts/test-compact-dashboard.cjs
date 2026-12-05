@@ -25,9 +25,10 @@ assert(!jobs.includes('visibleJobs[currentPage]')&&!jobs.includes('Previous job'
 for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
 assert(jobs.includes('visible={showJobGuide}')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob)}'));
 assert(jobs.includes('<JobDetailOverview')&&jobs.includes('<TestJobToolPanel')&&jobs.includes('jobBucket(row.job)'));
-assert(jobs.includes('accessibilityLabel="Search jobs"')&&jobs.includes("['history','History',history.length]"));
-assert(jobs.includes("['offers','Offers',offered.length+marketOffered.length]")&&jobs.includes("['active','Active',active.length+marketActive.length]"),'Count tabs show all three real job buckets');
-assert(!jobs.includes('styles.premiumJobOverview'),'Avoid duplicate dashboard metric banner above job list');
+assert(jobs.includes('accessibilityLabel="Search jobs"')&&jobs.includes('View job history'),'Search and history remain available');
+assert(jobs.includes('styles.premiumJobOverview,styles.restoredJobOverview')&&jobs.includes('styles.tradeJobsMetricAccent')&&jobs.includes('styles.restoredJobOpportunity'),'Restore original header cards');
+assert(jobs.includes('accessibilityLabel="Job offers"')&&jobs.includes('accessibilityLabel="Active jobs"')&&jobs.includes('styles.restoredJobAvailability'),'Restore original selector and availability');
+assert.equal((jobs.match(/>Open opportunities<\/Text>/g)||[]).length,1,'Opportunity card appears once');
 const workspace=fs.readFileSync('JobWorkspace.tsx','utf8');
 for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation',"WHAT'S NEXT",'RECENT CONVERSATION','Job reference'])assert(workspace.includes(section));
 assert(a.includes('tradeJobsEmptyArt:{width:146,height:95'),'Preserve the original animation size');
