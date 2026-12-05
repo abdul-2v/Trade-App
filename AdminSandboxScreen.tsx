@@ -11,7 +11,7 @@ import {makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {createSandboxReplication,type SandboxReplication} from './lib/adminSandboxReplication';
 import {stageActions,type StageTool} from './lib/jobStageTools';
 import {
- advanceSandboxJob,canReplyInSandbox,createSandbox,jobGroup,markSandboxRead,openingDescription,sandboxStages,
+ advanceSandboxJob,canReplyInSandbox,createSandbox,createSandboxPack,sandboxPacks,sandboxPackId,jobGroup,markSandboxRead,openingDescription,sandboxStages,
  sandboxTransitions,sendSandboxReply,stageName,toExistingJobStage,unreadCount,
  type SandboxJob,type SandboxRole,type SandboxState,type SandboxView
 } from './lib/adminSandbox';
@@ -114,6 +114,10 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory,replicati
  const [stageFilter,setStageFilter]=useState<string|null>(null);
  const [filterStages,setFilterStages]=useState(false);
  const [query,setQuery]=useState('');
+ const [showPacks,setShowPacks]=useState(false);
+ const currentPack=sandboxPackId(shared.jobs);
+ const priorPack=useRef(currentPack);
+ useEffect(()=>{if(priorPack.current!==currentPack){priorPack.current=currentPack;memory.current.drafts.clear();memory.current.seen=emptySeen();setSelected(null);setTool(null);setQuery('');setGroup('all');setStageFilter(null);}},[currentPack,memory]);
  const chatScroll=useRef<React.ElementRef<typeof ScrollView>>(null);
  const ready=shared.status==='ready'&&!shared.saving&&!shared.pending;
  const draftKey=role+':'+(selected||'');
@@ -165,10 +169,14 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory,replicati
   const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});
   return()=>sub.remove();
  });
+ const loadPack=(id:string,label:string)=>{
+  if(!ready)return;
+  Alert.alert('Load '+label+'?', 'Replace the 13 current test jobs and chats on both devices? Existing sandbox replies will be removed. Real jobs are unaffected.',[{text:'Cancel',style:'cancel'},{text:'Load scenarios',onPress:()=>{void replication.change(()=>createSandboxPack(id),()=>{memory.current.drafts.clear();memory.current.seen=emptySeen();setSelected(null);setTool(null);setQuery('');setGroup('all');setStageFilter(null);setShowPacks(false);});}}]);
+ };
  const reset=()=>{
   if(!ready)return;
   Alert.alert('Reset test jobs and messages?',
-   'This restores all 13 example jobs on this app and the website. Only this admin account’s sandbox changes are removed.',
+   'This restores the original 13 mixed example jobs on this app and the website. Only this admin account’s sandbox changes are removed.',
    [{text:'Cancel',style:'cancel'},{text:'Reset sandbox',style:'destructive',onPress:()=>{void replication.change(createSandbox,()=>{
     memory.current.seen=emptySeen();
    });}}]);
@@ -263,6 +271,10 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory,replicati
     </View>
    </>}
    </>:shared.revision===null?null:<>
+   <View style={s.card}><Text style={s.title}>Job scenarios</Text><Text style={s.small}>{sandboxPacks.find(pack=>pack.id===currentPack)?.label} · 13 stages per set</Text>
+    <Action title={showPacks?'Hide scenario sets':'Choose job type'} disabled={!ready} onPress={()=>setShowPacks(v=>!v)}/>
+    {showPacks?<View style={s.filters}>{sandboxPacks.map(pack=><Pill key={pack.id} title={pack.label} selected={currentPack===pack.id} onPress={()=>loadPack(pack.id,pack.label)}/>)}</View>:null}
+   </View>
    <TextInput value={query} onChangeText={setQuery} placeholder={view==='jobs'?'Search test jobs':'Search test conversations'}
     placeholderTextColor={C.muted} accessibilityLabel={view==='jobs'?'Search test jobs':'Search test conversations'} style={s.input}/>
    {view==='jobs'?<>

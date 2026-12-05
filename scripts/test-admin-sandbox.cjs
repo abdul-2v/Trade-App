@@ -289,3 +289,17 @@ async function replicationBoundaries(){
  unmount();
  console.log('PASS native Jobs/Inbox buttons, verified staff AAL2, exact identity and token rotation guard, 13 jobs and threads, local two-role replies, status/continuation, closed guards, shared RPC conflict/write retry, stale reads, cap, rejection and foreground refresh; no production API calls.');
 })().catch(error=>{console.error(error);if(tree)try{unmount();}catch{}process.exitCode=1;});
+
+const scenarioSets=[{id:'mixed',jobs:fixtures.jobs},...fixtures.packs];
+assert.equal(scenarioSets.length,6);
+assert.equal(new Set(scenarioSets.flatMap(pack=>pack.jobs.map(job=>job.title))).size,78);
+for(const pack of scenarioSets){
+ assert.equal(pack.jobs.length,13);
+ assert.deepEqual(pack.jobs.map(job=>job.id),fixtures.jobs.map(job=>job.id));
+ assert.deepEqual(pack.jobs.map(job=>job.stage),fixtures.stages.map(stage=>stage.id));
+ assert.ok(pack.jobs.every(job=>job.messages.length>=3&&job.messages.some(m=>m.from==='customer')&&job.messages.some(m=>m.from==='tradesperson')));
+ assert.ok(pack.jobs.every(job=>job.amountPence===null||job.depositPence<=job.amountPence));
+}
+
+const {createSandboxPack,sandboxPackId}=load('lib/adminSandbox');
+for(const pack of scenarioSets){const loaded=createSandboxPack(pack.id);assert.equal(sandboxPackId(loaded.jobs),pack.id);assert.deepEqual(loaded.jobs,pack.jobs);}

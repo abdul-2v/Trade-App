@@ -16,10 +16,13 @@ export const toExistingJobStage=(stage:string):JobStage=>({
  request:'posted',offered:'offer',proposed:'visit',visit_proposed:'visit','visit-proposed':'visit',
  inProgress:'in_progress',work:'in_progress','en-route':'en_route',complete:'completed',
 } as Record<string,JobStage>)[stage]||stage as JobStage;
-export const createSandbox=():SandboxState=>({
- jobs:(fixtures.jobs as SandboxJob[]).map(job=>({...job,messages:job.messages.map(message=>({...message}))})),
+export const sandboxPacks=[{id:'mixed',label:'Mixed jobs',jobs:fixtures.jobs},...fixtures.packs];
+export const sandboxPackId=(jobs:SandboxJob[])=>sandboxPacks.find(pack=>pack.jobs.length===jobs.length&&pack.jobs.every(seed=>jobs.some(job=>job.id===seed.id&&job.title===seed.title)))?.id||'mixed';
+export const createSandboxPack=(id:string):SandboxState=>({
+ jobs:((sandboxPacks.find(pack=>pack.id===id)?.jobs||fixtures.jobs) as SandboxJob[]).map(job=>({...job,messages:job.messages.map(message=>({...message}))})),
  seen:{customer:{},tradesperson:{}},
 });
+export const createSandbox=():SandboxState=>createSandboxPack('mixed');
 export const jobGroup=(stage:string)=>{
  const normalized=toExistingJobStage(stage);
  return ['paid','cancelled','expired'].includes(normalized)?'past':

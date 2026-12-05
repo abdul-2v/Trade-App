@@ -473,5 +473,1922 @@
     "paid": [],
     "cancelled": [],
     "expired": []
-  }
+  },
+  "packs": [
+    {
+      "id": "urgent",
+      "label": "Urgent call-outs",
+      "jobs": [
+        {
+          "id": "TEST-2001",
+          "stage": "posted",
+          "title": "Water leaking under sink",
+          "trade": "Plumbing",
+          "area": "Belgrave",
+          "customer": "Maya Hale",
+          "business": "Cedar Plumbing (test)",
+          "summary": "Urgent call-out. Water isolated at the stopcock. Request posted. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've posted a request: water leaking under sink. water isolated at the stopcock. Can anyone help?",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I can review the brief. I haven't accepted a booking yet.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know what information you need first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2002",
+          "stage": "offer",
+          "title": "Front door lock jammed",
+          "trade": "Locksmith",
+          "area": "Highfields",
+          "customer": "Theo Bennett",
+          "business": "Ash Locksmith (test)",
+          "summary": "Urgent call-out. Customer is safely indoors. Offer received. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've sent an offer to assess the work. customer is safely indoors.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, does that mean the time is booked?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Not yet — please review the offer first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 14500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2003",
+          "stage": "quote",
+          "title": "Toilet cistern overflowing",
+          "trade": "Plumbing",
+          "area": "Evington",
+          "customer": "Ruby Frost",
+          "business": "Willow Plumbing (test)",
+          "summary": "Urgent call-out. Water supply turned off. Quote awaiting decision. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "My example quote for toilet cistern overflowing is £98.00. water supply turned off.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Can you confirm what is included before I approve it?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The agreed task and standard clean-up are included. Any extra work needs approval.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 9800,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2004",
+          "stage": "visit",
+          "title": "Loss of heating",
+          "trade": "Heating",
+          "area": "Oadby",
+          "customer": "Elliot Clarke",
+          "business": "Oak Heating (test)",
+          "summary": "Urgent call-out. Engineer assessment before repairs. Visit time proposed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I'm happy with the suggested scope. engineer assessment before repairs.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I've proposed a visit. Please confirm the time before I set off.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "I'll check access and confirm the slot.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 16000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2005",
+          "stage": "booked",
+          "title": "Kitchen socket failure",
+          "trade": "Electrical",
+          "area": "Wigston",
+          "customer": "Nina Rowan",
+          "business": "Birch Electrical (test)",
+          "summary": "Urgent call-out. Affected circuit switched off. Booked. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've confirmed the appointment. affected circuit switched off.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Great, the booking is confirmed. I'll message before travelling.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test appointment confirmed; no real booking was made.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 11500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2006",
+          "stage": "en_route",
+          "title": "Blocked WC",
+          "trade": "Plumbing",
+          "area": "Thurnby",
+          "customer": "Oscar Brooks",
+          "business": "Maple Plumbing (test)",
+          "summary": "Urgent call-out. Access through front door. On the way. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I'm on the way. access through front door.",
+              "time": "09:12"
+            },
+            {
+              "from": "system",
+              "text": "Example arrival estimate: 18 minutes. No live location is shared.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, I'll be ready when you arrive.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 13500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2007",
+          "stage": "arrived",
+          "title": "Broken door latch",
+          "trade": "Locksmith",
+          "area": "Aylestone",
+          "customer": "Leah Hart",
+          "business": "Elm Locksmith (test)",
+          "summary": "Urgent call-out. Customer waiting inside. Arrived. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've arrived. customer waiting inside.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I'll let you in and show you the issue.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I'll check the agreed scope before starting.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 11000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2008",
+          "stage": "in_progress",
+          "title": "Burst external tap",
+          "trade": "Plumbing",
+          "area": "Birstall",
+          "customer": "Isaac Moss",
+          "business": "Hazel Plumbing (test)",
+          "summary": "Urgent call-out. Water isolated and replacement ready. In progress. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've started the work. water isolated and replacement ready.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know if anything changes from the quote.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Of course. I'll ask before doing any additional work.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 12500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2009",
+          "stage": "completed",
+          "title": "Damaged gutter joint",
+          "trade": "Roofing",
+          "area": "Braunstone",
+          "customer": "Zara Bell",
+          "business": "Pine Roofing (test)",
+          "summary": "Urgent call-out. Joint secured and leak checked. Completed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The work is finished. joint secured and leak checked.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, can you show me the final checks?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The sample handover is ready. Let me know if you notice a snag.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 14000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2010",
+          "stage": "invoice",
+          "title": "Urgent shower valve repair",
+          "trade": "Plumbing",
+          "area": "Humberstone",
+          "customer": "Finn Wells",
+          "business": "Alder Plumbing (test)",
+          "summary": "Urgent call-out. Replacement fitted and tested. Invoice due. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "Example invoice: £180.00 total, £45.00 deposit, £135.00 balance. replacement fitted and tested.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I can see the breakdown. I'll review the balance.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test invoice only — no payment link or real charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 18000,
+          "depositPence": 4500
+        },
+        {
+          "id": "TEST-2011",
+          "stage": "paid",
+          "title": "Failed immersion timer",
+          "trade": "Electrical",
+          "area": "Clarendon Park",
+          "customer": "Amelia Lane",
+          "business": "Linden Electrical (test)",
+          "summary": "Urgent call-out. Timer replaced and checks complete. Paid / aftercare. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've simulated full payment of £155.00. timer replaced and checks complete.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Thank you. The example receipt is available, and you can ask about aftercare here.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Payment simulated. No funds moved.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 15500,
+          "depositPence": 3800
+        },
+        {
+          "id": "TEST-2012",
+          "stage": "cancelled",
+          "title": "Emergency lockout",
+          "trade": "Locksmith",
+          "area": "Rushey Mead",
+          "customer": "Noah Stone",
+          "business": "Holly Locksmith (test)",
+          "summary": "Urgent call-out. Customer regained access independently. Cancelled. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I need to cancel this request. customer regained access independently.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Understood. No work has started and there is no charge in this example.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test job cancelled; thread is read-only.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2013",
+          "stage": "expired",
+          "title": "Leaking radiator connection",
+          "trade": "Heating",
+          "area": "Knighton",
+          "customer": "Ivy Reed",
+          "business": "Rowan Heating (test)",
+          "summary": "Urgent call-out. Customer chose another arrangement. Expired. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The offer is open until the test deadline. customer chose another arrangement.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I cannot confirm in time.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test offer expired; no booking or charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        }
+      ]
+    },
+    {
+      "id": "flexible",
+      "label": "Flexible / planned bookings",
+      "jobs": [
+        {
+          "id": "TEST-2001",
+          "stage": "posted",
+          "title": "Replace bathroom vanity",
+          "trade": "Plumbing",
+          "area": "Oadby",
+          "customer": "Maya Bennett",
+          "business": "Willow Plumbing (test)",
+          "summary": "Flexible booking. Customer flexible next week. Request posted. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've posted a request: replace bathroom vanity. customer flexible next week. Can anyone help?",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I can review the brief. I haven't accepted a booking yet.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know what information you need first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2002",
+          "stage": "offer",
+          "title": "Hang three internal doors",
+          "trade": "Carpentry",
+          "area": "Wigston",
+          "customer": "Theo Frost",
+          "business": "Oak Carpentry (test)",
+          "summary": "Flexible booking. Measure before ordering. Offer received. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've sent an offer to assess the work. measure before ordering.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, does that mean the time is booked?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Not yet — please review the offer first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 36000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2003",
+          "stage": "quote",
+          "title": "Decorate spare bedroom",
+          "trade": "Decorating",
+          "area": "Knighton",
+          "customer": "Ruby Clarke",
+          "business": "Birch Decorating (test)",
+          "summary": "Flexible booking. Paint colour agreed. Quote awaiting decision. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "My example quote for decorate spare bedroom is £420.00. paint colour agreed.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Can you confirm what is included before I approve it?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The agreed task and standard clean-up are included. Any extra work needs approval.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 42000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2004",
+          "stage": "visit",
+          "title": "Fit hallway shelving",
+          "trade": "Carpentry",
+          "area": "Belgrave",
+          "customer": "Elliot Rowan",
+          "business": "Maple Carpentry (test)",
+          "summary": "Flexible booking. Customer prefers weekday afternoon. Visit time proposed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I'm happy with the suggested scope. customer prefers weekday afternoon.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I've proposed a visit. Please confirm the time before I set off.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "I'll check access and confirm the slot.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 19000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2005",
+          "stage": "booked",
+          "title": "Install kitchen splashback",
+          "trade": "Tiling",
+          "area": "Aylestone",
+          "customer": "Nina Brooks",
+          "business": "Elm Tiling (test)",
+          "summary": "Flexible booking. Tiles supplied by customer. Booked. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've confirmed the appointment. tiles supplied by customer.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Great, the booking is confirmed. I'll message before travelling.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test appointment confirmed; no real booking was made.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 48000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2006",
+          "stage": "en_route",
+          "title": "Replace garden fence panel",
+          "trade": "Fencing",
+          "area": "Birstall",
+          "customer": "Oscar Hart",
+          "business": "Hazel Fencing (test)",
+          "summary": "Flexible booking. Side access available. On the way. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I'm on the way. side access available.",
+              "time": "09:12"
+            },
+            {
+              "from": "system",
+              "text": "Example arrival estimate: 18 minutes. No live location is shared.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, I'll be ready when you arrive.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 22000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2007",
+          "stage": "arrived",
+          "title": "Service two radiators",
+          "trade": "Heating",
+          "area": "Evington",
+          "customer": "Leah Moss",
+          "business": "Pine Heating (test)",
+          "summary": "Flexible booking. Parking at front. Arrived. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've arrived. parking at front.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I'll let you in and show you the issue.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I'll check the agreed scope before starting.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 16500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2008",
+          "stage": "in_progress",
+          "title": "Refit utility cupboard",
+          "trade": "Carpentry",
+          "area": "Thurnby",
+          "customer": "Isaac Bell",
+          "business": "Alder Carpentry (test)",
+          "summary": "Flexible booking. Existing units retained. In progress. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've started the work. existing units retained.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know if anything changes from the quote.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Of course. I'll ask before doing any additional work.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 31000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2009",
+          "stage": "completed",
+          "title": "Paint living room",
+          "trade": "Decorating",
+          "area": "Braunstone",
+          "customer": "Zara Wells",
+          "business": "Linden Decorating (test)",
+          "summary": "Flexible booking. Two coats and clean-up complete. Completed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The work is finished. two coats and clean-up complete.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, can you show me the final checks?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The sample handover is ready. Let me know if you notice a snag.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 53000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2010",
+          "stage": "invoice",
+          "title": "Replace bathroom basin",
+          "trade": "Plumbing",
+          "area": "Humberstone",
+          "customer": "Finn Lane",
+          "business": "Holly Plumbing (test)",
+          "summary": "Flexible booking. Basin and fittings included. Invoice due. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "Example invoice: £290.00 total, £72.00 deposit, £218.00 balance. basin and fittings included.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I can see the breakdown. I'll review the balance.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test invoice only — no payment link or real charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 29000,
+          "depositPence": 7200
+        },
+        {
+          "id": "TEST-2011",
+          "stage": "paid",
+          "title": "Install loft boarding",
+          "trade": "Carpentry",
+          "area": "Rushey Mead",
+          "customer": "Amelia Stone",
+          "business": "Rowan Carpentry (test)",
+          "summary": "Flexible booking. Safe access and handover complete. Paid / aftercare. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've simulated full payment of £620.00. safe access and handover complete.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Thank you. The example receipt is available, and you can ask about aftercare here.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Payment simulated. No funds moved.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 62000,
+          "depositPence": 15500
+        },
+        {
+          "id": "TEST-2012",
+          "stage": "cancelled",
+          "title": "Fit new skirting",
+          "trade": "Carpentry",
+          "area": "Highfields",
+          "customer": "Noah Reed",
+          "business": "Cedar Carpentry (test)",
+          "summary": "Flexible booking. Customer postponed decorating. Cancelled. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I need to cancel this request. customer postponed decorating.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Understood. No work has started and there is no charge in this example.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test job cancelled; thread is read-only.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2013",
+          "stage": "expired",
+          "title": "Repair garden steps",
+          "trade": "General maintenance",
+          "area": "Clarendon Park",
+          "customer": "Ivy Hale",
+          "business": "Ash General maintenance (test)",
+          "summary": "Flexible booking. Proposed date no longer available. Expired. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The offer is open until the test deadline. proposed date no longer available.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I cannot confirm in time.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test offer expired; no booking or charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        }
+      ]
+    },
+    {
+      "id": "on-my-way",
+      "label": "On My Way",
+      "jobs": [
+        {
+          "id": "TEST-2001",
+          "stage": "posted",
+          "title": "Check dripping outdoor tap",
+          "trade": "Plumbing",
+          "area": "Belgrave",
+          "customer": "Maya Frost",
+          "business": "Birch Plumbing (test)",
+          "summary": "On My Way · example journey. Near an existing afternoon appointment. Request posted. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've posted a request: check dripping outdoor tap. near an existing afternoon appointment. Can anyone help?",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I can review the brief. I haven't accepted a booking yet.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know what information you need first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2002",
+          "stage": "offer",
+          "title": "Adjust sticking internal door",
+          "trade": "Carpentry",
+          "area": "Evington",
+          "customer": "Theo Clarke",
+          "business": "Maple Carpentry (test)",
+          "summary": "On My Way · example journey. Possible short detour from booked work. Offer received. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've sent an offer to assess the work. possible short detour from booked work.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, does that mean the time is booked?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Not yet — please review the offer first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 7500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2003",
+          "stage": "quote",
+          "title": "Replace kitchen tap cartridge",
+          "trade": "Plumbing",
+          "area": "Humberstone",
+          "customer": "Ruby Rowan",
+          "business": "Elm Plumbing (test)",
+          "summary": "On My Way · example journey. Part available and scope agreed. Quote awaiting decision. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "My example quote for replace kitchen tap cartridge is £95.00. part available and scope agreed.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Can you confirm what is included before I approve it?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The agreed task and standard clean-up are included. Any extra work needs approval.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 9500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2004",
+          "stage": "visit",
+          "title": "Repair cupboard hinge",
+          "trade": "Carpentry",
+          "area": "Thurnby",
+          "customer": "Elliot Brooks",
+          "business": "Hazel Carpentry (test)",
+          "summary": "On My Way · example journey. Proposed stop between confirmed jobs. Visit time proposed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I'm happy with the suggested scope. proposed stop between confirmed jobs.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I've proposed a visit. Please confirm the time before I set off.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "I'll check access and confirm the slot.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 6500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2005",
+          "stage": "booked",
+          "title": "Fit replacement shower hose",
+          "trade": "Plumbing",
+          "area": "Oadby",
+          "customer": "Nina Hart",
+          "business": "Pine Plumbing (test)",
+          "summary": "On My Way · example journey. Confirmed stop at 11:15 after the earlier booking. Booked. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've confirmed the appointment. confirmed stop at 11:15 after the earlier booking.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Great, the booking is confirmed. I'll message before travelling.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test appointment confirmed; no real booking was made.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 8000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2006",
+          "stage": "en_route",
+          "title": "Unblock kitchen waste",
+          "trade": "Plumbing",
+          "area": "Wigston",
+          "customer": "Oscar Moss",
+          "business": "Alder Plumbing (test)",
+          "summary": "On My Way · example journey. Next stop after a booked job; sample ETA 18 minutes. On the way. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I'm on the way. next stop after a booked job; sample ETA 18 minutes.",
+              "time": "09:12"
+            },
+            {
+              "from": "system",
+              "text": "Example arrival estimate: 18 minutes. No live location is shared.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, I'll be ready when you arrive.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 11500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2007",
+          "stage": "arrived",
+          "title": "Replace garden gate latch",
+          "trade": "Carpentry",
+          "area": "Knighton",
+          "customer": "Leah Bell",
+          "business": "Linden Carpentry (test)",
+          "summary": "On My Way · example journey. Arrival confirmed at the agreed stop. Arrived. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've arrived. arrival confirmed at the agreed stop.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I'll let you in and show you the issue.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I'll check the agreed scope before starting.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 9000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2008",
+          "stage": "in_progress",
+          "title": "Tighten loose banister",
+          "trade": "Carpentry",
+          "area": "Aylestone",
+          "customer": "Isaac Wells",
+          "business": "Holly Carpentry (test)",
+          "summary": "On My Way · example journey. Short repair within the reserved window. In progress. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've started the work. short repair within the reserved window.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know if anything changes from the quote.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Of course. I'll ask before doing any additional work.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 10500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2009",
+          "stage": "completed",
+          "title": "Replace basin waste plug",
+          "trade": "Plumbing",
+          "area": "Braunstone",
+          "customer": "Zara Lane",
+          "business": "Rowan Plumbing (test)",
+          "summary": "On My Way · example journey. Stop completed within the planned route. Completed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The work is finished. stop completed within the planned route.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, can you show me the final checks?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The sample handover is ready. Let me know if you notice a snag.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 9500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2010",
+          "stage": "invoice",
+          "title": "Repair leaking sink trap",
+          "trade": "Plumbing",
+          "area": "Birstall",
+          "customer": "Finn Stone",
+          "business": "Cedar Plumbing (test)",
+          "summary": "On My Way · example journey. Completed detour; travel included in example total. Invoice due. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "Example invoice: £120.00 total, £30.00 deposit, £90.00 balance. completed detour; travel included in example total.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I can see the breakdown. I'll review the balance.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test invoice only — no payment link or real charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 12000,
+          "depositPence": 3000
+        },
+        {
+          "id": "TEST-2011",
+          "stage": "paid",
+          "title": "Adjust patio door hinges",
+          "trade": "Carpentry",
+          "area": "Rushey Mead",
+          "customer": "Amelia Reed",
+          "business": "Ash Carpentry (test)",
+          "summary": "On My Way · example journey. Route stop completed and receipt available. Paid / aftercare. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've simulated full payment of £110.00. route stop completed and receipt available.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Thank you. The example receipt is available, and you can ask about aftercare here.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Payment simulated. No funds moved.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 11000,
+          "depositPence": 2700
+        },
+        {
+          "id": "TEST-2012",
+          "stage": "cancelled",
+          "title": "Fit towel rail brackets",
+          "trade": "General maintenance",
+          "area": "Highfields",
+          "customer": "Noah Hale",
+          "business": "Willow General maintenance (test)",
+          "summary": "On My Way · example journey. Anchor job moved; detour cancelled before travel. Cancelled. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I need to cancel this request. anchor job moved; detour cancelled before travel.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Understood. No work has started and there is no charge in this example.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test job cancelled; thread is read-only.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2013",
+          "stage": "expired",
+          "title": "Check dripping cistern",
+          "trade": "Plumbing",
+          "area": "Clarendon Park",
+          "customer": "Ivy Bennett",
+          "business": "Oak Plumbing (test)",
+          "summary": "On My Way · example journey. Matching window closed before customer confirmation. Expired. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The offer is open until the test deadline. matching window closed before customer confirmation.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I cannot confirm in time.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test offer expired; no booking or charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        }
+      ]
+    },
+    {
+      "id": "street-run",
+      "label": "Street Run",
+      "jobs": [
+        {
+          "id": "TEST-2001",
+          "stage": "posted",
+          "title": "Service a dripping tap",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Maya Clarke",
+          "business": "Elm Plumbing (test)",
+          "summary": "Street Run · example clustered route. Neighbourhood request for a future route day. Request posted. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've posted a request: service a dripping tap. neighbourhood request for a future route day. Can anyone help?",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I can review the brief. I haven't accepted a booking yet.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know what information you need first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2002",
+          "stage": "offer",
+          "title": "Replace toilet flush handle",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Theo Rowan",
+          "business": "Hazel Plumbing (test)",
+          "summary": "Street Run · example clustered route. One of several nearby requests; no booking yet. Offer received. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've sent an offer to assess the work. one of several nearby requests; no booking yet.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, does that mean the time is booked?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Not yet — please review the offer first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 9000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2003",
+          "stage": "quote",
+          "title": "Repair basin waste",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Ruby Brooks",
+          "business": "Pine Plumbing (test)",
+          "summary": "Street Run · example clustered route. Separate customer quote for a grouped visit. Quote awaiting decision. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "My example quote for repair basin waste is £105.00. separate customer quote for a grouped visit.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Can you confirm what is included before I approve it?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The agreed task and standard clean-up are included. Any extra work needs approval.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 10500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2004",
+          "stage": "visit",
+          "title": "Fit outdoor tap connector",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Elliot Hart",
+          "business": "Alder Plumbing (test)",
+          "summary": "Street Run · example clustered route. Proposed third stop with time buffer. Visit time proposed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I'm happy with the suggested scope. proposed third stop with time buffer.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I've proposed a visit. Please confirm the time before I set off.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "I'll check access and confirm the slot.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 9500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2005",
+          "stage": "booked",
+          "title": "Replace shower seal",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Nina Moss",
+          "business": "Linden Plumbing (test)",
+          "summary": "Street Run · example clustered route. Confirmed second stop, 10:30–11:00. Booked. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've confirmed the appointment. confirmed second stop, 10:30–11:00.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Great, the booking is confirmed. I'll message before travelling.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test appointment confirmed; no real booking was made.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 8500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2006",
+          "stage": "en_route",
+          "title": "Clear slow bathroom drain",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Oscar Bell",
+          "business": "Holly Plumbing (test)",
+          "summary": "Street Run · example clustered route. Travelling from first stop; example ETA 18 minutes. On the way. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I'm on the way. travelling from first stop; example ETA 18 minutes.",
+              "time": "09:12"
+            },
+            {
+              "from": "system",
+              "text": "Example arrival estimate: 18 minutes. No live location is shared.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, I'll be ready when you arrive.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 11000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2007",
+          "stage": "arrived",
+          "title": "Fix dripping isolation valve",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Leah Wells",
+          "business": "Rowan Plumbing (test)",
+          "summary": "Street Run · example clustered route. Arrived at third stop. Arrived. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've arrived. arrived at third stop.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I'll let you in and show you the issue.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I'll check the agreed scope before starting.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 12500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2008",
+          "stage": "in_progress",
+          "title": "Replace kitchen waste pipe",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Isaac Lane",
+          "business": "Cedar Plumbing (test)",
+          "summary": "Street Run · example clustered route. Fourth stop; materials ready. In progress. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've started the work. fourth stop; materials ready.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know if anything changes from the quote.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Of course. I'll ask before doing any additional work.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 14000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2009",
+          "stage": "completed",
+          "title": "Replace worn tap washers",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Zara Stone",
+          "business": "Ash Plumbing (test)",
+          "summary": "Street Run · example clustered route. Fifth stop checked and closed. Completed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The work is finished. fifth stop checked and closed.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, can you show me the final checks?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The sample handover is ready. Let me know if you notice a snag.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 7500,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2010",
+          "stage": "invoice",
+          "title": "Repair toilet inlet valve",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Finn Reed",
+          "business": "Willow Plumbing (test)",
+          "summary": "Street Run · example clustered route. Individual invoice for a completed route stop. Invoice due. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "Example invoice: £130.00 total, £32.00 deposit, £98.00 balance. individual invoice for a completed route stop.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I can see the breakdown. I'll review the balance.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test invoice only — no payment link or real charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 13000,
+          "depositPence": 3200
+        },
+        {
+          "id": "TEST-2011",
+          "stage": "paid",
+          "title": "Fit basin mixer",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Amelia Hale",
+          "business": "Oak Plumbing (test)",
+          "summary": "Street Run · example clustered route. Individual receipt; other customers unaffected. Paid / aftercare. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've simulated full payment of £160.00. individual receipt; other customers unaffected.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Thank you. The example receipt is available, and you can ask about aftercare here.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Payment simulated. No funds moved.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 16000,
+          "depositPence": 4000
+        },
+        {
+          "id": "TEST-2012",
+          "stage": "cancelled",
+          "title": "Repair outside tap",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Noah Bennett",
+          "business": "Birch Plumbing (test)",
+          "summary": "Street Run · example clustered route. One customer cancelled; remaining stops unaffected. Cancelled. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I need to cancel this request. one customer cancelled; remaining stops unaffected.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Understood. No work has started and there is no charge in this example.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test job cancelled; thread is read-only.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2013",
+          "stage": "expired",
+          "title": "Assess slow utility drain",
+          "trade": "Plumbing",
+          "area": "LE5 cluster",
+          "customer": "Ivy Frost",
+          "business": "Maple Plumbing (test)",
+          "summary": "Street Run · example clustered route. Cluster not confirmed before the request expired. Expired. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The offer is open until the test deadline. cluster not confirmed before the request expired.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I cannot confirm in time.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test offer expired; no booking or charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        }
+      ]
+    },
+    {
+      "id": "opportunities",
+      "label": "Open opportunities / direct enquiries",
+      "jobs": [
+        {
+          "id": "TEST-2001",
+          "stage": "posted",
+          "title": "Renovate utility room",
+          "trade": "General maintenance",
+          "area": "Leicester",
+          "customer": "Maya Rowan",
+          "business": "Pine General maintenance (test)",
+          "summary": "Open opportunity. Customer shared a brief for expressions of interest. Request posted. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've posted a request: renovate utility room. customer shared a brief for expressions of interest. Can anyone help?",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I can review the brief. I haven't accepted a booking yet.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know what information you need first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2002",
+          "stage": "offer",
+          "title": "Build fitted wardrobe",
+          "trade": "Carpentry",
+          "area": "Oadby",
+          "customer": "Theo Brooks",
+          "business": "Alder Carpentry (test)",
+          "summary": "Open opportunity. Customer comparing interested tradespeople. Offer received. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've sent an offer to assess the work. customer comparing interested tradespeople.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, does that mean the time is booked?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Not yet — please review the offer first.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 85000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2003",
+          "stage": "quote",
+          "title": "Retile kitchen floor",
+          "trade": "Tiling",
+          "area": "Wigston",
+          "customer": "Ruby Hart",
+          "business": "Linden Tiling (test)",
+          "summary": "Open opportunity. Itemised estimate sent for review. Quote awaiting decision. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "My example quote for retile kitchen floor is £780.00. itemised estimate sent for review.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Can you confirm what is included before I approve it?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The agreed task and standard clean-up are included. Any extra work needs approval.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 78000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2004",
+          "stage": "visit",
+          "title": "Inspect leaking conservatory",
+          "trade": "Roofing",
+          "area": "Birstall",
+          "customer": "Elliot Moss",
+          "business": "Holly Roofing (test)",
+          "summary": "Open opportunity. Site survey proposed before a booking. Visit time proposed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I'm happy with the suggested scope. site survey proposed before a booking.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I've proposed a visit. Please confirm the time before I set off.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "I'll check access and confirm the slot.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 15000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2005",
+          "stage": "booked",
+          "title": "Replace garden fencing",
+          "trade": "Fencing",
+          "area": "Evington",
+          "customer": "Nina Bell",
+          "business": "Rowan Fencing (test)",
+          "summary": "Open opportunity. Selected provider and appointment confirmed. Booked. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've confirmed the appointment. selected provider and appointment confirmed.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Great, the booking is confirmed. I'll message before travelling.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test appointment confirmed; no real booking was made.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 92000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2006",
+          "stage": "en_route",
+          "title": "Repair plasterboard partition",
+          "trade": "Plastering",
+          "area": "Thurnby",
+          "customer": "Oscar Wells",
+          "business": "Cedar Plastering (test)",
+          "summary": "Open opportunity. Selected provider travelling; example ETA 18 minutes. On the way. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I'm on the way. selected provider travelling; example ETA 18 minutes.",
+              "time": "09:12"
+            },
+            {
+              "from": "system",
+              "text": "Example arrival estimate: 18 minutes. No live location is shared.",
+              "time": "09:18"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, I'll be ready when you arrive.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 34000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2007",
+          "stage": "arrived",
+          "title": "Measure for new worktop",
+          "trade": "Carpentry",
+          "area": "Knighton",
+          "customer": "Leah Lane",
+          "business": "Ash Carpentry (test)",
+          "summary": "Open opportunity. Surveyor arrived and access agreed. Arrived. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've arrived. surveyor arrived and access agreed.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I'll let you in and show you the issue.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "I'll check the agreed scope before starting.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 12000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2008",
+          "stage": "in_progress",
+          "title": "Refurbish downstairs cloakroom",
+          "trade": "Plumbing",
+          "area": "Aylestone",
+          "customer": "Isaac Stone",
+          "business": "Willow Plumbing (test)",
+          "summary": "Open opportunity. Agreed scope in progress. In progress. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "I've started the work. agreed scope in progress.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Please let me know if anything changes from the quote.",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Of course. I'll ask before doing any additional work.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 110000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2009",
+          "stage": "completed",
+          "title": "Lay hallway laminate",
+          "trade": "Flooring",
+          "area": "Braunstone",
+          "customer": "Zara Reed",
+          "business": "Oak Flooring (test)",
+          "summary": "Open opportunity. Installation completed and checked. Completed. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The work is finished. installation completed and checked.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "Thanks, can you show me the final checks?",
+              "time": "09:18"
+            },
+            {
+              "from": "tradesperson",
+              "text": "The sample handover is ready. Let me know if you notice a snag.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 54000,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2010",
+          "stage": "invoice",
+          "title": "Fit replacement radiators",
+          "trade": "Heating",
+          "area": "Humberstone",
+          "customer": "Finn Hale",
+          "business": "Birch Heating (test)",
+          "summary": "Open opportunity. Completed installation with invoice outstanding. Invoice due. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "Example invoice: £720.00 total, £180.00 deposit, £540.00 balance. completed installation with invoice outstanding.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I can see the breakdown. I'll review the balance.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test invoice only — no payment link or real charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 72000,
+          "depositPence": 18000
+        },
+        {
+          "id": "TEST-2011",
+          "stage": "paid",
+          "title": "Redecorate home office",
+          "trade": "Decorating",
+          "area": "Rushey Mead",
+          "customer": "Amelia Bennett",
+          "business": "Maple Decorating (test)",
+          "summary": "Open opportunity. Paid and final snag check agreed. Paid / aftercare. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I've simulated full payment of £460.00. paid and final snag check agreed.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Thank you. The example receipt is available, and you can ask about aftercare here.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Payment simulated. No funds moved.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": 46000,
+          "depositPence": 11500
+        },
+        {
+          "id": "TEST-2012",
+          "stage": "cancelled",
+          "title": "Install garden decking",
+          "trade": "Carpentry",
+          "area": "Highfields",
+          "customer": "Noah Frost",
+          "business": "Elm Carpentry (test)",
+          "summary": "Open opportunity. Project withdrawn before work started. Cancelled. Fictional scenario.",
+          "messages": [
+            {
+              "from": "customer",
+              "text": "I need to cancel this request. project withdrawn before work started.",
+              "time": "09:12"
+            },
+            {
+              "from": "tradesperson",
+              "text": "Understood. No work has started and there is no charge in this example.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test job cancelled; thread is read-only.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        },
+        {
+          "id": "TEST-2013",
+          "stage": "expired",
+          "title": "Assess roof flashing",
+          "trade": "Roofing",
+          "area": "Clarendon Park",
+          "customer": "Ivy Clarke",
+          "business": "Hazel Roofing (test)",
+          "summary": "Open opportunity. Opportunity expired without selecting a provider. Expired. Fictional scenario.",
+          "messages": [
+            {
+              "from": "tradesperson",
+              "text": "The offer is open until the test deadline. opportunity expired without selecting a provider.",
+              "time": "09:12"
+            },
+            {
+              "from": "customer",
+              "text": "I cannot confirm in time.",
+              "time": "09:18"
+            },
+            {
+              "from": "system",
+              "text": "Test offer expired; no booking or charge.",
+              "time": "09:22"
+            }
+          ],
+          "amountPence": null,
+          "depositPence": 0
+        }
+      ]
+    }
+  ]
 }
