@@ -7276,8 +7276,6 @@ function TradeJobsScreen({
       active = false;
       availabilityMounted.current=false;
       availabilityRequest.current += 1;
-      urgentRequest.current+=1;
-      marketRequest.current+=1;
       foreground.remove();
       clearInterval(interval);
       if (channel) void supabase.removeChannel(channel);
@@ -7330,8 +7328,8 @@ function TradeJobsScreen({
     }
   };
 
-  const loadJobs = async (knownUserId?: string) => {
-    setLoading(true);
+  const loadJobs = async (knownUserId?: string, passive=false) => {
+    if(!passive)setLoading(true);
     const request=++urgentRequest.current;
     const current=()=>availabilityMounted.current&&request===urgentRequest.current;
     try {
@@ -7418,8 +7416,8 @@ function TradeJobsScreen({
   };
 
 
-  const loadMarketJobs = async (knownUserId?: string) => {
-    setLoadingMarket(true);
+  const loadMarketJobs = async (knownUserId?: string, passive=false) => {
+    if(!passive)setLoadingMarket(true);
     const request=++marketRequest.current;
     const current=()=>availabilityMounted.current&&request===marketRequest.current;
     try {
@@ -7508,119 +7506,69 @@ function TradeJobsScreen({
     }
   };
 
+  // Reconcile assigned jobs across both clients. Realtime is an invalidation
+  // hint, not an ordered queue; REST must also catch up after any missed event.
   useEffect(() => {
-    let offerChannel: any = null;
-    let requestChannel: any = null;
-    let mounted = true;
-
-    const start = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user || !mounted) {
-        if(mounted)setUrgentLoadError(true);
-        setLoading(false);
-        return;
-      }
-
-      setCurrentUserId(user.id);
-      await loadJobs(user.id);
-
-      offerChannel = supabase
-        .channel('urgent-offers-' + user.id)
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'urgent_request_offers',
-            filter: 'tradesperson_id=eq.' + user.id,
-          },
-          () => loadJobs(user.id)
-        )
-        .subscribe();
-
-      requestChannel = supabase
-        .channel('urgent-jobs-' + user.id)
-        .on(
-          'postgres_changes',
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: 'urgent_requests',
-            filter: 'accepted_tradesperson_id=eq.' + user.id,
-          },
-          () => loadJobs(user.id)
-        )
-        .subscribe();
+    let mounted=true;
+    let userId:string|null=null;
+    let lookupRunning=false;
+    let channel:ReturnType<typeof supabase.channel>|null=null;
+    let trailing:ReturnType<typeof setTimeout>|null=null;
+    const reconcile=(passive=true)=>{
+      if(!mounted||!userId)return;
+      if(trailing!==null){clearTimeout(trailing);trailing=null;}
+      void loadJobs(userId,passive);
+      void loadMarketJobs(userId,passive);
     };
-
-    start();
-
-    return () => {
-      mounted = false;
-      if (offerChannel) supabase.removeChannel(offerChannel);
-      if (requestChannel) supabase.removeChannel(requestChannel);
+    const invalidate=()=>{
+      if(!mounted||AppState.currentState!=='active'||trailing!==null)return;
+      trailing=setTimeout(()=>{trailing=null;reconcile();},150);
+    };
+    const start=async()=>{
+      if(!mounted||lookupRunning)return;
+      lookupRunning=true;
+      try{
+        const {data:{user},error}=await supabase.auth.getUser();
+        if(!mounted)return;
+        if(error||!user)throw error||new Error('Sign in to load job offers.');
+        userId=user.id;
+        const offerFilter='tradesperson_id=eq.'+userId;
+        const jobFilter='accepted_tradesperson_id=eq.'+userId;
+        if(!channel){
+          try{
+            channel=supabase.channel('assigned-jobs-'+userId)
+              .on('postgres_changes',{event:'*',schema:'public',table:'urgent_request_offers',filter:offerFilter},invalidate)
+              .on('postgres_changes',{event:'*',schema:'public',table:'job_offers',filter:offerFilter},invalidate)
+              .on('postgres_changes',{event:'UPDATE',schema:'public',table:'urgent_requests',filter:jobFilter},invalidate)
+              .on('postgres_changes',{event:'UPDATE',schema:'public',table:'jobs',filter:jobFilter},invalidate);
+            // Once the subscription is effective, re-read to close any gap
+            // between the initial REST snapshot and WebSocket registration.
+            channel.subscribe(status=>{if(status==='SUBSCRIBED')invalidate();});
+          }catch{
+            if(channel){void supabase.removeChannel(channel);channel=null;}
+            // A realtime setup failure must not stop REST and periodic catch-up.
+          }
+        }
+        reconcile(false);
+      }catch{
+        if(mounted){setUrgentLoadError(true);setMarketLoadError(true);setLoading(false);setLoadingMarket(false);}
+      }finally{lookupRunning=false;}
+    };
+    void start();
+    const catchUp=()=>userId&&channel?reconcile():void start();
+    const foreground=AppState.addEventListener('change',state=>{
+      if(state==='active')catchUp();
+      else if(trailing!==null){clearTimeout(trailing);trailing=null;}
+    });
+    const timer=setInterval(()=>{if(AppState.currentState==='active')catchUp();},30000);
+    return()=>{
+      mounted=false;
+      urgentRequest.current++;marketRequest.current++;
+      if(trailing!==null)clearTimeout(trailing);
+      clearInterval(timer);foreground.remove();
+      if(channel)void supabase.removeChannel(channel);
     };
   }, []);
-
-  useEffect(() => {
-    let offerChannel: any = null;
-    let jobChannel: any = null;
-    let mounted = true;
-
-    const start = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user || !mounted) {
-        if(mounted)setMarketLoadError(true);
-        setLoadingMarket(false);
-        return;
-      }
-
-      await loadMarketJobs(user.id);
-
-      offerChannel = supabase
-        .channel('market-offers-' + user.id)
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'job_offers',
-            filter: 'tradesperson_id=eq.' + user.id,
-          },
-          () => loadMarketJobs(user.id)
-        )
-        .subscribe();
-
-      jobChannel = supabase
-        .channel('market-jobs-' + user.id)
-        .on(
-          'postgres_changes',
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: 'jobs',
-            filter: 'accepted_tradesperson_id=eq.' + user.id,
-          },
-          () => loadMarketJobs(user.id)
-        )
-        .subscribe();
-    };
-
-    start();
-
-    return () => {
-      mounted = false;
-      if (offerChannel) supabase.removeChannel(offerChannel);
-      if (jobChannel) supabase.removeChannel(jobChannel);
-    };
-  }, []);
-
 
   useEffect(() => {
     const hasActiveTrackingJob = jobs.some(

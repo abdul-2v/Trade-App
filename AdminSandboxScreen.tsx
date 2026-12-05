@@ -1,10 +1,14 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {Alert,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
+import {Alert,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {ArrowLeft,BriefcaseBusiness,ChevronRight,FlaskConical,MessageCircle,RotateCcw,Send} from 'lucide-react-native';
 import {PhoneKeyboardFrame,usePhoneKeyboard} from './PhoneLayout';
 import {theme} from './theme';
 import JobStageActions from './JobStageActions';
 import TradarrAdminGateway from './TradarrAdminGateway';
+import {supabase} from './lib/supabase';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
+import {makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {createSandboxReplication,type SandboxReplication} from './lib/adminSandboxReplication';
 import {stageActions,type StageTool} from './lib/jobStageTools';
 import {
  advanceSandboxJob,canReplyInSandbox,createSandbox,jobGroup,markSandboxRead,openingDescription,sandboxStages,
@@ -34,9 +38,9 @@ function Pill({title,selected,onPress}:{title:string;selected:boolean;onPress:()
   <Text style={[s.pillText,selected&&s.pillTextOn]}>{title}</Text>
  </Pressable>;
 }
-function Action({title,onPress,primary=false}:{title:string;onPress:()=>void;primary?:boolean}){
- return <Pressable accessibilityRole="button" onPress={onPress}
-  style={({pressed})=>[s.action,primary&&s.actionPrimary,pressed&&s.pressed]}>
+function Action({title,onPress,primary=false,disabled=false}:{title:string;onPress:()=>void;primary?:boolean;disabled?:boolean}){
+ return <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} accessibilityState={{disabled}}
+  style={({pressed})=>[s.action,primary&&s.actionPrimary,disabled&&s.disabled,pressed&&s.pressed]}>
   <Text style={[s.actionText,primary&&s.actionTextPrimary]}>{title}</Text>
  </Pressable>;
 }
@@ -65,15 +69,43 @@ function ToolContent({job,tool}:{job:SandboxJob;tool:StageTool}){
  </>;
 }
 type Props={role:SandboxRole;view:SandboxView;goBack:()=>void};
+type LocalMemory={seen:SandboxState['seen'];drafts:Map<string,string>};
+const emptySeen=():SandboxState['seen']=>({customer:{},tradesperson:{}});
+export function createLocalSandboxMemory():LocalMemory{return {seen:emptySeen(),drafts:new Map()};}
 export default function AdminSandboxSession({userId,role,view,goBack}:Props&{userId:string}){
- const memory=useRef<SandboxState|null>(null);
+ const memory=useRef(createLocalSandboxMemory());
+ const approvedToken=useRef<string|null>(null);
+ const [replication]=useState(()=>{
+  const scoped=async<T,>(execute:(token:string)=>PromiseLike<T>)=>{
+   const token=approvedToken.current;
+   const candidate=await supabase.auth.getSession();
+   if(!token||candidate.error||candidate.data.session?.access_token!==token||candidate.data.session.user.id!==userId)
+    return {data:null,error:{code:'42501'}};
+   // Pin the request to this owner even if the global auth session changes
+   // while the SDK schedules the HTTP call. The database rechecks AAL2 + staff.
+   return execute(token);
+  };
+  return createSandboxReplication({
+   read:()=>withRequestDeadline(()=>scoped(token=>supabase.rpc('tradarr_admin_sandbox_read')
+    .setHeader('Authorization','Bearer '+token)),8500,'Read timed out'),
+   write:input=>withRequestDeadline(()=>scoped(token=>supabase.rpc('tradarr_admin_sandbox_write',input)
+    .setHeader('Authorization','Bearer '+token)),8500,'Write acknowledgement timed out'),
+   id:makeClientWriteId,
+  });
+ });
+ // All sync calls begin only while the same owner is verified in the MFA gate.
+ // The replica stays in this screen's memory across a foreground recheck.
  return <TradarrAdminGateway goBack={goBack} expectedUserId={userId} sandbox
-  renderApproved={()=> <ApprovedSandbox initialRole={role} initialView={view} goBack={goBack} memory={memory}/>}/>;
+  renderApproved={token=>{
+   approvedToken.current=token;
+   return <ApprovedSandbox initialRole={role} initialView={view} goBack={goBack} memory={memory} replication={replication}/>;
+  }}/>;
 }
-export function ApprovedSandbox({initialRole,initialView,goBack,memory}:{
- initialRole:SandboxRole;initialView:SandboxView;goBack:()=>void;memory:React.RefObject<SandboxState|null>;
+export function ApprovedSandbox({initialRole,initialView,goBack,memory,replication}:{
+ initialRole:SandboxRole;initialView:SandboxView;goBack:()=>void;memory:React.RefObject<LocalMemory>;replication:SandboxReplication;
 }){
- const [state,setState]=useState(()=>memory.current??createSandbox());
+ const shared=useSyncExternalStore(replication.subscribe,replication.getSnapshot,replication.getSnapshot);
+ const [,rerenderLocal]=useState(0);
  const [role,setRole]=useState(initialRole);
  const [view,setView]=useState<SandboxView>(initialView);
  const [selected,setSelected]=useState<string|null>(null);
@@ -81,55 +113,73 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory}:{
  const [group,setGroup]=useState<Group>('all');
  const [stageFilter,setStageFilter]=useState<string|null>(null);
  const [filterStages,setFilterStages]=useState(false);
- const [draft,setDraft]=useState('');
  const [query,setQuery]=useState('');
  const chatScroll=useRef<React.ElementRef<typeof ScrollView>>(null);
- const sendLock=useRef(false);
+ const ready=shared.status==='ready'&&!shared.saving&&!shared.pending;
+ const draftKey=role+':'+(selected||'');
+ const draft=memory.current.drafts.get(draftKey)||'';
+ const state:SandboxState={jobs:shared.jobs,seen:memory.current.seen};
  const {width,height,fontScale}=useWindowDimensions();
  const keyboard=usePhoneKeyboard();
  const hideSwitcher=!!(selected&&view==='inbox'&&keyboard.shown&&height-keyboard.height<485);
  const compact=width<350||fontScale>1.3;
  const selectedJob=state.jobs.find(row=>row.id===selected);
- const change=(reduce:(prev:SandboxState)=>SandboxState)=>{
-  // Write session-local memory immediately to guard stale rapid taps.
-  const next=reduce(memory.current??state);
-  memory.current=next;setState(next);
+ const changeDraft=(input:string)=>{
+  if(input)memory.current.drafts.set(draftKey,input);
+  else memory.current.drafts.delete(draftKey);
+  rerenderLocal(n=>n+1);
  };
- const select=(id:string,next:SandboxView)=>{
-  setSelected(id);setTool(null);setView(next);setDraft('');sendLock.current=false;
-  if(next==='inbox')change(old=>markSandboxRead(old,id,role));
- };
- const switchRole=(next:SandboxRole)=>{
-  if(role===next)return;
-  setRole(next);setTool(null);setDraft('');sendLock.current=false;
-  if(selected&&view==='inbox')change(old=>markSandboxRead(old,selected,next));
- };
+ useEffect(()=>{
+  let active=true;
+  const refresh=()=>{
+   if(active&&(!AppState.currentState||AppState.currentState==='active'))void replication.refresh();
+  };
+  refresh();
+  const timer=setInterval(refresh,4000);
+  const listener=AppState.addEventListener('change',next=>{if(next==='active')refresh();});
+  return()=>{active=false;clearInterval(timer);listener.remove();};
+ },[replication]);
+ useEffect(()=>{
+  if(!selectedJob||view!=='inbox')return;
+  const marked=markSandboxRead({jobs:shared.jobs,seen:memory.current.seen},selectedJob.id,role);
+  if(marked.seen!==memory.current.seen){
+   memory.current.seen=marked.seen;
+   rerenderLocal(n=>n+1);
+  }
+ },[selectedJob,shared.jobs,memory,role,view]);
+ const select=(id:string,next:SandboxView)=>{setSelected(id);setTool(null);setView(next);};
+ const switchRole=(next:SandboxRole)=>{if(role!==next){setRole(next);setTool(null);}};
  const switchView=(next:SandboxView)=>{
-  if(next===view)return;
-  setView(next);setSelected(null);setTool(null);setDraft('');setQuery('');sendLock.current=false;
+  if(next!==view){setView(next);setSelected(null);setTool(null);setQuery('');}
  };
  const confirmExit=()=>Alert.alert('Leave the admin sandbox?',
-  'Your real account is unaffected. Test changes from this visit will be discarded.',
+  shared.pending?'A save is not confirmed yet. Retry it before leaving to check whether it reached the website.':
+  'Confirmed test changes stay synced. Any unsent drafts are discarded when you leave.',
   [{text:'Keep testing',style:'cancel'},{text:'Leave sandbox',onPress:goBack}]);
  const back=()=>{
   if(tool){setTool(null);return;}
-  if(selected){setSelected(null);setDraft('');sendLock.current=false;return;}
+  if(selected){setSelected(null);return;}
   confirmExit();
  };
  useEffect(()=>{
   const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});
   return()=>sub.remove();
  });
- const reset=()=>Alert.alert('Reset test jobs and messages?',
-  'This restores all 13 example jobs and removes only your test replies and changes.',
-  [{text:'Cancel',style:'cancel'},{text:'Reset sandbox',style:'destructive',onPress:()=>{
-   change(createSandbox);setSelected(null);setTool(null);setDraft('');setQuery('');setGroup('all');
-   setStageFilter(null);setFilterStages(false);sendLock.current=false;
-  }}]);
+ const reset=()=>{
+  if(!ready)return;
+  Alert.alert('Reset test jobs and messages?',
+   'This restores all 13 example jobs on this app and the website. Only this admin account’s sandbox changes are removed.',
+   [{text:'Cancel',style:'cancel'},{text:'Reset sandbox',style:'destructive',onPress:()=>{void replication.change(createSandbox,()=>{
+    memory.current.seen=emptySeen();
+   });}}]);
+ };
  const submit=()=>{
-  if(!selectedJob||!canReplyInSandbox(selectedJob)||!draft.trim()||sendLock.current)return;
-  sendLock.current=true;
-  change(old=>sendSandboxReply(old,selectedJob.id,role,draft,new Date().toISOString()));setDraft('');
+  if(!selectedJob||!canReplyInSandbox(selectedJob)||!draft.trim()||!ready)return;
+  const submitted=draft;
+  void replication.change(old=>sendSandboxReply(old,selectedJob.id,role,submitted,new Date().toISOString()),()=>{
+   // A concurrent edit to the typed draft survives receipt of the older send.
+   if(memory.current.drafts.get(draftKey)===submitted)memory.current.drafts.delete(draftKey);
+  });
  };
  const unread=state.jobs.reduce((sum,row)=>sum+unreadCount(state,row,role),0);
  const jobs=state.jobs.filter(row=>{
@@ -149,13 +199,20 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory}:{
    </Pressable>
    <View style={s.fill}><Text style={s.kicker}>ADMIN SANDBOX · TEST DATA</Text>
     <Text style={s.heading}>{tool?available.find(item=>item.key===tool)?.label:view==='jobs'?'Jobs':'Inbox'}</Text></View>
-   <Pressable accessibilityRole="button" accessibilityLabel="Reset sandbox" onPress={reset} style={s.iconButton}>
+   <Pressable accessibilityRole="button" accessibilityLabel="Reset sandbox" disabled={!ready} accessibilityState={{disabled:!ready}} onPress={reset} style={[s.iconButton,!ready&&s.disabled]}>
     <RotateCcw size={20} color={C.teal}/>
    </Pressable>
   </View>
   <View style={s.banner}><FlaskConical size={18} color={C.teal}/><Text style={s.bannerCopy}>
-   Fictional jobs and chats. Replies, changes and simulated payments never leave this screen.
+   Fictional jobs and chats sync with the website. Nothing is sent to real people or charged.
   </Text></View>
+  {shared.status!=='ready'||shared.pending||shared.note?<View style={s.syncNotice}>
+    <Text accessibilityLiveRegion="polite" style={s.small}>{shared.saving?'Saving to your shared sandbox…':shared.note||
+     (shared.status==='loading'?'Loading your shared sandbox…':'Save not confirmed.')}</Text>
+    {!shared.saving&&shared.pending&&shared.status!=='denied'?<Action title="Retry save" onPress={()=>{void replication.retry()}}/>:null}
+    {!shared.saving&&!shared.pending&&shared.status!=='ready'&&shared.status!=='loading'?<Action title="Retry sync" onPress={()=>{void replication.refresh()}}/>:null}
+    {shared.pending&&shared.status==='denied'?<Action title="Check access again" onPress={()=>{void replication.refresh()}}/>:null}
+  </View>:null}
   {!hideSwitcher?<><View style={[s.pills,compact&&s.stack]}>{(['customer','tradesperson'] as const).map(item=><Pill key={item}
    title={roleName(item)} selected={role===item} onPress={()=>switchRole(item)}/>)}</View>
   <View style={s.pills}>
@@ -178,11 +235,11 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory}:{
      </View>)}
    </ScrollView>
    {canReplyInSandbox(selectedJob)?<View style={s.composer}>
-    <TextInput value={draft} onChangeText={value=>{setDraft(value);sendLock.current=false;}}
+    <TextInput value={draft} onChangeText={changeDraft}
      placeholder="Write a test reply…" placeholderTextColor={C.muted} maxLength={1000} multiline
      style={[s.input,s.fill]} accessibilityLabel="Test reply"/>
-    <Pressable disabled={!draft.trim()} accessibilityRole="button" accessibilityLabel="Send test reply"
-     accessibilityState={{disabled:!draft.trim()}} onPress={submit} style={[s.send,!draft.trim()&&s.disabled]}>
+    <Pressable disabled={!draft.trim()||!ready} accessibilityRole="button" accessibilityLabel="Send test reply"
+     accessibilityState={{disabled:!draft.trim()||!ready}} onPress={submit} style={[s.send,(!draft.trim()||!ready)&&s.disabled]}>
      <Send size={20} color="#FFFFFF"/>
     </Pressable>
    </View>:<Text style={s.system}>This closed test thread is read-only.</Text>}
@@ -201,11 +258,11 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory}:{
     <View style={s.card}><Text style={s.title}>Test the next step</Text>
     {sandboxTransitions(selectedJob.stage,role).length?
      sandboxTransitions(selectedJob.stage,role).map(step=><Action key={step.next} title={step.label}
-      onPress={()=>change(old=>advanceSandboxJob(old,selectedJob.id,selectedJob.stage,step.next,role,new Date().toISOString()))}/>):
+      disabled={!ready} onPress={()=>{void replication.change(old=>advanceSandboxJob(old,selectedJob.id,selectedJob.stage,step.next,role,new Date().toISOString()))}}/>):
      <Text style={s.bodyCopy}>{['paid','cancelled','expired'].includes(stage)?'This job is closed. The conversation remains available for review.':'No test action for this role at the moment. Switch roles to see the other side.'}</Text>}
     </View>
    </>}
-   </>:<>
+   </>:shared.revision===null?null:<>
    <TextInput value={query} onChangeText={setQuery} placeholder={view==='jobs'?'Search test jobs':'Search test conversations'}
     placeholderTextColor={C.muted} accessibilityLabel={view==='jobs'?'Search test jobs':'Search test conversations'} style={s.input}/>
    {view==='jobs'?<>
@@ -249,6 +306,7 @@ const s=StyleSheet.create({
   justifyContent:'center',alignItems:'center',borderRadius:14,backgroundColor:'#FFFFFF'},
  banner:{backgroundColor:'#EBF2EC',borderRadius:12,padding:9,marginHorizontal:12,marginBottom:6,gap:7,alignItems:'center',flexDirection:'row'},
  bannerCopy:{flex:1,minWidth:0,color:C.teal,fontWeight:'700',fontSize:12},
+ syncNotice:{marginHorizontal:12,padding:8,borderRadius:12,marginBottom:6,gap:6,backgroundColor:'#F3EEE3'},
  pills:{flexDirection:'row',gap:6,marginHorizontal:12,marginBottom:6},
  pill:{minHeight:45,flexGrow:1,flexShrink:1,justifyContent:'center',alignItems:'center',
   paddingHorizontal:9,paddingVertical:7,borderRadius:12,backgroundColor:'#ECF1EE'},

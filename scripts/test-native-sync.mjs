@@ -117,3 +117,5 @@ assert.ok(app.includes("payload.new.kind==='message'")&&app.includes("filter:'re
 assert.ok(appointments.includes('key={props.jobId}')&&appointments.includes('writeFlight.current.start()'));
 assert.ok(appointments.includes("status==='SUBSCRIBED'&&live.current")&&appointments.includes('sameInstant(start,currentStart)'));
 console.log('PASS native delivery and reschedule reconciliation, scoped reconnect races and burst refresh');
+
+await import("./test-trade-jobs-reconciliation.mjs");

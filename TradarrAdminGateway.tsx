@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CheckCircle2,KeyRound,LockKeyhole,ShieldCheck} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
@@ -17,7 +17,7 @@ const C=theme.colors;
  */
 export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperson,openSandbox,expectedUserId,sandbox=false,renderApproved}:{
  goBack:()=>void;goToCustomer?:()=>void;goToTradesperson?:()=>void;openSandbox?:()=>void;
- expectedUserId?:string;sandbox?:boolean;renderApproved?:()=>React.ReactNode;
+ expectedUserId?:string;sandbox?:boolean;renderApproved?:(verifiedToken:string)=>React.ReactNode;
 }){
  const [step,setStep]=useState<Step>('loading');
  const [factorId,setFactorId]=useState('');
@@ -25,8 +25,10 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
  const [code,setCode]=useState('');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+ const approvedToken=useRef<string|null>(null);
 
  const check=useCallback(async()=>{
+  approvedToken.current=null;
   setError('');setStep('loading');
   try{
    let verifiedToken:string|undefined;
@@ -57,6 +59,7 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
     }
    }
    if(aal?.currentLevel==='aal2'){
+    if(sandbox)approvedToken.current=verifiedToken??null;
     setCode('');setSecret('');setStep('ready');return;
    }
    const verified=factors?.totp?.[0];
@@ -64,16 +67,32 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
    else{setFactorId('');setSecret('');setStep('setup');}
   }catch(e:any){setError(e?.message||'Could not verify administrator access.');setStep('denied');}
  },[expectedUserId,sandbox]);
- useEffect(()=>{void check();},[check]);
+ useEffect(()=>{if(!sandbox)void check();},[sandbox,check]);
  // Revalidate staff status and MFA on return from the background. A revoked
  // administrator must not keep a previously mounted, privileged screen.
  useEffect(()=>{
   if(step!=='ready')return;
   const sub=AppState.addEventListener('change',state=>{
-   if(state==='active')void check();
+   if(state==='active'){
+    if(sandbox){approvedToken.current=null;setStep('loading');}
+    else void check();
+   }
   });
   return()=>sub.remove();
- },[step,check]);
+ },[step,sandbox,check]);
+ useEffect(()=>{
+  if(!sandbox||step!=='ready')return;
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{
+   if(approvedToken.current===null||(next?.access_token===approvedToken.current&&next?.user.id===expectedUserId))return;
+   approvedToken.current=null;
+   // Do not await in the callback; the auth SDK may hold its session lock.
+   setStep('loading');
+  });
+  return()=>subscription.unsubscribe();
+ },[sandbox,step,expectedUserId]);
+ useEffect(()=>{
+  if(sandbox&&step==='loading')void check();
+ },[sandbox,step,check]);
  const enroll=async()=>{
   if(busy)return;
   setBusy(true);setError('');
@@ -107,12 +126,12 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
     throw aalError||new Error('Your second factor was not confirmed. Retry.');
    // Re-check the verified user and current staff grant after completing MFA.
    // An account switch or a role revocation during step-up never opens the sandbox.
-   await check();
+   if(sandbox)setStep('loading');else await check();
   }catch(e:any){setCode('');setError(e?.message||'Incorrect code. Please try a fresh code.');}
   finally{setBusy(false);}
  };
  if(step==='ready')return sandbox
-  ? <>{renderApproved?.()}</>
+  ? <>{approvedToken.current?renderApproved?.(approvedToken.current):null}</>
   : <TradarrAdminHub goBack={goBack} goToCustomer={goToCustomer} goToTradesperson={goToTradesperson} openSandbox={openSandbox}/>;
  return <View style={s.root}>
   <View style={s.head}>
