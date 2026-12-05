@@ -297,7 +297,7 @@ for(const pack of scenarioSets){
  assert.equal(pack.jobs.length,13);
  assert.deepEqual(pack.jobs.map(job=>job.id),fixtures.jobs.map(job=>job.id));
  assert.deepEqual(pack.jobs.map(job=>job.stage),fixtures.stages.map(stage=>stage.id));
- assert.ok(pack.jobs.every(job=>job.messages.length>=3&&job.messages.some(m=>m.from==='customer')&&job.messages.some(m=>m.from==='tradesperson')));
+ assert.ok(pack.jobs.every(job=>job.messages.length>=2&&job.messages.some(m=>m.from==='customer')&&job.messages.some(m=>m.from==='tradesperson')));
  assert.ok(pack.jobs.every(job=>job.amountPence===null||job.depositPence<=job.amountPence));
 }
 

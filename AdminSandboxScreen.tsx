@@ -178,7 +178,7 @@ export function ApprovedSandbox({initialRole,initialView,goBack,memory,replicati
   Alert.alert('Reset test jobs and messages?',
    'This restores the original 13 mixed example jobs on this app and the website. Only this admin account’s sandbox changes are removed.',
    [{text:'Cancel',style:'cancel'},{text:'Reset sandbox',style:'destructive',onPress:()=>{void replication.change(createSandbox,()=>{
-    memory.current.seen=emptySeen();
+    memory.current.seen=emptySeen();memory.current.drafts.clear();setSelected(null);setTool(null);setQuery('');setGroup('all');setStageFilter(null);
    });}}]);
  };
  const submit=()=>{
