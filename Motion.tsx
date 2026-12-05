@@ -181,17 +181,20 @@ export function ScreenReveal({children,scope='customer',route='',active=true}:
   const tabs=scope==='customer'?customerTabs:tradeTabs;
   const index=tabs[route]??-1;
   const heavyMap=route==='map'||route==='tradeMap';
+  // Chat must stay at x=0 while the keyboard and safe area resize. The inbox
+  // already has its own Messages/Activity animation, so no outer slide is needed.
+  const fixedFrame=heavyMap||route==='messages'||route==='tradeMessages';
   const transition=useRef({route:'',scope:'',direction:0});
   if(transition.current.route!==route||transition.current.scope!==scope){
     const previous=lastTabIndex[scope];
     transition.current={route,scope,direction:previous<0||index<0||previous===index?0:index>previous?1:-1};
   }
   const direction=transition.current.direction;
-  const [progress]=React.useState(()=>new Animated.Value(reduced||heavyMap||direction===0?1:0));
+  const [progress]=React.useState(()=>new Animated.Value(reduced||fixedFrame||direction===0?1:0));
   useLayoutEffect(()=>{
     if(!active)return;
     if(index>=0)lastTabIndex[scope]=index;
-    if(reduced||heavyMap||direction===0){progress.setValue(1);return;}
+    if(reduced||fixedFrame||direction===0){progress.setValue(1);return;}
     progress.setValue(0);
     const animation=Animated.timing(progress,{
       toValue:1,duration:100,easing:Easing.out(Easing.cubic),
@@ -199,8 +202,8 @@ export function ScreenReveal({children,scope='customer',route='',active=true}:
     });
     animation.start();
     return ()=>animation.stop();
-  },[route,index,progress,scope,reduced,heavyMap,direction,active]);
-  if(heavyMap)return <View style={{flex:1}}>{children}</View>;
+  },[route,index,progress,scope,reduced,fixedFrame,direction,active]);
+  if(fixedFrame)return <View style={{flex:1,minWidth:0,minHeight:0,alignSelf:'stretch'}}>{children}</View>;
   // One direction, one transform, no opacity, scale, spring or outgoing reset.
   return <Animated.View style={{flex:1,
    transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*16,0]})}]
