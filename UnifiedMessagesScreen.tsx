@@ -1,3 +1,4 @@
+import {testId,type InlinePreview} from './lib/inlineTestJobs';
 import {useSwipeActions} from './SwipeNavigation';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Platform,ScrollView,
@@ -28,7 +29,7 @@ type Message={id:number;conversation_id:string;sender_id:string;body:string;
  attachment_path?:string|null;attachment_mime?:string|null};
 type Props={role:Role;onClose?:()=>void;embedded?:boolean;
  onThreadChange?:(open:boolean)=>void;onUnreadCountChange?:(count:number)=>void;resetRequest?:number;
- targetConversationId?:string|null;onOpenJob?:(jobId:string)=>void;};
+ targetConversationId?:string|null;onOpenJob?:(jobId:string)=>void;inlinePreview?:InlinePreview;};
 
 const fmt=(iso:string)=>new Date(iso).toLocaleString('en-GB',
  {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -38,7 +39,7 @@ const quickTrade=['Thanks for reaching out. Can you send more details?',
 const messageFields='id,conversation_id,sender_id,body,read_at,created_at,client_token,attachment_path,attachment_mime';
 
 export default function UnifiedMessagesScreen({role,onClose,embedded=false,
- onThreadChange,onUnreadCountChange,targetConversationId,onOpenJob,resetRequest=0}:Props){
+ onThreadChange,onUnreadCountChange,targetConversationId,onOpenJob,resetRequest=0,inlinePreview}:Props){
  const viewport=usePhoneViewport();
  const keyboard=usePhoneKeyboard();
  const fittedImage=chatAttachmentLayout(viewport.width);
@@ -47,6 +48,9 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const [uid,setUid]=useState('');
  const [inbox,setInbox]=useState<Inbox[]>([]);
  const [selectedId,setSelectedId]=useState<string|null>(null);
+ const testJob=inlinePreview?.jobs.find(j=>j.id===selectedId);
+ const [testSeen,setTestSeen]=useState<Record<string,boolean>>({});
+ useEffect(()=>{if(testId(selectedId)&&!testJob)setSelectedId(null)},[selectedId,testJob]);
  const [thread,setThread]=useState<Message[]>([]);
  const [draft,setDraft]=useState('');
  const [query,setQuery]=useState('');
@@ -116,6 +120,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  },[]);
 
  const pickPhoto=async()=>{
+  if(testId(selectedId)){Alert.alert('Test chat','Photo uploads are disabled for fictional conversations.');return;}
   if(sendFlight.current.busy())return;
   const epoch=conversationEpoch.current;
   try{
@@ -139,6 +144,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  };
 
  const pickDocument=async()=>{
+  if(testId(selectedId)){Alert.alert('Test chat','Document uploads are disabled for fictional conversations.');return;}
   if(sendFlight.current.busy())return;
   const epoch=conversationEpoch.current;
   try{
@@ -157,7 +163,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const publishDraft=(value:string)=>{
   if(sendFlight.current.busy())return;
   setDraft(value);tokenRef.current=null;pendingDelivery.current=null;setSendError('');
-  if(!selectedId||!uid||!value.trim())return;
+  if(!selectedId||testId(selectedId)||!uid||!value.trim())return;
   const now=Date.now();
   if(now-lastTypingSentRef.current<2800)return;
   lastTypingSentRef.current=now;
@@ -216,7 +222,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  },[role]);
 
  const markRead=useCallback(async(conversationId:string,userId:string)=>{
-  if(!userId||!liveRef.current||selectedRef.current!==conversationId||AppState.currentState!=='active')return;
+  if(testId(conversationId)||!userId||!liveRef.current||selectedRef.current!==conversationId||AppState.currentState!=='active')return;
   const epoch=conversationEpoch.current;
   try{
    const {error:readError}=await supabase.from('messages')
@@ -231,7 +237,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  },[]);
 
  const loadThread=useCallback(async(id:string,showSpinner=false)=>{
-  if(!liveRef.current||selectedRef.current!==id)return;
+  if(testId(id)||!liveRef.current||selectedRef.current!==id)return;
   const version=++threadLoadVersion.current;
   const epoch=conversationEpoch.current,bookmark=journalRef.current.bookmark();
   const current=()=>liveRef.current&&selectedRef.current===id&&version===threadLoadVersion.current&&epoch===conversationEpoch.current;
@@ -339,14 +345,14 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   setDraft('');setPhoto(null);setDocument(null);
   tokenRef.current=null;uploadedAttachmentRef.current=null;pendingDelivery.current=null;
   lastTypingSentRef.current=0;stickToBottomRef.current=true;
-  if(!selectedId){setLoadingThread(false);return;}
+  if(!selectedId||testId(selectedId)){setLoadingThread(false);return;}
   setLoadingThread(true);
   void loadThread(selectedId,true);
   return()=>{threadLoadVersion.current++;conversationEpoch.current++;journalRef.current.reset(null);};
  },[selectedId,role,loadThread]);
 
  useEffect(()=>{
-  if(!selectedId||!uid)return;
+  if(!selectedId||testId(selectedId)||!uid)return;
   let active=true;
   const channel=supabase.channel('messages-watch-'+selectedId)
    .on('postgres_changes',{event:'*',schema:'public',table:'messages',
@@ -370,7 +376,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  },[selectedId,uid,loadThread,markRead,signPhotos]);
 
  useEffect(()=>{
-  if(!selectedId||!uid){setOtherTyping(false);return;}
+  if(!selectedId||testId(selectedId)||!uid){setOtherTyping(false);return;}
   let alive=true;
   const check=async()=>{
    if(!alive||AppState.currentState!=='active')return;
@@ -390,6 +396,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  },[selectedId,uid]);
 
  const send=async()=>{
+  if(testId(selectedId)){if(testJob&&draft.trim()&&!['cancelled','expired'].includes(testJob.stage)){inlinePreview?.reply(testJob.id,role,draft.trim());setDraft('');}return;}
   const body=draft.trim()||(photo?'📷 Photo':document?'📄 '+safeChatDocumentName(document.name):'');
   if(!selectedId||!uid||!body||sendFlight.current.busy())return;
   const targetConversationId=selectedId;
@@ -458,11 +465,13 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   if(thread.some(row=>messageMatchesRetry(row,pending)))finishDelivery(pending.client_token);
  },[busy,sendError,selectedId,thread,finishDelivery]);
 
- const selected=inbox.find(x=>x.id===selectedId)||null;
- const visible=useMemo(()=>inbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+i.lastMessage)
-   .toLowerCase().includes(query.trim().toLowerCase())),[inbox,query]);
+ const testInbox:Inbox[]=(inlinePreview?.jobs||[]).map((j,index)=>({id:j.id,otherName:'[TEST] '+(role==='customer'?j.business:j.customer),otherTrade:j.trade+' · '+j.title,avatar:null,lastMessage:j.messages[j.messages.length-1]?.text||'',updatedAt:new Date(Date.UTC(2026,11,5,9,index%60)).toISOString(),unread:testSeen[j.id]?0:j.messages.filter(m=>m.from!==role).length}));
+ const combinedInbox=[...testInbox,...inbox];
+ const selected=combinedInbox.find(x=>x.id===selectedId)||null;
+ const visible=combinedInbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+i.lastMessage).toLowerCase().includes(query.trim().toLowerCase()));
+ const shownThread:Message[]=testJob?testJob.messages.map((m,index)=>({id:index+1,conversation_id:testJob.id,sender_id:m.from===role?uid:'test-peer',body:m.text,read_at:m.from===role?new Date().toISOString():null,created_at:m.time.includes('T')?m.time:'2026-12-05T'+m.time+':00Z'})):thread;
  const quick=role==='customer'?quickCustomer:quickTrade;
- const totalUnread=inbox.reduce((sum,item)=>sum+item.unread,0);
+ const totalUnread=combinedInbox.reduce((sum,item)=>sum+item.unread,0);
  useEffect(()=>{onThreadChange?.(Boolean(selected));},[Boolean(selected),onThreadChange]);
  useEffect(()=>{onUnreadCountChange?.(totalUnread);},[totalUnread,onUnreadCountChange]);
  useEffect(()=>{
@@ -518,7 +527,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
        <Text style={s.sub}>{selected.otherTrade}</Text>
       </View>
     </View>
-    {onOpenJob?<ConversationJobCards conversationId={selected.id} role={role} onOpenJob={onOpenJob}/>:null}
+    {testJob?<Text style={{padding:10,color:theme.colors.teal,fontWeight:'800'}}>TEST · {testJob.title} · {testJob.stage.replace(/_/g,' ')}</Text>:onOpenJob?<ConversationJobCards conversationId={selected.id} role={role} onOpenJob={onOpenJob}/>:null}
     {sendError||chatError?<MotionPressable
      onPress={()=>{if(sendError)void send();else void loadThread(selected.id);}} style={s.errorBar}>
      <Text style={s.errorText}>{sendError?sendError+' Tap to retry.':chatError+' · Tap to refresh'}</Text>
@@ -535,8 +544,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       {canLoadOlder?<MotionPressable disabled={loadingOlder} style={s.more} onPress={()=>{void loadOlder()}}>
        <Text style={s.moreText}>{loadingOlder?'Loading…':'Load earlier messages'}</Text>
       </MotionPressable>:null}
-      {loadingThread?<ActivityIndicator color={theme.colors.teal}/>:
-       thread.length?thread.map(m=>{
+      {loadingThread&&!testJob?<ActivityIndicator color={theme.colors.teal}/>:
+       shownThread.length?shownThread.map(m=>{
         const mine=m.sender_id===uid;
         return <View key={m.id} style={[s.bubble,mine?s.mine:s.theirs]}>
          {m.attachment_path&&mediaUrls[m.attachment_path]?(
@@ -602,7 +611,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       style={s.attachButton}>
       <Paperclip size={20} color={theme.colors.teal}/>
      </MotionPressable>
-     <TextInput value={draft} multiline maxLength={4000} editable={!busy}
+     <TextInput value={draft} multiline maxLength={4000} editable={!busy&&(!testJob||!['cancelled','expired'].includes(testJob.stage))}
       onChangeText={publishDraft}
       style={s.input} placeholder="Write your message…" placeholderTextColor={theme.colors.muted}
       accessibilityLabel="Message text" textAlignVertical="top"/>
@@ -633,9 +642,9 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
      </MotionPressable>:null}
     </View>
     {error ? <Text style={s.errorText}>{error}</Text> : null}
-    {loadingInbox?<ActivityIndicator style={{marginTop:40}} color={theme.colors.teal}/>:
+    {loadingInbox&&!testInbox.length?<ActivityIndicator style={{marginTop:40}} color={theme.colors.teal}/>:
      <ScrollView contentContainerStyle={{paddingBottom:32,paddingHorizontal:17}}>
-      {visible.map(v=><MotionPressable key={v.id} onPress={()=>setSelectedId(v.id)}
+      {visible.map(v=><MotionPressable key={v.id} onPress={()=>{if(testId(v.id))setTestSeen(prev=>({...prev,[v.id]:true}));setSelectedId(v.id)}}
         style={s.inboxRow} accessibilityRole="button"
         accessibilityLabel={'Open conversation with '+v.otherName+(v.unread?', '+v.unread+' unread':'')}>
        <View style={s.avatar}><Text style={s.avatarText}>

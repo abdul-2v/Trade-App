@@ -26,7 +26,8 @@ import TradeTrustScreen from './TradeTrustScreen';
 import TradarrSupportScreen from './TradarrSupportScreen';
 import TradarrAdminGateway from './TradarrAdminGateway';
 import AdminSandboxSession,{AdminSandboxEntry} from './AdminSandboxScreen';
-import {sandboxStaffClaim,type SandboxView} from './lib/adminSandbox';
+import {sandboxStaffClaim,stageName,jobGroup,type SandboxView} from './lib/adminSandbox';
+import {useInlinePreview,inlineOffers,inlineRequests,inlineStatus,testId,type InlinePreview,type InlineJob} from './lib/inlineTestJobs';
 import TradarrJobAssuranceScreen from './TradarrJobAssuranceScreen';
 import TradarrProScreen from './TradarrProScreen';
 import {splitPromotedNearby} from './lib/featuredVisibility';
@@ -184,6 +185,7 @@ type RequestItem = {
   urgency: string;
   status: string;
   source?: 'urgent' | 'job' | 'demo';
+  testJob?:InlineJob;
 };
 
 type DispatchStage = 'form' | 'searching' | 'matched' | 'unavailable';
@@ -607,6 +609,7 @@ function TradarrApp() {
   const [mode, setMode] = useState<Mode>('customer');
   const [adminSandbox,setAdminSandbox]=useState<{owner:string;view:SandboxView}|null>(null);
   const adminUser=sandboxStaffClaim(session?.user)?session?.user.id:undefined;
+  const inlinePreview=useInlinePreview(adminUser);
   useEffect(()=>{
     if(adminSandbox&&adminSandbox.owner!==adminUser)setAdminSandbox(null);
   },[adminSandbox,adminUser]);
@@ -1158,9 +1161,9 @@ function TradarrApp() {
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
     </TradeShell>;
     if (tradeScreen === 'tradePulse') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}><ScrollView contentContainerStyle={styles.premiumPage}><MotionPressable style={styles.dispatchBackButton} onPress={()=>navigateTrade('tradeJobs')} accessibilityRole="button" accessibilityLabel="Back to Jobs"><ArrowLeft size={22} color={theme.colors.ink}/></MotionPressable><TradarrPulse mode="board" onProfile={()=>navigateTrade('tradeProfile')}/></ScrollView></TradeShell>;
-    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} onOpenSandbox={sandboxJobs}/>;
+    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} inlinePreview={inlinePreview}/>;
     if (tradeScreen === 'tradeMap') return <TradeMapScreen {...tradeProps} />;
-    if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps} onOpenSandbox={sandboxInbox}
+    if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps} inlinePreview={inlinePreview}
       initialConversationId={nativeConversationId} openActivity={nativeActivity}
       onNativeIntentConsumed={consumeNativeInbox}/>;
     if (tradeScreen === 'tradeProfile') return <TradeSettingsScreen {...tradeProps}
@@ -1410,7 +1413,7 @@ function TradarrApp() {
   if (customerScreen === 'requests') {
     return (
       <RequestsScreen
-        onOpenSandbox={sandboxJobs} requests={requests}
+        inlinePreview={inlinePreview} requests={requests}
         syncError={customerRequestsSyncError}
         userId={session?.user.id||''}
         navigate={screen => {if(screen==='myHome')setHomeBackScreen('requests');setCustomerScreen(screen);}}
@@ -1423,7 +1426,7 @@ function TradarrApp() {
   }
 
   if (customerScreen === 'messages') {
-    return <MessagesScreen navigate={setCustomerScreen} userId={session?.user.id||''} onOpenSandbox={sandboxInbox}
+    return <MessagesScreen navigate={setCustomerScreen} userId={session?.user.id||''} inlinePreview={inlinePreview}
       initialConversationId={nativeConversationId} openActivity={nativeActivity}
       onNativeIntentConsumed={consumeNativeInbox}/>;
   }
@@ -4996,9 +4999,10 @@ function RequestsScreen({
   navigate,
   openRequest,
   userId,
-  onOpenSandbox,
+  onOpenSandbox,inlinePreview,
 }: {
   requests: RequestItem[];
+  inlinePreview?:InlinePreview;
   syncError:boolean;
   navigate: (screen: CustomerScreen) => void;
   openRequest: (request: RequestItem) => void;
@@ -5078,11 +5082,12 @@ function RequestsScreen({
   }, []);
 
   const combined = [
+    ...inlineRequests(inlinePreview?.jobs||[]),
     ...liveRequests,
     ...requests.filter(local => !liveRequests.some(live => live.id === local.id)),
   ];
   const [view, setView] = useState<'active' | 'past'>('active');
-  const pastStatuses = ['Completed', 'Cancelled', 'Expired'];
+  const pastStatuses = ['Completed', 'Cancelled', 'Expired','Paid / aftercare'];
   const active = combined.filter(item => !pastStatuses.includes(item.status));
   const past = combined.filter(item => pastStatuses.includes(item.status));
   const shown = view === 'active' ? active : past;
@@ -5095,7 +5100,7 @@ function RequestsScreen({
           <View style={{flex:1}}><Text style={styles.premiumEyebrow}>Your home projects</Text><Text style={styles.customerActivityTitle}>Activity</Text></View>
           <MotionPressable onPress={()=>navigate('home')} style={styles.customerActivityNew} accessibilityLabel="Post a new job"><Plus size={18} color={theme.colors.white}/><Text style={{color:theme.colors.white,fontSize:12,fontWeight:'800'}}>New job</Text></MotionPressable>
         </View>
-        {onOpenSandbox?<AdminSandboxEntry view="jobs" onOpen={onOpenSandbox}/>:null}
+        {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
         <View style={styles.premiumJobOverview}>
           <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{loading||syncError||loadError?'–':active.length}</Text><Text style={styles.premiumJobMetricLabel}>Open requests</Text></View></View>
           <View style={styles.premiumJobDivider}/>
@@ -5132,7 +5137,7 @@ function RequestsScreen({
           </MotionPressable>
         </View>
 
-        {loading ? (
+        {loading && !inlinePreview?.jobs.length ? (
           <View style={styles.customerActivityEmptyCard}>
             <ActivityIndicator color={theme.colors.teal} />
             <Text style={styles.customerActivityEmptyBody}>Loading your requests…</Text>
@@ -5220,14 +5225,15 @@ function RequestDetailScreen({
   openTrade: (trade: Trade) => void;
   startRelay: (trade: TradeCategory, issue: string) => void;
 }) {
-  const isMarketJob = request.source === 'job';
+  const testJob=request.testJob;
+  const isMarketJob = request.source === 'job'||!!testJob&&testJob.mode!=='urgent';
   const isRoute = isMarketJob && /On My Way|Street Run/i.test(request.urgency);
   const isDemo = request.source === 'demo' || request.id.startsWith('demo-') || /^\d+$/.test(request.id);
   const [loading, setLoading] = useState(!isDemo);
   const [liveStatus, setLiveStatus] = useState(request.status);
-  const [details, setDetails] = useState<any>(null);
+  const [details, setDetails] = useState<any>(testJob?{status:inlineStatus(testJob.stage),trade:testJob.trade,issue:request.issue,timing:request.urgency,job_mode:testJob.mode==='route'||testJob.mode==='street_run'?testJob.mode:'normal',estimated_arrival_minutes:18,created_at:new Date().toISOString()}:null);
   const [matchedTrade, setMatchedTrade] = useState<Trade | null>(() => {
-    if (!isDemo || isRoute) return null;
+    if (testJob || !isDemo || isRoute) return null;
     return (
       trades
         .filter(item => item.role === request.trade && item.available)
@@ -5489,9 +5495,9 @@ function RequestDetailScreen({
   const displayUrgency = (isMarketJob ? details?.timing : details?.urgency) || request.urgency;
   const rawStatus = details?.status || (isDemo ? 'matched' : isMarketJob ? 'posted' : 'searching');
   const stage=liveStage(rawStatus);
-  const canCancel = isMarketJob
+  const canCancel = !testJob&&(isMarketJob
     ? ['posted', 'offered'].includes(rawStatus)
-    : !['completed', 'cancelled', 'expired'].includes(rawStatus);
+    : !['completed', 'cancelled', 'expired'].includes(rawStatus));
   const phases = [
     ['Request posted','Your request was submitted.'],
     ['Tradesperson accepted','Someone has accepted the work.'],
@@ -5594,7 +5600,7 @@ function RequestDetailScreen({
               invoice:()=>openStageTool('invoice'),handover:()=>openStageTool('handover'),
             }}/>}
 
-                        {isDemo && !isRoute ? (
+                        {isDemo && !isRoute && !testJob ? (
               <View style={styles.requestDemoNotice}>
                 <AppIcon icon={{ ios: 'flask.fill', android: 'science' }} size={17} color={C.blue} />
                 <Text style={styles.requestDemoNoticeText}>
@@ -5780,14 +5786,15 @@ function RequestDetailScreen({
   );
 }
 
-function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox}:{
+function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview}:{
+ inlinePreview?:InlinePreview;
  navigate:(screen:CustomerScreen)=>void;userId:string;
  initialConversationId?:string|null;openActivity?:boolean;
  onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
  return <CustomerShell current="messages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="customer" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox}
+   <TradarrInboxScreen role="customer" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
     initialConversationId={initialConversationId}
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
@@ -7167,8 +7174,9 @@ function TradeJobsScreen({
   navigate,
   jobsEntry,
   openJobTool,
-  onOpenSandbox,
+  onOpenSandbox,inlinePreview,
 }: {
+  inlinePreview?:InlinePreview;
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
@@ -7644,6 +7652,7 @@ function TradeJobsScreen({
   }, [jobs]);
 
   const respondToOffer = async (job: OfferJob, response: 'accepted' | 'declined') => {
+    if(testId(job.offerId)){response==='accepted'?inlinePreview?.advance(job.offerId,'booked'):inlinePreview?.decline(job.offerId);setDetailKey(null);return;}
     setBusyId(job.offerId);
 
     const { data: updatedOffer, error } = await supabase
@@ -7683,6 +7692,7 @@ function TradeJobsScreen({
   };
 
   const advanceJob = async (job: OfferJob) => {
+    if(testId(job.offerId)){const next=({booked:'en_route',en_route:'arrived',arrived:'completed'} as Record<string,string>)[job.request.testJob.stage];if(next)inlinePreview?.advance(job.offerId,next);return;}
     const current = job.request.status;
     const next =
       current === 'matched'
@@ -7717,6 +7727,7 @@ function TradeJobsScreen({
   };
 
   const openDirections = (job: OfferJob) => {
+    if(testId(job.offerId)){Alert.alert('Test location',job.request.testJob.area+' · no real customer address');return;}
     const location = job.request.exactLocation;
     if (!location) {
       Alert.alert('Exact location unavailable', 'The exact job location becomes available after the request is accepted.');
@@ -7730,6 +7741,7 @@ function TradeJobsScreen({
 
 
   const respondToMarketOffer = async (job: MarketOfferJob, response: 'accepted' | 'declined') => {
+    if(testId(job.offerId)){response==='accepted'?inlinePreview?.advance(job.offerId,'booked'):inlinePreview?.decline(job.offerId);setDetailKey(null);return;}
     setBusyId(job.offerId);
 
     const {
@@ -7777,6 +7789,7 @@ function TradeJobsScreen({
   };
 
   const advanceMarketJob = async (job: MarketOfferJob) => {
+    if(testId(job.offerId)){const next=({booked:'en_route',en_route:'arrived',arrived:'in_progress',in_progress:'completed'} as Record<string,string>)[job.request.testJob.stage];if(next)inlinePreview?.advance(job.offerId,next);return;}
     const current = job.request.status;
     if(current==='accepted'){
       if(['route','street_run'].includes(job.request.job_mode)&&!job.request.appointment_id){
@@ -7825,6 +7838,7 @@ function TradeJobsScreen({
   };
 
   const setMarketJourneyEta=async(job:MarketOfferJob,minutes:number)=>{
+    if(testId(job.offerId)){Alert.alert('Test ETA',minutes+' minutes · no location or notification sent.');setMarketEtaPickerJobId(null);return;}
     if(busyId||!currentUserId)return;
     setBusyId(job.offerId);
     try{
@@ -7837,6 +7851,7 @@ function TradeJobsScreen({
   };
 
   const openMarketDirections = (job: MarketOfferJob) => {
+    if(testId(job.offerId)){Alert.alert('Test location',job.request.testJob.area+' · no real customer address');return;}
     const location = job.request.exactLocation;
     if (!location) {
       Alert.alert('Location protected', 'The exact customer location becomes available after you accept the job.');
@@ -7848,10 +7863,12 @@ function TradeJobsScreen({
     );
   };
 
-  const active = jobs.filter(job => job.offerStatus === 'accepted');
-  const offered = jobs.filter(job => job.offerStatus === 'offered');
-  const marketActive = marketJobs.filter(job => job.offerStatus === 'accepted');
-  const marketOffered = marketJobs.filter(
+  const visibleUrgent=[...inlineOffers(inlinePreview?.jobs||[],true),...jobs];
+  const visibleMarket=[...inlineOffers(inlinePreview?.jobs||[],false),...marketJobs];
+  const active = visibleUrgent.filter(job => job.offerStatus === 'accepted');
+  const offered = visibleUrgent.filter(job => job.offerStatus === 'offered');
+  const marketActive = visibleMarket.filter(job => job.offerStatus === 'accepted');
+  const marketOffered = visibleMarket.filter(
     job => job.offerStatus === 'offered' && ['posted', 'offered'].includes(job.request.status)
   );
   const filteredMarketOffers = marketOffered.filter(job =>
@@ -7884,11 +7901,13 @@ function TradeJobsScreen({
     restoreDetail.current=undefined;setJobPage(index);setDetailKey(key);
   },[visibleJobs]);
   const stageLinks=(job:OfferJob|MarketOfferJob,kind:'job'|'urgent',offering=false)=>{
-    const stage=offering?'offer':liveStage(job.request.status);if(!stage||!job.request.id)return null;
+    const test=job.request.testJob as InlineJob|undefined;
+    const stage=test?test.stage as import('./lib/jobStageTools').JobStage:offering?'offer':liveStage(job.request.status);if(!stage||!job.request.id)return null;
     const ref={id:String(job.request.id),kind,title:String(job.request.issue||job.request.trade||'Job'),
       appointmentStart:job.request.appointment_id&&typeof job.request.requested_start==='string'?job.request.requested_start:undefined};
 
     const route=(tool:StageTool)=>()=>{
+      if(test){Alert.alert('TEST · '+tool,test.summary+(test.amountPence==null?'':'\nTotal: £'+(test.amountPence/100).toFixed(2)));return;}
       setDetailKey(null);
       openJobTool(tool,ref,{view:jobsView,filter:offerFilter,detailKey:(kind==='job'?'market:':'urgent:')+job.offerId});
     };
@@ -7915,13 +7934,13 @@ function TradeJobsScreen({
             <RotateCw size={23} color={theme.colors.tealMid} strokeWidth={2} />
           </MotionPressable>
         </View>
-        {onOpenSandbox?<AdminSandboxEntry view="jobs" onOpen={onOpenSandbox}/>:null}
+        {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
         <View style={[styles.premiumJobOverview,styles.restoredJobOverview]}>
           <View pointerEvents="none" style={styles.tradeJobsMetricAccent}/>
           <View style={styles.premiumJobMetric}>
             {showMetricIcons?<View style={styles.tradeJobsMetricIcon}><BriefcaseBusiness size={22} color={theme.colors.white}/></View>:null}
             <View style={{flex:1,minWidth:0}}>
-              <Text style={styles.premiumJobMetricNumber}>{loading||loadingMarket||offersLoadError?'–':active.length + marketActive.length}</Text>
+              <Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||loadingMarket||offersLoadError)?'–':active.length + marketActive.length}</Text>
               <Text style={styles.premiumJobMetricLabel}>Active jobs</Text>
             </View>
           </View>
@@ -7929,7 +7948,7 @@ function TradeJobsScreen({
           <View style={styles.premiumJobMetric}>
             {showMetricIcons?<View style={styles.tradeJobsMetricIcon}><Inbox size={22} color={theme.colors.white}/></View>:null}
             <View style={{flex:1,minWidth:0}}>
-              <Text style={styles.premiumJobMetricNumber}>{loading||loadingMarket||offersLoadError?'–':offered.length + marketOffered.length}</Text>
+              <Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||loadingMarket||offersLoadError)?'–':offered.length + marketOffered.length}</Text>
               <Text style={styles.premiumJobMetricLabel}>New offers</Text>
             </View>
           </View>
@@ -7970,7 +7989,7 @@ function TradeJobsScreen({
                   accessibilityState={{ selected: offerFilter === value }}
                   style={[styles.tradeOfferFilter,{minHeight:44},roomyJobsText&&{flex:0,paddingHorizontal:12,paddingVertical:9}, offerFilter === value && styles.tradeOfferFilterActive]}>
                   <Text style={[styles.tradeOfferFilterText, offerFilter === value && styles.tradeOfferFilterTextActive]}>
-                    {title} · {value==='all'?(loading||loadingMarket||offersLoadError?'–':count):value==='urgent'?(loading||urgentLoadError?'–':count):(loadingMarket||marketLoadError?'–':count)}
+                    {title} · {inlinePreview?.enabled?count:value==='all'?(loading||loadingMarket||offersLoadError?'–':count):value==='urgent'?(loading||urgentLoadError?'–':count):(loadingMarket||marketLoadError?'–':count)}
                   </Text>
                 </MotionPressable>
               ))}
@@ -8034,7 +8053,7 @@ function TradeJobsScreen({
         {pageJob?<View style={[styles.dashboardJobPreview,styles.restoredJobPreview]}>
           <MotionPressable style={styles.dashboardJobSummary} onPress={()=>setDetailKey(pageJob.key)} accessibilityRole="button" accessibilityLabel={'View '+pageJob.job.request.trade+' job details'}>
             <View style={styles.compactUtilityIcon}>{pageJob.source==='urgent'?<Zap size={20} color={theme.colors.coralDark}/>:<CalendarDays size={20} color={theme.colors.teal}/>}</View>
-            <View style={{flex:1,minWidth:0}}><Text style={styles.compactUtilityTitle}>{pageJob.job.request.trade} · {jobsView==='active'?'Active':pageJob.source==='urgent'?'Urgent':'Flexible'}</Text><Text numberOfLines={2} style={styles.compactUtilitySub}>{pageJob.job.request.issue}</Text></View><ChevronRight size={19} color={theme.colors.teal}/>
+            <View style={{flex:1,minWidth:0}}><Text style={styles.compactUtilityTitle}>{pageJob.job.request.trade} · {pageJob.job.request.testJob?stageName(pageJob.job.request.testJob.stage):jobsView==='active'?'Active':pageJob.source==='urgent'?'Urgent':'Flexible'}</Text><Text numberOfLines={2} style={styles.compactUtilitySub}>{pageJob.job.request.issue}</Text></View><ChevronRight size={19} color={theme.colors.teal}/>
           </MotionPressable>
           <MotionPressable accessibilityRole="button" onPress={()=>setDetailKey(pageJob.key)} style={styles.dashboardJobAction}><Text style={{color:theme.colors.white,fontWeight:'800',fontSize:13}}>{jobsView==='active'?'Manage job':'Review job offer'}</Text><ArrowRight size={17} color={theme.colors.white}/></MotionPressable>
         </View>:loading||loadingMarket?<View style={styles.dashboardJobEmpty}><ActivityIndicator color={theme.colors.teal}/><Text style={styles.compactUtilitySub}>Checking jobs…</Text></View>:offersLoadError?<View style={styles.dashboardJobEmpty}><Text style={styles.compactUtilitySub}>Some jobs couldn't be loaded. Retry above.</Text></View>:jobsView==='active'?<View style={styles.dashboardJobEmpty}><BriefcaseBusiness size={30} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>No active jobs yet</Text><Text style={styles.compactUtilitySub}>Accepted jobs and bookings appear here.</Text></View>:<TradeJobsEmptyMotion online={isReceivingOffers}/>}
@@ -8064,7 +8083,7 @@ function TradeJobsScreen({
                     <Text style={styles.dispatchTradeUrgency}>{job.request.urgency} request</Text>
                     <Text style={styles.dispatchTradeJobTitle}>{job.request.trade}</Text>
                   </View>
-                  <Badge text={dispatchStatusLabel(job.request.status)} green />
+                  <Badge text={job.request.testJob?'TEST · '+stageName(job.request.testJob.stage):dispatchStatusLabel(job.request.status)} green />
                 </View>
 
                 <Text style={styles.dispatchTradeIssue}>{job.request.issue}</Text>
@@ -8081,7 +8100,7 @@ function TradeJobsScreen({
                     <Text style={styles.dispatchTradeDirectionsText}>Directions</Text>
                   </MotionPressable>
 
-                  {job.request.status !== 'completed' ? (
+                  {!['completed','cancelled','expired'].includes(job.request.status) ? (
                     <MotionPressable
                       style={[styles.dispatchTradeAdvance, busyId === job.offerId && { opacity: 0.6 }]}
                       onPress={() => advanceJob(job)}
@@ -8114,7 +8133,7 @@ function TradeJobsScreen({
                     </Text>
                     <Text style={styles.dispatchTradeJobTitle}>{job.request.trade}</Text>
                   </View>
-                  <Badge text={marketJobStatusLabel(job.request.status)} green />
+                  <Badge text={job.request.testJob?'TEST · '+stageName(job.request.testJob.stage):marketJobStatusLabel(job.request.status)} green />
                 </View>
 
                 <Text style={styles.dispatchTradeIssue}>{job.request.issue}</Text>
@@ -8124,7 +8143,7 @@ function TradeJobsScreen({
                  <Text style={[styles.marketTradeTiming,{color:theme.colors.teal,fontWeight:'800'}]}>
                   Customer ETA · approximately {job.request.estimated_arrival_minutes} min · {etaAgeLabel(job.request.eta_updated_at)}
                  </Text>:null}
-                {['accepted','en_route'].includes(job.request.status) ? (
+                {!testId(job.offerId)&&['accepted','en_route'].includes(job.request.status) ? (
                   <BookingReschedulePanel jobId={job.request.id}
                     currentStart={job.request.appointment_id?job.request.requested_start:null}
                     currentEnd={job.request.appointment_id?job.request.requested_end:null}
@@ -8144,7 +8163,7 @@ function TradeJobsScreen({
                     <Text style={styles.dispatchTradeDirectionsText}>Directions</Text>
                   </MotionPressable>
 
-                  {job.request.status !== 'completed' ? (
+                  {!['completed','cancelled','expired'].includes(job.request.status) ? (
                     <MotionPressable
                       style={[styles.dispatchTradeAdvance, busyId === job.offerId && { opacity: 0.6 }]}
                       onPress={() => advanceMarketJob(job)}
@@ -8346,14 +8365,15 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
   );
 }
 
-function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox}:{
+function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview}:{
+ inlinePreview?:InlinePreview;
  screen:TradeScreen;navigate:(screen:TradeScreen)=>void;switchToCustomer:()=>void;
  initialConversationId?:string|null;openActivity?:boolean;
  onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
  return <TradeShell current="tradeMessages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="tradesperson" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox}
+   <TradarrInboxScreen role="tradesperson" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
      initialConversationId={initialConversationId}
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}

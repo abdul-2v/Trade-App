@@ -5,6 +5,7 @@ import {MotionPressable,NavPill} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {AdminSandboxEntry} from './AdminSandboxScreen';
+import type {InlinePreview} from './lib/inlineTestJobs';
 import UnifiedMessagesScreen from './UnifiedMessagesScreen';
 import TradarrNotificationsScreen from './TradarrNotificationsScreen';
 import type {TradarrAlert} from './TradarrNotificationsScreen';
@@ -18,10 +19,11 @@ type Props={
  resetRequest?:number;
  onNativeIntentConsumed?:()=>void;
  onOpenSandbox?:()=>void;
+ inlinePreview?:InlinePreview;
 };
 
 export default function TradarrInboxScreen({role,onOpenOther,
- initialConversationId=null,openActivity=false,onNativeIntentConsumed,resetRequest=0,onOpenSandbox}:Props){
+ initialConversationId=null,openActivity=false,onNativeIntentConsumed,resetRequest=0,onOpenSandbox,inlinePreview}:Props){
  const [tab,setTab]=useState<Tab>('messages');
  const switchMotion=useRef(new Animated.Value(1)).current;
  useEffect(()=>{
@@ -138,7 +140,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
   {!threadOpen?<View style={s.top}>
     <Text style={s.title}>Inbox</Text>
     <Text style={s.subtitle}>Conversations and updates in one place.</Text>
-    {tab==='messages'&&onOpenSandbox?<AdminSandboxEntry view="inbox" onOpen={onOpenSandbox}/>:null}
+    {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
     <View style={s.segment}>
       {([
        {key:'messages',label:'Messages',Icon:MessageCircle,count:unreadMessages},
@@ -170,7 +172,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
      transform:[{translateY:switchMotion.interpolate({inputRange:[0,1],outputRange:[9,0]})}]
    }}>
    {tab==='messages'?
-      <UnifiedMessagesScreen role={role} embedded resetRequest={resetRequest}
+      <UnifiedMessagesScreen role={role} embedded resetRequest={resetRequest} inlinePreview={inlinePreview}
        onThreadChange={handleThreadChange}
        onUnreadCountChange={setUnreadMessages}
        targetConversationId={targetConversationId}
