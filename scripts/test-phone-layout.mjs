@@ -72,3 +72,15 @@ assert.ok(merchants.includes('numberOfLines={stackSupplierActions?undefined:2}')
 const appointment=contents('BookingReschedulePanel.tsx');
 assert.ok(appointment.includes('stackActions&&s.stackedButtons'));
 console.log('PASS document editors/preview, map details and appointment action fallbacks');
+
+// Both messaging roles share a fixed-width conversation. A tab reveal must never
+// translate the entire composer off the right or left edge when keyboard layout changes.
+const motion=contents('Motion.tsx');
+assert.match(motion,/const fixedFrame=heavyMap\|\|route==='messages'\|\|route==='tradeMessages'/);
+assert.match(motion,/if\(fixedFrame\)return <View style=\{\{flex:1,minWidth:0,minHeight:0,alignSelf:'stretch'\}\}>/);
+assert.match(chat,/root:\{flex:1,minWidth:0,minHeight:0,width:'100%',alignSelf:'stretch'/);
+assert.match(chat,/composer:\{width:'100%',minWidth:0,flexDirection:'row'/);
+assert.match(chat,/input:\{flex:1,minWidth:0/);
+assert.match(chat,/send:\{flexShrink:0,width:44,height:44/);
+assert.match(chat,/quickScroller:\{width:'100%',minWidth:0/);
+console.log('PASS fixed messaging route and viewport-bound composer for both roles');
