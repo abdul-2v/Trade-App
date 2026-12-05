@@ -25,9 +25,11 @@ assert(!jobs.includes('visibleJobs[currentPage]')&&!jobs.includes('Previous job'
 for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
 assert(jobs.includes('visible={showJobGuide}')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob)}'));
 assert(jobs.includes('<JobDetailOverview')&&jobs.includes('<TestJobToolPanel')&&jobs.includes('jobBucket(row.job)'));
-assert(jobs.includes('accessibilityLabel="Search jobs"')&&jobs.includes("['history','History']"));
+assert(jobs.includes('accessibilityLabel="Search jobs"')&&jobs.includes("['history','History',history.length]"));
+assert(jobs.includes("['offers','Offers',offered.length+marketOffered.length]")&&jobs.includes("['active','Active',active.length+marketActive.length]"),'Count tabs show all three real job buckets');
+assert(!jobs.includes('styles.premiumJobOverview'),'Avoid duplicate dashboard metric banner above job list');
 const workspace=fs.readFileSync('JobWorkspace.tsx','utf8');
-for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation'])assert(workspace.includes(section));
+for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation',"WHAT'S NEXT",'RECENT CONVERSATION','Job reference'])assert(workspace.includes(section));
 assert(a.includes('tradeJobsEmptyArt:{width:146,height:95'),'Preserve the original animation size');
 // The Tools hub is now a standalone component. The behavioral fixture exercises it
 // and the unchanged customer Discover screen across five viewports via real JSX.
