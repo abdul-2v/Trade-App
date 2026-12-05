@@ -128,32 +128,25 @@ const asyncPress=async(label)=>{const target=button(label);assert.ok(target,'Mis
 const render=async(role,view,goBack=()=>{})=>{await act(async()=>{tree=create(React.createElement(Session,{userId:'owner',role,view,goBack}));});};
 const unmount=()=>act(()=>tree.unmount());
 async function entryPointTests(){
- // Extract the actual JSX entry from the production Jobs dashboard,
- // exercising the same Pressable with and without the trusted callback.
  const app=fs.readFileSync('App.tsx','utf8');
- const trade=app.slice(app.indexOf('function TradeJobsScreen('),app.indexOf('function TradeMapScreen('));
- const point=trade.match(/\{onOpenSandbox\?<AdminSandboxEntry view="jobs" onOpen=\{onOpenSandbox\}\/>:null\}/);
- assert.ok(point,'Actual trader Jobs must have the guarded sandbox entry.');
- const inline=ts.transpileModule('function Entry({onOpenSandbox}){return <>{'+point[0].slice(1,-1)+'}</>;}',{
-  compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React},}).outputText;
- const ActualJobsEntry=new Function('React','AdminSandboxEntry',inline+'\nreturn Entry;')(React,AdminSandboxEntry);
- let origin='';
- act(()=>{tree=create(React.createElement(ActualJobsEntry));});assert.ok(!button('Open Admin Sandbox Jobs'));unmount();
- act(()=>{tree=create(React.createElement(ActualJobsEntry,{onOpenSandbox:()=>{origin='jobs'}}));});press('Open Admin Sandbox Jobs');unmount();assert.equal(origin,'jobs');
- assert.match(app, /<TradeJobsScreen\s+\{\.\.\.tradeProps\}\s+onOpenSandbox=\{sandboxJobs\}/);
- assert.match(app, /<RequestsScreen\s+onOpenSandbox=\{sandboxJobs\}/);
- assert.match(app, /<MessagesScreen[^\n]+onOpenSandbox=\{sandboxInbox\}/);
- assert.match(app, /<TradeMessagesScreen[^\n]+onOpenSandbox=\{sandboxInbox\}/);
- assert.match(app, /if \(adminSandbox&&adminUser===adminSandbox.owner&&mode!=='crew'\)/);
- // Render the actual shared Inbox surface; its ordinary remote data calls are
- // stubbed as signed out, and this separate CTA does not open a live chat.
- inboxHarness=true;
- const {default:Inbox}=load('TradarrInboxScreen');
- await act(async()=>{tree=create(React.createElement(Inbox,{role:'customer',onOpenOther(){throw mockError;}}));});
- assert.ok(!button('Open Admin Sandbox Inbox'));unmount();
- await act(async()=>{tree=create(React.createElement(Inbox,{role:'customer',onOpenOther(){throw mockError;},onOpenSandbox:()=>{origin='inbox'}}));});
- // Inbox uses the same real Pressable supplied by AdminSandboxEntry.
- press('Open Admin Sandbox Inbox');assert.equal(origin,'inbox');unmount();
+ const inbox=fs.readFileSync('UnifiedMessagesScreen.tsx','utf8');
+ const entry=fs.readFileSync('TradarrInboxScreen.tsx','utf8');
+ const {initialInlineJobs,inlineOffers,inlineRequests,testId}=load('lib/inlineTestJobs');
+ const examples=initialInlineJobs();
+ assert.equal(examples.length,78);
+ assert.equal(new Set(examples.map(j=>j.id)).size,78);
+ assert.ok(examples.every(j=>testId(j.id)&&j.messages.length>=2));
+ assert.equal(inlineOffers(examples,true).length+inlineOffers(examples,false).length,78);
+ assert.equal(inlineRequests(examples).length,78);
+ assert.match(app, /<TradeJobsScreen[^\n]+inlinePreview=\{inlinePreview\}/);
+ assert.match(app, /<RequestsScreen\s+inlinePreview=\{inlinePreview\}/);
+ assert.match(app, /<TradeMessagesScreen[^\n]+inlinePreview=\{inlinePreview\}/);
+ assert.ok(app.includes('const visibleUrgent=[...inlineOffers(testRows,true),...jobs]'));
+ assert.ok(app.includes('const visibleMarket=[...inlineOffers(testRows,false),...marketJobs]'));
+ assert.ok(app.includes('if(testId(job.offerId))')&&app.includes('!testId(job.offerId)&&'));
+ assert.ok(inbox.includes('const combinedInbox=[...testInbox,...inbox]')&&inbox.includes('if(testId(selectedId))'));
+ assert.ok(entry.includes('inlinePreview={inlinePreview}'));
+ assert.ok(app.includes('sandboxStaffClaim(session?.user)'));
 }
 const {createSandboxReplication}=load('lib/adminSandboxReplication');
 async function replicationBoundaries(){

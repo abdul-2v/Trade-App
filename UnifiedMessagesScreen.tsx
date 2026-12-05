@@ -469,7 +469,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const combinedInbox=[...testInbox,...inbox];
  const selected=combinedInbox.find(x=>x.id===selectedId)||null;
  const visible=combinedInbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+i.lastMessage).toLowerCase().includes(query.trim().toLowerCase()));
- const shownThread:Message[]=testJob?testJob.messages.map((m,index)=>({id:index+1,conversation_id:testJob.id,sender_id:m.from===role?uid:'test-peer',body:m.text,read_at:m.from===role?new Date().toISOString():null,created_at:m.time.includes('T')?m.time:'2026-12-05T'+m.time+':00Z'})):thread;
+ const shownThread:Message[]=testJob?testJob.messages.map((m,index)=>({id:index+1,conversation_id:testJob.id,sender_id:m.from===role?(uid||'test-self'):'test-peer',body:m.text,read_at:m.from===role?new Date().toISOString():null,created_at:m.time.includes('T')?m.time:'2026-12-05T'+m.time+':00Z'})):thread;
  const quick=role==='customer'?quickCustomer:quickTrade;
  const totalUnread=combinedInbox.reduce((sum,item)=>sum+item.unread,0);
  useEffect(()=>{onThreadChange?.(Boolean(selected));},[Boolean(selected),onThreadChange]);
@@ -546,7 +546,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       </MotionPressable>:null}
       {loadingThread&&!testJob?<ActivityIndicator color={theme.colors.teal}/>:
        shownThread.length?shownThread.map(m=>{
-        const mine=m.sender_id===uid;
+        const mine=m.sender_id===(testJob?(uid||'test-self'):uid);
         return <View key={m.id} style={[s.bubble,mine?s.mine:s.theirs]}>
          {m.attachment_path&&mediaUrls[m.attachment_path]?(
            m.attachment_mime?.startsWith('image/')?

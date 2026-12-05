@@ -13,7 +13,7 @@ export function useInlinePreview(owner?:string):InlinePreview|undefined{
  const [state,setState]=useState<{owner?:string;enabled:boolean;jobs:InlineJob[]}>({enabled:true,jobs:[]});
  useEffect(()=>{setState({owner,enabled:true,jobs:owner?initialInlineJobs():[]})},[owner]);
  const toggle=useCallback(()=>setState(s=>s.owner===owner?{...s,enabled:!s.enabled}:s),[owner]);
- const advance=useCallback((id:string,stage:string)=>setState(s=>s.owner===owner&&s.enabled?{...s,jobs:s.jobs.map(j=>j.id===id?{...j,stage,messages:[...j.messages,{from:'system',text:'Test status: '+stageName(stage),time:new Date().toISOString()}]}:j)}:s),[owner]);
+ const advance=useCallback((id:string,stage:string)=>setState(s=>s.owner===owner&&s.enabled?{...s,jobs:s.jobs.map(j=>j.id===id?{...j,stage,messages:[...j.messages,{from:'system' as const,text:'Test status: '+stageName(stage),time:new Date().toISOString()}]}:j)}:s),[owner]);
  const reply=useCallback((id:string,role:SandboxRole,body:string)=>setState(s=>s.owner===owner&&s.enabled?{...s,jobs:s.jobs.map(j=>j.id===id&&!['cancelled','expired'].includes(j.stage)?{...j,messages:[...j.messages,{from:role,text:body,time:new Date().toISOString()}]}:j)}:s),[owner]);
  const decline=useCallback((id:string)=>advance(id,'cancelled'),[advance]);
  return useMemo(()=>owner&&state.owner===owner?{enabled:state.enabled,jobs:state.enabled?state.jobs:[],toggle,advance,reply,decline}:undefined,[owner,state,toggle,advance,reply,decline]);

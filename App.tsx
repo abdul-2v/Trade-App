@@ -19,14 +19,14 @@ import TradeProfitScreen from './TradeProfitScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
 import JobStageActions from './JobStageActions';
-import {liveStage,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
+import {liveStage,stageActions,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
 import CustomerQuotesScreen from './CustomerQuotesScreen';
 import CustomerInvoicesScreen from './CustomerInvoicesScreen';
 import TradeTrustScreen from './TradeTrustScreen';
 import TradarrSupportScreen from './TradarrSupportScreen';
 import TradarrAdminGateway from './TradarrAdminGateway';
-import AdminSandboxSession,{AdminSandboxEntry} from './AdminSandboxScreen';
-import {sandboxStaffClaim,stageName,jobGroup,type SandboxView} from './lib/adminSandbox';
+import AdminSandboxSession from './AdminSandboxScreen';
+import {sandboxStaffClaim,stageName,type SandboxView} from './lib/adminSandbox';
 import {useInlinePreview,inlineOffers,inlineRequests,inlineStatus,testId,type InlinePreview,type InlineJob} from './lib/inlineTestJobs';
 import TradarrJobAssuranceScreen from './TradarrJobAssuranceScreen';
 import TradarrProScreen from './TradarrProScreen';
@@ -617,7 +617,6 @@ function TradarrApp() {
     if(adminUser&&mode!=='crew')setAdminSandbox({owner:adminUser,view});
   };
   const sandboxJobs=adminUser?()=>openAdminSandbox('jobs'):undefined;
-  const sandboxInbox=adminUser?()=>openAdminSandbox('inbox'):undefined;
   const [customerScreen, setCustomerScreen] = useState<CustomerScreen>('home');
   const planningLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const workingHoursLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
@@ -5102,9 +5101,9 @@ function RequestsScreen({
         </View>
         {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
         <View style={styles.premiumJobOverview}>
-          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{loading||syncError||loadError?'–':active.length}</Text><Text style={styles.premiumJobMetricLabel}>Open requests</Text></View></View>
+          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError||loadError)?'–':active.length}</Text><Text style={styles.premiumJobMetricLabel}>Open requests</Text></View></View>
           <View style={styles.premiumJobDivider}/>
-          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{loading||syncError||loadError?'–':past.length}</Text><Text style={styles.premiumJobMetricLabel}>Past requests</Text></View></View>
+          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError||loadError)?'–':past.length}</Text><Text style={styles.premiumJobMetricLabel}>Past requests</Text></View></View>
         </View>
         <MotionPressable style={{flexDirection:'row',alignItems:'center',gap:12,
           backgroundColor:'#EAF4ED',borderWidth:1,borderColor:'#B8DAC8',borderRadius:16,
@@ -5494,7 +5493,7 @@ function RequestDetailScreen({
   const displayIssue = details?.issue || request.issue;
   const displayUrgency = (isMarketJob ? details?.timing : details?.urgency) || request.urgency;
   const rawStatus = details?.status || (isDemo ? 'matched' : isMarketJob ? 'posted' : 'searching');
-  const stage=liveStage(rawStatus);
+  const stage=testJob?testJob.stage as import('./lib/jobStageTools').JobStage:liveStage(rawStatus);
   const canCancel = !testJob&&(isMarketJob
     ? ['posted', 'offered'].includes(rawStatus)
     : !['completed', 'cancelled', 'expired'].includes(rawStatus));
@@ -5595,7 +5594,7 @@ function RequestDetailScreen({
               {lastUpdated?<Text style={styles.customerTrackerTime}>Last update: {new Date(lastUpdated).toLocaleString('en-GB')}</Text>:null}
               <Text style={styles.customerTrackerDisclaimer}>Updates reflect recorded job statuses, not live GPS or a guaranteed arrival time.</Text>
             </View>
-            {!isDemo&&details&&stage&&<JobStageActions role="customer" stage={stage} actions={{
+            {(!isDemo||testJob)&&details&&stage&&<JobStageActions role="customer" stage={stage} actions={testJob?Object.fromEntries(stageActions('customer',stage).map(action=>[action.key,()=>Alert.alert('TEST · '+action.label,testJob.summary+(testJob.amountPence==null?'':'\nTotal: £'+(testJob.amountPence/100).toFixed(2)))])):{
               firstFix:()=>openStageTool('firstFix'),quotes:()=>openStageTool('quotes'),
               invoice:()=>openStageTool('invoice'),handover:()=>openStageTool('handover'),
             }}/>}
@@ -5764,7 +5763,7 @@ function RequestDetailScreen({
                     <MotionPressable
                       key={nextTrade}
                       style={styles.relayOption}
-                      onPress={() => startRelay(nextTrade, 'Follow-on work after ' + request.trade + ': ' + request.issue)}
+                      onPress={() => testJob?Alert.alert('Test job','No real follow-on request will be created.'):startRelay(nextTrade, 'Follow-on work after ' + request.trade + ': ' + request.issue)}
                     >
                       <Text style={styles.relayOptionText}>{nextTrade}</Text>
                       <AppIcon icon={{ ios: 'arrow.right', android: 'arrow_forward' }} size={13} color={C.orange} />
@@ -7220,6 +7219,9 @@ function TradeJobsScreen({
   const [jobsView, setJobsView] = useState<'offers' | 'active'>(jobsEntry.view);
   const [offerFilter, setOfferFilter] = useState<TradeJobsEntry['filter']>(jobsEntry.filter);
   const [flexibleMode, setFlexibleMode] = useState<'all' | 'normal' | 'route' | 'street_run'>('all');
+  const [testPack,setTestPack]=useState('all');
+  const [testPackMenu,setTestPackMenu]=useState(false);
+  const testRows=(inlinePreview?.jobs||[]).filter(j=>testPack==='all'||j.pack===testPack);
   const [showJobGuide, setShowJobGuide] = useState(false);
   const [jobPage,setJobPage]=useState(0);
   const [detailKey,setDetailKey]=useState<string|null>(null);
@@ -7692,7 +7694,7 @@ function TradeJobsScreen({
   };
 
   const advanceJob = async (job: OfferJob) => {
-    if(testId(job.offerId)){const next=({booked:'en_route',en_route:'arrived',arrived:'completed'} as Record<string,string>)[job.request.testJob.stage];if(next)inlinePreview?.advance(job.offerId,next);return;}
+    if(testId(job.offerId)){const next=({booked:'en_route',en_route:'arrived',arrived:'completed',in_progress:'completed'} as Record<string,string>)[job.request.testJob.stage];if(next)inlinePreview?.advance(job.offerId,next);return;}
     const current = job.request.status;
     const next =
       current === 'matched'
@@ -7863,8 +7865,8 @@ function TradeJobsScreen({
     );
   };
 
-  const visibleUrgent=[...inlineOffers(inlinePreview?.jobs||[],true),...jobs];
-  const visibleMarket=[...inlineOffers(inlinePreview?.jobs||[],false),...marketJobs];
+  const visibleUrgent=[...inlineOffers(testRows,true),...jobs];
+  const visibleMarket=[...inlineOffers(testRows,false),...marketJobs];
   const active = visibleUrgent.filter(job => job.offerStatus === 'accepted');
   const offered = visibleUrgent.filter(job => job.offerStatus === 'offered');
   const marketActive = visibleMarket.filter(job => job.offerStatus === 'accepted');
@@ -7892,7 +7894,7 @@ function TradeJobsScreen({
   const pageCount=Math.max(1,visibleJobs.length);
   const currentPage=Math.min(jobPage,pageCount-1);
   const pageJob=visibleJobs[currentPage];
-  useEffect(()=>{setJobPage(0);setDetailKey(null)},[jobsView,offerFilter,flexibleMode]);
+  useEffect(()=>{setJobPage(0);setDetailKey(null)},[jobsView,offerFilter,flexibleMode,testPack]);
   useEffect(()=>{if(detailKey&&!selectedJob)setDetailKey(null)},[detailKey,selectedJob]);
   useEffect(()=>{
     const key=restoreDetail.current;if(!key)return;
@@ -7911,7 +7913,7 @@ function TradeJobsScreen({
       setDetailKey(null);
       openJobTool(tool,ref,{view:jobsView,filter:offerFilter,detailKey:(kind==='job'?'market:':'urgent:')+job.offerId});
     };
-    return <JobStageActions role="tradesperson" stage={stage} actions={{
+    return <JobStageActions role="tradesperson" stage={stage} actions={test?Object.fromEntries(stageActions('tradesperson',stage).map(action=>[action.key,route(action.key)])):{
       quotes:route('quotes'),diary:route('diary'),materials:route('materials'),
       handover:route('handover'),rams:route('rams'),invoice:route('invoice'),
       ...(kind==='job'&&!offering&&stage==='en_route'?{route:()=>setMarketEtaPickerJobId(job.request.id)}:{}),
@@ -7934,7 +7936,7 @@ function TradeJobsScreen({
             <RotateCw size={23} color={theme.colors.tealMid} strokeWidth={2} />
           </MotionPressable>
         </View>
-        {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
+        {inlinePreview?<View style={{flexDirection:'row',gap:7,marginBottom:8}}><MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" style={{flex:1,padding:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · hide':'OFF · show'}</Text></MotionPressable>{inlinePreview.enabled?<MotionPressable onPress={()=>setTestPackMenu(true)} accessibilityRole="button" style={{flex:1,padding:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>{testPack==='all'?'All test types':testPack.replace(/-/g,' ')} · choose</Text></MotionPressable>:null}</View>:null}
         <View style={[styles.premiumJobOverview,styles.restoredJobOverview]}>
           <View pointerEvents="none" style={styles.tradeJobsMetricAccent}/>
           <View style={styles.premiumJobMetric}>
@@ -8111,7 +8113,7 @@ function TradeJobsScreen({
                           ? 'Start journey'
                           : job.request.status === 'en_route'
                             ? "I've arrived"
-                            : job.request.status === 'arrived'
+                            : ['arrived','in_progress'].includes(job.request.status)
                               ? 'Complete job'
                               : 'Update'}
                       </Text>
@@ -8345,6 +8347,7 @@ function TradeJobsScreen({
 
         </ScrollView></ModalSafeArea>
       </Modal>
+      <Modal visible={testPackMenu} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setTestPackMenu(false)}><ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>Test job types</Text><MotionPressable accessibilityLabel="Close test types" onPress={()=>setTestPackMenu(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View><ScrollView contentContainerStyle={{padding:14,gap:8}}>{[["all","All 78 examples"],["mixed","Mixed"],["urgent","Urgent call-outs"],["flexible","Flexible bookings"],["on-my-way","On My Way"],["street-run","Street Run"],["opportunities","Open opportunities"]].map(([id,label])=><MotionPressable key={id} accessibilityRole="button" onPress={()=>{setTestPack(id);setTestPackMenu(false);setJobPage(0)}} style={styles.compactUtilityRow}><Text style={[styles.compactUtilityTitle,{flex:1}]}>{label}</Text>{testPack===id?<Check size={19} color={theme.colors.teal}/>:null}</MotionPressable>)}</ScrollView></ModalSafeArea></Modal>
       <Modal visible={showJobFilters} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowJobFilters(false)}>
         <ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>Flexible job types</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job filters" onPress={()=>setShowJobFilters(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View>
         <ScrollView contentContainerStyle={{padding:14,gap:8}}><Text style={styles.compactUtilitySub}>{offerFilterDescription}</Text>{([['all','All flexible'],['normal','Bookings'],['route','On My Way'],['street_run','Street Run']] as const).map(([value,label])=><MotionPressable key={value} accessibilityRole="button" accessibilityState={{selected:flexibleMode===value}} onPress={()=>{setFlexibleMode(value);setShowJobFilters(false)}} style={[styles.compactUtilityRow,flexibleMode===value&&{backgroundColor:theme.colors.tealTint}]}><Text style={[styles.compactUtilityTitle,{flex:1}]}>{label}</Text>{flexibleMode===value&&<Check size={19} color={theme.colors.teal}/>}</MotionPressable>)}</ScrollView></ModalSafeArea>
