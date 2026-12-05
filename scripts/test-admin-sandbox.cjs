@@ -5,14 +5,20 @@ const React=require('react');
 const {act,create}=require('react-test-renderer');
 global.IS_REACT_ACT_ENVIRONMENT=true;
 const mockError=new Error('sandbox must never call Supabase data APIs');
-let verificationCalls=0,mode='staff',assurance='aal2',verifyId='owner',currentId='owner';
+let verificationCalls=0,mode='staff',assurance='aal2',verifyId='owner';
+let token='fixture-original-session', currentId='owner', rotatedToken=null, changedId=null;
 let alertDialog=null;
 let appState;
 const authClaims=()=>({id:verifyId,app_metadata:{tradarr_staff:mode==='staff'}});
-const authCalls={async getUser(){verificationCalls++;return {data:{user:authClaims()}};},
- async getSession(){return {data:{session:{user:{...authClaims(),id:currentId}}}};},
+const authCalls={async getUser(snapshot){verificationCalls++;assert.equal(snapshot,token);return {data:{user:authClaims()}};},
+ async getSession(){return {data:{session:{access_token:token,user:{...authClaims(),id:currentId}}}};},
  mfa:{
-  async getAuthenticatorAssuranceLevel(){return {data:{currentLevel:assurance}};},
+  async getAuthenticatorAssuranceLevel(snapshot){
+   assert.equal(snapshot,token);
+   if(rotatedToken)token=rotatedToken;
+   if(changedId)currentId=changedId;
+   return {data:{currentLevel:assurance}};
+  },
   async listFactors(){return {data:{totp:[{id:'totp-fixture'}]}};},
  }
 };
@@ -115,8 +121,10 @@ async function entryPointTests(){
  mode='ordinary';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);assert.doesNotMatch(content(),/Kitchen mixer dripping/);unmount();
  mode='staff';assurance='aal1';await render('customer','jobs');assert.match(content(),/Confirm it’s you/);assert.doesNotMatch(content(),/Kitchen mixer dripping/);unmount();
  assurance='aal2';verifyId='wrong-user';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);unmount();
- verifyId='owner';currentId='wrong-user';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);unmount();
- currentId='owner';let returned=false;await render('tradesperson','jobs',()=>{returned=true;});
+ verifyId='owner';changedId='wrong-user';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);unmount();
+ changedId=null;currentId='owner';rotatedToken='fixture-rotated-token';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);
+ assert.doesNotMatch(content(),/Kitchen mixer dripping/);unmount();
+ rotatedToken=null;let returned=false;await render('tradesperson','jobs',()=>{returned=true;});
  assert.match(content(),/13 TEST JOBS/);
  for(const job of fixtures.jobs)assert.ok(button('Open test job '+job.title),job.title+' missing from Jobs');
  press('Open test job Replace patio door handle');
@@ -147,5 +155,5 @@ async function entryPointTests(){
  assert.doesNotMatch(content(),/Fit two bathroom extractor fans/);
  assert.ok(verificationCalls>=6);
  unmount();
- console.log('PASS native Jobs/Inbox buttons, verified staff AAL2 and exact identity, 13 jobs and threads, local two-role replies, status/continuation, closed guards and reset; no remote reads or writes.');
+ console.log('PASS native Jobs/Inbox buttons, verified staff AAL2, exact identity and token rotation guard, 13 jobs and threads, local two-role replies, status/continuation, closed guards and reset; no remote reads or writes.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -29,24 +29,34 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
  const check=useCallback(async()=>{
   setError('');setStep('loading');
   try{
-   const {data:{user},error:userError}=await supabase.auth.getUser();
-   if(userError||(sandbox&&!expectedUserId)||!sandboxStaffClaim(user,expectedUserId)){
+   let verifiedToken:string|undefined;
+   if(sandbox){
+    const snapshot=await supabase.auth.getSession();
+    const session=snapshot.data.session;
+    if(snapshot.error||!expectedUserId||session?.user.id!==expectedUserId||!session.access_token){
+     setStep('denied');return;
+    }
+    verifiedToken=session.access_token;
+   }
+   const {data:{user},error:userError}=await supabase.auth.getUser(verifiedToken);
+   if(userError||!sandboxStaffClaim(user,expectedUserId)){
     setStep('denied');return;
    }
    const [{data:aal,error:aalError},{data:factors,error:factorsError}]=await Promise.all([
-    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(verifiedToken),
     supabase.auth.mfa.listFactors()
    ]);
    if(aalError||factorsError)throw aalError||factorsError;
-   if(aal?.currentLevel==='aal2'){
-    if(sandbox){
-     const current=await supabase.auth.getSession();
-     // Bind the assurance level to the same signed-in session. A switch
-     // between the verified-user and MFA checks must fail closed.
-     if(current.error||!sandboxStaffClaim(current.data.session?.user,expectedUserId)){
-      setStep('denied');return;
-     }
+   if(sandbox){
+    // Role and assurance were checked for one token, not for two unrelated
+    // sessions with the same account ID. Never reuse that approval after rotation.
+    const current=await supabase.auth.getSession();
+    const session=current.data.session;
+    if(current.error||session?.access_token!==verifiedToken||!sandboxStaffClaim(session?.user,expectedUserId)){
+     setStep('denied');return;
     }
+   }
+   if(aal?.currentLevel==='aal2'){
     setCode('');setSecret('');setStep('ready');return;
    }
    const verified=factors?.totp?.[0];
