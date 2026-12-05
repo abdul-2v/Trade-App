@@ -57,8 +57,8 @@ assert.ok(writer.includes('is_available:next')&&writer.includes('available_until
 assert.ok(writer.includes('availabilityRequest.current+=1')&&writer.includes('availabilityWrite.current=true'),'Pending reads and duplicate writes must be guarded');
 assert.ok(writer.indexOf('setIsReceivingOffers(confirmed)')>writer.indexOf('if(error||!saved)'),'Online label must follow server confirmation');
 assert.ok(jobs.includes('changeJobsAvailability(!isReceivingOffers)')&&jobs.includes('accessibilityRole="switch"'),'Jobs availability is actionable on the page');
-assert.ok(jobs.indexOf('styles.premiumJobOverview')<jobs.indexOf('styles.premiumSegment')&&jobs.indexOf('styles.premiumSegment')<jobs.indexOf('styles.tradeOfflineBanner'),'Summary and offer tabs must precede availability');
-assert.ok(jobs.includes('pageJob?<View')&&jobs.includes('loading||loadingMarket?')&&jobs.includes('offersLoadError?')&&jobs.includes("jobsView==='active'?"),'Only a successfully loaded empty offers view gets the illustration');
+assert.ok(jobs.indexOf('styles.premiumJobOverview')<jobs.indexOf('styles.premiumSegment')&&jobs.indexOf('<JobBoardCard')<jobs.indexOf('styles.tradeOfflineBanner'),'Job cards precede secondary availability controls');
+assert.ok(jobs.includes('visibleJobs.length?visibleJobs.map')&&jobs.includes('<JobBoardCard')&&jobs.includes('loading||loadingMarket?')&&jobs.includes('offersLoadError?'),'Show all matching jobs; empty state requires a successful load');
 assert.ok(jobs.includes('<TradeJobsEmptyMotion online={isReceivingOffers}/>'),'Empty state must have native motion');
 const emptyArt=app.slice(app.indexOf('function TradeJobsEmptyMotion('),jobsStart);
 assert.ok(emptyArt.includes('useNativeDriver:true')&&emptyArt.includes('isInteraction:false')&&emptyArt.includes('if(reduce||!foreground)return')&&emptyArt.includes('loop.stop()'),'Empty animation must be native, nonblocking and respect accessibility/background');
@@ -86,6 +86,6 @@ assert.ok(app.includes("onTabReselect={()=>setTradeHub(overviewHub)}"),'Tools ta
 assert.ok(app.includes("onTabReselect={()=>setCategory('')}"),'Discover tab must reset categories');
 assert.ok(app.includes("setProfilePage('overview')}}>")&&app.includes("if(!saving&&!sendingSupport)setEditMode(null)"),'Profile tabs must return to overview');
 assert.ok(app.includes("onTabReselect={()=>setView('merchants')}"),'Map tab must return from demand without remounting merchants on repeat taps');
-assert.ok(app.includes("setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobPage(0);setDetailKey(null)"),'Jobs tab must clear detail and filter state');
+assert.ok(app.includes("setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null)"),'Jobs tab must clear detail and filter state');
 assert.ok(read('UnifiedMessagesScreen.tsx').includes('if(selected)requestCloseThread();else setQuery(\'\')')&&read('UnifiedMessagesScreen.tsx').includes('Your unsent message or attachment will be discarded.'),'Inbox tab reset must guard unsent messages');
 console.log('PASS: both bottom bars reset local sections, preserve map and protect unsent messages');

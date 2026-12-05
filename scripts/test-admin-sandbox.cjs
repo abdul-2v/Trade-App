@@ -143,7 +143,8 @@ async function entryPointTests(){
  assert.match(app, /<TradeMessagesScreen[^\n]+inlinePreview=\{inlinePreview\}/);
  assert.ok(app.includes('const visibleUrgent=[...inlineOffers(testRows,true),...jobs]'));
  assert.ok(app.includes('const visibleMarket=[...inlineOffers(testRows,false),...marketJobs]'));
- assert.ok(app.includes('if(testId(job.offerId))')&&app.includes('!testId(job.offerId)&&'));
+ assert.ok(app.includes('if(testId(job.offerId))')&&app.includes('!urgent&&!test&&'));
+ assert.ok(app.includes('visibleJobs.length?visibleJobs.map')&&app.includes('<JobDetailOverview')&&app.includes('<TestJobToolPanel'));
  assert.ok(inbox.includes('const combinedInbox=[...testInbox,...inbox]')&&inbox.includes('if(testId(selectedId))'));
  assert.ok(entry.includes('inlinePreview={inlinePreview}'));
  assert.ok(app.includes('sandboxStaffClaim(session?.user)'));
