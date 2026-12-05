@@ -20,7 +20,7 @@ assert(mainHome.indexOf('styles.referenceHomeMapCard')<mainHome.indexOf('Find yo
 assert(mainHome.includes("navigate('tradeRoutes')"),'Route jobs shortcut opens journey tools');
 assert(home.includes('homeViewport||680')&&home.includes('homeMapHeight'),'Map size follows actual safe-area height');
 assert(frame.includes('scrollEnabled={overflow}'),'Other compact dashboards retain adaptive overflow');
-assert(jobs.includes('<ScrollView style={{flex:1,minHeight:0')&&jobs.includes('visibleJobs.length?visibleJobs.map')&&jobs.includes('<JobBoardCard'),'Jobs must render every matching job in a scrollable list');
+assert(jobs.includes('<ScrollView style={{flex:1,minHeight:0')&&jobs.includes('visibleJobs.length?<View')&&jobs.includes("flexWrap:'wrap',justifyContent:'space-between'")&&jobs.includes('visibleJobs.map(row=>')&&jobs.includes('<JobBoardCard'),'Jobs must render every matching job in a scrollable two-column board');
 assert(!jobs.includes('visibleJobs[currentPage]')&&!jobs.includes('Previous job'),'No one-at-a-time pagination');
 for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
 assert(jobs.includes('visible={showJobGuide}')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob)}'));
@@ -30,7 +30,12 @@ assert(jobs.includes('styles.premiumJobOverview,styles.restoredJobOverview')&&jo
 assert(jobs.includes('accessibilityLabel="Job offers"')&&jobs.includes('accessibilityLabel="Active jobs"')&&jobs.includes('styles.restoredJobAvailability'),'Restore original selector and availability');
 assert.equal((jobs.match(/>Open opportunities<\/Text>/g)||[]).length,1,'Opportunity card appears once');
 const workspace=fs.readFileSync('JobWorkspace.tsx','utf8');
-for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation',"WHAT'S NEXT",'RECENT CONVERSATION','Job reference'])assert(workspace.includes(section));
+for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation','jobNext(stage)','RECENT CONVERSATION','Job reference'])assert(workspace.includes(section));
+assert(workspace.includes("flexBasis:'48%'")&&workspace.includes('jobArtwork(job.request.trade')&&workspace.includes('onPress={onOpen}'),'Image tiles remain two-column, matched to work and tappable');
+const artSource=fs.readFileSync('lib/jobArtwork.ts','utf8');
+const artJs=ts.transpileModule(artSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const artExports={};new Function('exports',artJs)(artExports);
+for(const [trade,title,key] of [['Plumbing','Kitchen mixer dripping','tap'],['Plumbing','Water leaking under sink','pipe'],['Locksmith','Front door lock jammed','lock'],['Plumbing','Toilet cistern overflowing','toilet'],['Electrician','Consumer unit replacement','electrical'],['Roofer','Gutter repair','roof'],['Unknown','Odd job','general']])assert.equal(artExports.jobArtwork(trade,title,'').key,key);
 assert(a.includes('tradeJobsEmptyArt:{width:146,height:95'),'Preserve the original animation size');
 // The Tools hub is now a standalone component. The behavioral fixture exercises it
 // and the unchanged customer Discover screen across five viewports via real JSX.
