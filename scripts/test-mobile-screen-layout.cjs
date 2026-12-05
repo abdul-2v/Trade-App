@@ -57,7 +57,7 @@ assert.ok(writer.includes('is_available:next')&&writer.includes('available_until
 assert.ok(writer.includes('availabilityRequest.current+=1')&&writer.includes('availabilityWrite.current=true'),'Pending reads and duplicate writes must be guarded');
 assert.ok(writer.indexOf('setIsReceivingOffers(confirmed)')>writer.indexOf('if(error||!saved)'),'Online label must follow server confirmation');
 assert.ok(jobs.includes('changeJobsAvailability(!isReceivingOffers)')&&jobs.includes('accessibilityRole="switch"'),'Jobs availability is actionable on the page');
-assert.ok(jobs.indexOf('styles.premiumJobOverview')<jobs.indexOf('styles.premiumSegment')&&jobs.indexOf('<JobBoardCard')<jobs.indexOf('styles.tradeOfflineBanner'),'Job cards precede secondary availability controls');
+assert.ok(jobs.indexOf('styles.premiumJobOverview')<jobs.indexOf('styles.premiumSegment')&&jobs.indexOf('styles.premiumSegment')<jobs.indexOf('styles.tradeOfflineBanner')&&jobs.indexOf('styles.tradeOfflineBanner')<jobs.indexOf('<JobBoardCard'),'Compact availability precedes the scrollable job list');
 assert.ok(jobs.includes('visibleJobs.length?visibleJobs.map')&&jobs.includes('<JobBoardCard')&&jobs.includes('loading||loadingMarket?')&&jobs.includes('offersLoadError?'),'Show all matching jobs; empty state requires a successful load');
 assert.ok(jobs.includes('<TradeJobsEmptyMotion online={isReceivingOffers}/>'),'Empty state must have native motion');
 const emptyArt=app.slice(app.indexOf('function TradeJobsEmptyMotion('),jobsStart);

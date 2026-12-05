@@ -19,18 +19,18 @@ assert(mainHome.includes('styles.referenceHomeQuickGrid')&&mainHome.includes('st
 assert(mainHome.indexOf('styles.referenceHomeMapCard')<mainHome.indexOf('Find your next job')&&mainHome.indexOf('styles.referenceHomeQuickGrid')<mainHome.indexOf('styles.referenceActiveJobs'),'Reference home layout order');
 assert(mainHome.includes("navigate('tradeRoutes')"),'Route jobs shortcut opens journey tools');
 assert(home.includes('homeViewport||680')&&home.includes('homeMapHeight'),'Map size follows actual safe-area height');
-assert(frame.includes('scrollEnabled={overflow}')&&jobs.includes('<CompactDashboardFrame'));
-assert(jobs.includes('visibleJobs[currentPage]')&&jobs.includes('Job {currentPage+1} of {visibleJobs.length}'));for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
-for(const list of ['selectedActive','selectedMarketActive','selectedOffered','selectedMarketOffered'])assert(jobs.includes(list+'.map(job'));
+assert(frame.includes('scrollEnabled={overflow}'),'Other compact dashboards retain adaptive overflow');
+assert(jobs.includes('<ScrollView style={{flex:1,minHeight:0')&&jobs.includes('visibleJobs.length?visibleJobs.map')&&jobs.includes('<JobBoardCard'),'Jobs must render every matching job in a scrollable list');
+assert(!jobs.includes('visibleJobs[currentPage]')&&!jobs.includes('Previous job'),'No one-at-a-time pagination');
+for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
 assert(jobs.includes('visible={showJobGuide}')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob)}'));
-assert(jobs.includes('styles.restoredJobContent')&&jobs.includes('styles.restoredJobUtilities'));
-assert(a.includes("restoredJobContent:{flexGrow:1,justifyContent:'center'"),'Jobs must use the space between controls and bottom actions');
-assert(a.includes('restoredJobsPage:{paddingHorizontal:18,paddingTop:14,paddingBottom:10,flexGrow:1}'),'Keep the small Jobs viewport insets');
-assert(a.includes("restoredJobContent:{flexGrow:1,justifyContent:'center',paddingVertical:2}"),'Use available space without extra empty-state padding');
-assert(a.includes('restoredJobUtility:{minHeight:54'),'Keep bottom cards full-sized');
+assert(jobs.includes('<JobDetailOverview')&&jobs.includes('<TestJobToolPanel')&&jobs.includes('jobBucket(row.job)'));
+assert(jobs.includes('accessibilityLabel="Search jobs"')&&jobs.includes("['history','History']"));
+const workspace=fs.readFileSync('JobWorkspace.tsx','utf8');
+for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation'])assert(workspace.includes(section));
 assert(a.includes('tradeJobsEmptyArt:{width:146,height:95'),'Preserve the original animation size');
 // The Tools hub is now a standalone component. The behavioral fixture exercises it
 // and the unchanged customer Discover screen across five viewports via real JSX.
 assert(a.includes('<TradeToolsHub'), 'Tools hub stays wired to the app shell');
 require('node:child_process').execFileSync(process.execPath,[require('node:path').join(__dirname,'test-tools-entrypoints.mjs')],{stdio:'inherit'});
-console.log('Home and Jobs dashboard spacing, paging and detail actions passed');
+console.log('Home and Jobs searchable list, history and detail actions passed');
