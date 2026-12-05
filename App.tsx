@@ -1160,7 +1160,7 @@ function TradarrApp() {
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
     </TradeShell>;
     if (tradeScreen === 'tradePulse') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}><ScrollView contentContainerStyle={styles.premiumPage}><MotionPressable style={styles.dispatchBackButton} onPress={()=>navigateTrade('tradeJobs')} accessibilityRole="button" accessibilityLabel="Back to Jobs"><ArrowLeft size={22} color={theme.colors.ink}/></MotionPressable><TradarrPulse mode="board" onProfile={()=>navigateTrade('tradeProfile')}/></ScrollView></TradeShell>;
-    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} inlinePreview={inlinePreview}/>;
+    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} inlinePreview={inlinePreview} onOpenTestChat={id=>{setNativeConversationId(id);navigateTrade('tradeMessages')}}/>;
     if (tradeScreen === 'tradeMap') return <TradeMapScreen {...tradeProps} />;
     if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps} inlinePreview={inlinePreview}
       initialConversationId={nativeConversationId} openActivity={nativeActivity}
@@ -1394,6 +1394,7 @@ function TradarrApp() {
       <RequestDetailScreen
         request={selectedRequest}
         openStageTool={tool=>openCustomerStageTool(tool,selectedRequest)}
+        onOpenTestChat={id=>{setNativeConversationId(id);setCustomerScreen('messages')}}
         navigate={customerDocsNavigate}
         openTrade={openTrade}
         startRelay={(trade, issue) => {
@@ -5213,13 +5214,14 @@ function RequestsScreen({
 
 function RequestDetailScreen({
   request,
-  openStageTool,
+  openStageTool,onOpenTestChat,
   navigate,
   openTrade,
   startRelay,
 }: {
   request: RequestItem;
   openStageTool:(tool:StageTool)=>void;
+  onOpenTestChat?:(id:string)=>void;
   navigate: (screen: CustomerScreen) => void;
   openTrade: (trade: Trade) => void;
   startRelay: (trade: TradeCategory, issue: string) => void;
@@ -5538,6 +5540,7 @@ function RequestDetailScreen({
               <View style={styles.customerRequestStateTag}><Text style={styles.customerRequestStateTagText}>{isDemo ? liveStatus + ' · DEMO' : liveStatus}</Text></View>
             </View>
             <Text style={styles.customerRequestTiming}>{displayUrgency}</Text>
+            {testJob?<MotionPressable onPress={()=>onOpenTestChat?.(testJob.id)} accessibilityRole="button" style={styles.customerActivityPostButton}><MessageCircle size={18} color="#FFFFFF"/><Text style={styles.customerActivityPostText}>Open test conversation</Text></MotionPressable>:null}
             {isMarketJob&&details?.status==='en_route'&&details?.estimated_arrival_minutes?
               <View style={{backgroundColor:'#E8F4EF',borderRadius:17,padding:14,marginBottom:11}}>
                 <Text style={{fontSize:15,fontWeight:'900',color:theme.colors.teal}}>
@@ -7173,9 +7176,10 @@ function TradeJobsScreen({
   navigate,
   jobsEntry,
   openJobTool,
-  onOpenSandbox,inlinePreview,
+  onOpenSandbox,inlinePreview,onOpenTestChat,
 }: {
   inlinePreview?:InlinePreview;
+  onOpenTestChat?:(id:string)=>void;
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
@@ -8078,6 +8082,7 @@ function TradeJobsScreen({
       <Modal visible={Boolean(selectedJob)} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setDetailKey(null)}>
         <ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>{jobsView==='active'?'Manage job':'Job offer details'}</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job details" onPress={()=>setDetailKey(null)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View>
         <ScrollView contentContainerStyle={{padding:14,paddingBottom:24}} showsVerticalScrollIndicator={false}>
+        {selectedJob&&testId(selectedJob.job.offerId)?<View style={{padding:12,backgroundColor:'#EAF4ED',borderRadius:14,marginBottom:10,gap:7}}><Text style={{color:theme.colors.teal,fontWeight:'800',fontSize:12}}>TEST · {stageName(selectedJob.job.request.testJob.stage)} · {selectedJob.job.request.testJob.area}</Text><Text style={{color:theme.colors.muted,fontSize:12}}>{selectedJob.job.request.testJob.summary}</Text><MotionPressable onPress={()=>{setDetailKey(null);onOpenTestChat?.(selectedJob.job.offerId)}} accessibilityRole="button" style={styles.dashboardJobAction}><Text style={{color:'white',fontWeight:'800'}}>Open test conversation</Text><MessageCircle size={18} color="white"/></MotionPressable></View>:null}
 {selectedActive.map(job => (
               <View key={job.offerId} style={styles.dispatchTradeActiveCard}>
                 <View style={styles.dispatchTradeTopRow}>

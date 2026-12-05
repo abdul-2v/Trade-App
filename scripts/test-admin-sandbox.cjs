@@ -219,7 +219,7 @@ async function replicationBoundaries(){
  press('Back');press('Open test conversation for Assess cracked garden wall');
  assert.match(content(),/read-only/);assert.ok(!labels().includes('Test reply'));
  press('Reset sandbox');await act(async()=>alertDialog[2][1].onPress());
- press('Back');
+ assert.match(content(),/13 TEST CONVERSATIONS/);
  press('Open test conversation for Fit two bathroom extractor fans');
  assert.doesNotMatch(content(),/The reference on the invoice is correct/);
  // Foreground revalidation hides all existing examples after staff is revoked.

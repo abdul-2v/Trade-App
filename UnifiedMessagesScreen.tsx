@@ -475,15 +475,15 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  useEffect(()=>{onThreadChange?.(Boolean(selected));},[Boolean(selected),onThreadChange]);
  useEffect(()=>{onUnreadCountChange?.(totalUnread);},[totalUnread,onUnreadCountChange]);
  useEffect(()=>{
-  if(targetConversationId&&inbox.some(item=>item.id===targetConversationId)){
+  if(targetConversationId&&(inbox.some(item=>item.id===targetConversationId)||inlinePreview?.jobs.some(j=>j.id===targetConversationId))){
     setSelectedId(targetConversationId);
   }
- },[targetConversationId,inbox]);
+ },[targetConversationId,inbox,inlinePreview?.jobs]);
  // The normal list is limited to 100 recent threads. A valid notification
  // may refer to an older one, so fetch only that exact conversation with the
  // signed-in participant filter before attempting to open it.
  useEffect(()=>{
-  if(!targetConversationId||!uid||loadingInbox||
+  if(!targetConversationId||testId(targetConversationId)||!uid||loadingInbox||
     inbox.some(item=>item.id===targetConversationId))return;
   let alive=true;
   void (async()=>{
