@@ -5,6 +5,7 @@ import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import TradarrAdminHub from './TradarrAdminHub';
+import {sandboxStaffClaim} from './lib/adminSandbox';
 
 type Step='loading'|'denied'|'setup'|'enrolling'|'challenge'|'ready';
 const C=theme.colors;
@@ -14,8 +15,9 @@ const C=theme.colors;
  * sensitive reads/writes require aal2 (a fresh verified authenticator factor).
  * The password is never handled here; TOTP setup secrets stay only in memory.
  */
-export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperson}:{
- goBack:()=>void;goToCustomer?:()=>void;goToTradesperson?:()=>void;
+export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperson,openSandbox,expectedUserId,sandbox=false,renderApproved}:{
+ goBack:()=>void;goToCustomer?:()=>void;goToTradesperson?:()=>void;openSandbox?:()=>void;
+ expectedUserId?:string;sandbox?:boolean;renderApproved?:()=>React.ReactNode;
 }){
  const [step,setStep]=useState<Step>('loading');
  const [factorId,setFactorId]=useState('');
@@ -28,7 +30,7 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
   setError('');setStep('loading');
   try{
    const {data:{user},error:userError}=await supabase.auth.getUser();
-   if(userError||user?.app_metadata?.tradarr_staff!==true){
+   if(userError||(sandbox&&!expectedUserId)||!sandboxStaffClaim(user,expectedUserId)){
     setStep('denied');return;
    }
    const [{data:aal,error:aalError},{data:factors,error:factorsError}]=await Promise.all([
@@ -37,13 +39,21 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
    ]);
    if(aalError||factorsError)throw aalError||factorsError;
    if(aal?.currentLevel==='aal2'){
+    if(sandbox){
+     const current=await supabase.auth.getSession();
+     // Bind the assurance level to the same signed-in session. A switch
+     // between the verified-user and MFA checks must fail closed.
+     if(current.error||!sandboxStaffClaim(current.data.session?.user,expectedUserId)){
+      setStep('denied');return;
+     }
+    }
     setCode('');setSecret('');setStep('ready');return;
    }
    const verified=factors?.totp?.[0];
    if(verified){setFactorId(verified.id);setSecret('');setStep('challenge');}
    else{setFactorId('');setSecret('');setStep('setup');}
   }catch(e:any){setError(e?.message||'Could not verify administrator access.');setStep('denied');}
- },[]);
+ },[expectedUserId,sandbox]);
  useEffect(()=>{void check();},[check]);
  // Revalidate staff status and MFA on return from the background. A revoked
  // administrator must not keep a previously mounted, privileged screen.
@@ -85,19 +95,23 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
    const {data:aal,error:aalError}=await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
    if(aalError||aal?.currentLevel!=='aal2')
     throw aalError||new Error('Your second factor was not confirmed. Retry.');
-   setCode('');setSecret('');setStep('ready');
+   // Re-check the verified user and current staff grant after completing MFA.
+   // An account switch or a role revocation during step-up never opens the sandbox.
+   await check();
   }catch(e:any){setCode('');setError(e?.message||'Incorrect code. Please try a fresh code.');}
   finally{setBusy(false);}
  };
- if(step==='ready')return <TradarrAdminHub goBack={goBack} goToCustomer={goToCustomer} goToTradesperson={goToTradesperson}/>;
+ if(step==='ready')return sandbox
+  ? <>{renderApproved?.()}</>
+  : <TradarrAdminHub goBack={goBack} goToCustomer={goToCustomer} goToTradesperson={goToTradesperson} openSandbox={openSandbox}/>;
  return <View style={s.root}>
   <View style={s.head}>
-   <MotionPressable style={s.back} onPress={goBack} accessibilityRole="button" accessibilityLabel="Leave Admin Gateway">
+   <MotionPressable style={s.back} onPress={goBack} accessibilityRole="button" accessibilityLabel={sandbox?"Leave Admin Sandbox":"Leave Admin Gateway"}>
     <ArrowLeft size={22} color={C.ink}/>
    </MotionPressable>
    <View style={{flex:1}}>
     <Text style={s.eyebrow}>TRADARR · RESTRICTED</Text>
-    <Text style={s.heading}>Admin Gateway</Text>
+    <Text style={s.heading}>{sandbox?'Admin sandbox':'Admin Gateway'}</Text>
    </View>
    <ShieldCheck color={C.teal} size={25}/>
   </View>
@@ -105,7 +119,9 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
    <View style={s.hero}>
     <LockKeyhole size={30} color="#DDF1E9"/>
     <Text style={s.heroTitle}>Protected administration</Text>
-    <Text style={s.heroText}>Your normal customer and tradesperson views remain available. Reviewing private evidence and support cases requires an extra authenticator check.</Text>
+    <Text style={s.heroText}>{sandbox?
+     'Confirm your authenticator to open the fictional jobs and inbox. Nothing in that sandbox is published, sent or charged.':
+     'Your normal customer and tradesperson views remain available. Reviewing private evidence and support cases requires an extra authenticator check.'}</Text>
    </View>
    {error?<View style={s.error}><Text style={s.errorText}>{error}</Text></View>:null}
    {step==='loading'?<ActivityIndicator size="large" color={C.teal} style={{marginTop:34}}/>:null}

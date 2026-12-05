@@ -25,6 +25,8 @@ import CustomerInvoicesScreen from './CustomerInvoicesScreen';
 import TradeTrustScreen from './TradeTrustScreen';
 import TradarrSupportScreen from './TradarrSupportScreen';
 import TradarrAdminGateway from './TradarrAdminGateway';
+import AdminSandboxSession,{AdminSandboxEntry} from './AdminSandboxScreen';
+import {sandboxStaffClaim,type SandboxView} from './lib/adminSandbox';
 import TradarrJobAssuranceScreen from './TradarrJobAssuranceScreen';
 import TradarrProScreen from './TradarrProScreen';
 import {splitPromotedNearby} from './lib/featuredVisibility';
@@ -603,6 +605,16 @@ function TradarrApp() {
 
 
   const [mode, setMode] = useState<Mode>('customer');
+  const [adminSandbox,setAdminSandbox]=useState<{owner:string;view:SandboxView}|null>(null);
+  const adminUser=sandboxStaffClaim(session?.user)?session?.user.id:undefined;
+  useEffect(()=>{
+    if(adminSandbox&&adminSandbox.owner!==adminUser)setAdminSandbox(null);
+  },[adminSandbox,adminUser]);
+  const openAdminSandbox=(view:SandboxView)=>{
+    if(adminUser&&mode!=='crew')setAdminSandbox({owner:adminUser,view});
+  };
+  const sandboxJobs=adminUser?()=>openAdminSandbox('jobs'):undefined;
+  const sandboxInbox=adminUser?()=>openAdminSandbox('inbox'):undefined;
   const [customerScreen, setCustomerScreen] = useState<CustomerScreen>('home');
   const planningLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
   const workingHoursLeaveGuard=useRef<((leave:()=>void)=>void)|null>(null);
@@ -1031,6 +1043,14 @@ function TradarrApp() {
     }} />;
   }
 
+  if (adminSandbox&&adminUser===adminSandbox.owner&&mode!=='crew') {
+    return <SafeAreaView style={{flex:1,backgroundColor:theme.colors.customerBackground}}>
+      <StatusBar barStyle="dark-content"/>
+      <AdminSandboxSession key={adminSandbox.owner} userId={adminSandbox.owner}
+        role={mode} view={adminSandbox.view} goBack={()=>setAdminSandbox(null)}/>
+    </SafeAreaView>;
+  }
+
   if (mode === 'crew') {
     return <SafeAreaView style={{flex:1,backgroundColor:theme.colors.customerBackground}}>
       <StatusBar barStyle="dark-content"/>
@@ -1105,7 +1125,7 @@ function TradarrApp() {
       <TradarrAccountSafetyScreen goBack={() => navigateTrade('tradeProfile')}/>
     </TradeShell>;
     if (tradeScreen === 'tradeStaff') return <TradeShell current="tradeProfile" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeProfile')}} swipeEdgeOnly={false}>
-      <TradarrAdminGateway goBack={() => navigateTrade('tradeProfile')}
+      <TradarrAdminGateway goBack={() => navigateTrade('tradeProfile')} openSandbox={sandboxJobs}
         goToCustomer={() => {setMode('customer');setCustomerScreen('home');}}
         goToTradesperson={() => {setMode('tradesperson');setTradeScreen('tradeHome');}}/>
     </TradeShell>;
@@ -1138,9 +1158,9 @@ function TradarrApp() {
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
     </TradeShell>;
     if (tradeScreen === 'tradePulse') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}><ScrollView contentContainerStyle={styles.premiumPage}><MotionPressable style={styles.dispatchBackButton} onPress={()=>navigateTrade('tradeJobs')} accessibilityRole="button" accessibilityLabel="Back to Jobs"><ArrowLeft size={22} color={theme.colors.ink}/></MotionPressable><TradarrPulse mode="board" onProfile={()=>navigateTrade('tradeProfile')}/></ScrollView></TradeShell>;
-    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} />;
+    if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} onOpenSandbox={sandboxJobs}/>;
     if (tradeScreen === 'tradeMap') return <TradeMapScreen {...tradeProps} />;
-    if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps}
+    if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps} onOpenSandbox={sandboxInbox}
       initialConversationId={nativeConversationId} openActivity={nativeActivity}
       onNativeIntentConsumed={consumeNativeInbox}/>;
     if (tradeScreen === 'tradeProfile') return <TradeSettingsScreen {...tradeProps}
@@ -1390,7 +1410,7 @@ function TradarrApp() {
   if (customerScreen === 'requests') {
     return (
       <RequestsScreen
-        requests={requests}
+        onOpenSandbox={sandboxJobs} requests={requests}
         syncError={customerRequestsSyncError}
         userId={session?.user.id||''}
         navigate={screen => {if(screen==='myHome')setHomeBackScreen('requests');setCustomerScreen(screen);}}
@@ -1403,7 +1423,7 @@ function TradarrApp() {
   }
 
   if (customerScreen === 'messages') {
-    return <MessagesScreen navigate={setCustomerScreen} userId={session?.user.id||''}
+    return <MessagesScreen navigate={setCustomerScreen} userId={session?.user.id||''} onOpenSandbox={sandboxInbox}
       initialConversationId={nativeConversationId} openActivity={nativeActivity}
       onNativeIntentConsumed={consumeNativeInbox}/>;
   }
@@ -1433,7 +1453,7 @@ function TradarrApp() {
   }
   if (customerScreen === 'staffConsole') {
     return <CustomerShell current="customerProfile" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('customerProfile')}} swipeEdgeOnly={false}>
-      <TradarrAdminGateway goBack={() => setCustomerScreen('customerProfile')}
+      <TradarrAdminGateway goBack={() => setCustomerScreen('customerProfile')} openSandbox={sandboxJobs}
         goToCustomer={() => {setMode('customer');setCustomerScreen('home');}}
         goToTradesperson={() => {setMode('tradesperson');setTradeScreen('tradeHome');}}/>
     </CustomerShell>;
@@ -4976,12 +4996,14 @@ function RequestsScreen({
   navigate,
   openRequest,
   userId,
+  onOpenSandbox,
 }: {
   requests: RequestItem[];
   syncError:boolean;
   navigate: (screen: CustomerScreen) => void;
   openRequest: (request: RequestItem) => void;
   userId:string;
+  onOpenSandbox?:()=>void;
 }) {
   const cached=lastCustomerActivity?.owner===userId?lastCustomerActivity.items:null;
   const [liveRequests,setLiveRequests]=useState<RequestItem[]>(cached||[]);
@@ -5073,6 +5095,7 @@ function RequestsScreen({
           <View style={{flex:1}}><Text style={styles.premiumEyebrow}>Your home projects</Text><Text style={styles.customerActivityTitle}>Activity</Text></View>
           <MotionPressable onPress={()=>navigate('home')} style={styles.customerActivityNew} accessibilityLabel="Post a new job"><Plus size={18} color={theme.colors.white}/><Text style={{color:theme.colors.white,fontSize:12,fontWeight:'800'}}>New job</Text></MotionPressable>
         </View>
+        {onOpenSandbox?<AdminSandboxEntry view="jobs" onOpen={onOpenSandbox}/>:null}
         <View style={styles.premiumJobOverview}>
           <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{loading||syncError||loadError?'–':active.length}</Text><Text style={styles.premiumJobMetricLabel}>Open requests</Text></View></View>
           <View style={styles.premiumJobDivider}/>
@@ -5757,14 +5780,14 @@ function RequestDetailScreen({
   );
 }
 
-function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed}:{
+function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox}:{
  navigate:(screen:CustomerScreen)=>void;userId:string;
  initialConversationId?:string|null;openActivity?:boolean;
- onNativeIntentConsumed?:()=>void;
+ onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
  return <CustomerShell current="messages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="customer" resetRequest={resetRequest}
+   <TradarrInboxScreen role="customer" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox}
     initialConversationId={initialConversationId}
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
@@ -7144,12 +7167,14 @@ function TradeJobsScreen({
   navigate,
   jobsEntry,
   openJobTool,
+  onOpenSandbox,
 }: {
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
   jobsEntry: TradeJobsEntry;
   openJobTool:(tool:StageTool,job:JobDocumentTarget,origin:TradeJobsEntry)=>void;
+  onOpenSandbox?:()=>void;
 }) {
   type OfferJob = {
     offerId: string;
@@ -7942,6 +7967,7 @@ function TradeJobsScreen({
             <RotateCw size={23} color={theme.colors.tealMid} strokeWidth={2} />
           </MotionPressable>
         </View>
+        {onOpenSandbox?<AdminSandboxEntry view="jobs" onOpen={onOpenSandbox}/>:null}
         <View style={[styles.premiumJobOverview,styles.restoredJobOverview]}>
           <View pointerEvents="none" style={styles.tradeJobsMetricAccent}/>
           <View style={styles.premiumJobMetric}>
@@ -8372,14 +8398,14 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
   );
 }
 
-function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNativeIntentConsumed}:{
+function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox}:{
  screen:TradeScreen;navigate:(screen:TradeScreen)=>void;switchToCustomer:()=>void;
  initialConversationId?:string|null;openActivity?:boolean;
- onNativeIntentConsumed?:()=>void;
+ onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
  return <TradeShell current="tradeMessages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="tradesperson" resetRequest={resetRequest}
+   <TradarrInboxScreen role="tradesperson" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox}
      initialConversationId={initialConversationId}
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}

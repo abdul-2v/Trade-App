@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {
  ArrowLeft,BarChart3,BellRing,BriefcaseBusiness,CalendarClock,CheckCircle2,
- ChevronRight,ClipboardList,FileText,History,LockKeyhole,MessageSquare,
+ ChevronRight,ClipboardList,FileText,FlaskConical,History,LockKeyhole,MessageSquare,
  RefreshCcw,Search,ShieldAlert,ShieldCheck,Users,Wallet,XCircle
 } from 'lucide-react-native';
 import {supabase} from './lib/supabase';
@@ -124,8 +124,8 @@ const sectionToTarget=(section:Section,row:AdminRecord)=>{
  if(section==='cases')return 'case';
  return null;
 };
-export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson}:{
- goBack:()=>void;goToCustomer?:()=>void;goToTradesperson?:()=>void;
+export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,openSandbox}:{
+ goBack:()=>void;goToCustomer?:()=>void;goToTradesperson?:()=>void;openSandbox?:()=>void;
 }){
  const [section,setSection]=useState<Section>('overview');
  const [overview,setOverview]=useState<Summary|null>(null);
@@ -328,6 +328,12 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson}:{
      <Text style={s.heroBody}>Monitor the marketplace, review users and jobs, manage trust, and track every admin action without altering private customer records.</Text>
      <Text style={s.heroFoot}>Last synced {lastLoaded||'not yet'} · Figures from Supabase</Text>
     </View>
+    {openSandbox?<MotionPressable style={s.tile} onPress={openSandbox} accessibilityRole="button" accessibilityLabel="Open Admin Sandbox Jobs">
+     <View style={s.tileIcon}><FlaskConical color={C.teal} size={20}/></View>
+     <View style={{flex:1,minWidth:0,gap:4}}><Text style={s.tileTitle}>Admin sandbox</Text>
+      <Text style={s.tileNote}>Open fictional jobs and messages. Real activity stays separate.</Text></View>
+     <ChevronRight color={C.teal} size={17}/>
+    </MotionPressable>:null}
     {(goToCustomer||goToTradesperson)?<View style={{flexDirection:'row',gap:10}}>
       {goToCustomer?<MotionPressable onPress={goToCustomer} accessibilityRole="button"
        accessibilityLabel="Exit admin and open customer view"

@@ -1,0 +1,477 @@
+{
+  "jobs": [
+    {
+      "id": "TEST-2001",
+      "stage": "posted",
+      "title": "Kitchen mixer dripping",
+      "trade": "Plumbing",
+      "area": "Leicester",
+      "customer": "Poppy Reed",
+      "business": "Fernbank Plumbing",
+      "summary": "A slow drip after the mixer is turned off. There is no confirmed provider yet.",
+      "messages": [
+        {
+          "from": "customer",
+          "text": "The kitchen mixer drips after we turn it off. Can someone take a look?",
+          "time": "09:12"
+        },
+        {
+          "from": "tradesperson",
+          "text": "Is it dripping from the spout or from a connection under the sink?",
+          "time": "09:18"
+        },
+        {
+          "from": "customer",
+          "text": "From the spout. The cupboard underneath is dry.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": null,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2002",
+      "stage": "offer",
+      "title": "Garden gate won’t latch",
+      "trade": "Carpentry",
+      "area": "Oadby",
+      "customer": "Alex Wynn",
+      "business": "Alder Frame Joinery",
+      "summary": "A carpenter offered to assess a swollen timber gate. The appointment is not booked.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "I can assess the hinges and latch. I’ve sent a visit offer, not a confirmed booking.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "Thanks. Do you need access from the side path?",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "Yes please. If the gate opens from inside, that’s enough.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 9500,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2003",
+      "stage": "quote",
+      "title": "Hallway pendant replacement",
+      "trade": "Electrical",
+      "area": "Wigston",
+      "customer": "Jamie Vale",
+      "business": "Northmill Electrics",
+      "summary": "The itemised quote includes fitting a customer-supplied pendant and testing. Painting is excluded.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "I’ve sent the quote for fitting and testing the pendant. It excludes making good the ceiling paint.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "I can see the quote. Is removing the old fitting included?",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "Yes, removal and disposal are both included. Nothing’s booked while you review it.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 16500,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2004",
+      "stage": "visit",
+      "title": "Radiator cold at the bottom",
+      "trade": "Heating",
+      "area": "Loughborough",
+      "customer": "Rowan Fox",
+      "business": "Brookfield Heating",
+      "summary": "The customer accepted the quote. The proposed Tuesday visit still needs approval.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "Thanks for accepting the quote. Would Tuesday between 10:00 and 11:30 suit you?",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "I might be out until 10:15. Could you come nearer 11?",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "I can suggest an 11:00 start. Please confirm the new time before I book it.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 12000,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2005",
+      "stage": "booked",
+      "title": "Replace patio door handle",
+      "trade": "Locksmith",
+      "area": "Syston",
+      "customer": "Arden Finch",
+      "business": "Keymere Locksmiths",
+      "summary": "Both sides confirmed Thursday, 14:00–15:00. No balance has been collected.",
+      "messages": [
+        {
+          "from": "customer",
+          "text": "Thursday between 2 and 3 works. I’ll be home.",
+          "time": "09:12"
+        },
+        {
+          "from": "tradesperson",
+          "text": "Confirmed. I’ll bring handles in two sizes to check the spindle.",
+          "time": "09:18"
+        },
+        {
+          "from": "customer",
+          "text": "Great, use the front door when you arrive.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 14500,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2006",
+      "stage": "en_route",
+      "title": "Clear a blocked utility drain",
+      "trade": "Drainage",
+      "area": "Enderby",
+      "customer": "Sam Moss",
+      "business": "Clearbeck Drainage",
+      "summary": "The tradesperson has set off. The sample ETA is 18 minutes, not live GPS.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "I’m on the way. My estimate is 18 minutes.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "Thanks. The side path is clear; I’ll meet you out front.",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "Perfect. I’ll check the utility outlet first.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 10500,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2007",
+      "stage": "arrived",
+      "title": "Repair a loose stair handrail",
+      "trade": "Carpentry",
+      "area": "Birstall",
+      "customer": "Charlie Birch",
+      "business": "Birchline Joinery",
+      "summary": "The carpenter has arrived. Fixing positions need to be checked before work starts.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "I’ve arrived and I’m at the front door.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "Coming down now. The middle bracket is the one that moves.",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "I’ll inspect all three brackets before starting.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 13000,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2008",
+      "stage": "in_progress",
+      "title": "Patch a hallway ceiling",
+      "trade": "Plastering",
+      "area": "Glenfield",
+      "customer": "Taylor Hart",
+      "business": "Meadowline Plastering",
+      "summary": "The damaged patch is prepped. The tradesperson is applying the finish and will leave drying guidance.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "The loose patch is removed and I’ve started the first coat.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "Thanks. Will the hallway be usable this afternoon?",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "Yes, once I clear up. Leave the patch unpainted until it dries.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 23500,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2009",
+      "stage": "completed",
+      "title": "Rehang a cupboard door",
+      "trade": "Carpentry",
+      "area": "Blaby",
+      "customer": "Drew Ellis",
+      "business": "Ashpath Repairs",
+      "summary": "The hinges are aligned and tested. The work is complete, with handover available.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "The door is rehung and both hinges are tight. I’ve checked the gap and closing action.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "I’ve tried it and it closes properly now. Thanks.",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "I’ve added a short handover note so it’s easy to find later.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 7500,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2010",
+      "stage": "invoice",
+      "title": "Fit two bathroom extractor fans",
+      "trade": "Electrical",
+      "area": "Coalville",
+      "customer": "Morgan Lane",
+      "business": "Valecrest Electrics",
+      "summary": "A £60 deposit is shown against a £312 total, leaving £252 in the sample billing record.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "The itemised invoice is ready. It shows the £60 deposit already received.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "I can see £252 left to pay. Is the fan isolator test listed?",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "Yes, it’s in the labour and testing line.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 31200,
+      "depositPence": 6000
+    },
+    {
+      "id": "TEST-2011",
+      "stage": "paid",
+      "title": "Service composite front door",
+      "trade": "Locksmith",
+      "area": "Hinckley",
+      "customer": "Reese Wood",
+      "business": "Linden Lockworks",
+      "summary": "The customer has paid in full. An example receipt and aftercare notes are available.",
+      "messages": [
+        {
+          "from": "customer",
+          "text": "I’ve paid the balance. Can you send the receipt?",
+          "time": "09:12"
+        },
+        {
+          "from": "tradesperson",
+          "text": "The receipt is under this job. The balance is now £0.00.",
+          "time": "09:18"
+        },
+        {
+          "from": "customer",
+          "text": "Found it, thank you. I’ll keep the maintenance note too.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": 11000,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2012",
+      "stage": "cancelled",
+      "title": "Clean overflowing rear gutter",
+      "trade": "Guttering",
+      "area": "Market Harborough",
+      "customer": "Robin Shaw",
+      "business": "Coppice Gutter Care",
+      "summary": "The customer cancelled before travel. No work or payment was recorded.",
+      "messages": [
+        {
+          "from": "customer",
+          "text": "Please cancel the visit. The landlord has arranged their own contractor.",
+          "time": "09:12"
+        },
+        {
+          "from": "tradesperson",
+          "text": "I’ve cancelled it before setting off. There’s no charge.",
+          "time": "09:18"
+        }
+      ],
+      "amountPence": null,
+      "depositPence": 0
+    },
+    {
+      "id": "TEST-2013",
+      "stage": "expired",
+      "title": "Assess cracked garden wall",
+      "trade": "Bricklaying",
+      "area": "Melton Mowbray",
+      "customer": "Elliot Lake",
+      "business": "Stonefold Brickwork",
+      "summary": "The request expired with no confirmed booking and no payment.",
+      "messages": [
+        {
+          "from": "tradesperson",
+          "text": "I can visit Friday if that works. The offer is open until Thursday evening.",
+          "time": "09:12"
+        },
+        {
+          "from": "customer",
+          "text": "I’ll check access with the neighbour before I can confirm.",
+          "time": "09:18"
+        },
+        {
+          "from": "tradesperson",
+          "text": "The offer window has now closed. There’s no booking or charge.",
+          "time": "09:22"
+        }
+      ],
+      "amountPence": null,
+      "depositPence": 0
+    }
+  ],
+  "stages": [
+    {
+      "id": "posted",
+      "label": "Request posted"
+    },
+    {
+      "id": "offer",
+      "label": "Offer received"
+    },
+    {
+      "id": "quote",
+      "label": "Quote awaiting decision"
+    },
+    {
+      "id": "visit",
+      "label": "Visit time proposed"
+    },
+    {
+      "id": "booked",
+      "label": "Booked"
+    },
+    {
+      "id": "en_route",
+      "label": "On the way"
+    },
+    {
+      "id": "arrived",
+      "label": "Arrived"
+    },
+    {
+      "id": "in_progress",
+      "label": "In progress"
+    },
+    {
+      "id": "completed",
+      "label": "Completed"
+    },
+    {
+      "id": "invoice",
+      "label": "Invoice due"
+    },
+    {
+      "id": "paid",
+      "label": "Paid / aftercare"
+    },
+    {
+      "id": "cancelled",
+      "label": "Cancelled"
+    },
+    {
+      "id": "expired",
+      "label": "Expired"
+    }
+  ],
+  "transitions": {
+    "posted": [
+      "offer",
+      "cancelled",
+      "expired"
+    ],
+    "offer": [
+      "quote",
+      "visit",
+      "cancelled",
+      "expired"
+    ],
+    "quote": [
+      "visit",
+      "cancelled",
+      "expired"
+    ],
+    "visit": [
+      "booked",
+      "cancelled",
+      "expired"
+    ],
+    "booked": [
+      "en_route",
+      "cancelled"
+    ],
+    "en_route": [
+      "arrived",
+      "cancelled"
+    ],
+    "arrived": [
+      "in_progress",
+      "cancelled"
+    ],
+    "in_progress": [
+      "completed"
+    ],
+    "completed": [
+      "invoice"
+    ],
+    "invoice": [
+      "paid"
+    ],
+    "paid": [],
+    "cancelled": [],
+    "expired": []
+  }
+}

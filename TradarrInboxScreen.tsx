@@ -4,6 +4,7 @@ import {Bell,MessageCircle} from 'lucide-react-native';
 import {MotionPressable,NavPill} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {AdminSandboxEntry} from './AdminSandboxScreen';
 import UnifiedMessagesScreen from './UnifiedMessagesScreen';
 import TradarrNotificationsScreen from './TradarrNotificationsScreen';
 import type {TradarrAlert} from './TradarrNotificationsScreen';
@@ -16,10 +17,11 @@ type Props={
  openActivity?:boolean;
  resetRequest?:number;
  onNativeIntentConsumed?:()=>void;
+ onOpenSandbox?:()=>void;
 };
 
 export default function TradarrInboxScreen({role,onOpenOther,
- initialConversationId=null,openActivity=false,onNativeIntentConsumed,resetRequest=0}:Props){
+ initialConversationId=null,openActivity=false,onNativeIntentConsumed,resetRequest=0,onOpenSandbox}:Props){
  const [tab,setTab]=useState<Tab>('messages');
  const switchMotion=useRef(new Animated.Value(1)).current;
  useEffect(()=>{
@@ -136,6 +138,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
   {!threadOpen?<View style={s.top}>
     <Text style={s.title}>Inbox</Text>
     <Text style={s.subtitle}>Conversations and updates in one place.</Text>
+    {tab==='messages'&&onOpenSandbox?<AdminSandboxEntry view="inbox" onOpen={onOpenSandbox}/>:null}
     <View style={s.segment}>
       {([
        {key:'messages',label:'Messages',Icon:MessageCircle,count:unreadMessages},
