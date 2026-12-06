@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -69,6 +70,7 @@ const deps={
  './lib/scheduling':scheduling,'./lib/tradeDiary.mjs':diary,'./lib/confirmedWrite.mjs':writes,
  './lib/supabase':{supabase:{auth:{getUser:async()=>{if(authReject)throw Error('expired login');return {data:{user:{id:'owner'}}};}},from}},
 };
+deps['./ToolWorkspaceSummary']=loadToolWorkspace(deps);
 const Screen=transpile('../TradeDiaryScreen.tsx',path=>{assert.ok(path in deps,path);return deps[path];}).default;
 const goBack=()=>{};
 function render(props={}){slot=0;const tree=Screen({goBack,...props});while(effects.length)effects.shift()();return tree;}
