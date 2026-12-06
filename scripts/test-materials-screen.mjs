@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -52,6 +53,7 @@ const args={
  './theme':{theme:{colors:{},font:{},shadow:{}}},'./SavedWorkLibrary':{DocumentPresetBar:'DocumentPresetBar'},
  './lib/smartMaterials.mjs':materials,'./lib/workspaceSync':{watchWorkspace:()=>()=>{}},
 };
+args['./ToolWorkspaceSummary']=loadToolWorkspace(args);
 const source=fs.readFileSync(new URL('../TradeMaterialsScreen.tsx',import.meta.url),'utf8');
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
 const context={exports:{},require:(path)=>{assert.ok(path in args,`Unexpected dependency: ${path}`);return args[path];}};
