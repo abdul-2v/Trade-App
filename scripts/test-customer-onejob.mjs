@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
@@ -73,13 +74,15 @@ function mount(){
    effects.push(()=>{old?.clean?.();hooks[i]={deps,clean:effect()};});
   }
  };
- const screen=compile('CustomerOneJobScreen.tsx',name=>({
+ const deps={
   react:{__esModule:true,default:React,...React},'react-native':new Proxy({
    StyleSheet:{create:s=>s},Alert:{alert:(...a)=>alerts.push(a)}
   },{get:(o,k)=>o[k]??String(k)}),
   'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase},
   './theme':{theme:{colors:{},shadow:{}}},'./lib/customerOneJob':domain,'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline
- })[name]).default;
+ };
+ deps['./ToolWorkspaceSummary']=loadToolWorkspace(deps);
+ const screen=compile('CustomerOneJobScreen.tsx',name=>{assert.ok(name in deps,name);return deps[name];}).default;
  const all=n=>!n?.children?[]:typeof n.type==='function'?all(n.type(n.props)):[n,...n.children.flatMap(all)];
  const render=()=>{slot=0;const root=screen({goBack:()=>leaves++,onFindTrade:(...args)=>map.push(args),leaveGuard:guard});effects.splice(0).forEach(fn=>fn());return all(root);};
  const control=(label)=>{const hit=render().find(n=>n.props.accessibilityLabel===label);assert.ok(hit,'Expected control: '+label);return hit.props;};
