@@ -1,3 +1,4 @@
+import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,BarChart3,ChevronRight,FileText,Plus,Scale,ShieldCheck,Trash2,TrendingUp} from 'lucide-react-native';
@@ -209,7 +210,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
   </View>:<>
    {checkError?<View style={s.card}><Text style={s.status} accessibilityLiveRegion="polite">{checkError}</Text><MotionPressable onPress={()=>void load(true)} disabled={refreshing} style={s.primary} accessibilityLabel="Retry saved comparisons"><Text style={s.primaryText}>Refresh saved comparisons</Text></MotionPressable></View>:null}
    {screen==='list'?<>
-    <View style={s.hero}><Scale color="#CBE8E1" size={25}/><Text style={s.heroTitle}>Compare the actual work, not just the total.</Text><Text style={s.heroSub}>Check what each quote includes, what it leaves out, the VAT and any deposit.</Text></View>
+    <WorkspaceSummary kind="compare" kicker="Price intelligence" title="Compare the actual work, not just the total." description="Review scope, exclusions, VAT and deposits side by side." metrics={[...(!proposalsError?[{value:received.length,label:'Received proposals'}]:[]),...(!checkError?[{value:checks.length,label:'Saved comparisons'}]:[])]}/>
     <Text style={s.section}>Quotes received in Tradarr</Text>
     {proposalsError?<View style={s.card}><Text style={s.status} accessibilityLiveRegion="polite">{proposalsError}</Text><MotionPressable onPress={()=>void load(true)} disabled={refreshing} style={s.textAction} accessibilityLabel="Retry proposals"><Text style={s.textActionText}>Retry proposals</Text></MotionPressable></View>:null}
     {groups.length?groups.map(([key,g])=><View key={key} style={s.card}><Text style={s.cardTitle}>{g[0].document?.title||'Tradarr job'}</Text>
