@@ -64,7 +64,7 @@ const emptyArt=app.slice(app.indexOf('function TradeJobsEmptyMotion('),jobsStart
 assert.ok(emptyArt.includes('useNativeDriver:true')&&emptyArt.includes('isInteraction:false')&&emptyArt.includes('if(reduce||!foreground)return')&&emptyArt.includes('loop.stop()'),'Empty animation must be native, nonblocking and respect accessibility/background');
 console.log('PASS: direct Jobs availability, preserved privacy settings, compact layout and accessible animation');
 
-assert.ok(jobs.includes('if(offerError)throw offerError')&&jobs.includes('if(requestError)throw requestError')&&jobs.includes('if(jobError)throw jobError'),'Failed requests cannot become empty offers');
+// Actual loader failures are exercised in test-native-assigned-jobs.mjs.
 assert.ok(jobs.includes('urgentRequest.current')&&jobs.includes('marketRequest.current'),'Stale refresh responses must not overwrite newer requests');
 assert.ok(jobs.includes('tradeJobsSwitchTrackOn')&&!jobs.includes('onValueChange={()=>{}}'),'Availability card itself is the one real switch action');
 

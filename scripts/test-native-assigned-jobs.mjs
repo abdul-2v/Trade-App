@@ -140,11 +140,15 @@ for(const kind of ['urgent','market']){
   assert.ok(Number.isNaN(rows.get('legacy').eta));
   assert.ok(Number.isNaN(rows.get('legacy').distance));
 
-  f.flow.assigned=()=>({data:null,error:new Error('transport unavailable')});
   const lastGood=f.states.jobs;
-  await f.load(owner,true);
-  assert.equal(f.states.jobs,lastGood,'Preserve last confirmed rows if the supplemental read fails.');
-  assert.equal(f.states.errors.at(-1),true);
+  for(const read of ['offers','assigned','parents']){
+    const actual=f.flow[read];
+    f.flow[read]=()=>({data:null,error:new Error('transport unavailable')});
+    await f.load(owner,true);
+    assert.equal(f.states.jobs,lastGood,'Preserve last confirmed rows when '+read+' fails.');
+    assert.equal(f.states.errors.at(-1),true);
+    f.flow[read]=actual;
+  }
   const stale=once();
   f.flow.assigned=()=>stale.promise;
   const before=f.load(owner,true);
