@@ -58,7 +58,7 @@ assert.ok(writer.includes('availabilityRequest.current+=1')&&writer.includes('av
 assert.ok(writer.indexOf('setIsReceivingOffers(confirmed)')>writer.indexOf('if(error||!saved)'),'Online label must follow server confirmation');
 assert.ok(jobs.includes('changeJobsAvailability(!isReceivingOffers)')&&jobs.includes('accessibilityRole="switch"'),'Jobs availability is actionable on the page');
 assert.ok(jobs.indexOf('styles.premiumJobOverview')<jobs.indexOf('styles.premiumSegment')&&jobs.indexOf('styles.premiumSegment')<jobs.indexOf('styles.tradeOfflineBanner')&&jobs.indexOf('styles.tradeOfflineBanner')<jobs.indexOf('<JobBoardCard'),'Compact availability precedes the scrollable job list');
-assert.ok(jobs.includes('visibleJobs.length?visibleJobs.map')&&jobs.includes('<JobBoardCard')&&jobs.includes('loading||loadingMarket?')&&jobs.includes('offersLoadError?'),'Show all matching jobs; empty state requires a successful load');
+assert.ok(jobs.includes('visibleJobs.length?<View')&&jobs.includes('visibleJobs.map(row=>')&&jobs.includes('<JobBoardCard')&&jobs.includes('loading||loadingMarket?')&&jobs.includes('offersLoadError?'),'Show all matching jobs; empty state requires a successful load');
 assert.ok(jobs.includes('<TradeJobsEmptyMotion online={isReceivingOffers}/>'),'Empty state must have native motion');
 const emptyArt=app.slice(app.indexOf('function TradeJobsEmptyMotion('),jobsStart);
 assert.ok(emptyArt.includes('useNativeDriver:true')&&emptyArt.includes('isInteraction:false')&&emptyArt.includes('if(reduce||!foreground)return')&&emptyArt.includes('loop.stop()'),'Empty animation must be native, nonblocking and respect accessibility/background');
@@ -89,3 +89,9 @@ assert.ok(app.includes("onTabReselect={()=>setView('merchants')}"),'Map tab must
 assert.ok(app.includes("setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null)"),'Jobs tab must clear detail and filter state');
 assert.ok(read('UnifiedMessagesScreen.tsx').includes('if(selected)requestCloseThread();else setQuery(\'\')')&&read('UnifiedMessagesScreen.tsx').includes('Your unsent message or attachment will be discarded.'),'Inbox tab reset must guard unsent messages');
 console.log('PASS: both bottom bars reset local sections, preserve map and protect unsent messages');
+
+const activity=app.slice(app.indexOf('function RequestsScreen('),app.indexOf('\nfunction ',app.indexOf('function RequestsScreen(')+20));
+assert.ok(activity.includes('expandedActivity?shown:shown.slice(0,8)')&&activity.includes('setExpandedActivity(x=>!x)')&&activity.includes('displayed.map(item=>'),'Customer requests remain accessible through Show all');
+assert.ok(activity.includes('decisions.map(item=>')&&activity.includes('activityMatches(activityFilter')&&activity.includes('onOpen={()=>openRequest(item)}'),'Decision cards and filters use the actual request records');
+const activityUI=read('JobWorkspace.tsx').split('type CustomerActivityJob=')[1].split('const milestones=')[0];
+assert.ok(activityUI.includes('ActivityTimeline')&&!activityUI.includes('<Image'),'Customer Activity is photo-free and uses status timelines');
