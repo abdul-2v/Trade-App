@@ -1,5 +1,5 @@
-import React,{useEffect,useState} from 'react';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {Pressable,StyleSheet,Text,View,useWindowDimensions,Platform} from 'react-native';
 import {ArrowRight,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,FileText,MapPin,MessageCircle,ShieldCheck,UserRound,Wallet,Wrench} from 'lucide-react-native';
 import {activityStage,activityTrade} from './lib/customerActivity';
 import {formatUKDateTime} from './lib/scheduling';
@@ -7,28 +7,56 @@ import {stageName} from './lib/adminSandbox';
 import type {InlineJob} from './lib/inlineTestJobs';
 import type {StageTool} from './lib/jobStageTools';
 import {supabase} from './lib/supabase';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 
 export type CustomerDetailTab='overview'|'visit'|'documents'|'more';
 const tabs=[['overview','Overview'],['visit','Visit'],['documents','Documents'],['more','More']] as const;
-type Props={tab:CustomerDetailTab;onTab:(tab:CustomerDetailTab)=>void;id:string;title:string;trade:string;timing:string;status:string;rawStatus:string;details:any;test?:InlineJob;demo:boolean;market:boolean;onTool:(tool:StageTool)=>void;onChat?:()=>void;onAssurance:()=>void;};
+type Props={viewerId:string;tab:CustomerDetailTab;onTab:(tab:CustomerDetailTab)=>void;id:string;title:string;trade:string;timing:string;status:string;rawStatus:string;details:any;test?:InlineJob;demo:boolean;market:boolean;onTool:(tool:StageTool)=>void;onChat?:()=>void;onAssurance:()=>void;};
 const money=(p:number)=>'£'+(p/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v))?formatUKDateTime(v):null;
 const milestoneLabels=['Request','Offers','Visit','Done'];
 function Panel({title,Icon,children}:{title:string;Icon:typeof FileText;children:React.ReactNode}){return <View style={s.panel}><View style={s.heading}><View style={s.icon}><Icon size={19} color="#245C59"/></View><Text style={s.headingText}>{title}</Text></View>{children}</View>}
 function Fact({label,value}:{label:string;value:string}){return <View style={s.fact}><Text style={s.caption}>{label}</Text><Text style={s.factValue}>{value}</Text></View>}
 function LinkRow({Icon,title,subtitle,onPress}:{Icon:typeof FileText;title:string;subtitle:string;onPress:()=>void}){return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({pressed})=>[s.linkRow,pressed&&{opacity:.7}]}><View style={s.icon}><Icon size={18} color="#245C59"/></View><View style={{flex:1,minWidth:0,gap:3}}><Text style={s.rowTitle}>{title}</Text><Text style={s.caption}>{subtitle}</Text></View><ChevronRight size={18} color="#245C59"/></Pressable>}
-export default function CustomerRequestOverview({id,title,trade,timing,status,rawStatus,details,test,demo,market,onTool,onChat,onAssurance,tab,onTab}:Props){
+export default function CustomerRequestOverview({viewerId,id,title,trade,timing,status,rawStatus,details,test,demo,market,onTool,onChat,onAssurance,tab,onTab}:Props){
  const state=activityStage(test?.stage||(rawStatus==='offered'?'Waiting for tradesperson':rawStatus)),tone=activityTrade(trade);
- const [counts,setCounts]=useState<{quotes:number|null;invoices:number|null;pending:number|null}>({quotes:null,invoices:null,pending:null});
- useEffect(()=>{let alive=true;setCounts({quotes:null,invoices:null,pending:null});if(demo||test)return;
- void (async()=>{try{const {data:{user}}=await supabase.auth.getUser();if(!alive||!user)return;
- const [q,i,p]=await Promise.all([
- supabase.from('trade_customer_proposals').select('id',{count:'exact',head:true}).eq('customer_id',user.id).eq(market?'job_id':'urgent_request_id',id),
- supabase.from('trade_invoices').select('id',{count:'exact',head:true}).eq('source','app').in('status',['sent','paid']).eq(market?'app_job_id':'urgent_request_id',id),
- supabase.from('trade_customer_proposals').select('id',{count:'exact',head:true}).eq('customer_id',user.id).eq(market?'job_id':'urgent_request_id',id).eq('decision','pending')]);
- if(alive)setCounts({quotes:q.error?null:q.count,invoices:i.error?null:i.count,pending:p.error?null:p.count});
- }catch{ /* Keep unknown counts unknown. */ }})();return()=>{alive=false};
- },[id,market,demo,test,rawStatus,details?.updated_at]);
+ const {width,fontScale}=useWindowDimensions();
+ const stacked=(width-28)/Math.max(1,fontScale)<285;
+ const account=!demo&&!test?viewerId:'';
+ const scope=account+':'+(market?'job':'urgent')+':'+id;
+ const latestScope=useRef(scope);latestScope.current=scope;
+ const serial=useRef(0);
+ const [history,setHistory]=useState<{scope:string;quotes:number|null;invoices:number|null;pending:number|null}>();
+ const counts=account&&history?.scope===scope?history:{quotes:null,invoices:null,pending:null};
+ const refresh=useCallback(async()=>{
+  if(!account||latestScope.current!==scope)return;
+  const attempt=++serial.current;
+  const current=()=>serial.current===attempt&&latestScope.current===scope;
+  let verified=false;
+  try{
+   await withRequestDeadline(async()=>{
+    const {data,error}=await supabase.auth.getUser();
+    if(!current())return;
+    if(error||data?.user?.id!==account){setHistory(undefined);return;}
+    verified=true;
+    const [q,i,p]=await Promise.all([
+     supabase.from('trade_customer_proposals').select('id',{count:'exact',head:true}).eq('customer_id',account).eq(market?'job_id':'urgent_request_id',id),
+     supabase.from('trade_invoices').select('id',{count:'exact',head:true}).eq('source','app').in('status',['sent','paid']).eq(market?'app_job_id':'urgent_request_id',id),
+     supabase.from('trade_customer_proposals').select('id',{count:'exact',head:true}).eq('customer_id',account).eq(market?'job_id':'urgent_request_id',id).eq('decision','pending'),
+    ]);
+    if(current())setHistory({scope,quotes:q.error?null:q.count,invoices:i.error?null:i.count,pending:p.error?null:p.count});
+   },10000,'Job paperwork did not respond.');
+  }catch{
+   if(current()){
+    serial.current++;
+    // An unverified session must never retain the previous owner's counts.
+    setHistory(verified?{scope,quotes:null,invoices:null,pending:null}:undefined);
+   }
+  }
+ },[account,scope,id,market]);
+ useEffect(()=>{void refresh();return()=>{serial.current++;};},[refresh,rawStatus,details?.updated_at]);
+ useWorkspaceRefresh(account,'customer-job-paperwork-'+id,refresh);
  const posted=!test?date(details?.created_at):null,updated=!test?date(details?.updated_at):null;
  const requested=date(details?.requested_start),ends=date(details?.requested_end);
  const hasAppointment=!!details?.appointment_id&&!!requested&&!test;
@@ -48,14 +76,14 @@ export default function CustomerRequestOverview({id,title,trade,timing,status,ra
    <View style={s.heroDivider}/><View style={s.heroStatus}><View style={{width:9,height:9,borderRadius:5,backgroundColor:state.step<0?'#E9A48E':'#9ED8C5'}}/><Text style={s.heroStatusText}>{displayStatus}</Text></View>
    <Text style={s.heroSub}>{test?'Example request · no real booking':updated?'Updated '+updated:'Your job workspace'}</Text>
   </View>
-  <View style={s.tabBar} accessibilityRole="tablist">{tabs.map(([key,label])=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:tab===key}} onPress={()=>onTab(key)} style={[s.tab,tab===key&&s.tabActive]}><Text style={[s.tabText,tab===key&&s.tabTextActive]}>{label}</Text></Pressable>)}</View>
+  <View style={s.tabBar} accessibilityRole="tablist">{tabs.map(([key,label])=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:tab===key}} onPress={()=>onTab(key)} style={[s.tab,stacked&&s.stack,tab===key&&s.tabActive]}><Text style={[s.tabText,tab===key&&s.tabTextActive]}>{label}</Text></Pressable>)}</View>
   {tab==='overview'?<>
   <View style={[s.next,{borderColor:state.tone+'48',backgroundColor:state.tone+'10'}]}><View style={[s.icon,{backgroundColor:'#FFFFFF'}]}><ArrowRight size={19} color={state.tone}/></View><View style={{flex:1,minWidth:0,gap:4}}><Text style={[s.caption,{color:state.tone,fontWeight:'800'}]}>{decision?'NEEDS YOUR DECISION':isClosed?'CLOSED REQUEST':'WHAT HAPPENS NEXT'}</Text><Text style={s.rowTitle}>{next}</Text><Text style={s.caption}>{isClosed?'Keep the request details for your records.':decision?'Review the details before making your decision.':state.waiting?'Responses and booking updates will appear as they are recorded.':'Check the latest appointment and job records.'}</Text>{!isClosed&&(decision||!state.waiting)?<Pressable accessibilityRole="button" onPress={mainAction} style={s.nextButton}><Text style={s.nextButtonText}>{pending?'Review quotes':test?.stage==='invoice'?'Review invoice':state.decision?state.action:state.step===3?'View aftercare':'View visit'}</Text><ArrowRight size={16} color="white"/></Pressable>:null}</View></View>
   <Panel title="Job progress" Icon={ClipboardList}>
    {!isClosed?<View style={s.timeline}>{milestoneLabels.map((label,i)=><View key={label} style={s.step}>{i<3?<View style={[s.connector,{backgroundColor:i<state.step?state.tone:'#DCE6E1'}]}/>:null}<View style={[s.dot,i<=state.step&&{backgroundColor:state.tone,borderColor:state.tone},i===state.step&&{borderWidth:3,borderColor:'#FFFFFF'}]}>{i<state.step?<Check size={13} color="white"/>:null}</View><Text style={[s.caption,{textAlign:'center'},i===state.step&&{color:state.tone,fontWeight:'800'}]}>{label}</Text></View>)}</View>:<Text style={s.caption}>No further steps are scheduled.</Text>}
    <Text style={s.caption}>{isClosed?'Request closed':'Stage '+(state.step+1)+' of 4 · '+displayStatus}</Text>
   </Panel>
-  <View style={s.quickRow}>{(!demo||test)?<Pressable accessibilityRole="button" onPress={()=>onTab('documents')} style={s.quick}><FileText size={19} color="#245C59"/><Text style={s.quickTitle}>Paperwork</Text><Text style={s.caption}>{test?'Example records':counts.quotes===null||counts.invoices===null?'View records':(counts.quotes+counts.invoices)+' documents'}</Text></Pressable>:null}<Pressable accessibilityRole="button" onPress={()=>onTab('visit')} style={s.quick}><CalendarDays size={19} color="#245C59"/><Text style={s.quickTitle}>Your visit</Text><Text style={s.caption}>{hasAppointment?'Appointment linked':activeTravel?'On the way':'View details'}</Text></Pressable>{onChat?<Pressable accessibilityRole="button" onPress={onChat} style={s.quick}><MessageCircle size={19} color="#245C59"/><Text style={s.quickTitle}>Messages</Text><Text style={s.caption}>Open chat</Text></Pressable>:null}</View>
+  <View style={s.quickRow}>{(!demo||test)?<Pressable accessibilityRole="button" onPress={()=>onTab('documents')} style={[s.quick,stacked&&s.stack]}><FileText size={19} color="#245C59"/><Text style={s.quickTitle}>Paperwork</Text><Text style={s.caption}>{test?'Example records':counts.quotes===null||counts.invoices===null?'View records':(counts.quotes+counts.invoices)+' '+(counts.quotes+counts.invoices===1?'document':'documents')}</Text></Pressable>:null}<Pressable accessibilityRole="button" onPress={()=>onTab('visit')} style={[s.quick,stacked&&s.stack]}><CalendarDays size={19} color="#245C59"/><Text style={s.quickTitle}>Your visit</Text><Text style={s.caption}>{hasAppointment?'Appointment linked':activeTravel?'On the way':'View details'}</Text></Pressable>{onChat?<Pressable accessibilityRole="button" onPress={onChat} style={[s.quick,stacked&&s.stack]}><MessageCircle size={19} color="#245C59"/><Text style={s.quickTitle}>Messages</Text><Text style={s.caption}>Open chat</Text></Pressable>:null}</View>
   <Panel title="Your job brief" Icon={FileText}><Text style={s.body}>{String(summary).replace(/^\[TEST\]\s*/,'')}</Text><View style={s.facts}><Fact label="Trade" value={trade}/><Fact label="Booking type" value={timing}/>{test?.area?<Fact label="Area" value={test.area}/>:null}{posted?<Fact label="Submitted" value={posted}/>:null}<Fact label="Request reference" value={test?id.split(':').slice(-1)[0]||id:id}/></View></Panel>
   </>:null}
   {tab==='visit'?<>
@@ -72,6 +100,6 @@ export default function CustomerRequestOverview({id,title,trade,timing,status,ra
  </View>;
 }
 const s=StyleSheet.create({
- tabBar:{flexDirection:'row',backgroundColor:'#E8E5DC',padding:4,borderRadius:15,gap:3},tab:{flex:1,minWidth:0,minHeight:43,justifyContent:'center',alignItems:'center',borderRadius:12,paddingHorizontal:2},tabActive:{backgroundColor:'#FFFFFF'},tabText:{fontSize:12,fontWeight:'700',color:'#617572',textAlign:'center'},tabTextActive:{color:'#102A30',fontWeight:'900'},nextButton:{backgroundColor:'#102A30',alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:8,borderRadius:12,paddingHorizontal:12,paddingVertical:10,minHeight:42,marginTop:4},nextButtonText:{fontSize:12,fontWeight:'800',color:'white',flexShrink:1},quickRow:{flexDirection:'row',gap:7},quick:{flex:1,minWidth:0,backgroundColor:'white',borderWidth:1,borderColor:'#E4E8E2',borderRadius:15,padding:10,gap:5,minHeight:83},quickTitle:{fontSize:13,fontWeight:'800',color:'#102A30'},
+ stack:{flexBasis:'46%',flexGrow:1},tabBar:{flexDirection:'row',flexWrap:'wrap',backgroundColor:'#E8E5DC',padding:4,borderRadius:15,gap:3},tab:{flex:1,minWidth:0,minHeight:Platform.OS==='android'?48:44,justifyContent:'center',alignItems:'center',borderRadius:12,paddingHorizontal:2},tabActive:{backgroundColor:'#FFFFFF'},tabText:{fontSize:12,fontWeight:'700',color:'#617572',textAlign:'center'},tabTextActive:{color:'#102A30',fontWeight:'900'},nextButton:{backgroundColor:'#102A30',alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:8,borderRadius:12,paddingHorizontal:12,paddingVertical:10,minHeight:Platform.OS==='android'?48:44,marginTop:4},nextButtonText:{fontSize:12,fontWeight:'800',color:'white',flexShrink:1},quickRow:{flexDirection:'row',gap:7,flexWrap:'wrap'},quick:{flex:1,minWidth:0,backgroundColor:'white',borderWidth:1,borderColor:'#E4E8E2',borderRadius:15,padding:10,gap:5,minHeight:83},quickTitle:{fontSize:13,fontWeight:'800',color:'#102A30'},
  hero:{backgroundColor:'#102A30',borderRadius:22,padding:15,gap:8,overflow:'hidden'},heroRing:{position:'absolute',width:170,height:170,right:-45,top:-65,borderRadius:85,borderWidth:1,borderColor:'#FFFFFF20'},heroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:7},tradePill:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:9,padding:7,flexShrink:1},test:{fontSize:10,fontWeight:'800',color:'#C4D9D5'},heroTitle:{fontSize:25,lineHeight:30,fontWeight:'900',color:'white'},heroMeta:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:5},heroSub:{fontSize:12,color:'#B5CDCB',lineHeight:17,flexShrink:1},heroDivider:{height:1,backgroundColor:'#FFFFFF25'},heroStatus:{flexDirection:'row',alignItems:'center',gap:7},heroStatusText:{fontSize:16,fontWeight:'800',color:'white',flexShrink:1},next:{flexDirection:'row',alignItems:'flex-start',gap:10,padding:12,borderRadius:16,borderWidth:1},panel:{backgroundColor:'#FFFFFF',borderRadius:19,borderWidth:1,borderColor:'#E4E8E2',padding:13,gap:10},heading:{flexDirection:'row',alignItems:'center',gap:8},icon:{width:34,height:34,borderRadius:11,backgroundColor:'#E8F1ED',alignItems:'center',justifyContent:'center',flexShrink:0},headingText:{fontSize:18,fontWeight:'900',color:'#102A30',flex:1},rowTitle:{fontSize:14,fontWeight:'800',color:'#102A30',flexShrink:1},caption:{fontSize:12,lineHeight:17,color:'#617572',flexShrink:1},body:{fontSize:14,lineHeight:21,color:'#243D3D'},facts:{flexDirection:'row',flexWrap:'wrap',gap:10},fact:{flexGrow:1,flexBasis:'45%',minWidth:0,gap:4,paddingVertical:9,borderTopWidth:1,borderTopColor:'#E5EBE6'},factValue:{fontSize:13,lineHeight:18,fontWeight:'800',color:'#102A30'},timeline:{flexDirection:'row',paddingTop:5,paddingBottom:4},step:{flex:1,minWidth:0,alignItems:'center',gap:5},connector:{position:'absolute',top:11,left:'50%',width:'100%',height:2},dot:{width:23,height:23,borderRadius:12,backgroundColor:'#FFFFFF',borderColor:'#DCE6E1',borderWidth:2,alignItems:'center',justifyContent:'center'},linkRow:{flexDirection:'row',alignItems:'center',gap:8,borderTopWidth:1,borderTopColor:'#EEF0EC',paddingTop:10,minHeight:52},price:{backgroundColor:'#EAF3EE',borderRadius:13,padding:10,gap:8},priceText:{fontSize:24,fontWeight:'900',color:'#102A30'},contact:{flexDirection:'row',alignItems:'center',gap:9},avatar:{width:43,height:43,borderRadius:22,backgroundColor:'#E8F1ED',alignItems:'center',justifyContent:'center'},message:{padding:9,borderRadius:10,backgroundColor:'#F3F6F2',gap:3}
 });

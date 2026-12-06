@@ -866,7 +866,9 @@ function TradarrApp() {
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [requestsOwner,setRequestsOwner]=useState<string|null>(null);
   const [customerRequestsSyncError,setCustomerRequestsSyncError]=useState(false);
-  const [selectedRequest, setSelectedRequest] = useState<RequestItem | null>(null);
+  const [requestSelection, setRequestSelection] = useState<{owner:string;request:RequestItem} | null>(null);
+  const selectedRequest=requestSelection&&requestSelection.owner===session?.user.id?requestSelection.request:null;
+  const setSelectedRequest=(request:RequestItem)=>{if(session?.user.id)setRequestSelection({owner:session.user.id,request});};
   const [customerJobLink,setCustomerJobLink]=useState<{route:CustomerScreen;request:RequestItem;job:JobDocumentTarget}|null>(null);
   const customerBack=()=>{setCustomerJobLink(null);setCustomerScreen(customerJobLink?.route===customerScreen?'requestDetail':'requests');};
   const customerDocsNavigate=(screen:CustomerScreen)=>{setCustomerJobLink(null);setCustomerScreen(screen);};
@@ -1397,6 +1399,8 @@ function TradarrApp() {
   if (customerScreen === 'requestDetail' && selectedRequest) {
     return (
       <RequestDetailScreen
+        key={(session?.user.id||'')+':'+selectedRequest.id}
+        viewerId={session?.user.id||''}
         request={selectedRequest}
         openStageTool={tool=>openCustomerStageTool(tool,selectedRequest)}
         onOpenTestChat={id=>{setNativeConversationId(id);setCustomerScreen('messages')}}
@@ -5232,12 +5236,14 @@ function RequestsScreen({
 }
 
 function RequestDetailScreen({
+  viewerId,
   request,
   openStageTool,onOpenTestChat,
   navigate,
   openTrade,
   startRelay,
 }: {
+  viewerId: string;
   request: RequestItem;
   openStageTool:(tool:StageTool)=>void;
   onOpenTestChat?:(id:string)=>void;
@@ -5539,7 +5545,7 @@ function RequestDetailScreen({
           </View>
         ) : (
           <>
-            <CustomerRequestOverview id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
+            <CustomerRequestOverview viewerId={viewerId} id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
               onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
             {detailTab==='visit'?<>
