@@ -1,3 +1,4 @@
+import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarClock,Check,ChevronRight,Home,Plus,ShieldCheck,Trash2,Wrench} from 'lucide-react-native';
@@ -119,8 +120,7 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
       {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Save home record</Text>}</MotionPressable>
     </View>
    </>:<>
-    <View style={s.hero}><Home size={25} color="#CFE6E0"/><Text style={s.heroTitle}>One place for everything about your home.</Text>
-     <Text style={s.heroText}>Keep maintenance dates, repairs and warranty notes ready when you need them.</Text></View>
+    <WorkspaceSummary kind="home" kicker="Property care" title="Your home, organised." description="Maintenance, repairs and warranties, all attached to the right property." metrics={error?[]:[{value:properties.length,label:'Properties'},{value:currentRecords.length,label:'Property records'},{value:upcoming.length,label:'Due in 30 days'}]}/>
     {properties.length?<>
       <Text style={s.section}>Your properties</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs}>
        {properties.map(p=><MotionPressable key={p.id} onPress={()=>setSelectedId(p.id)}
