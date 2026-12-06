@@ -48,6 +48,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
   './theme':{theme:{colors:{teal:'#246'},shadow:{}}},'./SwipeNavigation':{useSwipeActions:()=>{}},
   './lib/confirmedWrite.mjs':guards,'./lib/requestDeadline.mjs':deadline,
  };
+ stubs['./ToolWorkspaceSummary']=require('./load-tool-workspace.cjs')(stubs);
  const file=path.join(__dirname,'../TradeCustomersScreen.tsx');
  const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  const module={exports:{}};
