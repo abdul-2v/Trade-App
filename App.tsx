@@ -19,7 +19,7 @@ import TradeProfitScreen from './TradeProfitScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
 import JobStageActions from './JobStageActions';
-import CustomerRequestOverview from './CustomerRequestOverview';
+import CustomerRequestOverview,{type CustomerDetailTab} from './CustomerRequestOverview';
 import {activityStage,activityMatches} from './lib/customerActivity';
 import {JobBoardCard,CustomerActivityTile,CustomerDecisionCard,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobMode} from './JobWorkspace';
 import {liveStage,stageActions,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
@@ -5252,6 +5252,8 @@ function RequestDetailScreen({
     );
   });
   const [customerTestTool,setCustomerTestTool]=useState<StageTool|null>(null);
+  const [detailTab,setDetailTab]=useState<CustomerDetailTab>('overview');
+  useEffect(()=>setDetailTab('overview'),[request.id]);
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
@@ -5510,23 +5512,6 @@ function RequestDetailScreen({
   const canCancel = !testJob&&(isMarketJob
     ? ['posted', 'offered'].includes(rawStatus)
     : !['completed', 'cancelled', 'expired'].includes(rawStatus));
-  const phases = [
-    ['Request posted','Your request was submitted.'],
-    ['Tradesperson accepted','Someone has accepted the work.'],
-    ['On the way or arrived','The tradesperson updated their journey or arrival.'],
-    ['Work started','The tradesperson marked work in progress.'],
-    ['Completed','The job has been marked complete.'],
-  ] as const;
-  const currentMilestone = rawStatus==='completed'?4:rawStatus==='in_progress'?3:
-    ['en_route','arrived'].includes(rawStatus)?2:['matched','accepted'].includes(rawStatus)?1:0;
-  const inactiveRequest=['cancelled','expired'].includes(rawStatus);
-  const stageMessage = rawStatus==='en_route'?'Your tradesperson has marked themselves on the way.':
-    rawStatus==='arrived'?'Your tradesperson has marked themselves as arrived.':
-    rawStatus==='in_progress'?'Work is marked as underway.':
-    rawStatus==='completed'?'The job has been marked completed.':
-    ['matched','accepted'].includes(rawStatus)?'A tradesperson accepted your request.':
-    inactiveRequest?'This request is no longer active.':'Waiting for a tradesperson to respond.';
-  const lastUpdated=details?.updated_at||details?.created_at;
   return (
     <CustomerShell current="requests" navigate={navigate}>
       <ScrollView contentContainerStyle={[styles.requestDetailPage, styles.customerRequestDetailLayout,{paddingHorizontal:14,paddingTop:5}]} showsVerticalScrollIndicator={false}>
@@ -5547,29 +5532,8 @@ function RequestDetailScreen({
           <>
             <CustomerRequestOverview id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
-              onChat={testJob?()=>onOpenTestChat?.(testJob.id):undefined} onAssurance={()=>navigate('assurance')}/>
-            {isMarketJob&&details?.status==='en_route'&&details?.estimated_arrival_minutes?
-              <View style={{backgroundColor:'#E8F4EF',borderRadius:17,padding:14,marginBottom:11}}>
-                <Text style={{fontSize:15,fontWeight:'900',color:theme.colors.teal}}>
-                  Your tradesperson is on the way
-                </Text>
-                <Text style={{fontSize:14,fontWeight:'800',color:theme.colors.ink,marginTop:6}}>
-                  Estimated arrival: approximately {details.estimated_arrival_minutes} minutes
-                </Text>
-                <Text style={{fontSize:11,color:theme.colors.muted,marginTop:5}}>
-                  {etaAgeLabel(details.eta_updated_at)} · Estimate provided by the tradesperson, not live GPS
-                </Text>
-              </View>:null}
-            {isMarketJob && details?.requested_start && !details?.appointment_id ? (
-              <View style={{borderRadius:16,padding:14,marginBottom:12,backgroundColor:'#F0F5F2'}}>
-                <Text style={{fontWeight:'800',fontSize:13,color:theme.colors.teal}}>
-                  Preferred: {formatUKDateTime(details.requested_start)}
-                </Text>
-                <Text style={{marginTop:5,fontSize:12,color:theme.colors.muted,lineHeight:18}}>
-                  Requested time only. This is not booked until the tradesperson accepts and a slot is reserved.
-                </Text>
-              </View>
-            ) : null}
+              onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
+            {detailTab==='visit'?<>
             {isMarketJob && details?.appointment_id && details?.requested_start && details?.requested_end &&
               !['cancelled','completed'].includes(details.status) ? (
               <BookingReschedulePanel jobId={request.id}
@@ -5582,11 +5546,10 @@ function RequestDetailScreen({
                 currentStart={null} currentEnd={null} onUpdated={()=>{void loadRequest()}} />
             ) : null}
             {!isDemo&&isMarketJob&&details?.job_mode==='normal'&&['Flexible','Scheduled'].includes(details?.timing)&&['posted','offered'].includes(rawStatus)&&<CustomerOpportunity jobId={request.id} onChanged={()=>void loadRequest()}/>}
-            {(!isDemo||testJob)&&details&&stage&&<JobStageActions role="customer" stage={stage} actions={testJob?Object.fromEntries(stageActions('customer',stage).map(action=>[action.key,()=>setCustomerTestTool(action.key)])):{
-              firstFix:()=>openStageTool('firstFix'),quotes:()=>openStageTool('quotes'),
-              invoice:()=>openStageTool('invoice'),handover:()=>openStageTool('handover'),
-            }}/>}
-
+            {testJob&&details&&stage&&<JobStageActions role="customer" stage={stage} demo actions={Object.fromEntries(stageActions('customer',stage).filter(action=>['appointment','route','scope'].includes(action.key)).map(action=>[action.key,()=>setCustomerTestTool(action.key)]))}/>}
+            </>:null}
+            {detailTab==='overview'&&testJob&&details&&stage&&<JobStageActions role="customer" stage={stage} demo actions={Object.fromEntries(stageActions('customer',stage).filter(action=>['request','offers'].includes(action.key)).map(action=>[action.key,()=>setCustomerTestTool(action.key)]))}/>}
+            {detailTab==='visit'?<>
                         {isDemo && !isRoute && !testJob ? (
               <View style={styles.requestDemoNotice}>
                 <AppIcon icon={{ ios: 'flask.fill', android: 'science' }} size={17} color={C.blue} />
@@ -5672,6 +5635,8 @@ function RequestDetailScreen({
               </View>
             )}
 
+            </>:null}
+            {detailTab==='more'?<>
             {liveStatus === 'Completed' && !isDemo && matchedTrade ? (
               <View style={styles.reviewCard}>
                 <View style={styles.reviewHeaderRow}>
@@ -5766,6 +5731,7 @@ function RequestDetailScreen({
                 <Text style={styles.requestDetailCancelText}>Cancel request</Text>
               </MotionPressable>
             ) : null}
+            </>:null}
           </>
         )}
       </ScrollView>
