@@ -5637,6 +5637,7 @@ function RequestDetailScreen({
 
             </>:null}
             {detailTab==='more'?<>
+            {testJob&&details&&stage&&<JobStageActions role="customer" stage={stage} demo actions={Object.fromEntries(stageActions('customer',stage).filter(action=>action.key==='review').map(action=>[action.key,()=>setCustomerTestTool(action.key)]))}/>}
             {liveStatus === 'Completed' && !isDemo && matchedTrade ? (
               <View style={styles.reviewCard}>
                 <View style={styles.reviewHeaderRow}>
