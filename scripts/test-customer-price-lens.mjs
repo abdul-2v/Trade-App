@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
@@ -101,6 +102,7 @@ function mount(){
   './theme':{theme:{colors:{},font:{},shadow:{}}},'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}},
   './lib/confirmedWrite.mjs':writes,'./lib/customerPriceLens':logic
  };
+ sources['./ToolWorkspaceSummary']=loadToolWorkspace(sources);
  const screen=compile('CustomerPriceLensScreen.tsx',name=>{assert.ok(name in sources,name);return sources[name];}).default;
  const all=n=>!n?.children?[]:typeof n.type==='function'?all(n.type(n.props)):[n,...n.children.flatMap(all)];
  const render=()=>{slot=0;const view=screen({goBack:()=>backs++,openQuoteCentre:()=>opens++,leaveGuard});effects.splice(0).forEach(fn=>fn());return all(view);};
