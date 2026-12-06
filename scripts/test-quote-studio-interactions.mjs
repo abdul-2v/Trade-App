@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 /* Render the native Quote Workbench with isolated account, SQLite-storage and DB fixtures. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -63,6 +64,7 @@ function mount(builderDraft){
   './SavedWorkLibrary':{SavedWorkLibrary:'SavedWorkLibrary',SaveWorkPreset:'SaveWorkPreset',DocumentPresetBar:'DocumentPresetBar'},
   './DocumentComposerOverview':{__esModule:true,default:'DocumentComposerOverview'}});
  }
+ modules['./ToolWorkspaceSummary']=loadToolWorkspace(modules,root);
  const exports={};new Function('exports','require','localStorage',compile(builderDraft?'TradeQuotesScreen.tsx':'TradeBusinessSuiteScreen.tsx'))(exports,name=>{assert.ok(name in modules,name);return modules[name];},storage);
  const flat=n=>n?.children?[n,...n.children.flatMap(flat)]:[];
  const nodes=()=>{i=0;const tree=exports.default({feature:'quoteStudio',goBack(){},openTool(){},openQuoteDraft:d=>handoffs.push(d),initialDraft:builderDraft});effects.splice(0).forEach(fn=>fn());return flat(tree);};
