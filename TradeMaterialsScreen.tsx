@@ -1,3 +1,4 @@
+import {WorkspaceSummary} from './ToolWorkspaceSummary';
 import {ModalSafeArea} from './PhoneLayout';
 import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -226,8 +227,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
   {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:30}}/>:
   <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
   {!selected?<>
-   <Text style={s.explain}>Plan, price, track and buy the materials you need for each job.</Text>
-   <View style={[s.statRow,!wide&&{flexWrap:'wrap'}]}>{[{Icon:Layers,value:String(topSummary.lists),label:'Active lists'},{Icon:ShoppingCart,value:String(topSummary.items),label:'To buy'},{Icon:Coins,value:pounds(topSummary.total),label:'Priced estimate'}].map(({Icon,value,label})=><View key={label} style={[s.stat,!wide&&{minWidth:105}]}><View style={s.statIcon}><Icon size={19} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.statNumber}>{value}</Text><Text style={s.statLabel}>{label}</Text></View></View>)}</View>
+   <WorkspaceSummary kind="materials" kicker="Materials · job preparation" title="Everything ready for the job." description="Build lists, price supplies and track what still needs buying." metrics={[{value:topSummary.lists,label:'Active lists'},{value:topSummary.items,label:'To buy'},{value:pounds(topSummary.total),label:'Priced estimate'}]}/>
    {topSummary.unknown>0&&<Text style={s.small}>{topSummary.unknown} unpriced items excluded from estimates.</Text>}
    <View style={s.card}>
     <View style={s.cardHead}><View style={s.listIcon}><Sparkles size={22} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.cardTitle}>Build a smart materials list</Text><Text style={s.cardSub}>Create a tailored list from a job type, quote or saved setup.</Text></View></View>
