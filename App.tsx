@@ -23,6 +23,7 @@ import CustomerRequestOverview,{type CustomerDetailTab} from './CustomerRequestO
 import {activityStage,activityMatches} from './lib/customerActivity';
 import {CUSTOMER_PROFILE_FIELDS,customerProfileChanges,customerProfileValues,type CustomerProfileEditor} from './lib/customerProfileEdits';
 import {JobBoardCard,CustomerActivityTile,CustomerDecisionCard,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobMode} from './JobWorkspace';
+import {activeMarketAssignmentStatuses,activeUrgentAssignmentStatuses,assignedJobReadLimit,knownJobEstimate,mergeAssignedJobRows,readJobIdPages} from './lib/assignedJobRows';
 import {liveStage,stageActions,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
 import CustomerQuotesScreen from './CustomerQuotesScreen';
 import CustomerInvoicesScreen from './CustomerInvoicesScreen';
@@ -7330,81 +7331,49 @@ function TradeJobsScreen({
     const request=++urgentRequest.current;
     const current=()=>availabilityMounted.current&&request===urgentRequest.current;
     try {
+      const userId=knownUserId||(await supabase.auth.getUser()).data.user?.id;
+      if(!current())return;
+      if(!userId)throw new Error('Sign in to load job offers.');
+      setCurrentUserId(userId);
 
-    const userId =
-      knownUserId ||
-      (
-        await supabase.auth.getUser()
-      ).data.user?.id ||
-      null;
+      const columns='id, trade, issue, urgency, latitude, longitude, status, customer_id, created_at, accepted_tradesperson_id, estimated_arrival_minutes';
+      const [{data:offerRows,error:offerError},{data:assignedRows,error:assignedError}]=await Promise.all([
+        supabase.from('urgent_request_offers')
+          .select('id, request_id, status, distance_miles, eta_minutes, offered_at')
+          .eq('tradesperson_id',userId).in('status',['offered','accepted']).order('offered_at',{ascending:false}),
+        supabase.from('urgent_requests').select(columns).eq('accepted_tradesperson_id',userId)
+          .in('status',activeUrgentAssignmentStatuses).order('created_at',{ascending:false}).order('id')
+          .limit(assignedJobReadLimit),
+      ]);
+      if(!current())return;
+      if(offerError||assignedError)throw offerError||assignedError;
+      const offers=offerRows??[];
+      const assignments=(assignedRows??[]).filter(row=>row.accepted_tradesperson_id===userId&&activeUrgentAssignmentStatuses.includes(row.status));
+      const offerIds=[...new Set(offers.map(row=>row.request_id))];
+      const locationIds=[...new Set([...offerIds,...assignments.map(row=>row.id)])];
+      const [{data:requestRows,error:requestError},{data:exactLocationRows}]=await Promise.all([
+        readJobIdPages(offerIds,ids=>supabase.from('urgent_requests').select(columns).in('id',ids)),
+        readJobIdPages(locationIds,ids=>supabase.from('urgent_request_locations').select('request_id, latitude, longitude').in('request_id',ids)),
+      ]);
+      if(!current())return;
+      if(requestError)throw requestError;
 
-    if (!current())return;
-    if (!userId)throw new Error('Sign in to load job offers.');
-
-    setCurrentUserId(userId);
-
-    const { data: offerRows, error: offerError } = await supabase
-      .from('urgent_request_offers')
-      .select('id, request_id, status, distance_miles, eta_minutes, offered_at')
-      .eq('tradesperson_id', userId)
-      .in('status', ['offered', 'accepted'])
-      .order('offered_at', { ascending: false });
-
-    if(!current())return;
-    if(offerError)throw offerError;
-    if(!offerRows?.length){
-      setJobs([]);
+      const exactMap=new Map((exactLocationRows??[]).flatMap(row=>{
+        if(row.latitude==null||row.longitude==null)return [];
+        const latitude=Number(row.latitude),longitude=Number(row.longitude);
+        return Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180
+          ?[[row.request_id,{latitude,longitude}] as const]:[];
+      }));
+      const rows=mergeAssignedJobRows({owner:userId,statuses:activeUrgentAssignmentStatuses,offerableStatuses:['searching'],assigned:assignments,
+        offeredJobs:requestRows??[],offers,reference:row=>row.request_id});
+      setJobs(rows.map(({job,offer,offerStatus})=>({
+        offerId:offer?.id??'assignment:'+job.id,
+        offerStatus,
+        distance:knownJobEstimate(offer?.distance_miles),
+        eta:knownJobEstimate(offer?.eta_minutes??job.estimated_arrival_minutes),
+        request:{...job,exactLocation:job.accepted_tradesperson_id===userId?exactMap.get(job.id)??null:null},
+      })));
       setUrgentLoadError(false);
-      return;
-    }
-
-    const requestIds = Array.from(new Set(offerRows.map(row => row.request_id)));
-
-    const [{ data: requestRows, error: requestError }, { data: exactLocationRows }] = await Promise.all([
-      supabase
-        .from('urgent_requests')
-        .select(
-          'id, trade, issue, urgency, latitude, longitude, status, customer_id, created_at, accepted_tradesperson_id, estimated_arrival_minutes'
-        )
-        .in('id', requestIds),
-      supabase
-        .from('urgent_request_locations')
-        .select('request_id, latitude, longitude')
-        .in('request_id', requestIds),
-    ]);
-
-    if(!current())return;
-    if(requestError)throw requestError;
-    const exactMap = new Map(
-      (exactLocationRows ?? []).map(row => [
-        row.request_id,
-        { latitude: Number(row.latitude), longitude: Number(row.longitude) },
-      ])
-    );
-
-    const requestMap = new Map(
-      (requestRows ?? []).map(row => [
-        row.id,
-        {
-          ...row,
-          exactLocation: exactMap.get(row.id) || null,
-        },
-      ])
-    );
-
-    setJobs(
-      offerRows
-        .map(row => ({
-          offerId: row.id,
-          offerStatus: row.status,
-          distance: Number(row.distance_miles),
-          eta: Number(row.eta_minutes),
-          request: requestMap.get(row.request_id),
-        }))
-        .filter(item => item.request)
-    );
-
-    setUrgentLoadError(false);
     }catch{
       if(current())setUrgentLoadError(true);
     }finally{
@@ -7412,90 +7381,60 @@ function TradeJobsScreen({
     }
   };
 
-
   const loadMarketJobs = async (knownUserId?: string, passive=false) => {
     if(!passive)setLoadingMarket(true);
     const request=++marketRequest.current;
     const current=()=>availabilityMounted.current&&request===marketRequest.current;
     try {
+      const userId=knownUserId||(await supabase.auth.getUser()).data.user?.id;
+      if(!current())return;
+      if(!userId)throw new Error('Sign in to load job offers.');
 
-    const userId =
-      knownUserId ||
-      (
-        await supabase.auth.getUser()
-      ).data.user?.id ||
-      null;
+      const columns='id, customer_id, trade, issue, job_mode, timing, status, accepted_tradesperson_id, standard_price, route_price, detour_minutes, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, flexible_deadline, created_at';
+      const [{data:offerRows,error:offerError},{data:assignedRows,error:assignedError}]=await Promise.all([
+        supabase.from('job_offers')
+          .select('id, job_id, status, distance_miles, eta_minutes, quoted_price, route_price, detour_minutes, offered_at')
+          .eq('tradesperson_id',userId).in('status',['offered','accepted']).order('offered_at',{ascending:false}),
+        supabase.from('jobs').select(columns).eq('accepted_tradesperson_id',userId)
+          .in('status',activeMarketAssignmentStatuses).order('created_at',{ascending:false}).order('id')
+          .limit(assignedJobReadLimit),
+      ]);
+      if(!current())return;
+      if(offerError||assignedError)throw offerError||assignedError;
+      const offers=offerRows??[];
+      const assignments=(assignedRows??[]).filter(row=>row.accepted_tradesperson_id===userId&&activeMarketAssignmentStatuses.includes(row.status));
+      const offerIds=[...new Set(offers.map(row=>row.job_id))];
+      const locationIds=[...new Set([...offerIds,...assignments.map(row=>row.id)])];
+      const [{data:jobRows,error:jobError},{data:exactLocationRows}]=await Promise.all([
+        readJobIdPages(offerIds,ids=>supabase.from('jobs').select(columns).in('id',ids)),
+        readJobIdPages(locationIds,ids=>supabase.from('job_locations').select('job_id, latitude, longitude, address_label').in('job_id',ids)),
+      ]);
+      if(!current())return;
+      if(jobError)throw jobError;
 
-    if (!current())return;
-    if (!userId)throw new Error('Sign in to load job offers.');
-
-    const { data: offerRows, error: offerError } = await supabase
-      .from('job_offers')
-      .select('id, job_id, status, distance_miles, eta_minutes, quoted_price, route_price, detour_minutes, offered_at')
-      .eq('tradesperson_id', userId)
-      .in('status', ['offered', 'accepted'])
-      .order('offered_at', { ascending: false });
-
-    if(!current())return;
-    if(offerError)throw offerError;
-    if(!offerRows?.length){
-      setMarketJobs([]);
+      const exactMap=new Map((exactLocationRows??[]).flatMap(row=>{
+        if(row.latitude==null||row.longitude==null)return [];
+        const latitude=Number(row.latitude),longitude=Number(row.longitude);
+        return Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180
+          ?[[row.job_id,{latitude,longitude,addressLabel:row.address_label||'Customer location'}] as const]:[];
+      }));
+      const rows=mergeAssignedJobRows({owner:userId,statuses:activeMarketAssignmentStatuses,offerableStatuses:['posted','offered'],assigned:assignments,
+        offeredJobs:jobRows??[],offers,reference:row=>row.job_id});
+      setMarketJobs(rows.map(({job,offer,offerStatus})=>{
+        const routePrice=offer?.route_price??job.route_price;
+        const detourMinutes=offer?.detour_minutes??job.detour_minutes;
+        return {
+          offerId:offer?.id??'assignment:'+job.id,
+          offerStatus,
+          distance:knownJobEstimate(offer?.distance_miles),
+          eta:knownJobEstimate(offer?.eta_minutes??job.estimated_arrival_minutes),
+          quotedPrice:offer?.quoted_price==null?null:Number(offer.quoted_price),
+          routePrice:routePrice==null?null:Number(routePrice),
+          detourMinutes:detourMinutes==null?null:Number(detourMinutes),
+          request:{...job,exactLocation:job.accepted_tradesperson_id===userId?exactMap.get(job.id)??null:null},
+        };
+      }));
       setMarketLoadError(false);
-      return;
-    }
-
-    const jobIds = Array.from(new Set(offerRows.map(row => row.job_id)));
-
-    const [{ data: jobRows, error: jobError }, { data: exactLocationRows }] = await Promise.all([
-      supabase
-        .from('jobs')
-        .select('id, customer_id, trade, issue, job_mode, timing, status, accepted_tradesperson_id, standard_price, route_price, detour_minutes, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, flexible_deadline, created_at')
-        .in('id', jobIds),
-      supabase
-        .from('job_locations')
-        .select('job_id, latitude, longitude, address_label')
-        .in('job_id', jobIds),
-    ]);
-
-    if(!current())return;
-    if(jobError)throw jobError;
-    const exactMap = new Map(
-      (exactLocationRows ?? []).map(row => [
-        row.job_id,
-        {
-          latitude: Number(row.latitude),
-          longitude: Number(row.longitude),
-          addressLabel: row.address_label || 'Customer location',
-        },
-      ])
-    );
-
-    const jobMap = new Map(
-      (jobRows ?? []).map(row => [
-        row.id,
-        {
-          ...row,
-          exactLocation: exactMap.get(row.id) || null,
-        },
-      ])
-    );
-
-    setMarketJobs(
-      offerRows
-        .map(row => ({
-          offerId: row.id,
-          offerStatus: row.status,
-          distance: Number(row.distance_miles) || 0,
-          eta: Number(row.eta_minutes) || 10,
-          quotedPrice: row.quoted_price == null ? null : Number(row.quoted_price),
-          routePrice: row.route_price == null ? null : Number(row.route_price),
-          detourMinutes: row.detour_minutes == null ? null : Number(row.detour_minutes),
-          request: jobMap.get(row.job_id),
-        }))
-        .filter(item => item.request)
-    );
-
-    setMarketLoadError(false);
     }catch{
       if(current())setMarketLoadError(true);
     }finally{

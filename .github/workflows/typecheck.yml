@@ -55,7 +55,9 @@ jobs:
         run: npm run test:logic
 
       - name: Verify assigned jobs recover after missed website updates
-        run: node scripts/test-trade-jobs-reconciliation.mjs
+        run: |
+          node scripts/test-trade-jobs-reconciliation.mjs
+          node scripts/test-native-assigned-jobs.mjs
 
       - name: Verify job stage tools and exact customer document links
         run: npm run test:job-preview
