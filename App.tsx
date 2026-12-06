@@ -19,6 +19,7 @@ import TradeProfitScreen from './TradeProfitScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
 import JobStageActions from './JobStageActions';
+import CustomerRequestOverview from './CustomerRequestOverview';
 import {activityStage,activityMatches} from './lib/customerActivity';
 import {JobBoardCard,CustomerActivityTile,CustomerDecisionCard,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobMode} from './JobWorkspace';
 import {liveStage,stageActions,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
@@ -5504,7 +5505,7 @@ function RequestDetailScreen({
 
   const displayIssue = details?.issue || request.issue;
   const displayUrgency = (isMarketJob ? details?.timing : details?.urgency) || request.urgency;
-  const rawStatus = details?.status || (isDemo ? 'matched' : isMarketJob ? 'posted' : 'searching');
+  const rawStatus = liveStatus==='Cancelled'?'cancelled':details?.status || (isDemo ? 'matched' : isMarketJob ? 'posted' : 'searching');
   const stage=testJob?testJob.stage as import('./lib/jobStageTools').JobStage:liveStage(rawStatus);
   const canCancel = !testJob&&(isMarketJob
     ? ['posted', 'offered'].includes(rawStatus)
@@ -5528,12 +5529,12 @@ function RequestDetailScreen({
   const lastUpdated=details?.updated_at||details?.created_at;
   return (
     <CustomerShell current="requests" navigate={navigate}>
-      <ScrollView contentContainerStyle={[styles.requestDetailPage, styles.customerRequestDetailLayout]} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.requestDetailPage, styles.customerRequestDetailLayout,{paddingHorizontal:14,paddingTop:5}]} showsVerticalScrollIndicator={false}>
         <View style={styles.requestDetailHeader}>
           <MotionPressable style={styles.dispatchBackButton} onPress={() => navigate('requests')} accessibilityRole="button" accessibilityLabel="Back to Activity">
             <ArrowLeft size={22} color={theme.colors.ink} strokeWidth={2} />
           </MotionPressable>
-          <Text style={styles.requestDetailHeaderTitle}>Request</Text>
+          <View style={{flex:1,marginLeft:10}}><Text style={{fontSize:10,fontWeight:'800',color:theme.colors.muted,letterSpacing:1}}>ACTIVITY / REQUEST</Text><Text style={{fontSize:20,fontWeight:'900',color:theme.colors.ink}}>Job details</Text></View>
           <View style={{ width: 42 }} />
         </View>
 
@@ -5544,13 +5545,9 @@ function RequestDetailScreen({
           </View>
         ) : (
           <>
-            <Text style={styles.customerRequestTitle}>{displayIssue}</Text>
-            <View style={styles.customerRequestTags}>
-              <View style={styles.customerRequestTradeTag}><Text style={styles.customerRequestTradeTagText}>{details?.trade || request.trade}</Text></View>
-              <View style={styles.customerRequestStateTag}><Text style={styles.customerRequestStateTagText}>{isDemo ? liveStatus + ' · DEMO' : liveStatus}</Text></View>
-            </View>
-            <Text style={styles.customerRequestTiming}>{displayUrgency}</Text>
-            {testJob?<MotionPressable onPress={()=>onOpenTestChat?.(testJob.id)} accessibilityRole="button" style={styles.customerActivityPostButton}><MessageCircle size={18} color="#FFFFFF"/><Text style={styles.customerActivityPostText}>Open test conversation</Text></MotionPressable>:null}
+            <CustomerRequestOverview id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
+              onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
+              onChat={testJob?()=>onOpenTestChat?.(testJob.id):undefined} onAssurance={()=>navigate('assurance')}/>
             {isMarketJob&&details?.status==='en_route'&&details?.estimated_arrival_minutes?
               <View style={{backgroundColor:'#E8F4EF',borderRadius:17,padding:14,marginBottom:11}}>
                 <Text style={{fontSize:15,fontWeight:'900',color:theme.colors.teal}}>
@@ -5585,28 +5582,6 @@ function RequestDetailScreen({
                 currentStart={null} currentEnd={null} onUpdated={()=>{void loadRequest()}} />
             ) : null}
             {!isDemo&&isMarketJob&&details?.job_mode==='normal'&&['Flexible','Scheduled'].includes(details?.timing)&&['posted','offered'].includes(rawStatus)&&<CustomerOpportunity jobId={request.id} onChanged={()=>void loadRequest()}/>}
-            <View style={styles.customerTrackerCard}>
-              <View style={styles.customerTrackerHeading}>
-                <View style={styles.customerTrackerBadge}><Clock3 size={21} color={theme.colors.teal}/></View>
-                <View style={{flex:1}}>
-                  <Text style={styles.customerTrackerTitle}>Job progress</Text>
-                  <Text style={styles.customerTrackerSubtitle}>{stageMessage}</Text>
-                </View>
-              </View>
-              {inactiveRequest?<Text style={styles.customerTrackerStop}>This request was {rawStatus}. There are no further steps to show.</Text>:
-                phases.map(([label,detail],index)=><View key={label} style={styles.customerTrackerStep}>
-                  <View style={[styles.customerTrackerStepDot,index<=currentMilestone&&styles.customerTrackerStepDotDone]}>
-                    {index<=currentMilestone?<Check color="#FFFFFF" size={16}/>:
-                      <Text style={styles.customerTrackerStepNumber}>{index+1}</Text>}
-                  </View>
-                  <View style={{flex:1}}>
-                    <Text style={[styles.customerTrackerStepName,index<=currentMilestone&&styles.customerTrackerStepNameActive]}>{label}</Text>
-                    <Text style={styles.customerTrackerStepDetail}>{detail}</Text>
-                  </View>
-                </View>)}
-              {lastUpdated?<Text style={styles.customerTrackerTime}>Last update: {new Date(lastUpdated).toLocaleString('en-GB')}</Text>:null}
-              <Text style={styles.customerTrackerDisclaimer}>Updates reflect recorded job statuses, not live GPS or a guaranteed arrival time.</Text>
-            </View>
             {(!isDemo||testJob)&&details&&stage&&<JobStageActions role="customer" stage={stage} actions={testJob?Object.fromEntries(stageActions('customer',stage).map(action=>[action.key,()=>setCustomerTestTool(action.key)])):{
               firstFix:()=>openStageTool('firstFix'),quotes:()=>openStageTool('quotes'),
               invoice:()=>openStageTool('invoice'),handover:()=>openStageTool('handover'),
@@ -5673,9 +5648,9 @@ function RequestDetailScreen({
                   </MotionPressable>
                 </View>
               </>
-            ) : (
+            ) : testJob ? null : (
               <View style={styles.requestDetailSearchingCard}>
-                <ActivityIndicator color={C.blue} />
+                <UserRound size={22} color={theme.colors.teal}/>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.requestDetailSearchingTitle}>
                     {liveStatus === 'Cancelled'
@@ -5787,7 +5762,7 @@ function RequestDetailScreen({
             ) : null}
 
             {canCancel && liveStatus !== 'Cancelled' ? (
-              <MotionPressable style={styles.requestDetailCancel} onPress={cancelRequest}>
+              <MotionPressable style={styles.requestDetailCancel} onPress={()=>Alert.alert('Cancel this request?','This will close your request.',['cancelled','expired'].includes(rawStatus)?[{text:'OK'}]:[{text:'Keep request',style:'cancel'},{text:'Cancel request',style:'destructive',onPress:()=>void cancelRequest()}])}>
                 <Text style={styles.requestDetailCancelText}>Cancel request</Text>
               </MotionPressable>
             ) : null}
