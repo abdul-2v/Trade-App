@@ -19,7 +19,8 @@ import TradeProfitScreen from './TradeProfitScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
 import JobStageActions from './JobStageActions';
-import {JobBoardCard,CustomerActivityTile,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobMode} from './JobWorkspace';
+import {activityStage,activityMatches} from './lib/customerActivity';
+import {JobBoardCard,CustomerActivityTile,CustomerDecisionCard,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobMode} from './JobWorkspace';
 import {liveStage,stageActions,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
 import CustomerQuotesScreen from './CustomerQuotesScreen';
 import CustomerInvoicesScreen from './CustomerInvoicesScreen';
@@ -5092,28 +5093,41 @@ function RequestsScreen({
   const active = combined.filter(item => !pastStatuses.includes(item.status));
   const past = combined.filter(item => pastStatuses.includes(item.status));
   const [activityQuery,setActivityQuery]=useState('');
-  const shown = (view === 'active' ? active : past).filter(item=>!activityQuery.trim()||[item.issue,item.trade,item.urgency,item.status,item.testJob?.area].join(' ').toLowerCase().includes(activityQuery.trim().toLowerCase()));
-  const wideActivityTiles=width<340||fontScale>1.3;
+  const [activityFilter,setActivityFilter]=useState('all');
+  const [reverseActivity,setReverseActivity]=useState(false);
+  const [expandedActivity,setExpandedActivity]=useState(false);
+  const searched=(view==='active'?active:past).filter(item=>!activityQuery.trim()||[item.issue,item.trade,item.urgency,item.status,item.testJob?.area].join(' ').toLowerCase().includes(activityQuery.trim().toLowerCase()));
+  const decisions=searched.filter(item=>activityStage(item.testJob?.stage||item.status).decision);
+  const matching=searched.filter(item=>activityMatches(activityFilter,item.testJob?.stage||item.status,item.urgency));
+  const shown=reverseActivity?[...matching].reverse():matching;
+  const displayed=expandedActivity?shown:shown.slice(0,8);
+  const activityFilters=[{id:'all',label:'All',count:searched.length},{id:'decision',label:'Needs decision',count:decisions.length},{id:'urgent',label:'Urgent',count:searched.filter(i=>activityMatches('urgent',i.status,i.urgency)).length},{id:'waiting',label:'Waiting',count:searched.filter(i=>activityStage(i.testJob?.stage||i.status).waiting).length}];
+  const switchActivity=(next:'active'|'past')=>{setView(next);setActivityFilter('all');setExpandedActivity(false);setActivityQuery('');};
+  const countsKnown=!!inlinePreview?.enabled||!(loading||syncError||loadError);
 
 
   return (
-    <CustomerShell current="requests" navigate={navigate} onTabReselect={()=>{setView('active');setActivityQuery('')}}>
+    <CustomerShell current="requests" navigate={navigate} onTabReselect={()=>switchActivity('active')}>
       <ScrollView style={styles.customerActivityScreen} contentContainerStyle={[styles.customerActivityContent,{paddingTop:10,paddingHorizontal:14}]} showsVerticalScrollIndicator={false}>
         <View style={{flexDirection:'row',alignItems:'center',gap:10,marginBottom:8}}>
           <View style={{flex:1}}><Text style={styles.premiumEyebrow}>Your home projects</Text><Text style={styles.customerActivityTitle}>Activity</Text></View>
           <MotionPressable onPress={()=>navigate('home')} style={styles.customerActivityNew} accessibilityLabel="Post a new job"><Plus size={18} color={theme.colors.white}/><Text style={{color:theme.colors.white,fontSize:12,fontWeight:'800'}}>New job</Text></MotionPressable>
         </View>
-        {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
-        <View style={[styles.premiumJobOverview,{minHeight:76,paddingVertical:11,marginBottom:0}]}>
+        {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{alignSelf:'flex-start',paddingHorizontal:11,paddingVertical:7,marginBottom:10,borderRadius:20,borderWidth:1,borderStyle:'dashed',borderColor:'#A9C1B8'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
+        <View style={{backgroundColor:'#102A30',borderRadius:23,padding:16,gap:12,marginBottom:2,overflow:'hidden'}}>
+          <View pointerEvents="none" style={{position:'absolute',right:-28,top:-49,width:150,height:150,borderRadius:75,borderWidth:1,borderColor:'#FFFFFF12'}}/><View pointerEvents="none" style={{position:'absolute',right:-9,top:-31,width:100,height:100,borderRadius:50,borderWidth:1,borderColor:'#FFFFFF15'}}/>
+          <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
           <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError||loadError)?'–':active.length}</Text><Text style={styles.premiumJobMetricLabel}>Open requests</Text></View></View>
           <View style={styles.premiumJobDivider}/>
           <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError||loadError)?'–':past.length}</Text><Text style={styles.premiumJobMetricLabel}>Past requests</Text></View></View>
+          </View>
+          {countsKnown&&active.length+past.length>0?<View style={{flexDirection:'row',gap:4,height:5}}>{active.length>0?<View style={{flex:active.length,backgroundColor:'#E37150',borderRadius:4}}/>:null}{past.length>0?<View style={{flex:past.length,backgroundColor:'#58767B',borderRadius:4}}/>:null}</View>:null}
         </View>
         <MotionPressable style={{flexDirection:'row',alignItems:'center',gap:12,
           backgroundColor:'#EAF4ED',borderWidth:1,borderColor:'#B8DAC8',borderRadius:16,
           paddingHorizontal:12,paddingVertical:10,marginTop:10,marginBottom:6}}
           onPress={()=>navigate('assurance')} accessibilityRole="button" accessibilityLabel="Open ScopeGuard and FinishProof">
-          <ShieldCheck size={24} color={theme.colors.teal}/>
+          <View style={{backgroundColor:'white',width:37,height:37,borderRadius:12,alignItems:'center',justifyContent:'center'}}><ShieldCheck size={21} color={theme.colors.teal}/></View>
           <View style={{flex:1,gap:4}}><Text style={{color:theme.colors.teal,fontWeight:'900',fontSize:14}}>ScopeGuard & FinishProof</Text>
             <Text style={{fontSize:11,color:theme.colors.muted,lineHeight:17}}>Review extras, finished-work records and aftercare</Text></View>
           <ChevronRight size={18} color={theme.colors.teal}/>
@@ -5126,24 +5140,27 @@ function RequestsScreen({
         </View>:null}
         <View style={[styles.customerActivityQuickRow,stackActions&&{flexDirection:'column'}]}>
           {([{route:'customerQuotes',Icon:FileText,title:'Quotes'},{route:'customerInvoices',Icon:ClipboardList,title:'Invoices'},{route:'myHome',Icon:HomeIcon,title:'My home'}] as const).map(({route,Icon,title})=><MotionPressable key={route}
-            style={[styles.customerAccountQuickItem,{minHeight:58,padding:6},stackActions&&{flexDirection:'row',justifyContent:'flex-start'}]} onPress={()=>navigate(route)} accessibilityLabel={'Open '+title}>
-            <View style={styles.tradeToolsShortcutGlyph}><Icon size={21} color={theme.colors.teal}/></View><Text style={styles.tradeToolsShortcutLabel}>{title}</Text></MotionPressable>)}
+            style={[styles.customerAccountQuickItem,{minHeight:43,padding:6,borderRadius:23,flexDirection:'row',gap:5},stackActions&&{flexDirection:'row',justifyContent:'flex-start'}]} onPress={()=>navigate(route)} accessibilityLabel={'Open '+title}>
+            <Icon size={17} color={theme.colors.teal}/><Text style={styles.tradeToolsShortcutLabel}>{title}</Text></MotionPressable>)}
         </View>
         <View style={[styles.customerActivitySegment,{minHeight:46,marginBottom:10,padding:4}]}>
-          <MotionPressable onPress={() => setView('active')} style={[styles.customerActivityTab, view === 'active' && styles.customerActivityTabActive]}
+          <MotionPressable onPress={() => switchActivity('active')} style={[styles.customerActivityTab, view === 'active' && styles.customerActivityTabActive]}
             accessibilityRole="tab" accessibilityLabel="Active requests" accessibilityState={{ selected: view === 'active' }}>
             <Text style={[styles.customerActivityTabText, view === 'active' && styles.customerActivityTabTextActive]}>Active{active.length ? ' · ' + active.length : ''}</Text>
           </MotionPressable>
-          <MotionPressable onPress={() => setView('past')} style={[styles.customerActivityTab, view === 'past' && styles.customerActivityTabActive]}
+          <MotionPressable onPress={() => switchActivity('past')} style={[styles.customerActivityTab, view === 'past' && styles.customerActivityTabActive]}
             accessibilityRole="tab" accessibilityLabel="Past requests" accessibilityState={{ selected: view === 'past' }}>
             <Text style={[styles.customerActivityTabText, view === 'past' && styles.customerActivityTabTextActive]}>Past{past.length ? ' · ' + past.length : ''}</Text>
           </MotionPressable>
         </View>
 
         <View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'white',borderRadius:13,paddingHorizontal:12,minHeight:43,marginBottom:10}}>
-          <Search size={18} color={theme.colors.muted}/><TextInput accessibilityLabel="Search your job requests" placeholder="Search your projects" placeholderTextColor={theme.colors.muted} value={activityQuery} onChangeText={setActivityQuery} style={{flex:1,minWidth:0,fontSize:13,color:theme.colors.ink,paddingVertical:10}}/>{activityQuery?<MotionPressable accessibilityRole="button" accessibilityLabel="Clear project search" onPress={()=>setActivityQuery('')}><X size={18} color={theme.colors.teal}/></MotionPressable>:null}
+          <Search size={18} color={theme.colors.muted}/><TextInput accessibilityLabel="Search your job requests" placeholder="Search your requests" placeholderTextColor={theme.colors.muted} value={activityQuery} onChangeText={text=>{setActivityQuery(text);setExpandedActivity(false)}} style={{flex:1,minWidth:0,fontSize:13,color:theme.colors.ink,paddingVertical:10}}/>{activityQuery?<MotionPressable accessibilityRole="button" accessibilityLabel="Clear project search" onPress={()=>{setActivityQuery('');setExpandedActivity(false)}}><X size={18} color={theme.colors.teal}/></MotionPressable>:null}
+          <MotionPressable accessibilityRole="button" accessibilityLabel={reverseActivity?'Restore default order':'Reverse request order'} onPress={()=>{setReverseActivity(x=>!x);setExpandedActivity(false)}} style={{padding:7}}><SlidersHorizontal size={19} color={theme.colors.teal}/></MotionPressable>
         </View>
-        <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:9}}><Text style={{fontSize:16,fontWeight:'900',color:theme.colors.ink}}>{view==='active'?'Your projects':'Project history'}</Text><Text style={{color:theme.colors.muted,fontSize:12,fontWeight:'700'}}>{shown.length} {shown.length===1?'request':'requests'}</Text></View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flexGrow:0,marginBottom:14}} contentContainerStyle={{gap:7,paddingRight:4}}>{activityFilters.map(filter=><MotionPressable key={filter.id} accessibilityRole="button" accessibilityState={{selected:activityFilter===filter.id}} accessibilityLabel={filter.label+' '+filter.count} onPress={()=>{setActivityFilter(filter.id);setExpandedActivity(false)}} style={{flexDirection:'row',alignItems:'center',gap:5,borderRadius:20,paddingHorizontal:11,paddingVertical:9,backgroundColor:activityFilter===filter.id?'#102A30':'#FFFFFF',borderWidth:1,borderColor:activityFilter===filter.id?'#102A30':'#E2E5DF'}}>{filter.id!=='all'?<View style={{width:6,height:6,borderRadius:3,backgroundColor:filter.id==='waiting'?'#809695':'#D46B48'}}/>:null}<Text style={{fontSize:11,fontWeight:'800',color:activityFilter===filter.id?'#FFFFFF':'#102A30'}}>{filter.label} · {filter.count}</Text></MotionPressable>)}</ScrollView>
+        {view==='active'&&activityFilter==='all'&&decisions.length>0?<View style={{marginBottom:18,gap:9}}><View style={{flexDirection:'row',alignItems:'center',gap:7}}><Text style={{fontSize:18,fontWeight:'900',color:theme.colors.ink}}>Needs your decision</Text><View style={{backgroundColor:'#D86442',borderRadius:12,paddingHorizontal:7,paddingVertical:3}}><Text style={{fontSize:11,fontWeight:'800',color:'white'}}>{decisions.length}</Text></View></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:9,paddingRight:10}} keyboardShouldPersistTaps="handled">{decisions.map(item=><CustomerDecisionCard key={item.id} item={item} width={Math.max(210,Math.min(width-64,320))} onOpen={()=>openRequest(item)}/>)}</ScrollView></View>:null}
+        <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:10,gap:7}}><Text style={{fontSize:17,fontWeight:'900',color:theme.colors.ink}}>{view==='past'?'Past requests':activityFilter==='all'?'All active':activityFilters.find(i=>i.id===activityFilter)?.label}</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Change request order" onPress={()=>{setReverseActivity(x=>!x);setExpandedActivity(false)}}><Text style={{color:theme.colors.muted,fontSize:11,fontWeight:'700'}}>{reverseActivity?'Reverse order':'Default order'} ›</Text></MotionPressable></View>
         {loading && !inlinePreview?.jobs.length ? (
           <View style={styles.customerActivityEmptyCard}>
             <ActivityIndicator color={theme.colors.teal} />
@@ -5151,9 +5168,8 @@ function RequestsScreen({
           </View>
         ) : shown.length ? (
           <>
-            <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',alignItems:'stretch',rowGap:10}}>
-              {shown.map(item=><CustomerActivityTile key={item.id} item={item} wide={wideActivityTiles} onOpen={()=>openRequest(item)}/>)}
-            </View>
+            <View>{displayed.map(item=><CustomerActivityTile key={item.id} item={item} onOpen={()=>openRequest(item)}/>)}</View>
+            {shown.length>8?<MotionPressable accessibilityRole="button" accessibilityLabel={expandedActivity?'Show fewer requests':'Show all '+shown.length+' requests'} onPress={()=>setExpandedActivity(x=>!x)} style={{alignSelf:'center',paddingHorizontal:17,paddingVertical:12,borderRadius:22,borderWidth:1,borderColor:'#DBDFD8',marginTop:5}}><Text style={{fontSize:12,fontWeight:'800',color:theme.colors.ink}}>{expandedActivity?'Show fewer requests':'Show all '+shown.length+' requests'} {expandedActivity?'⌃':'⌄'}</Text></MotionPressable>:null}
             {view === 'active' ? (
               <MotionPressable style={styles.customerActivityPostButton} onPress={() => navigate('home')} accessibilityRole="button" accessibilityLabel="Post another job">
                 <Plus size={19} color="#FFFFFF" strokeWidth={2.3} />
@@ -5161,7 +5177,7 @@ function RequestsScreen({
               </MotionPressable>
             ) : null}
           </>
-        ) : activityQuery.trim() ? (
+        ) : (activityQuery.trim()||activityFilter!=='all') ? (
           <View style={styles.customerActivityEmptyCard}><Search size={26} color={theme.colors.teal}/><Text style={styles.customerActivityEmptyTitle}>No matching projects</Text><Text style={styles.customerActivityEmptyBody}>Try another job title, trade or status.</Text></View>
         ) : syncError||loadError ? (
           <View style={styles.customerActivityEmptyCard}><Text style={styles.customerActivityEmptyTitle}>Could not confirm requests</Text><Text style={styles.customerActivityEmptyBody}>Reconnect to see your latest booking status.</Text><MotionPressable style={styles.customerActivityPostButton} onPress={()=>{setLoading(true);void loadLiveRequests();}} accessibilityLabel="Retry loading requests"><Text style={styles.customerActivityPostText}>Retry</Text></MotionPressable></View>
