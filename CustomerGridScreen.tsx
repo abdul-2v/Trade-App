@@ -1,3 +1,4 @@
+import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarDays,Clock3,Navigation,Send,ShieldCheck} from 'lucide-react-native';
@@ -198,8 +199,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
          {saving?<ActivityIndicator color="#FFFFFF"/>:<><Send color="#FFFFFF" size={18}/><Text style={s.primaryText}>Request this slot</Text></>}</MotionPressable></>}
       </View></>:selected?<View style={s.card}><Text style={s.cardTitle}>Slot unavailable</Text><Text style={s.info}>This window is no longer in the available list. Review your enquiries or look for another time.</Text>
       <MotionPressable style={s.secondary} onPress={()=>selectSlot(null)}><Text style={s.secondaryText}>Back to slots</Text></MotionPressable></View>:<>
-      <View style={s.hero}><Navigation size={25} color="#D0E6E2"/><Text style={s.heroTitle}>Work when someone is already nearby.</Text>
-       <Text style={s.heroSub}>Tradespeople can publish spare appointment windows in their local work area. Enquire about a suitable time—availability is genuine, not invented.</Text></View>
+      <WorkspaceSummary kind="slots" kicker="Grid · published availability" title="Work when someone is nearby." description="Enquire about a real appointment window, then agree the job and price." metrics={[...(slotsReady?[{value:filtered.length,label:'Matching slots'}]:[]),...(requestsReady?[{value:requests.filter(r=>r.status==='pending').length,label:'Awaiting reply'},{value:requests.filter(r=>r.status==='accepted').length,label:'Accepted enquiries'}]:[])]}/>
       {requests.length?<><Text style={s.section}>Your Grid enquiries</Text>
        {requests.map(r=><MotionPressable key={r.id} style={s.slot} onPress={()=>selectSlot(r.slot_id)}
         accessibilityRole="button" accessibilityLabel={'Review enquiry, '+requestStatus(r)}>
