@@ -1,3 +1,4 @@
+import {WorkspaceSummary} from './ToolWorkspaceSummary';
 import {useSwipeActions} from './SwipeNavigation';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
@@ -318,9 +319,7 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  {loadError&&<View><Text accessibilityRole="alert" style={s.explain}>{loadError}</Text>
  <MotionPressable accessibilityRole="button" disabled={privateBusy} onPress={()=>setReload(n=>n+1)} style={s.primary}><Text style={s.primaryText}>Retry diary</Text></MotionPressable></View>}
  <Text style={s.explain}>Appointments from accepted Tradarr jobs and Grid slots appear alongside your private diary. Confirmed times cannot overlap.</Text>
- <View style={s.summary}><CalendarDays size={26} color={C.teal}/>
- <View style={{flex:1}}><Text style={s.summaryBig}>{items.filter(x=>x.status==='scheduled'&&new Date(x.ends_at).getTime()>=now).length} upcoming</Text>
- <Text style={s.summarySub}>Scheduled appointments</Text></View></View>
+ <WorkspaceSummary kind="diary" kicker="Appointments · UK time" title="Your working diary." description="Review confirmed visits and private appointments in one place." metrics={loadError?[]:[{value:items.filter(x=>x.status==='scheduled'&&new Date(x.ends_at).getTime()>=now).length,label:'Upcoming visits'},{value:onDay(today).length,label:'Today'}]}/>
  <View style={[s.tabs,weekWrap&&{flexWrap:'wrap'}]}>{(['upcoming','week','past'] as const).map(x=><MotionPressable key={x} onPress={()=>setView(x)} style={[s.tab,weekWrap&&{minWidth:92},view===x&&s.tabOn]}
   accessibilityRole="button" accessibilityState={{selected:view===x}}>
  <Text style={[s.tabText,view===x&&s.tabTextOn]}>{x==='upcoming'?'Upcoming':x==='week'?'Week':'Past & completed'}</Text></MotionPressable>)}</View>
