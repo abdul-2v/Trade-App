@@ -1984,6 +1984,10 @@ function RouteSaverScreen({
   const [checking, setChecking] = useState(false);
   const [areaPostcode, setAreaPostcode] = useState('');
   const [previewPlans, setPreviewPlans] = useState<RouteCandidate[]|null>(null);
+  const [previewError,setPreviewError]=useState('');
+  const previewVersion=useRef(0);
+  const reserveLock=useRef(false);
+  useEffect(()=>{previewVersion.current++;setPreviewPlans(null);setPreviewError('');setChecking(false);},[trade,deadline,streetRun,areaPostcode]);
 
   useEffect(() => {
     if (!serviceCatalog[trade].includes(service)) {
@@ -1999,11 +2003,9 @@ function RouteSaverScreen({
   };
 
   const getJobPoint=async()=>{
-    const code=areaPostcode.trim().toUpperCase().replace(/\\s/g,'');
+    // One validator for all UK job postcodes. Do not pre-validate with a second regex.
+    const code=areaPostcode.trim();
     if(code){
-      const full=/^[A-Z]{1,2}\\d[A-Z\\d]?\\d[A-Z]{2}$/.test(code);
-      const outcode=/^[A-Z]{1,2}\\d[A-Z\\d]?$/.test(code);
-      if(!full&&!outcode)throw new Error('Enter a UK postcode or district such as LE1 or LE1 7RH.');
       const found=await lookupUkPostcode(code);
       return {latitude:Number(found.latitude),longitude:Number(found.longitude),source:'postcode' as const};
     }
@@ -2033,17 +2035,21 @@ function RouteSaverScreen({
   };
 
   const preview=async()=>{
-    if(checking)return;
-    setChecking(true);
+    if(checking||reserveLock.current)return;
+    const version=++previewVersion.current;
+    setChecking(true);setPreviewError('');setPreviewPlans(null);
     try{
       const point=await getJobPoint();
-      setPreviewPlans(await findPlans(point));
-    }catch(error:any){Alert.alert('Could not check journeys',error?.message||'Try again.');}
-    finally{setChecking(false)}
+      const plans=await findPlans(point);
+      if(version===previewVersion.current)setPreviewPlans(plans);
+    }catch(error:any){if(version===previewVersion.current)setPreviewError(error?.message||'Try again.');}
+    finally{if(version===previewVersion.current)setChecking(false)}
   };
 
   const reserve=async()=>{
-    if(reserving||!service.trim())return;
+    if(reserveLock.current||!service.trim())return;
+    reserveLock.current=true;
+    previewVersion.current++;setChecking(false);setPreviewError('');
     setReserving(true);
     try{
       const {data:{user}}=await supabase.auth.getUser();
@@ -2072,7 +2078,7 @@ function RouteSaverScreen({
       navigate('requests');
     }catch(error:any){
       Alert.alert('Could not post flexible job',error?.message||'Please try again.');
-    }finally{setReserving(false);}
+    }finally{reserveLock.current=false;setReserving(false);}
   };
 
   return (
@@ -2169,17 +2175,18 @@ function RouteSaverScreen({
             Use a UK postcode or district, or leave blank to share your phone's location on request.
             No exact address is shown to professionals before acceptance.
           </Text>
-          <TextInput value={areaPostcode} onChangeText={v=>{setAreaPostcode(v);setPreviewPlans(null)}}
+          <TextInput value={areaPostcode} onChangeText={v=>{previewVersion.current++;setAreaPostcode(v);setPreviewPlans(null);setPreviewError('')}} editable={!reserving}
             placeholder="Job area postcode, e.g. LE4" autoCapitalize="characters"
             autoCorrect={false} placeholderTextColor="#89989A"
             style={{borderWidth:1,borderColor:'#E2E8E4',borderRadius:12,minHeight:46,
               paddingHorizontal:12,color:theme.colors.ink,fontSize:14}}/>
-          <MotionPressable disabled={checking} onPress={()=>{void preview()}}
+          <MotionPressable disabled={checking||reserving} onPress={()=>{void preview()}}
             style={{backgroundColor:theme.colors.tealTint,borderRadius:12,minHeight:46,
               alignItems:'center',justifyContent:'center'}}>
             {checking?<ActivityIndicator color={theme.colors.teal}/>:
              <Text style={{fontSize:13,color:theme.colors.teal,fontWeight:'900'}}>Check published journeys</Text>}
           </MotionPressable>
+          {previewError?<View accessibilityRole="alert" style={{backgroundColor:'#FFF1E8',borderRadius:10,padding:10,gap:4}}><Text style={{fontSize:12,fontWeight:'800',color:'#944A36'}}>{previewError}</Text><Text style={{fontSize:11,color:theme.colors.muted}}>Journey checking is optional. You can post without checking journeys, provided the job location is valid.</Text></View>:null}
           {previewPlans ? <View style={{gap:5}}>
             <Text style={{fontSize:13,fontWeight:'900',color:theme.colors.ink}}>
               {previewPlans.length?previewPlans.length+' potential matching journey'+(previewPlans.length===1?'':'s')
@@ -2199,7 +2206,7 @@ function RouteSaverScreen({
         <View style={styles.routeNoMatch}>
           <Text style={styles.routeNoMatchTitle}>Request a flexible appointment</Text>
           <Text style={styles.routeNoMatchText}>
-            Matching uses published diary-anchored journeys. Professionals can accept a potential extra visit, but the appointment, price and true road-route feasibility must be confirmed before work begins.
+            You can post even if no journeys are available. Matching uses published diary appointments; a professional must still accept and confirm the visit and price.
           </Text>
           <Text style={[styles.routeNoMatchText, { marginTop: 8 }]}>
             {trade} · {service} · {deadline}
