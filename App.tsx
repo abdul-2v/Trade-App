@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
 import {ModalSafeArea,PhoneKeyboardFrame,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
 import {overflowCanScroll} from './lib/phoneLayout.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
 import SwipeNavigation from './SwipeNavigation';
 import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflowScreen';
@@ -5255,7 +5256,10 @@ function RequestDetailScreen({
   const isMarketJob = request.source === 'job'||!!testJob&&testJob.mode!=='urgent';
   const isRoute = isMarketJob && /On My Way|Street Run/i.test(request.urgency);
   const isDemo = request.source === 'demo' || request.id.startsWith('demo-') || /^\d+$/.test(request.id);
-  const [loading, setLoading] = useState(!isDemo);
+  const [loading, setLoading] = useState(!isDemo&&!testJob);
+  const [syncError,setSyncError]=useState<'offline'|'unavailable'|null>(null);
+  const detailReads=useRef(0);
+  const isMounted=useRef(false);
   const [liveStatus, setLiveStatus] = useState(request.status);
   const [details, setDetails] = useState<any>(testJob?{status:inlineStatus(testJob.stage),trade:testJob.trade,issue:request.issue,timing:request.urgency,job_mode:testJob.mode==='route'||testJob.mode==='street_run'?testJob.mode:'normal',estimated_arrival_minutes:18,created_at:new Date().toISOString()}:null);
   const [matchedTrade, setMatchedTrade] = useState<Trade | null>(() => {
@@ -5275,14 +5279,14 @@ function RequestDetailScreen({
   const [reviewBusy, setReviewBusy] = useState(false);
 
 
-  const buildMatchedTrade = async (row: any) => {
+  const buildMatchedTrade = async (row: any, current:()=>boolean) => {
     if (!row?.accepted_tradesperson_id) {
       setMatchedTrade(null);
       return;
     }
 
     const userId = row.accepted_tradesperson_id;
-    const [{ data: profile }, { data: offerRows }] = await Promise.all([
+    const [{ data: profile }, { data: offerRows }] = await withRequestDeadline(()=>Promise.all([
       supabase
         .from('tradesperson_profiles')
         .select(
@@ -5296,9 +5300,9 @@ function RequestDetailScreen({
         .eq(isMarketJob ? 'job_id' : 'request_id', request.id)
         .eq('tradesperson_id', userId)
         .limit(1),
-    ]);
+    ]),8500,'The tradesperson profile did not respond.');
 
-    if (!profile) return;
+    if (!current() || !profile || profile.user_id!==userId) return;
 
     const offer = offerRows?.[0];
 
@@ -5327,81 +5331,67 @@ function RequestDetailScreen({
   };
 
   const loadRequest = async () => {
-    if (isDemo) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-
-    const { data, error } = await supabase
-      .from(isMarketJob ? 'jobs' : 'urgent_requests')
-      .select(
-        isMarketJob
-          ? 'id, trade, issue, timing, job_mode, status, accepted_tradesperson_id, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, created_at, updated_at'
-          : 'id, trade, issue, urgency, status, accepted_tradesperson_id, estimated_arrival_minutes, created_at, updated_at'
-      )
-      .eq('id', request.id)
-      .single();
-
-    if (error || !data) {
-      setLoading(false);
-      Alert.alert('Request unavailable', 'We could not load this request.');
-      return;
-    }
-
-    setDetails(data);
-    const currentRequestStatus = (data as { status?: string }).status || 'searching';
-    setLiveStatus(isMarketJob ? marketJobStatusLabel(currentRequestStatus) : dispatchStatusLabel(currentRequestStatus));
-    await buildMatchedTrade(data);
-
-    if (currentRequestStatus === 'completed') {
-      const { data: reviewRows } = await supabase
-        .from(isMarketJob ? 'market_job_reviews' : 'job_reviews')
-        .select('rating, comment')
-        .eq(isMarketJob ? 'job_id' : 'request_id', request.id)
-        .limit(1);
-
-      const existingReview = reviewRows?.[0];
-      if (existingReview) {
-        setReviewRating(Number(existingReview.rating) || 0);
-        setReviewComment(existingReview.comment || '');
-        setReviewSubmitted(true);
+    if (!isMounted.current||isDemo||testJob||!viewerId) return;
+    const attempt=++detailReads.current;
+    const current=()=>isMounted.current&&detailReads.current===attempt;
+    try {
+      const query=isMarketJob?supabase.from('jobs')
+        .select('id, customer_id, trade, issue, timing, job_mode, status, accepted_tradesperson_id, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, created_at, updated_at')
+        :supabase.from('urgent_requests')
+        .select('id, customer_id, trade, issue, urgency, status, accepted_tradesperson_id, estimated_arrival_minutes, created_at, updated_at');
+      const {data,error,status}=await withRequestDeadline(()=>query.eq('id',request.id).eq('customer_id',viewerId).maybeSingle(),
+        10000,'The job service did not respond.');
+      if(!current())return;
+      if(error&&status!==401&&status!==403)throw error;
+      if(error||!data||data.id!==request.id||data.customer_id!==viewerId){
+        setDetails(null);setMatchedTrade(null);setSyncError('unavailable');return;
       }
+      setDetails(data);setSyncError(null);
+      setLiveStatus(isMarketJob?marketJobStatusLabel(data.status):dispatchStatusLabel(data.status));
+      // Keep a confirmed match only while it still belongs to this job snapshot.
+      setMatchedTrade(old=>old?.id==='live-'+data.accepted_tradesperson_id?old:null);
+      void buildMatchedTrade(data,current).catch(()=>{});
+      if(data.status==='completed'){
+        void withRequestDeadline(()=>supabase
+          .from(isMarketJob?'market_job_reviews':'job_reviews').select('rating, comment')
+          .eq(isMarketJob?'job_id':'request_id',request.id).eq('customer_id',viewerId).limit(1),
+        8500,'The review service did not respond.').then(({data:reviewRows})=>{
+          if(!current())return;
+          const existing=reviewRows?.[0];
+          if(existing){setReviewRating(Number(existing.rating)||0);setReviewComment(existing.comment||'');setReviewSubmitted(true);}
+        }).catch(()=>{});
+      }
+    }catch{
+      if(current())setSyncError('offline');
+    }finally{
+      if(current())setLoading(false);
     }
-
-    setLoading(false);
   };
-
+  const refreshDetail=useRef(loadRequest);refreshDetail.current=loadRequest;
   useEffect(() => {
-    loadRequest();
-
-    if (isDemo) return;
-
-    const channel = supabase
-      .channel('request-detail-' + request.id)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: isMarketJob ? 'jobs' : 'urgent_requests',
-          filter: 'id=eq.' + request.id,
-        },
-        async payload => {
-          const row = payload.new as any;
-          setDetails(row);
-          setLiveStatus(isMarketJob ? marketJobStatusLabel(row.status) : dispatchStatusLabel(row.status));
-          await buildMatchedTrade(row);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+    isMounted.current=true;
+    if(isDemo||testJob||!viewerId)return()=>{isMounted.current=false;};
+    let mounted=true;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const invalidate=()=>{
+      if(!mounted||timer)return;
+      // Realtime is an invalidation hint, not a source of rendered job records.
+      detailReads.current++;
+      timer=setTimeout(()=>{timer=undefined;void refreshDetail.current();},220);
     };
-  }, [request.id, isMarketJob]);
-
+    const channel=supabase.channel('request-detail-'+viewerId+'-'+request.id)
+      .on('postgres_changes',{
+        event:'UPDATE',schema:'public',table:isMarketJob?'jobs':'urgent_requests',filter:'id=eq.'+request.id
+      },invalidate)
+      .subscribe(state=>{if(state==='SUBSCRIBED')invalidate();});
+    const foreground=AppState.addEventListener('change',state=>{if(state==='active')invalidate();});
+    void refreshDetail.current();
+    return()=>{
+      mounted=false;isMounted.current=false;detailReads.current++;
+      if(timer)clearTimeout(timer);
+      foreground.remove();void supabase.removeChannel(channel);
+    };
+  },[request.id,viewerId,isMarketJob,isDemo,!!testJob]);
 
   const cancelRequest = async () => {
     if (isDemo) {
@@ -5419,7 +5409,9 @@ function RequestDetailScreen({
       return;
     }
 
-    setLiveStatus('Cancelled');
+    if(!isMounted.current)return;
+    detailReads.current++;
+    void refreshDetail.current();
   };
 
   const messageTrade = async () => {
@@ -5538,12 +5530,21 @@ function RequestDetailScreen({
           <View style={{ width: 42 }} />
         </View>
 
+        {syncError ? (
+          <View style={[styles.requestDetailLoading,{padding:14,gap:9}]}>
+            <Text accessibilityRole="alert" style={styles.requestDetailSectionTitle}>{syncError==='unavailable'?'Request unavailable':details?'Showing last loaded details':'Could not load your request'}</Text>
+            <Text style={styles.messagesMuted}>{syncError==='unavailable'?'This request is no longer available to this account.':'Check your connection for the latest job status.'}</Text>
+            <MotionPressable accessibilityRole="button" onPress={()=>void loadRequest()} style={[styles.requestDetailCancel,{padding:12,minHeight:48}]}>
+              <Text style={styles.requestDetailCancelText}>Retry request</Text>
+            </MotionPressable>
+          </View>
+        ) : null}
         {loading ? (
           <View style={styles.requestDetailLoading}>
             <ActivityIndicator color={C.blue} size="large" />
             <Text style={styles.messagesMuted}>Loading your request…</Text>
           </View>
-        ) : (
+        ) : isDemo||testJob||details ? (
           <>
             <CustomerRequestOverview viewerId={viewerId} id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
@@ -5749,7 +5750,7 @@ function RequestDetailScreen({
             ) : null}
             </>:null}
           </>
-        )}
+        ) : null}
       </ScrollView>
       <Modal visible={!!customerTestTool&&!!testJob} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setCustomerTestTool(null)}><ModalSafeArea style={{flex:1}}>{testJob&&customerTestTool?<TestJobToolPanel key={customerTestTool} job={testJob} tool={customerTestTool} role="customer" onClose={()=>setCustomerTestTool(null)}/>:null}</ModalSafeArea></Modal>
     </CustomerShell>
