@@ -1,3 +1,4 @@
+import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,ArrowDown,ArrowUp,BriefcaseBusiness,Check,ChevronRight,ClipboardList,Plus,Trash2,Users} from 'lucide-react-native';
@@ -223,11 +224,11 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
     {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
     {saveError.startsWith('This project changed')?<MotionPressable accessibilityLabel="Load latest project" style={s.outline} onPress={refresh}><Text style={s.outlineText}>Load latest project</Text></MotionPressable>:null}
     <MotionPressable accessibilityLabel="Delete project" onPress={()=>deleteProject(selected)} disabled={saving} style={s.delete}><Trash2 color={C.coralDark} size={16}/><Text style={s.deleteText}>Delete project</Text></MotionPressable>
-   </>:<><View style={s.hero}><Users size={24} color="#D0E6E2"/><Text style={s.heroTitle}>One project. Every trade in order.</Text><Text style={s.heroSub}>Break a renovation into stages, get clear on what happens next and track what you have arranged.</Text></View>
+   </>:<><WorkspaceSummary kind="project" kicker="OneJob · multi-trade planning" title="One project. Every trade in order." description="Break work into stages and keep track of what has been arranged." metrics={loadError?[]:[{value:projects.length,label:'Projects'},{value:projects.reduce((n,p)=>n+p.stages.filter(x=>x.status==='done').length,0),label:'Stages completed'},{value:projects.reduce((n,p)=>n+p.stages.filter(x=>x.status!=='done').length,0),label:'Stages remaining'}]}/>
     <MotionPressable accessibilityLabel="Plan a multi-trade project" style={s.primary} onPress={()=>openEditor(null)}><Plus size={18} color={C.white}/><Text style={s.primaryText}>Plan a multi-trade project</Text></MotionPressable>
     <Text style={s.section}>Your projects</Text>
     {projects.length?projects.map(p=><MotionPressable key={p.id} accessibilityLabel={'Open project '+p.title} onPress={()=>setSelectedId(p.id)} style={s.project}><View style={s.projectIcon}><BriefcaseBusiness color={C.teal} size={23}/></View><View style={{flex:1,minWidth:0}}>
-     <Text style={s.projectTitle}>{p.title}</Text><Text style={s.meta}>{p.stages.filter(x=>x.status==='done').length}/{p.stages.length} stages completed</Text></View><ChevronRight size={20} color={C.teal}/></MotionPressable>):
+     <Text style={s.projectTitle}>{p.title}</Text><Text style={s.meta}>{p.stages.filter(x=>x.status==='done').length}/{p.stages.length} stages completed</Text><RecordProgress done={p.stages.filter(x=>x.status==='done').length} total={p.stages.length}/></View><ChevronRight size={20} color={C.teal}/></MotionPressable>):
      <View style={s.empty}><ClipboardList size={31} color={C.teal}/><Text style={s.meta}>No multi-trade projects yet. Use a bathroom or kitchen template or build your own.</Text></View>}
    </>}
   </ScrollView>}
