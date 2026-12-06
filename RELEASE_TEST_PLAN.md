@@ -3,6 +3,16 @@
 **Environment:** staging/test accounts only; do not send real customers to demo profiles.
 **Tester:** one customer, one real tradesperson, two physical phones, Supabase dashboard for records and GitHub Actions / Expo for build status.
 
+## Quick cross-platform smoke check
+
+Use the normal GitHub auto-update for the iPhone development session and the current website deployment. Record both commit IDs before comparing results. No separate Expo account connection is needed for this development check.
+
+1. In the ordinary customer Activity screen, check a quote awaiting a decision, a booked visit, and a paid or completed request. The labelled examples **Hallway pendant replacement** (£165 quote) and **Service composite front door** (paid) cover the first and last. Open the quote from the correct job, then check Visit, Documents, and the review preview under More on the appropriate examples.
+2. In a booked example, open Message and raise the phone keyboard. Check that the composer and the left and right edges of Inbox stay on-screen; repeat for the tradesperson role. Check a narrow phone and increased text size. These labelled fixtures are for layout and interaction checks, not evidence that ordinary test edits currently sync.
+3. For actual sync acceptance, use separate designated test participants in a controlled test environment. Accept one exact offer on the website and verify the same job reference on the phone after foregrounding and after reload. Reply from the phone and verify the website shows that exact reply once, including after reload. No real customers, payments, or notifications should be involved.
+
+Record each result as automated simulation, browser, or physical-device evidence. A successful build or seeded example never counts as a signed-in delivery, payment, or cross-device workflow test.
+
 ## A. Build and authentication
 - [ ] Latest GitHub Actions TypeScript check completed successfully
 - [ ] Expo native compatibility is clean, and latest OTA update is visible on phone

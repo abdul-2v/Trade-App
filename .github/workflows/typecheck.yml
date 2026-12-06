@@ -43,6 +43,15 @@ jobs:
       - name: Test booking and route matching logic
         run: npm run test:logic
 
+      - name: Verify assigned jobs recover after missed website updates
+        run: node scripts/test-trade-jobs-reconciliation.mjs
+
+      - name: Verify job stage tools and exact customer document links
+        run: npm run test:job-preview
+
+      - name: Verify customer planning controls and account-scoped saves
+        run: node scripts/test-customer-planning-interactions.mjs
+
       - name: Stress test clustered map geometry with 10,000 fictional markers
         run: node scripts/test-map-density.cjs
 
