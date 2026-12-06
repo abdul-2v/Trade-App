@@ -98,6 +98,18 @@ const unmount=async()=>{await act(async()=>root.unmount());};
 
 await mount();
 assert.match(text(),/JOB DOCUMENT TEMPLATES/);
+await edit('Search document templates','RAMS');
+assert.match(text(),/2 templates found/);
+assert.ok(button('Create Site risk assessment'));
+assert.ok(button('Create Method statement / safe system of work'));
+assert.equal(button('Create Job sheet'),undefined);
+await edit('Search document templates','no such template');
+assert.match(text(),/No matching templates/);
+await press('Clear template search');
+assert.match(text(),/JOB DOCUMENT TEMPLATES/);
+await edit('Search document templates','change order');
+assert.ok(button('Create Extra work / variation'));
+await press('Clear template search');
 await press('Create Job sheet');
 assert.equal(button('Save or share PDF'),undefined);
 await press('Preview document');
@@ -109,8 +121,12 @@ await edit('Work requested, required','Investigate mock leak');
 await edit('Work carried out','Fictional repair completed');
 await press('Add structured entry to Materials / parts used');
 await edit('Materials / parts used: Part or material, required','QA valve');
+await press('Hide structured entry for Materials / parts used');
+assert.match(text(),/Entry not added yet/);
 await press('Continue');
 assert.match(text(),/Add or cancel the open entry/);
+await press('Resume structured entry for Materials / parts used');
+assert.equal(root.root.findAllByType('TextInput').find(n=>n.props.accessibilityLabel==='Materials / parts used: Part or material, required').props.value,'QA valve');
 await press('Add entry to Materials / parts used');
 assert.match(text(),/Enter quantity/);
 await edit('Materials / parts used: Quantity, required','2');
@@ -145,7 +161,7 @@ await press('QA Kitchen Sink Visit');assert.match(text(),/Saved draft opened/);
 await press('Edit Work');assert.equal(root.root.findAllByType('TextInput').find(n=>n.props.accessibilityLabel==='Materials / parts used').props.value,drafts[0].payload.materials);
 await unmount();
 await mount('tradesperson','variation');await press('Edit Approval');assert.equal(button('Pending').props.accessibilityState.selected,true);await unmount();
-await mount('customer','risk-assessment');assert.equal(button('Create Site risk assessment'),undefined);assert.ok(button('Create Job request brief'));await unmount();
+await mount('customer','risk-assessment');assert.equal(button('Create Site risk assessment'),undefined);assert.ok(button('Create Job request brief'));await edit('Search document templates','RAMS');assert.match(text(),/0 templates found/);assert.equal(button('Create Site risk assessment'),undefined);await unmount();
 await mount('customer','brief');assert.match(text(),/Job request brief/);await unmount();
 authId=null;await mount();await press('My saved drafts');assert.match(text(),/Sign in to access private drafts/);await unmount();
 authId='qa-fixture-user';platform.OS='web';await mount('customer','brief');
@@ -157,6 +173,10 @@ await press('Save or share PDF');assert.equal(browserPrints,1);assert.equal(prin
 await unmount();
 assert.equal(backed,0);assert.equal(alerts.length,0);
 
+if(process.env.TRADARR_SCREEN_ONLY==='1'){
+ console.log('PASS native document screen interactions; skipped Chromium PDF print by explicit request');
+ process.exit(0);
+}
 const dir=mkdtempSync(join(tmpdir(),'tradarr-native-doc-'));
 try{
  const input=join(dir,'job.html'),output=join(dir,'job.pdf');

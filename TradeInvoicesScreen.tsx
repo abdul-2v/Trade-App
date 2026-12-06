@@ -3,7 +3,7 @@ import {linePence} from './lib/documentMoney.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
-import { ArrowLeft, Check, ChevronRight, FileText, Plus, Share2, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, Check, ChevronRight, FileText, Plus, RefreshCw, Share2, Trash2 } from 'lucide-react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { WebView } from 'react-native-webview';
@@ -93,6 +93,16 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   const handledCreate=useRef(false);
   const preserveVoiceLines=useRef(false);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt,setLoadAttempt]=useState(0);
+  const [readIssue,setReadIssue]=useState('');
+  const [listReady,setListReady]=useState(false);
+  const [ledgerReady,setLedgerReady]=useState(false);
+  const [focusedLedgerReady,setFocusedLedgerReady]=useState(false);
+  const [checkingBalance,setCheckingBalance]=useState<string|null>(null);
+  const paymentCheck=useRef(false);
+  const invoiceAccount=useRef('');
+  const retryLoad=()=>{setLoading(true);setReadIssue('');setLoadAttempt(attempt=>attempt+1);};
+
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState<string | null>(null);
   const [screen, setScreen] = useState<'list' | 'create' | 'draftPreview' | 'preview'>('list');
@@ -164,9 +174,22 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     let alive = true;
     const load = async () => {
       try {
-        const { data: auth } = await supabase.auth.getUser();
+        const { data: auth,error:authError } = await supabase.auth.getUser();
         const user = auth.user;
-        if (!user || !alive) return;
+        if (!alive) return;
+        const nextOwner=!authError?user?.id||'':'';
+        if(invoiceAccount.current!==nextOwner){
+          invoiceAccount.current=nextOwner;
+          setUserId(nextOwner);setInvoices([]);setPaymentTotals({});setListReady(false);
+          setLedgerReady(false);setFocusedLedgerReady(false);setSelectedInvoiceId(null);
+          completedPayments.current.clear();
+        }
+        if(authError)throw authError;
+        if(!user){
+          setUserId('');setInvoices([]);setPaymentTotals({});setListReady(false);
+          setLedgerReady(false);setFocusedLedgerReady(false);setReadIssue('Sign in to view your invoices.');
+          return;
+        }
         setUserId(user.id);
         const [saved, profile, business, regular, urgent, customerDetails, privateCustomers, invoicePayments, previousQuotes] = await Promise.all([
           (jobTarget?supabase.from('trade_invoices').select('*').eq('tradesperson_id', user.id)
@@ -185,6 +208,12 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           supabase.from('trade_quotes').select('id,items,created_at,status').eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(100),
         ]);
         if (!alive) return;
+        if(saved.error){
+          setReadIssue('Check your connection and try loading invoices again.');
+        }else{
+          setReadIssue('');
+          setListReady(true);
+        }
         const latestDocs=(saved.data||[]) as Invoice[];
         let docs=latestDocs;
         let focusTotal:number|undefined;
@@ -202,8 +231,12 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
             Alert.alert('Could not open this invoice','The invoice or its payment history could not be verified.');
           }
         }
-        setInvoices(docs);
-        setWorkHistory([...(docs||[]),...(previousQuotes.data||[])]);
+        setFocusedLedgerReady(focusTotal!==undefined);
+        if(!saved.error||focusTotal!==undefined){
+          setInvoices(current=>saved.error?[...current.filter(doc=>doc.id!==initialPreviewId),...docs]:docs);
+          setWorkHistory([...(docs||[]),...(previousQuotes.data||[])]);
+        }
+        setLedgerReady(!invoicePayments.error&&(invoicePayments.data||[]).length<500);
         if (!invoicePayments.error) {
           const totals:Record<string,number>={};
           (invoicePayments.data||[]).forEach(entry=>{
@@ -255,16 +288,16 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         }
         if (alive) setJobs(raw);
       } catch (e) {
-        if (alive) Alert.alert('Unable to load invoices', String(e));
+        if(alive){setReadIssue('Your invoices could not be loaded. Check your connection and try again.');setLedgerReady(false);setFocusedLedgerReady(false);}
       } finally { if (alive) setLoading(false); }
     };
     load();
     return () => { alive = false; };
-  }, []);
+  }, [loadAttempt]);
 
   // Only refresh server records. Never reset fields in an invoice being edited.
   useEffect(()=>{
-    if(!userId)return;
+    if(!userId||loading)return;
     return watchWorkspace(userId,async(isActive)=>{
       const [saved,quotes,payments,exact,exactPayments]=await Promise.all([
         supabase.from('trade_invoices').select('*').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
@@ -274,6 +307,10 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         initialPreviewId?supabase.from('trade_invoice_payments').select('amount').eq('tradesperson_id',userId).eq('invoice_id',initialPreviewId):Promise.resolve(null),
       ]);
       if(!isActive())return;
+      setReadIssue(saved.error?'Showing the last available records, if any.':'');
+      if(!saved.error)setListReady(true);
+      setLedgerReady(!payments.error&&(payments.data||[]).length<500);
+      setFocusedLedgerReady(Boolean(exactPayments&&!exactPayments.error));
       if(!saved.error)setInvoices(current=>{
         const loaded=(saved.data||[]) as Invoice[];
         const fresh=initialPreviewId&&exact&&!exact.error?loaded.filter(doc=>doc.id!==initialPreviewId):loaded;
@@ -293,7 +330,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         });}
 
     });
-  },[userId]);
+  },[userId,loading]);
 
   const relevantInvoices=jobTarget?invoices.filter(doc=>
     (jobTarget.kind==='job'?doc.app_job_id:doc.urgent_request_id)===jobTarget.id):invoices;
@@ -327,14 +364,14 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   };
   // Wait for business defaults, then consume a new-draft shortcut exactly once.
   useEffect(()=>{
-    if(!initialCreate||loading||!userId||handledCreate.current)return;
+    if(!initialCreate||loading||!userId||!listReady||handledCreate.current)return;
     handledCreate.current=true;
     if(!initialPreviewId&&screen==='list'){
       startNew();
       if(initialVoiceDraft?.lines.length){preserveVoiceLines.current=true;setDescription(initialVoiceDraft.description);setLines(initialVoiceDraft.lines.map(line=>({kind:line.kind,description:line.description,quantity:String(line.quantity),unit_price:String(line.unit_price),unit:line.unit})));}
     }
     onCreateOpened?.();
-  },[initialCreate,loading,userId,initialPreviewId,screen,initialVoiceDraft]);
+  },[initialCreate,loading,userId,listReady,initialPreviewId,screen,initialVoiceDraft]);
   const changeLine = (index: number, patch: Partial<EditableLine>) =>
     setLines(existing => existing.map((item, i) => i === index ? { ...item, ...patch } : item));
   const addLine = (kind: InvoiceLineKind, description = '') => {
@@ -531,9 +568,28 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
      }
     }catch{/* A confirmed ledger entry must not be reported as a failed write because refresh failed. */}
   };
-  const recordRemainingPayment=(doc:Invoice)=>{
-    if(doc.status!=='sent'||!userId||completedPayments.current.has(doc.id))return;
-    const remaining=Math.round((Number(doc.total)-(paymentTotals[doc.id]||0))*100)/100;
+  const verifiedBalance=(doc:Invoice)=>ledgerReady||(initialPreviewId===doc.id&&focusedLedgerReady);
+  const recordRemainingPayment=async(doc:Invoice)=>{
+    if(doc.status!=='sent'||!userId||completedPayments.current.has(doc.id)||paymentCheck.current)return;
+    let received=paymentTotals[doc.id]||0;
+    if(!verifiedBalance(doc)){
+      paymentCheck.current=true;
+      setCheckingBalance(doc.id);
+      try{
+        const ledger=await withRequestDeadline(()=>supabase.from('trade_invoice_payments')
+          .select('amount').eq('invoice_id',doc.id).eq('tradesperson_id',userId),9000,'Payment balance refresh timed out.');
+        if(ledger.error||!ledger.data||ledger.data.length>=1000)throw Error('Unverified balance');
+        received=ledger.data.reduce((sum,row)=>sum+Math.round(Number(row.amount||0)*100),0)/100;
+        if(!Number.isFinite(received)||received<0)throw Error('Unverified balance');
+        if(invoiceAccount.current!==userId)return;
+        setPaymentTotals(old=>({...old,[doc.id]:received}));
+      }catch{
+        Alert.alert('Could not verify invoice balance','Check your connection and try marking the invoice paid again.');
+        return;
+      }finally{paymentCheck.current=false;setCheckingBalance(null);}
+    }
+    if(invoiceAccount.current!==userId||completedPayments.current.has(doc.id))return;
+    const remaining=Math.round((Number(doc.total)-received)*100)/100;
     let pending=false;
     try{pending=Boolean(readPendingInvoicePayment(localStorage,userId,doc.id));}catch{pending=true;}
     if(remaining<=0&&!pending){Alert.alert('No balance remaining','This invoice has no outstanding balance.');return;}
@@ -614,25 +670,32 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           <View style={s.workspaceKicker}><FileText size={17} color="#D0E6E2"/><Text style={s.workspaceLabel}>BILLING DESK</Text></View>
           <Text style={s.workspaceTitle}>{jobTarget?.title||'From finished job to invoice'}</Text>
           <Text style={s.workspaceCopy}>Bill for labour and parts, preview the PDF and keep track of what’s still owed.</Text>
-          <MotionPressable style={s.workspaceAction} onPress={startNew} accessibilityRole="button">
+          <MotionPressable style={[s.workspaceAction,!listReady&&{opacity:.65}]} onPress={startNew} disabled={!listReady} accessibilityRole="button" accessibilityState={{disabled:!listReady}}>
             <Plus size={20} color={theme.colors.darkTeal}/><Text style={s.workspaceActionText}>Create an invoice</Text><ChevronRight size={18} color={theme.colors.darkTeal}/>
           </MotionPressable>
         </View>
-        <Text style={s.section}>Payment overview</Text>
+        {readIssue?<View style={s.readNotice}>
+          <Text style={s.readNoticeTitle}>{listReady?'Could not refresh invoices':'Invoice records unavailable'}</Text>
+          <Text style={s.helper} accessibilityLiveRegion="polite">{readIssue}</Text>
+          <MotionPressable onPress={retryLoad} style={[s.action,s.retryAction]} accessibilityRole="button" accessibilityLabel="Retry loading invoices">
+            <RefreshCw size={16} color={theme.colors.teal}/><Text style={s.actionText}>Retry</Text>
+          </MotionPressable>
+        </View>:null}
+        {listReady?<><Text style={s.section}>Payment overview</Text>
         <View style={s.statRow}>
           <View style={s.stat}><Text style={s.statLabel}>Paid</Text><Text style={s.statNumber}>{money(paid)}</Text></View>
-          <View style={s.stat}><Text style={s.statLabel}>Sent · unpaid</Text><Text style={s.statNumber}>{money(outstanding)}</Text></View>
-        </View>
+          <View style={s.stat}><Text style={s.statLabel}>Sent · unpaid</Text><Text style={s.statNumber}>{ledgerReady?money(outstanding):'Unavailable'}</Text></View>
+        </View>{!ledgerReady?<Text style={s.helper} accessibilityLiveRegion="polite">The payment history could not be verified. The outstanding total is hidden until it can be verified.</Text>:null}</>:null}
         <Text style={s.section}>Your invoices</Text>
-        {!relevantInvoices.length ? <View style={s.empty}><FileText color={theme.colors.teal} size={35} />
-          <Text style={s.emptyTitle}>No invoices yet</Text>
-          <Text style={s.emptySub}>Make your first invoice for a job from the app or a private customer.</Text></View> :
+        {!relevantInvoices.length ? listReady&&!readIssue?<View style={s.empty}><FileText color={theme.colors.teal} size={35} />
+          <Text style={s.emptyTitle}>{jobTarget?'No invoices linked to this job':'No invoices yet'}</Text>
+          <Text style={s.emptySub}>{jobTarget?'Create an invoice for this job, then preview it before sharing.':'Create your first invoice for a Tradarr job or a private customer.'}</Text></View>:null :
           relevantInvoices.map(doc => <View key={doc.id} style={s.invoiceCard}>
             <View style={s.invoiceHeader}>
               <View style={{ flex: 1 }}><Text style={s.invoiceNo}>{invoiceNumber(doc.invoice_no)}</Text>
                 <Text style={s.invoiceCustomer} numberOfLines={2}>{doc.customer_name}</Text>
                 <Text style={s.invoiceMeta}>{doc.invoice_date} · Due {doc.due_date}</Text>
-                {doc.status==='sent' && (paymentTotals[doc.id]||0)>0 ?
+                {doc.status==='sent' && verifiedBalance(doc) && (paymentTotals[doc.id]||0)>0 ?
                   <Text style={s.invoiceMeta}>Received {money(paymentTotals[doc.id])} · Balance {money(Math.max(0,Number(doc.total)-(paymentTotals[doc.id]||0)))}</Text> : null}</View>
               <View style={{ alignItems: 'flex-end', gap: 7 }}><Text style={s.invoiceTotal}>{money(doc.total)}</Text>
                 <Text style={[s.status, doc.status === 'paid' && s.paidStatus]}>{invoiceStatusLabel(doc.status)}</Text></View>
@@ -652,8 +715,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               </MotionPressable>
               {doc.status === 'draft' ? <MotionPressable style={s.action} onPress={() => setStatus(doc, 'sent')}>
                 <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>Mark sent</Text></MotionPressable> : null}
-              {doc.status === 'sent' ? <MotionPressable style={s.action} accessibilityLabel="Mark paid" onPress={() => recordRemainingPayment(doc)}>
-                <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>Mark paid</Text></MotionPressable> : null}
+              {doc.status === 'sent' ? <MotionPressable style={s.action} accessibilityRole="button" accessibilityLabel="Mark paid" accessibilityState={{busy:checkingBalance===doc.id}} disabled={checkingBalance!==null} onPress={() => void recordRemainingPayment(doc)}>
+                <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>{checkingBalance===doc.id?'Checking balance…':'Mark paid'}</Text></MotionPressable> : null}
             </View>
           </View>)}
       </ScrollView> : screen === 'preview' ? (
@@ -664,7 +727,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               <Text style={s.previewCustomer}>{selectedInvoice.customer_name}</Text>
             </View>
             <View><Text style={s.previewAmount}>{money(selectedInvoice.total)}</Text>
-              {(paymentTotals[selectedInvoice.id]||0)>0?<Text style={s.invoiceMeta}>Balance {money(Math.max(0,Number(selectedInvoice.total)-(paymentTotals[selectedInvoice.id]||0)))}</Text>:null}
+              {verifiedBalance(selectedInvoice)&&(paymentTotals[selectedInvoice.id]||0)>0?<Text style={s.invoiceMeta}>Balance {money(Math.max(0,Number(selectedInvoice.total)-(paymentTotals[selectedInvoice.id]||0)))}</Text>:null}
             </View>
           </DocumentPreviewRegion>
           <View style={s.previewPaper}>
@@ -1019,6 +1082,9 @@ const s = StyleSheet.create({
   workspaceAction:{flexDirection:'row',alignItems:'center',gap:10,padding:12,marginTop:3,minHeight:48,backgroundColor:'#FFFFFF',borderRadius:16},
   workspaceActionText:{flex:1,minWidth:0,fontSize:15,fontWeight:'800',color:theme.colors.darkTeal},
   section: { color: theme.colors.ink, fontSize: 19, fontWeight: '800', marginTop: 22, marginBottom: 12 },
+  readNotice:{backgroundColor:'#FFFFFF',borderRadius:20,padding:14,borderColor:theme.colors.line,borderWidth:1,gap:7},
+  readNoticeTitle:{fontWeight:'800',fontSize:16,color:theme.colors.ink},
+  retryAction:{alignSelf:'flex-start',minHeight:48},
   empty: { backgroundColor: '#FFFFFF', borderRadius: 26, padding: 28, alignItems: 'center', marginTop: 5, ...theme.shadow },
   emptyTitle: { fontSize: 18, fontWeight: '800', color: theme.colors.ink, marginTop: 13 },
   emptySub: { color: theme.colors.muted, lineHeight: 21, textAlign: 'center', marginTop: 7 },

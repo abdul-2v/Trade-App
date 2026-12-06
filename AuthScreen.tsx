@@ -4,7 +4,6 @@ import {authLayout} from './lib/phoneLayout.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +16,7 @@ import { MotionPressable, FadeSlideIn } from './Motion';
 import { Eye, EyeOff, ArrowRight } from 'lucide-react-native';
 
 type AccountType = 'customer' | 'tradesperson' | 'crew';
+type AuthMode = 'signin' | 'signup' | 'verify';
 
 const trades = ['Plumber', 'Electrician', 'Builder', 'Heating', 'Locksmith', 'Carpenter', 'Roofer'];
 
@@ -33,7 +33,12 @@ const normaliseUkMobile = (value: string) => {
 
 export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (email: string) => void }) {
   const layout=authLayout(usePhoneViewport());
-  const [mode, setMode] = useState<'signin' | 'signup' | 'verify'>('signup');
+  const [mode, setMode] = useState<AuthMode>('signup');
+  const activeMode = useRef<AuthMode>('signup');
+  const showMode = (next:AuthMode) => {
+    activeMode.current = next;
+    setMode(next);
+  };
   const [accountType, setAccountType] = useState<AccountType>('customer');
   const [crewAdultConfirmed,setCrewAdultConfirmed]=useState(false);
   const [primaryTrade, setPrimaryTrade] = useState('Plumber');
@@ -45,6 +50,18 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
   const [confirmPassword, setConfirmPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false); // Pilot understanding, not a substitute for final legal policies
   const [loading, setLoading] = useState(false);
+  // A rendered disabled button alone cannot block two taps in the same frame.
+  const authRequestInFlight = useRef(false);
+  const beginAuthRequest = () => {
+    if (authRequestInFlight.current) return false;
+    authRequestInFlight.current = true;
+    setLoading(true);
+    return true;
+  };
+  const finishAuthRequest = () => {
+    authRequestInFlight.current = false;
+    setLoading(false);
+  };
   const [pendingEmail, setPendingEmail] = useState('');
   const [resendSeconds, setResendSeconds] = useState(0);
   const resendTimerRef=useRef<ReturnType<typeof setInterval>|null>(null);
@@ -77,6 +94,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
   };
 
   const signUp = async () => {
+    if (authRequestInFlight.current || activeMode.current !== 'signup') return;
     const cleanFirst = firstName.trim();
     const cleanLast = lastName.trim();
     const cleanEmail = email.trim().toLowerCase();
@@ -117,7 +135,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
       return;
     }
 
-    setLoading(true);
+    if (!beginAuthRequest()) return;
     try {
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
@@ -135,19 +153,25 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
       if (error) throw error;
       if (!data.session) {
         setPendingEmail(cleanEmail);
-        setMode('verify');
+        // Preserve the exact credential sent, even if a queued input event
+        // arrived before the disabled fields were rendered.
+        setPassword(password);
+        setConfirmPassword('');
+        setShowPassword(false);
+        setShowConfirm(false);
+        showMode('verify');
         startResendCooldown();
       }
     } catch (error: any) {
       Alert.alert('Could not create account', error?.message || 'Check your connection and try again.');
     } finally {
-      setLoading(false);
+      finishAuthRequest();
     }
   };
 
   const continueAfterVerification = async () => {
-    if (!pendingEmail) return;
-    setLoading(true);
+    if (activeMode.current !== 'verify' || !pendingEmail) return;
+    if (!beginAuthRequest()) return;
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: pendingEmail,
@@ -162,14 +186,14 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
           ? 'Open the verification email, confirm your address, then come back and try again.'
           : message);
     } finally {
-      setLoading(false);
+      finishAuthRequest();
     }
   };
 
   const resendVerificationCode = async () => {
-    if (!pendingEmail || loading || resendSeconds > 0) return;
+    if (activeMode.current !== 'verify' || !pendingEmail || resendSeconds > 0) return;
 
-    setLoading(true);
+    if (!beginAuthRequest()) return;
     try {
       const { error } = await supabase.auth.resend({
         type: 'signup',
@@ -181,11 +205,12 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
     } catch (error: any) {
       Alert.alert('Could not resend verification', error?.message || 'Check your connection and try again.');
     } finally {
-      setLoading(false);
+      finishAuthRequest();
     }
   };
 
   const signIn = async () => {
+    if (authRequestInFlight.current || activeMode.current !== 'signin') return;
     const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanEmail || !password) {
@@ -193,7 +218,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
       return;
     }
 
-    setLoading(true);
+    if (!beginAuthRequest()) return;
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
@@ -205,7 +230,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
       Alert.alert('Could not sign in', message.toLowerCase().includes('email not confirmed')
         ? 'Verify your email before signing in.' : message);
     } finally {
-      setLoading(false);
+      finishAuthRequest();
     }
   };
 
@@ -223,7 +248,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
           </View>
 
           <FadeSlideIn key={mode}>
-          <Text style={styles.title}>
+          <Text style={styles.title} accessibilityRole="header">
             {mode === 'signup'
               ? 'Create your account'
               : mode === 'verify'
@@ -235,7 +260,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
             {mode === 'signup'
               ? 'Find a tradesperson, run your trade business or join a local Crew.'
               : mode === 'verify'
-                ? `Confirm the verification email sent to ${pendingEmail}.`
+                ? `Use the confirmation link for ${pendingEmail}.`
                 : 'Sign in to continue to Tradarr.'}
           </Text>
 
@@ -244,13 +269,14 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               <View style={styles.verifyCard}>
                 <Text style={styles.verifyCardTitle}>Check your email</Text>
                 <Text style={styles.verifyCardText}>
-                  We sent a verification link to {pendingEmail}. Open it, confirm your email, then return to Tradarr.
+                  Open the verification email for {pendingEmail}, confirm your address, then return to Tradarr. Check your spam folder if you can’t see it.
                 </Text>
               </View>
 
               <MotionPressable
                 style={[styles.primaryButton, loading && styles.disabled]}
                 disabled={loading}
+                accessibilityState={{busy:loading,disabled:loading}}
                 onPress={continueAfterVerification}
               >
                 <Text style={styles.primaryButtonText}>
@@ -263,6 +289,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                 style={styles.switchButton}
                 onPress={resendVerificationCode}
                 disabled={loading || resendSeconds > 0}
+                accessibilityState={{disabled:loading || resendSeconds > 0}}
               >
                 <Text style={[styles.switchText, resendSeconds > 0 && styles.switchTextDisabled]}>
                   {resendSeconds > 0 ? `Resend email in ${resendSeconds}s` : 'Resend verification email'}
@@ -271,7 +298,14 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
 
               <MotionPressable
                 style={styles.switchButton}
-                onPress={() => setMode('signup')}
+                disabled={loading}
+                onPress={() => {
+                  if (authRequestInFlight.current || activeMode.current !== 'verify') return;
+                  setPendingEmail('');
+                  setPassword('');
+                  setConfirmPassword('');
+                  showMode('signup');
+                }}
               >
                 <Text style={styles.switchText}>Use a different email</Text>
               </MotionPressable>
@@ -282,6 +316,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               <View style={[styles.segment,layout.stackRoles&&{flexDirection:"column"}]}>
                 <MotionPressable
                   style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'customer' && styles.segmentActive]}
+                  disabled={loading}
+                  accessibilityState={{selected:accountType === 'customer',disabled:loading}}
                   onPress={() => setAccountType('customer')}
                 >
                   <Text style={[styles.segmentText, accountType === 'customer' && styles.segmentTextActive]}>
@@ -290,6 +326,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                 </MotionPressable>
                 <MotionPressable
                   style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'tradesperson' && styles.segmentActive]}
+                  disabled={loading}
+                  accessibilityState={{selected:accountType === 'tradesperson',disabled:loading}}
                   onPress={() => setAccountType('tradesperson')}
                 >
                   <Text style={[styles.segmentText, accountType === 'tradesperson' && styles.segmentTextActive]}>
@@ -298,6 +336,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                 </MotionPressable>
                 <MotionPressable
                   style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'crew' && styles.segmentActive]}
+                  disabled={loading}
+                  accessibilityState={{selected:accountType === 'crew',disabled:loading}}
                   onPress={() => setAccountType('crew')}
                   accessibilityRole="button" accessibilityLabel="Join as Crew helper or apprentice"
                 >
@@ -309,7 +349,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               {accountType === 'crew' ? <>
                 <Text style={styles.crewHint}>Looking for work as a helper, mate or apprentice? This account is for finding opportunities and will not create a public tradesperson listing.</Text>
                 <MotionPressable style={styles.termsRow} accessibilityRole="checkbox"
-                  accessibilityState={{checked:crewAdultConfirmed}}
+                  disabled={loading} accessibilityState={{checked:crewAdultConfirmed,disabled:loading}}
                   onPress={()=>setCrewAdultConfirmed(v=>!v)}>
                   <View style={[styles.checkbox,crewAdultConfirmed&&styles.checkboxActive]}>
                     {crewAdultConfirmed?<Text style={styles.checkboxTick}>✓</Text>:null}
@@ -326,6 +366,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                       <MotionPressable
                         key={item}
                         style={[styles.tradeChip, primaryTrade === item && styles.tradeChipActive]}
+                        disabled={loading}
+                        accessibilityState={{selected:primaryTrade === item,disabled:loading}}
                         onPress={() => setPrimaryTrade(item)}
                       >
                         <Text style={[styles.tradeChipText, primaryTrade === item && styles.tradeChipTextActive]}>
@@ -341,6 +383,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                 <View style={[styles.half,layout.stackFields&&{flex:0}]}>
                   <Text style={styles.label}>First name</Text>
                   <TextInput
+                    accessibilityLabel="First name"
+                    editable={!loading}
                     value={firstName}
                     onChangeText={setFirstName}
                     style={styles.input}
@@ -352,6 +396,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                 <View style={[styles.half,layout.stackFields&&{flex:0}]}>
                   <Text style={styles.label}>Last name</Text>
                   <TextInput
+                    accessibilityLabel="Last name"
+                    editable={!loading}
                     value={lastName}
                     onChangeText={setLastName}
                     style={styles.input}
@@ -364,6 +410,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
 
               <Text style={styles.label}>Mobile number</Text>
               <TextInput
+                accessibilityLabel="Mobile number"
+                editable={!loading}
                 value={phone}
                 onChangeText={setPhone}
                 style={styles.input}
@@ -381,6 +429,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
             <>
               <Text style={styles.label}>Email</Text>
               <TextInput
+                accessibilityLabel="Email"
+                editable={!loading}
                 value={email}
                 onChangeText={setEmail}
                 style={styles.input}
@@ -394,6 +444,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               <Text style={styles.label}>Password</Text>
               <View style={styles.passwordInputWrap}>
                 <TextInput
+                  accessibilityLabel="Password"
+                  editable={!loading}
                   value={password}
                   onChangeText={setPassword}
                   style={styles.passwordInput}
@@ -410,7 +462,10 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               {mode === 'signin' ? (
                 <MotionPressable
                   style={styles.forgotPasswordButton}
-                  onPress={() => onForgotPassword?.(email)}
+                  disabled={loading}
+                  onPress={() => {
+                    if (!authRequestInFlight.current && activeMode.current === 'signin') onForgotPassword?.(email);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel="Reset forgotten password"
                 >
@@ -429,6 +484,8 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                   <Text style={styles.label}>Confirm password</Text>
                   <View style={styles.passwordInputWrap}>
                     <TextInput
+                      accessibilityLabel="Confirm password"
+                      editable={!loading}
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
                       style={styles.passwordInput}
@@ -444,6 +501,9 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
 
                   <MotionPressable
                     style={styles.termsRow}
+                    disabled={loading}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{checked:acceptedTerms,disabled:loading}}
                     onPress={() => setAcceptedTerms(value => !value)}
                   >
                     <View style={[styles.checkbox, acceptedTerms && styles.checkboxActive]}>
@@ -459,6 +519,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               <MotionPressable
                 style={[styles.primaryButton, loading && styles.disabled]}
                 disabled={loading}
+                accessibilityState={{busy:loading,disabled:loading}}
                 onPress={mode === 'signup' ? signUp : signIn}
               >
                 <Text style={styles.primaryButtonText}>
@@ -469,10 +530,14 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
 
               <MotionPressable
                 style={styles.switchButton}
+                disabled={loading}
                 onPress={() => {
-                  setMode(mode === 'signup' ? 'signin' : 'signup');
+                  if (authRequestInFlight.current || activeMode.current !== mode) return;
+                  showMode(mode === 'signup' ? 'signin' : 'signup');
                   setPassword('');
                   setConfirmPassword('');
+                  setShowPassword(false);
+                  setShowConfirm(false);
                 }}
               >
                 <Text style={styles.switchText}>
@@ -510,7 +575,7 @@ const styles = StyleSheet.create({
   crewHint: {fontSize:12,lineHeight:19,color:theme.colors.muted,marginTop:12,marginBottom:3},
   segmentTextActive: { color: '#FFFFFF' },
   tradeRow: { paddingRight: 15, paddingVertical: 2 },
-  tradeChip: { paddingHorizontal: 15, paddingVertical: 12, backgroundColor: '#FFFFFF', borderRadius: 21, marginRight: 8 },
+  tradeChip: { minHeight:48,justifyContent:"center",paddingHorizontal: 15, paddingVertical: 12, backgroundColor: '#FFFFFF', borderRadius: 21, marginRight: 8 },
   tradeChipActive: { backgroundColor: theme.colors.tealTint, borderWidth: 1, borderColor: theme.colors.teal },
   tradeChipText: { color: theme.colors.muted, fontSize: 13, fontWeight: '700' },
   tradeChipTextActive: { color: theme.colors.teal },

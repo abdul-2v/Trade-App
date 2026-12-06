@@ -40,6 +40,17 @@ jobs:
       - name: Test native account registration and mobile normalisation
         run: node scripts/test-account-registration.cjs
 
+      - name: Verify signup and sign-in interactions cannot cross modes
+        run: node scripts/test-native-auth-interactions.cjs
+
+      - name: Verify native document and invoice editor states
+        run: |
+          TRADARR_SCREEN_ONLY=1 node scripts/test-native-document-screen.mjs
+          node scripts/test-native-invoice-read-states.mjs
+
+      - name: Verify customer profile edits preserve website changes
+        run: node scripts/test-customer-profile-edits.mjs
+
       - name: Test booking and route matching logic
         run: npm run test:logic
 

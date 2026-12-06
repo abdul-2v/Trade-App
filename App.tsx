@@ -21,6 +21,7 @@ import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDoc
 import JobStageActions from './JobStageActions';
 import CustomerRequestOverview,{type CustomerDetailTab} from './CustomerRequestOverview';
 import {activityStage,activityMatches} from './lib/customerActivity';
+import {CUSTOMER_PROFILE_FIELDS,customerProfileChanges,customerProfileValues,type CustomerProfileEditor} from './lib/customerProfileEdits';
 import {JobBoardCard,CustomerActivityTile,CustomerDecisionCard,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobMode} from './JobWorkspace';
 import {liveStage,stageActions,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
 import CustomerQuotesScreen from './CustomerQuotesScreen';
@@ -5784,15 +5785,13 @@ function CustomerProfileScreen({
   staffAccess:boolean;
   initialPanel?:'saved'|'address'|null;
 }) {
-  const [profile, setProfile] = useState({
-    first_name: '',
-    last_name: '',
-    phone: '',
-    default_address: '',
-    notifications_enabled: true,
-  });
-  const [editMode, setEditMode] = useState<'details' | 'address' | 'notifications' | 'saved' | 'help' | null>(initialPanel);
+  const [profile, setProfile] = useState(customerProfileValues);
+  const [draft, setDraft] = useState(customerProfileValues);
+  const [editMode, setEditMode] = useState<CustomerProfileEditor | 'saved' | 'help' | null>(initialPanel);
   const [saving, setSaving] = useState(false);
+  const profileOwner = useRef<string | null>(null);
+  const profileReadInFlight = useRef(false);
+  const profileSaveInFlight = useRef(false);
   const [profileLoaded,setProfileLoaded]=useState(false);
   const [profileLoadError,setProfileLoadError]=useState(false);
   const [accountEmail, setAccountEmail] = useState('');
@@ -5916,77 +5915,86 @@ function CustomerProfileScreen({
     setSavedTrades(current => current.filter(item => item.id !== tradeId));
   };
 
+  const openProfileEditor = (editor: CustomerProfileEditor) => {
+    if (profileSaveInFlight.current) return;
+    setDraft(profile);
+    setEditMode(editor);
+  };
+
+  const closeProfileEditor = () => {
+    if (!profileSaveInFlight.current && !sendingSupport) setEditMode(null);
+  };
+
   const loadProfile = async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) return;
-    setAccountEmail(user.email || '');
-
-    const { data,error } = await supabase
-      .from('profiles')
-      .select('first_name, last_name, phone, default_address, notifications_enabled')
-      .eq('id', user.id)
-      .single();
-
-    setProfileLoadError(Boolean(error||!data));
-    setProfileLoaded(Boolean(data&&!error));
-    if (data&&!error) {
-      setProfile({
-        first_name: data.first_name || '',
-        last_name: data.last_name || '',
-        phone: data.phone || '',
-        default_address: data.default_address || '',
-        notifications_enabled: data.notifications_enabled !== false,
-      });
+    if (profileReadInFlight.current || profileSaveInFlight.current) return;
+    profileReadInFlight.current = true;
+    try {
+      const {data:{user},error:authError} = await supabase.auth.getUser();
+      if (authError || !user) throw new Error('Sign in to load account details.');
+      const {data,error} = await supabase.from('profiles').select(CUSTOMER_PROFILE_FIELDS).eq('id',user.id).single();
+      if (error || data?.id !== user.id) throw new Error('Could not load account details.');
+      const values = customerProfileValues(data);
+      profileOwner.current = user.id;
+      setAccountEmail(user.email || '');
+      setProfile(values);
+      setDraft(values);
+      setProfileLoaded(true);
+      setProfileLoadError(false);
+    } catch {
+      profileOwner.current = null;
+      setProfileLoaded(false);
+      setProfileLoadError(true);
+    } finally {
+      profileReadInFlight.current = false;
     }
   };
 
   useEffect(() => {
-    loadProfile();
+    void loadProfile();
     if(initialPanel==='saved')void loadSavedTrades();
   }, []);
 
   const saveProfile = async () => {
-    if(!profileLoaded){Alert.alert('Account details not loaded','Wait for your account details to load, or reopen your account and try again.');return;}
+    if (profileSaveInFlight.current || profileReadInFlight.current) return;
+    if (editMode !== 'details' && editMode !== 'address' && editMode !== 'notifications') return;
+    const owner = profileOwner.current;
+    if (!profileLoaded || !owner) {
+      Alert.alert('Account details not loaded','Wait for your account details to load, or reopen your account and try again.');
+      return;
+    }
+    const changes = customerProfileChanges(editMode,profile,draft);
+    if (!Object.keys(changes).length) {
+      setEditMode(null);
+      return;
+    }
+    profileSaveInFlight.current = true;
     setSaving(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
+    try {
+      const {data:{user},error:authError} = await supabase.auth.getUser();
+      if (authError || user?.id !== owner) {
+        Alert.alert('Sign in again','No changes were saved to your account.');
+        return;
+      }
+      const {data,error} = await supabase.from('profiles')
+        .update({...changes,updated_at:new Date().toISOString()})
+        .eq('id',owner).select(CUSTOMER_PROFILE_FIELDS).single();
+      if (error || data?.id !== owner) throw new Error('Save not confirmed.');
+      setProfile(customerProfileValues(data));
+      setEditMode(null);
+    } catch {
+      Alert.alert('Could not confirm the save','Your edits are still here. Try saving again.');
+    } finally {
+      profileSaveInFlight.current = false;
       setSaving(false);
-      return;
     }
-
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        first_name: profile.first_name.trim(),
-        last_name: profile.last_name.trim(),
-        phone: profile.phone.trim(),
-        default_address: profile.default_address.trim() || null,
-        notifications_enabled: profile.notifications_enabled,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', user.id);
-
-    setSaving(false);
-
-    if (error) {
-      Alert.alert('Could not save', error.message);
-      return;
-    }
-
-    setEditMode(null);
   };
 
+  const saveDisabled = saving || sendingSupport || (!profileLoaded && editMode !== 'saved' && editMode !== 'help');
   const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(' ') || 'Your account';
   const initial = (profile.first_name || profile.last_name || 'T').charAt(0).toUpperCase();
 
   return (
-    <CustomerShell current="customerProfile" navigate={navigate} onTabReselect={()=>{if(!saving&&!sendingSupport)setEditMode(null)}}>
+    <CustomerShell current="customerProfile" navigate={navigate} onTabReselect={closeProfileEditor}>
       <ScrollView style={styles.customerAccountScreen} contentContainerStyle={styles.customerAccountContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.premiumEyebrow}>Your personal space</Text>
         <Text style={styles.customerAccountTitle}>Account</Text>
@@ -5996,7 +6004,7 @@ function CustomerProfileScreen({
             <Text style={styles.customerAccountName}>{fullName}</Text>
             <Text style={styles.customerAccountMeta}>{accountType === 'tradesperson' ? 'Tradesperson & customer' : 'Customer account'}</Text>
           </View>
-          <MotionPressable style={styles.customerAccountHeroEdit} onPress={() => setEditMode('details')}
+          <MotionPressable style={styles.customerAccountHeroEdit} onPress={() => openProfileEditor('details')}
             accessibilityRole="button" accessibilityLabel="Edit personal details">
             <Pencil size={19} strokeWidth={2} color="#FFFFFF" />
           </MotionPressable>
@@ -6024,13 +6032,13 @@ function CustomerProfileScreen({
         </View>
         <Text style={styles.customerAccountSectionLabel}>PERSONAL DETAILS</Text>
         <View style={styles.customerAccountGroup}>
-          <MotionPressable style={styles.customerAccountRow} onPress={() => setEditMode('details')}
+          <MotionPressable style={styles.customerAccountRow} onPress={() => openProfileEditor('details')}
             accessibilityRole="button" accessibilityLabel="Edit personal details">
             <View style={styles.customerAccountRowIcon}><UserRound size={20} strokeWidth={2} color={theme.colors.teal} /></View>
             <View style={{flex:1,minWidth:0}}><Text style={styles.customerAccountRowText}>Personal details</Text><Text style={styles.customerAccountRowDetail}>{profileLoaded&&profile.first_name&&profile.last_name&&profile.phone?'Name and contact details saved':'Manage name and contact details'}</Text></View>
             <ChevronRight size={20} color={theme.colors.muted} strokeWidth={2} />
           </MotionPressable>
-          <MotionPressable style={styles.customerAccountRow} onPress={() => setEditMode('address')}
+          <MotionPressable style={styles.customerAccountRow} onPress={() => openProfileEditor('address')}
             accessibilityRole="button" accessibilityLabel="Edit your saved address">
             <View style={styles.customerAccountRowIcon}><MapPin size={20} strokeWidth={2} color={theme.colors.teal} /></View>
             <View style={{ flex: 1 }}>
@@ -6061,7 +6069,7 @@ function CustomerProfileScreen({
 
         <Text style={styles.customerAccountSectionLabel}>SETTINGS</Text>
         <View style={styles.customerAccountGroup}>
-          <MotionPressable style={styles.customerAccountRow} onPress={() => setEditMode('notifications')}
+          <MotionPressable style={styles.customerAccountRow} onPress={() => openProfileEditor('notifications')}
             accessibilityRole="button" accessibilityLabel="Manage notifications">
             <View style={styles.customerAccountRowIcon}><Bell size={20} strokeWidth={2} color={theme.colors.teal} /></View>
             <View style={{flex:1,minWidth:0}}><Text style={styles.customerAccountRowText}>Notifications</Text></View>
@@ -6095,11 +6103,11 @@ function CustomerProfileScreen({
       </ScrollView>
 
       <Modal visible={editMode !== null} animationType="slide" transparent={false}
-        onRequestClose={() => setEditMode(null)}>
+        onRequestClose={closeProfileEditor}>
         <ModalSafeArea style={styles.customerAccountEditorSafe}>
           <StatusBar barStyle="dark-content" />
           <View style={styles.customerAccountEditorHeader}>
-            <MotionPressable style={styles.customerAccountEditorBack} onPress={() => setEditMode(null)}
+            <MotionPressable style={styles.customerAccountEditorBack} onPress={closeProfileEditor} disabled={saving || sendingSupport}
               accessibilityRole="button" accessibilityLabel="Back to account">
               <ArrowLeft size={22} color={theme.colors.ink} strokeWidth={2} />
             </MotionPressable>
@@ -6110,6 +6118,14 @@ function CustomerProfileScreen({
           <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.customerAccountEditorContent}
             keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 
+            {!profileLoaded && (editMode === 'details' || editMode === 'address' || editMode === 'notifications') ? (
+              profileLoadError ? (
+                <MotionPressable onPress={loadProfile} accessibilityRole="button" style={styles.customerAccountProSwitch}>
+                  <RotateCw size={20} color={theme.colors.teal} />
+                  <Text style={styles.customerAccountRowText}>Could not load account details. Tap to retry.</Text>
+                </MotionPressable>
+              ) : <Text accessibilityLiveRegion="polite" style={styles.profileModalHint}>Loading account details…</Text>
+            ) : null}
             {editMode === 'details' ? (
               <>
                 <Text style={styles.profileModalTitle}>Personal details</Text>
@@ -6122,15 +6138,17 @@ function CustomerProfileScreen({
                 <Text style={styles.profileFieldLabel}>First name</Text>
                 <TextInput
                   style={styles.profileField}
-                  value={profile.first_name}
-                  onChangeText={value => setProfile(current => ({ ...current, first_name: value }))}
+                  value={draft.first_name}
+                  editable={profileLoaded && !saving}
+                  onChangeText={value => setDraft(current => ({ ...current, first_name: value }))}
                   autoCapitalize="words"
                 />
                 <Text style={styles.profileFieldLabel}>Last name</Text>
                 <TextInput
                   style={styles.profileField}
-                  value={profile.last_name}
-                  onChangeText={value => setProfile(current => ({ ...current, last_name: value }))}
+                  value={draft.last_name}
+                  editable={profileLoaded && !saving}
+                  onChangeText={value => setDraft(current => ({ ...current, last_name: value }))}
                   autoCapitalize="words"
                 />
                 <Text style={styles.profileFieldLabel}>Email</Text>
@@ -6141,8 +6159,9 @@ function CustomerProfileScreen({
                 <Text style={styles.profileFieldLabel}>Mobile number</Text>
                 <TextInput
                   style={styles.profileField}
-                  value={profile.phone}
-                  onChangeText={value => setProfile(current => ({ ...current, phone: value.replace(/\D/g, '').slice(0, 11) }))}
+                  value={draft.phone}
+                  editable={profileLoaded && !saving}
+                  onChangeText={value => setDraft(current => ({ ...current, phone: value.replace(/\D/g, '').slice(0, 11) }))}
                   keyboardType="phone-pad"
                 />
               </>
@@ -6154,8 +6173,9 @@ function CustomerProfileScreen({
                 <Text style={styles.profileModalHint}>Used to pre-fill job requests. You can change it for each job.</Text>
                 <TextInput
                   style={[styles.profileField, styles.profileAddressField]}
-                  value={profile.default_address}
-                  onChangeText={value => setProfile(current => ({ ...current, default_address: value }))}
+                  value={draft.default_address}
+                  editable={profileLoaded && !saving}
+                  onChangeText={value => setDraft(current => ({ ...current, default_address: value }))}
                   placeholder="House number, street, town, postcode"
                   placeholderTextColor="#98A4B2"
                   multiline
@@ -6174,8 +6194,9 @@ function CustomerProfileScreen({
                     <Text style={styles.settingsSubText}>Messages, booking updates and job responses</Text>
                   </View>
                   <Switch
-                    value={profile.notifications_enabled}
-                    onValueChange={value => setProfile(current => ({ ...current, notifications_enabled: value }))}
+                    value={draft.notifications_enabled}
+                    disabled={!profileLoaded || saving}
+                    onValueChange={value => setDraft(current => ({ ...current, notifications_enabled: value }))}
                     trackColor={{ false: '#D6D2C7', true: theme.colors.success }}
                     thumbColor="#FFFFFF"
                   />
@@ -6272,9 +6293,9 @@ function CustomerProfileScreen({
           </ScrollView>
           <View style={styles.customerAccountEditorFooter}>
             <MotionPressable
-              style={[styles.customerAccountEditorSave, (saving || sendingSupport) && { opacity: 0.5 }]}
+              style={[styles.customerAccountEditorSave, saveDisabled && { opacity: 0.5 }]}
               onPress={editMode === 'saved' ? () => setEditMode(null) : editMode === 'help' ? submitSupport : saveProfile}
-              disabled={saving || sendingSupport}
+              disabled={saveDisabled}
               accessibilityRole="button" accessibilityLabel={editMode === 'saved' ? 'Done' : editMode === 'help' ? 'Send support request' : 'Save changes'}>
               <Text style={styles.customerAccountEditorSaveText}>
                 {editMode === 'saved' ? 'Done' : editMode === 'help' ? (sendingSupport ? 'Sending…' : 'Send request') : saving ? 'Saving…' : 'Save changes'}

@@ -6,7 +6,7 @@ import * as Print from 'expo-print';
 import {Directory,File,Paths} from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {WebView} from 'react-native-webview';
-import {ArrowLeft,ArrowRight,ClipboardCheck,FileText,Printer,ShieldCheck} from 'lucide-react-native';
+import {ArrowLeft,ArrowRight,ClipboardCheck,FileText,Printer,Search,ShieldCheck} from 'lucide-react-native';
 
 import {theme} from './theme';
 import {FormFlowSteps,FormFlowFooter,useInlineDocumentFooter,DocumentPreviewRegion} from './PremiumFormFlow';
@@ -29,10 +29,21 @@ export type NativeDocumentKind =
  'plumbing-spec'|'electrical-spec'|'roofing-spec'|'decorating-spec'|'kitchen-bath-spec'|'landscape-spec'|
  'brief'|'snagging'|'condition'|'handover';
 const A4_WIDTH=210*72/25.4,A4_HEIGHT=297*72/25.4; // Expo defaults to US Letter.
+const browseAliases:Record<string,string>={
+ 'risk-assessment':'RAMS hazards safety',
+ 'method-statement':'RAMS safe system of work',
+ 'payment-receipt':'proof of payment',
+ 'brief':'scope of work',
+ 'snagging':'defects punch list',
+ 'variation':'change order extra work',
+ 'completion':'handover completed work',
+};
+const searchWords=(text:string)=>text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(/ +/).filter(Boolean);
 const startingValues=(id?:string):Record<string,string>=>id==='variation'?{date:localDate(),approval:'Pending'}:{date:localDate()};
 export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jobTitle}:{role:Role;goBack:()=>void;initialKind?:NativeDocumentKind;jobTitle?:string}){
  const [selectedId,setSelectedId]=useState(()=>templates[role].some(t=>t.id===initialKind)?initialKind??'':'');
  const [category,setCategory]=useState('');
+ const [browseQuery,setBrowseQuery]=useState('');
  const [ownerId,setOwnerId]=useState('');
  const [showDrafts,setShowDrafts]=useState(false);
  const [drafts,setDrafts]=useState<DraftMeta[]>([]);
@@ -70,7 +81,13 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
  const incompleteEntries=useRef(new Set<string>());
  const [error,setError]=useState('');
  const available=templates[role];
+ const searchTerms=searchWords(browseQuery);
+ const searching=searchTerms.length>0;
  const visible=role==='tradesperson'&&category?available.filter(t=>documentCategory(t.id)===category):available;
+ const matches=searching?available.filter(t=>{
+  const index=searchWords([t.id,t.title,t.subtitle,documentCategory(t.id),browseAliases[t.id]??''].join(' '));
+  return searchTerms.every(term=>index.some(word=>word.startsWith(term)));
+ }):[];
  const selected=available.find(template=>template.id===selectedId);
  const html=useMemo(()=>preview&&selected?tradarrDocumentHtml(selected,values):'', [preview,selected,values]);
  const sections=useMemo(()=>selected?documentProgress(selected,values):[],[selected,values]);
@@ -221,7 +238,20 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
   <Text style={sx.heading}>{selected?selected.title:'Create documents'}</Text>
   <Text style={sx.lead}>{selected?documentGuide(selected,fieldStep).purpose:'Choose the paperwork you need, record the job details and review the A4 PDF before exporting.'}</Text>
   {!selected&&!showDrafts&&!category?<Pressable onPress={()=>{setDraftsLoaded(false);setDraftLoadFailed(false);setShowDrafts(true)}} style={[sx.tile,{marginBottom:13}]} accessibilityRole="button"><View style={sx.tileIcon}><ClipboardCheck size={22} color={theme.colors.teal}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>My saved drafts</Text><Text style={sx.tileSubtitle}>Resume private documents on app or website</Text></View><ArrowRight size={18} color={theme.colors.teal}/></Pressable>:null}
-  {!selected&&!showDrafts&&!category&&featured.length>0?<View style={sx.tiles}>
+  {!selected&&!showDrafts&&!category?<View style={sx.searchPanel}>
+   <Text style={sx.searchHeading}>Find the right template</Text>
+   <View style={sx.searchRow}>
+    <Search color={theme.colors.teal} size={18}/>
+    <TextInput style={sx.searchInput} value={browseQuery} onChangeText={setBrowseQuery} accessibilityLabel="Search document templates"
+     placeholder={role==='customer'?'Try brief or snag list':'Try receipt or RAMS'} placeholderTextColor={theme.colors.muted}
+     autoCorrect={false} returnKeyType="search" maxLength={80}/>
+   </View>
+   {browseQuery?<Pressable onPress={()=>setBrowseQuery('')} accessibilityRole="button" accessibilityLabel="Clear template search" style={sx.searchReset}><Text style={sx.editText}>Clear search</Text></Pressable>:null}
+  </View>:null}
+  {!selected&&!showDrafts&&!category&&searching?<Text style={sx.resultCount} accessibilityLiveRegion="polite">
+   {matches.length+' '+(matches.length===1?'template':'templates')+' found'}
+  </Text>:null}
+  {!selected&&!showDrafts&&!category&&!searching&&featured.length>0?<View style={sx.tiles}>
    <Text style={sx.eyebrow}>JOB DOCUMENT TEMPLATES</Text>
    {featured.map(template=><Pressable key={template.id} onPress={()=>open(template.id)} accessibilityRole="button" accessibilityLabel={'Create '+template.title} style={sx.tile}>
     <View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View>
@@ -232,12 +262,15 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
   </View>:null}
   {!selected&&showDrafts?<View style={sx.tiles}><Text style={sx.eyebrow}>RECENT SAVED DRAFTS · UP TO 100</Text>{!authChecked||ownerId&&!draftsLoaded?<ActivityIndicator color={theme.colors.teal} accessibilityLabel="Loading saved drafts"/>:null}{authChecked&&!ownerId?<Text style={sx.noticeText}>Sign in to access private drafts.</Text>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}
    {draftLoadFailed?<View style={sx.validation}><Text accessibilityRole="alert" style={sx.error}>Could not load private drafts. Check your connection and retry.</Text><Pressable onPress={()=>{setDraftLoadFailed(false);setDraftsLoaded(false);setDraftRetry(retry=>retry+1);}} style={sx.secondary} accessibilityRole="button"><Text style={sx.secondaryText}>Retry loading drafts</Text></Pressable></View>:null}
-   {drafts.map(row=><View key={row.id} style={sx.tile}><Pressable disabled={draftBusy} style={{flex:1}} onPress={()=>void reopen(row)} accessibilityRole="button"><Text style={sx.tileTitle}>{row.title}</Text><Text style={sx.tileSubtitle}>{available.find(t=>t.id===row.template_id)?.title||row.template_id} · Revision {row.revision}</Text></Pressable><Pressable disabled={draftBusy} onPress={()=>removeDraft(row)} accessibilityRole="button" accessibilityLabel={'Delete '+row.title}><Text style={{color:theme.colors.coralDark,fontWeight:'800',padding:8}}>Delete</Text></Pressable></View>)}{draftsLoaded&&ownerId&&!draftLoadFailed&&!draftNotice&&!drafts.length?<Text style={sx.noticeText}>No saved drafts yet. Create a document and choose Save private draft.</Text>:null}</View>:!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category?documentCategories.map(name=><Pressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></Pressable>):visible.map(template=><Pressable key={template.id} onPress={()=>open(template.id)}
+   {drafts.map(row=><View key={row.id} style={sx.tile}><Pressable disabled={draftBusy} style={{flex:1}} onPress={()=>void reopen(row)} accessibilityRole="button"><Text style={sx.tileTitle}>{row.title}</Text><Text style={sx.tileSubtitle}>{available.find(t=>t.id===row.template_id)?.title||row.template_id} · Revision {row.revision}</Text></Pressable><Pressable disabled={draftBusy} onPress={()=>removeDraft(row)} accessibilityRole="button" accessibilityLabel={'Delete '+row.title}><Text style={{color:theme.colors.coralDark,fontWeight:'800',padding:8}}>Delete</Text></Pressable></View>)}{draftsLoaded&&ownerId&&!draftLoadFailed&&!draftNotice&&!drafts.length?<Text style={sx.noticeText}>No saved drafts yet. Create a document and choose Save private draft.</Text>:null}</View>:!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category&&!searching?documentCategories.map(name=><Pressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></Pressable>):(category||!searching?visible:matches).map(template=><Pressable key={template.id} onPress={()=>open(template.id)}
    accessibilityRole="button" accessibilityLabel={'Create '+template.title} style={sx.tile}>
    <View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View>
    <View style={{flex:1}}><Text style={sx.tileTitle}>{template.title}</Text><Text style={sx.tileSubtitle}>{template.subtitle}</Text></View>
    <ArrowRight size={18} color={theme.colors.teal}/>
-  </Pressable>)}</View>:
+  </Pressable>)}{searching&&!category&&!matches.length?<View style={sx.emptySearch}>
+   <Text style={sx.tileTitle}>No matching templates</Text>
+   <Text style={sx.tileSubtitle}>Try a shorter term, or clear search to browse the catalogue.</Text>
+  </View>:null}</View>:
   <View style={{gap:9}}>
    {!!error&&<View style={sx.validation}><Text accessibilityRole="header" style={sx.groupTitle}>Review required</Text><Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={sx.error}>{error}</Text></View>}
    {fieldStep===-1?<Pressable onPress={()=>{const next=sections.findIndex(g=>!g.done);if(next<0)reviewDocument();else editSection(next);}} style={sx.primary} accessibilityRole="button"><Text style={sx.primaryText}>{sections.every(g=>g.done)?'Review document':(draft||dirty)?'Continue document':'Start document'}</Text><ArrowRight size={18} color="#FFFFFF"/></Pressable>:null}
@@ -287,6 +320,13 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
  </View>;
 }
 const sx=StyleSheet.create({
+ searchPanel:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:theme.colors.line,borderRadius:18,padding:12,marginBottom:12,gap:7},
+ searchHeading:{fontFamily:theme.font.heading,fontWeight:'800',fontSize:14,color:theme.colors.ink},
+ searchRow:{flexDirection:'row',alignItems:'center',gap:9,paddingHorizontal:11,borderRadius:12,backgroundColor:theme.colors.proBackground},
+ searchInput:{flex:1,minWidth:0,minHeight:48,paddingVertical:9,paddingHorizontal:0,fontFamily:theme.font.body,fontSize:14,color:theme.colors.ink},
+ searchReset:{minHeight:48,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:5,paddingVertical:5},
+ resultCount:{color:theme.colors.teal,fontWeight:'700',marginVertical:8},
+ emptySearch:{backgroundColor:'#FFFFFF',padding:15,borderWidth:1,borderColor:theme.colors.line,borderRadius:18},
  exportNotice:{fontSize:12,lineHeight:17,color:theme.colors.ink},
  validation:{backgroundColor:'#FFF3F1',padding:13,borderRadius:12,gap:7},
  previewFallback:{padding:16,gap:10},tileCopy:{flex:1,minWidth:0},sectionHint:{fontSize:12,lineHeight:17,color:theme.colors.muted,marginBottom:15},
@@ -296,7 +336,7 @@ const sx=StyleSheet.create({
  progressHelper:{fontSize:11,lineHeight:17,color:theme.colors.muted,paddingHorizontal:4,marginVertical:8},
  top:{flexDirection:'row',alignItems:'center',gap:13,padding:17,backgroundColor:theme.colors.proBackground},
  back:{width:42,height:42,borderRadius:22,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- backLabel:{flexDirection:'row',gap:8,alignItems:'center',alignSelf:'flex-start',paddingVertical:8,marginBottom:8},
+ backLabel:{flexDirection:'row',gap:8,alignItems:'center',alignSelf:'flex-start',minHeight:48,paddingVertical:8,marginBottom:4},
  backText:{fontFamily:theme.font.heading,color:theme.colors.teal,fontSize:13,fontWeight:'800'},
  eyebrow:{fontFamily:theme.font.heading,fontSize:10,letterSpacing:1.2,fontWeight:'800',color:theme.colors.teal},
  heading:{fontFamily:theme.font.heading,fontSize:23,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.7,marginTop:6},
