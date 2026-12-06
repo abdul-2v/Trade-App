@@ -1,3 +1,4 @@
+import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,Share,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,Check,ChevronRight,Copy,MapPin,MessageCircle,Plus,ShieldCheck,Users,UserPlus,XCircle} from 'lucide-react-native';
@@ -141,9 +142,7 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
   <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{void load(true)}} tintColor={C.teal}/>}>
    {screen==='list'?<>
-    <View style={s.hero}><Users size={25} color="#D1E9E2"/>
-     <Text style={s.heroTitle}>Get the whole street interested in one job.</Text>
-     <Text style={s.heroSub}>Organise nearby households who need similar work, then let local tradespeople offer a real group price.</Text></View>
+    <WorkspaceSummary kind="group" kicker="Collective · neighbourhood work" title="Better together." description="Bring neighbours with similar work together and review genuine group-price offers." metrics={[{value:filtered.length,label:'Groups shown'}]}/>
     <MotionPressable onPress={()=>setScreen('create')} style={s.primary}><Plus size={18} color="#FFFFFF"/><Text style={s.primaryText}>Start a neighbourhood group</Text></MotionPressable>
     <Text style={s.section}>Find existing Collectives</Text>
     <TextInput value={filter} onChangeText={setFilter} style={s.input} placeholder="Find by area or service, e.g. LE4 gutters"
@@ -153,7 +152,7 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
       <View style={s.groupIcon}><Users color={C.teal} size={23}/></View><View style={{flex:1}}>
        <Text style={s.groupTitle}>{x.service}</Text>
        <Text style={s.groupMeta}>{x.area_label} · {x.trade}</Text>
-       <Text style={s.count}>{x.member_count} / {x.target_homes} household target · {x.status}</Text>
+       <Text style={s.count}>{x.member_count} / {x.target_homes} household target · {x.status}</Text><RecordProgress done={x.member_count} total={x.target_homes}/>
       </View><ChevronRight size={20} color={C.teal}/></MotionPressable>):
      <View style={s.empty}><Users size={31} color={C.teal}/>
        <Text style={s.groupTitle}>No nearby groups found</Text>
