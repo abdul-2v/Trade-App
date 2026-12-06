@@ -84,7 +84,10 @@ console.log('PASS: matching supplier map typography, flexible rounded map frame 
 assert.equal((app.match(/if\(route===current&&onTabReselect\)onTabReselect\(\);else navigate\(route\);/g)||[]).length,2,'Both tab bars must handle reselect separately from navigation');
 assert.ok(app.includes("onTabReselect={()=>setTradeHub(overviewHub)}"),'Tools tab must reset category, search and pagination');
 assert.ok(app.includes("onTabReselect={()=>setCategory('')}"),'Discover tab must reset categories');
-assert.ok(app.includes("setProfilePage('overview')}}>")&&app.includes("if(!saving&&!sendingSupport)setEditMode(null)"),'Profile tabs must return to overview');
+assert.ok(app.includes("setProfilePage('overview')}}>"),'Tradesperson Profile tab must return to overview');
+const profileScreen=app.split('function CustomerProfileScreen(')[1].split('function TradeShell(')[0];
+assert.ok(profileScreen.includes('onTabReselect={closeProfileEditor}'),'Customer Account tab must close its local editor on reselect');
+assert.ok(profileScreen.includes('onRequestClose={closeProfileEditor}'),'Native Back and tab reselect must share the guarded close path');
 assert.ok(app.includes("onTabReselect={()=>setView('merchants')}"),'Map tab must return from demand without remounting merchants on repeat taps');
 assert.ok(app.includes("setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null)"),'Jobs tab must clear detail and filter state');
 assert.ok(read('UnifiedMessagesScreen.tsx').includes('if(selected)requestCloseThread();else setQuery(\'\')')&&read('UnifiedMessagesScreen.tsx').includes('Your unsent message or attachment will be discarded.'),'Inbox tab reset must guard unsent messages');

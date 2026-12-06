@@ -77,6 +77,13 @@ const unchanged=mode('details',previous);
 await unchanged.save();
 assert.deepEqual(unchanged.calls,[]);
 assert.deepEqual(unchanged.closed,[null]);
+const closeBody=transpile(component.slice(component.indexOf('  const closeProfileEditor ='),component.indexOf('  const loadProfile =')));
+const close=new Function('profileSaveInFlight','sendingSupport','setEditMode',closeBody+'\nreturn closeProfileEditor');
+for (const [saving,support,expected] of [[true,false,[]],[false,true,[]],[false,false,[null]]]) {
+  const transitions=[];
+  close({current:saving},support,value=>transitions.push(value))();
+  assert.deepEqual(transitions,expected);
+}
 assert.match(component,/value=\{draft\.default_address\}/);
 assert.match(component,/editable=\{profileLoaded && !saving\}/);
 console.log('PASS account settings write only edited fields, preserve simultaneous website edits, and keep drafts after failed or unconfirmed saves.');
