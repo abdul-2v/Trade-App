@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 /* In-memory PostgREST transport exercises the rendered native checklist control. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -67,6 +68,7 @@ const modules={
  './lib/supabase':{supabase},'./theme':{theme:{colors:icons,font:icons}},'./SavedWorkLibrary':{DocumentPresetBar:'DocumentPresetBar'},
  './lib/smartMaterials.mjs':materials,'./lib/workspaceSync':{watchWorkspace:()=>()=>{}}
 };
+modules['./ToolWorkspaceSummary']=loadToolWorkspace(modules,root);
 new Function('exports','require',compiled)(exp,name=>{assert.ok(name in modules,'unexpected import '+name);return modules[name]});
 const props={goBack(){},openMerchants(){},openProfit(){},initialKitId:process.env.TRADARR_QA_MATERIAL_CREATE?'':'kit'};
 function render(){index=0;const tree=exp.default(props);effects.splice(0).forEach(effect=>effect());return tree;}
