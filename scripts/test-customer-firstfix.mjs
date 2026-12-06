@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
@@ -80,6 +81,7 @@ function mount(){
   'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase},
   './theme':{theme:{colors:{},shadow:{}}},'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline,
  };
+ sources['./ToolWorkspaceSummary']=loadToolWorkspace(sources);
  const exports={};
  new Function('exports','require',outputText)(exports,name=>{assert.ok(name in sources,name);return sources[name];});
  const all=n=>!n?.children?[]:typeof n.type==='function'?all(n.type(n.props)):[n,...n.children.flatMap(all)];
