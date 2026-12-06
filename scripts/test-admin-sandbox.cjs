@@ -144,7 +144,8 @@ async function entryPointTests(){
  assert.ok(app.includes('const visibleUrgent=[...inlineOffers(testRows,true),...jobs]'));
  assert.ok(app.includes('const visibleMarket=[...inlineOffers(testRows,false),...marketJobs]'));
  assert.ok(app.includes('if(testId(job.offerId))')&&app.includes('!urgent&&!test&&'));
- assert.ok(app.includes('visibleJobs.length?visibleJobs.map')&&app.includes('<JobDetailOverview')&&app.includes('<TestJobToolPanel'));
+ assert.ok(app.includes('visibleJobs.length?<View')&&app.includes('visibleJobs.map(row=>')&&app.includes('<JobDetailOverview')&&app.includes('<TestJobToolPanel'));
+ assert.ok(app.includes('<CustomerRequestOverview')&&app.includes('test={testJob}')&&app.includes('onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}'),'Inline customer jobs must open the full workspace with isolated test tools');
  assert.ok(inbox.includes('const combinedInbox=[...testInbox,...inbox]')&&inbox.includes('if(testId(selectedId))'));
  assert.ok(entry.includes('inlinePreview={inlinePreview}'));
  assert.ok(app.includes('sandboxStaffClaim(session?.user)'));
