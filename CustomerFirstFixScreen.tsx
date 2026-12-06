@@ -1,3 +1,4 @@
+import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Image,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -250,9 +251,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
      try{await Share.share({message:publicText.trim()});}catch{Alert.alert('Could not share','Your text is still here. Try again.');}
     }}><FileText size={18} color={C.white}/><Text style={s.primaryText}>Open share sheet</Text></MotionPressable>
    </View></>:
-   !selected&&!creating?<><View style={s.hero}><Camera size={27} color="#D1E6E2"/>
-     <Text style={s.heroTitle}>Get the repair details ready.</Text><Text style={s.heroText}>Record what you noticed, when it started and where it happened. Keep photos and notes private until you decide what to share.</Text>
-    </View><MotionPressable accessibilityLabel="Prepare a repair brief" style={s.primary} onPress={()=>{resetDraft();setCreating(true);}}>
+   !selected&&!creating?<><WorkspaceSummary kind="repair" kicker="FirstFix · repair preparation" title="Get the repair details ready." description="Record symptoms and keep photos private until you choose to share." metrics={[{value:rows.length,label:'Saved briefs'},{value:rows.reduce((n,b)=>n+b.photo_paths.length,0),label:'Saved photos'}]}/><MotionPressable accessibilityLabel="Prepare a repair brief" style={s.primary} onPress={()=>{resetDraft();setCreating(true);}}>
      <Plus size={18} color={C.white}/><Text style={s.primaryText}>Prepare a repair brief</Text></MotionPressable>
     <Text style={s.section}>Your repair briefs</Text>
     {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
