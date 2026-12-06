@@ -1,3 +1,4 @@
+import {WorkspaceSummary,type WorkspaceKind} from './ToolWorkspaceSummary';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -645,13 +646,26 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   if(!cards.length)cards.push({label:'Keep customer records ready',detail:'Nothing urgent stands out in the records loaded. Keep customer and job details current.',route:'tradeCustomers'});
   return cards;
  };
+ const workspaceMetrics:Partial<Record<BusinessFeature,{label:string;value:number|string}[]>>={
+  quoteStudio:[{label:'Saved templates',value:list('trade_suite_templates').filter(t=>t.kind==='quote_scope').length}],
+  assistant:[{label:'Invoices loaded',value:invoices.length},{label:'Quotes awaiting response',value:waitingQuotes.length},{label:'Appointments loaded',value:appointments.length}],
+  smartDiary:[{label:'Scheduled visits loaded',value:appointments.filter(a=>a.status==='scheduled').length},{label:'Published slots loaded',value:gridSlots.length}],
+  commandCentre:[{label:'Tasks recorded',value:tasks.length}],
+  moneyHub:[{label:'Invoices loaded',value:invoices.length},{label:'Overdue invoices',value:collection.overdue.length}],
+  crewOps:[{label:'Crew requests loaded',value:list('crew_requests').length},{label:'Hours records',value:list('trade_suite_crew_hours').length}],
+  repeatEngine:[{label:'Reminders recorded',value:reminders.length},{label:'Customers loaded',value:customers.length}],
+  documentVault:[{label:'Documents loaded',value:list('trade_suite_documents').length}],
+  insights:[{label:'Quotes loaded',value:quotes.length},{label:'Customers loaded',value:customers.length}],
+  growthKit:[{label:'Templates loaded',value:list('trade_suite_templates').length}]
+ };
+ const workspaceKind:Record<BusinessFeature,WorkspaceKind>={radar:'slots',quoteStudio:'documents',assistant:'insights',smartDiary:'diary',commandCentre:'project',moneyHub:'finance',crewOps:'group',repeatEngine:'customers',bookingProfile:'customers',documentVault:'documents',insights:'insights',growthKit:'documents'};
  return <View style={sx.root}>
   <View style={sx.header}>
    <MotionPressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back to Tools" style={sx.back}>
     <ArrowLeft color={C.ink} size={22}/></MotionPressable>
    <View style={{flex:1}}><Text style={sx.eyebrow}>TRADARR BUSINESS TOOLS</Text>
     <Text style={sx.title}>{titles[feature]}</Text>
-    <Text style={sx.muted}>{subtitles[feature]}</Text></View>
+    </View>
    <MotionPressable onPress={()=>void refresh()} accessibilityRole="button" accessibilityLabel="Refresh" style={sx.back}>
     {refreshing?<ActivityIndicator color={C.teal} size="small"/>:
      <RefreshCw color={C.teal} size={21}/>}</MotionPressable>
@@ -660,12 +674,9 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    {loading?<ActivityIndicator size="large" color={C.teal}/>:null}
    {workflowError&&!['quoteStudio','commandCentre','repeatEngine','documentVault','crewOps','bookingProfile','growthKit'].includes(feature)?<Card><Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text></Card>:null}
    {problem?<Card><Text style={sx.warning} accessibilityRole="alert">{problem}</Text><Btn label="Try again" secondary onPress={()=>void refresh()}/></Card>:null}
+   {showTools&&!['radar','bookingProfile'].includes(feature)?<WorkspaceSummary kind={workspaceKind[feature]} kicker="Business workspace" title={titles[feature]} description={subtitles[feature]} metrics={problem?[]:workspaceMetrics[feature]||[]}/>:null}
    {showTools&&feature==='radar'?<>
-    <View style={sx.bookingPreview}>
-     <Text style={sx.bookingPreviewEyebrow}>LIVE OFFERS TO YOUR ACCOUNT</Text>
-     <Text style={sx.bookingPreviewName}>{filteredRadar.length} {filteredRadar.length===1?'match':'matches'}</Text>
-     <Text style={sx.bookingPreviewBody}>See incoming work by type, distance and the value shown on the offer. Open Jobs to respond.</Text>
-    </View>
+    <WorkspaceSummary kind="slots" kicker="Live offers to your account" title="Opportunity Radar" description="Review actual offers by type, distance and advertised value. Open Jobs to respond." metrics={problem?[]:[{label:'Matching offers',value:filteredRadar.length},{label:'Loaded offers',value:radarItems.length}]}/>
     <View style={sx.wrap}>{([['all','All offers'],['urgent','Urgent'],['standard','Flexible / scheduled']] as const).map(([key,label])=>
      <Pill key={key} label={label} active={radarKind===key} onPress={()=>{setRadarDirty(true);setRadarKind(key);}}/>)}</View>
     <View style={sx.wrap}><Pill label="Newest first" active={radarOrder==='newest'} onPress={()=>setRadarOrder('newest')}/>
