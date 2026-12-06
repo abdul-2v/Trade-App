@@ -1,3 +1,4 @@
+import {WorkspaceSummary} from './ToolWorkspaceSummary';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {ArrowLeft,ArrowRight,Clock3,LifeBuoy,RefreshCcw,ShieldCheck,Zap} from 'lucide-react-native';
@@ -106,9 +107,7 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
       <MotionPressable style={s.outline} disabled={checking||refreshing} onPress={()=>retry(true)}><Zap color={C.teal} size={18}/><Text style={s.outlineText}>Request urgent help</Text></MotionPressable>
       <Text style={s.fine}>This doesn't guarantee someone will accept. Your original cancelled request remains in your history, and no booking or payment is made automatically.</Text>
      </View></>:<>
-    <View style={s.hero}><LifeBuoy color="#D0E7E2" size={27}/>
-     <Text style={s.heroTitle}>A cancelled job shouldn't mean starting over.</Text>
-     <Text style={s.heroSub}>Re-use the details from a cancelled or expired Tradarr request and look for another tradesperson.</Text></View>
+    <WorkspaceSummary kind="rescue" kicker="Rescue · cancelled or expired work" title="Get your job back on track." description="Carry forward the details of an unsuccessful request before looking for another trade." metrics={historyReady?[{value:rows.filter(r=>r.status==='cancelled').length,label:'Cancelled'},{value:rows.filter(r=>r.status==='expired').length,label:'Expired'}]:[]}/>
     <Text style={s.section}>Requests you can rescue</Text>
     {rows.length?rows.map(v=><MotionPressable key={v.source+v.id} onPress={()=>setSelected(v.source+':'+v.id)}
       style={s.row} accessibilityRole="button" accessibilityLabel={'Rescue '+v.issue}>
