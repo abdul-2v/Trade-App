@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -40,6 +41,7 @@ const deps={
   auth:{async getUser(){if(authThrows)throw Error('offline');return {data:{user:{id:'customer'}},error:null};}},from,
  }},
 };
+deps['./ToolWorkspaceSummary']=loadToolWorkspace(deps);
 const input=fs.readFileSync(new URL('../CustomerRescueScreen.tsx',import.meta.url),'utf8');
 const compiled=ts.transpileModule(input,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
 const context={exports:{},require:path=>{assert.ok(path in deps,path);return deps[path];}};
