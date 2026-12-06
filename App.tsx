@@ -1405,6 +1405,7 @@ function TradarrApp() {
         request={selectedRequest}
         openStageTool={tool=>openCustomerStageTool(tool,selectedRequest)}
         onOpenTestChat={id=>{setNativeConversationId(id);setCustomerScreen('messages')}}
+        onOpenConversation={id=>{setNativeActivity(false);setNativeConversationId(id);setCustomerScreen('messages')}}
         navigate={customerDocsNavigate}
         openTrade={openTrade}
         startRelay={(trade, issue) => {
@@ -5239,7 +5240,7 @@ function RequestsScreen({
 function RequestDetailScreen({
   viewerId,
   request,
-  openStageTool,onOpenTestChat,
+  openStageTool,onOpenTestChat,onOpenConversation,
   navigate,
   openTrade,
   startRelay,
@@ -5248,6 +5249,7 @@ function RequestDetailScreen({
   request: RequestItem;
   openStageTool:(tool:StageTool)=>void;
   onOpenTestChat?:(id:string)=>void;
+  onOpenConversation:(id:string)=>void;
   navigate: (screen: CustomerScreen) => void;
   openTrade: (trade: Trade) => void;
   startRelay: (trade: TradeCategory, issue: string) => void;
@@ -5260,6 +5262,9 @@ function RequestDetailScreen({
   const [syncError,setSyncError]=useState<'offline'|'unavailable'|null>(null);
   const detailReads=useRef(0);
   const isMounted=useRef(false);
+  const confirmedPeer=useRef<string|null>(null);
+  const chatFlight=useRef(createSingleFlight());
+  const [openingChat,setOpeningChat]=useState(false);
   const [liveStatus, setLiveStatus] = useState(request.status);
   const [details, setDetails] = useState<any>(testJob?{status:inlineStatus(testJob.stage),trade:testJob.trade,issue:request.issue,timing:request.urgency,job_mode:testJob.mode==='route'||testJob.mode==='street_run'?testJob.mode:'normal',estimated_arrival_minutes:18,created_at:new Date().toISOString()}:null);
   const [matchedTrade, setMatchedTrade] = useState<Trade | null>(() => {
@@ -5344,8 +5349,9 @@ function RequestDetailScreen({
       if(!current())return;
       if(error&&status!==401&&status!==403)throw error;
       if(error||!data||data.id!==request.id||data.customer_id!==viewerId){
-        setDetails(null);setMatchedTrade(null);setSyncError('unavailable');return;
+        confirmedPeer.current=null;setDetails(null);setMatchedTrade(null);setSyncError('unavailable');return;
       }
+      confirmedPeer.current=data.accepted_tradesperson_id||null;
       setDetails(data);setSyncError(null);
       setLiveStatus(isMarketJob?marketJobStatusLabel(data.status):dispatchStatusLabel(data.status));
       // Keep a confirmed match only while it still belongs to this job snapshot.
@@ -5415,41 +5421,42 @@ function RequestDetailScreen({
   };
 
   const messageTrade = async () => {
-    if (!matchedTrade || isDemo) {
-      Alert.alert(
-        'Demo request',
-        'This is a fake matched request for testing. Real matched requests open a live conversation here.'
-      );
-      return;
-    }
-
-    const tradeUserId = matchedTrade.id.replace('live-', '');
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) return;
-
-    const { data: existing } = await supabase
-      .from('conversations')
-      .select('id')
-      .eq('customer_id', user.id)
-      .eq('tradesperson_id', tradeUserId)
-      .limit(1);
-
-    if (!existing?.length) {
-      const { error } = await supabase.from('conversations').insert({
-        customer_id: user.id,
-        tradesperson_id: tradeUserId,
-      });
-
-      if (error) {
-        Alert.alert('Could not open chat', error.message);
-        return;
+    const peer=confirmedPeer.current;
+    if(isDemo||testJob||!viewerId||!peer||matchedTrade?.id!=='live-'+peer)return;
+    const release=chatFlight.current.start();
+    if(!release)return;
+    const current=()=>isMounted.current&&confirmedPeer.current===peer;
+    const pair=(row:any)=>row?.id&&row.customer_id===viewerId&&row.tradesperson_id===peer?String(row.id):null;
+    const lookup=async()=>{
+      const result=await withRequestDeadline(()=>supabase.from('conversations').select('id,customer_id,tradesperson_id')
+       .eq('customer_id',viewerId).eq('tradesperson_id',peer).order('updated_at',{ascending:false}).limit(1).maybeSingle(),
+       8000,'Inbox did not respond.');
+      if(result.error||result.data&&!pair(result.data))throw new Error('Conversation lookup could not be confirmed.');
+      return pair(result.data);
+    };
+    setOpeningChat(true);
+    try{
+      const session=await withRequestDeadline(()=>supabase.auth.getUser(),8000,'Could not verify this account.');
+      if(!current())return;
+      if(session.error||session.data?.user?.id!==viewerId)throw new Error('Account changed.');
+      let id=await lookup();
+      if(!current())return;
+      if(!id){
+        try{
+          const saved=await withRequestDeadline(()=>supabase.from('conversations')
+           .insert({customer_id:viewerId,tradesperson_id:peer}).select('id,customer_id,tradesperson_id').maybeSingle(),
+           8000,'Conversation creation was not confirmed.');
+          if(!saved.error)id=pair(saved.data);
+        }catch{ /* A parallel create or a lost acknowledgement may already have saved the thread. */ }
+        if(!id&&current())id=await lookup();
       }
-    }
-
-    navigate('messages');
+      if(current()){
+        if(!id)throw new Error('Conversation was not found.');
+        onOpenConversation(id);
+      }
+    }catch{
+      if(current())Alert.alert('Could not open chat','Check your connection and try again from the job.');
+    }finally{release();if(isMounted.current)setOpeningChat(false);}
   };
 
   const submitReview = async () => {
@@ -5548,7 +5555,7 @@ function RequestDetailScreen({
           <>
             <CustomerRequestOverview viewerId={viewerId} id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
-              onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
+              onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} chatBusy={openingChat} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
             {detailTab==='visit'?<>
             {isMarketJob && details?.appointment_id && details?.requested_start && details?.requested_end &&
               !['cancelled','completed'].includes(details.status) ? (
@@ -5617,9 +5624,9 @@ function RequestDetailScreen({
                     <Text style={styles.requestDetailSecondaryText}>Call</Text>
                   </MotionPressable>
 
-                  <MotionPressable style={styles.requestDetailSecondary} onPress={messageTrade}>
+                  <MotionPressable style={styles.requestDetailSecondary} onPress={messageTrade} accessibilityRole="button" disabled={openingChat} accessibilityState={{disabled:openingChat,busy:openingChat}}>
                     <AppIcon icon={{ ios: 'message.fill', android: 'chat_bubble' }} size={18} color={C.navy2} />
-                    <Text style={styles.requestDetailSecondaryText}>Message</Text>
+                    <Text style={styles.requestDetailSecondaryText}>{openingChat?'Opening chat…':'Message'}</Text>
                   </MotionPressable>
 
                   <MotionPressable style={styles.requestDetailPrimary} onPress={() => openTrade(matchedTrade)}>

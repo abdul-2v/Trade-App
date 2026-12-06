@@ -3,23 +3,31 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
+import {createSingleFlight} from '../lib/confirmedWrite.mjs';
 import {withRequestDeadline as realDeadline} from '../lib/requestDeadline.mjs';
 global.IS_REACT_ACT_ENVIRONMENT=true;
 const {act,create}=TestRenderer;
 const observed=[],wakes=new Set(),channels=[];
 const standard={id:'job-a',customer_id:'customer-a',issue:'Tap replacement',trade:'Plumber',timing:'Flexible',status:'posted'};
 let job,jobBlock,profileBlock,jobError,errorStatus,jobNever;
+let conversation,chatFail=false,chatAckLost=false,chatWrites=0,chatAuth='customer-a';
+const opened=[],alerts=[];
 const supabase={
+ auth:{getUser:async()=>({data:{user:{id:chatAuth}}})},
  channel(){const channel={on(_event,opts,fn){channel.opts=opts;channel.invalidate=fn;return channel;},subscribe(fn){channel.state=fn;return channel;}};channels.push(channel);return channel;},
  removeChannel(channel){channel.removed=true;},
  from(table){
-  const where={};let fields;
-  const q={select(f){fields=f;return q;},eq(k,v){where[k]=v;return q;},maybeSingle(){return q;},single(){return q;},limit(){return q;},
+  const where={};let fields,inserted;
+  const q={select(f){fields=f;return q;},eq(k,v){where[k]=v;return q;},maybeSingle(){return q;},single(){return q;},limit(){return q;},order(){return q;},insert(v){inserted=v;return q;},
    then(ok,err){
     observed.push({table,where,fields});
     if(table==='jobs'||table==='urgent_requests'){
      const result={data:job,error:jobError,status:errorStatus??200};
      return (jobNever?new Promise(()=>{}):(jobBlock??Promise.resolve())).then(()=>result).then(ok,err);
+    }
+    if(table==='conversations'){
+     if(inserted){chatWrites++;conversation={id:'new-thread',...inserted};if(chatAckLost)return Promise.reject(new Error('connection dropped')).then(ok,err);}
+     return Promise.resolve({data:conversation??null,error:chatFail?{message:'offline'}:null}).then(ok,err);
     }
     if(table==='tradesperson_profiles'){
      return (profileBlock??Promise.resolve()).then(()=>({data:{user_id:where.user_id,display_name:'Trade '+where.user_id}})).then(ok,err);
@@ -34,7 +42,7 @@ const text=app.slice(app.indexOf('function RequestDetailScreen('),app.indexOf('\
 assert.ok(text.includes('function RequestDetailScreen('));
 const {outputText}=ts.transpileModule(text,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}});
 const proxy=new Proxy({}, {get:(_target,key)=>String(key)});
-const values={React,supabase,trades:[],useState:React.useState,useEffect:React.useEffect,useRef:React.useRef,
+const values={React,supabase,trades:[],createSingleFlight,Alert:{alert(...args){alerts.push(args);}},useState:React.useState,useEffect:React.useEffect,useRef:React.useRef,
  CustomerRequestOverview:'Overview',ActivityIndicator:'Loading',AppState:{addEventListener(_event,fn){wakes.add(fn);return {remove(){wakes.delete(fn);}};}},
  withRequestDeadline:(task,_ms,why)=>realDeadline(task,60,why),
  marketJobStatusLabel:s=>'Job '+s,dispatchStatusLabel:s=>'Urgent '+s,inlineStatus:s=>s,liveStage:()=>null,
@@ -44,7 +52,7 @@ const values={React,supabase,trades:[],useState:React.useState,useEffect:React.u
 const names=Object.keys(values);
 const Detail=new Function(...names,outputText+'; return RequestDetailScreen;')(...names.map(k=>values[k]));
 const make=(source='job',id='job-a',overrides={})=>React.createElement(Detail,{key:source+id,viewerId:'customer-a',
- request:{id,source,trade:'Plumber',issue:'Tap replacement',status:'Posted',urgency:'Flexible',...overrides},navigate(){},openStageTool(){},openTrade(){},startRelay(){}});
+ request:{id,source,trade:'Plumber',issue:'Tap replacement',status:'Posted',urgency:'Flexible',...overrides},navigate(){},openStageTool(){},onOpenConversation(id){opened.push(id);},openTrade(){},startRelay(){}});
 let tree;
 const status=()=>tree.root.findAllByType('Overview')[0]?.props.status;
 const all=()=>tree.root.findAllByType('Text').flatMap(n=>n.props.children).filter(x=>typeof x==='string').join(' ');
@@ -60,6 +68,24 @@ job={...standard,status:'accepted',accepted_tradesperson_id:'trader-a'};
 await act(async()=>{deliver();await wait();});
 assert.equal(status(),'Job accepted','Job stays current while open after returning from the website');
 assert.equal(typeof tree.root.findByType('Overview').props.onChat,'function');
+const chat=()=>tree.root.findByType('Overview').props.onChat;
+conversation={id:'shared-thread',customer_id:'customer-a',tradesperson_id:'trader-a'};
+await act(async()=>chat()());
+assert.deepEqual(opened,['shared-thread'],'opens the existing shared thread, not the general Inbox');
+assert.deepEqual(observed.at(-1).where,{customer_id:'customer-a',tradesperson_id:'trader-a'});
+assert.equal(chatWrites,0);
+chatFail=true;conversation=null;
+await act(async()=>chat()());
+assert.equal(chatWrites,0,'failed lookup does not create a duplicate thread');
+assert.equal(alerts.at(-1)[0],'Could not open chat');
+chatFail=false;chatAuth='wrong-viewer';
+await act(async()=>chat()());
+assert.equal(chatWrites,0);
+chatAuth='customer-a';chatAckLost=true;
+await act(async()=>{const click=chat();click();click();});
+assert.deepEqual(opened,['shared-thread','new-thread'],'lost create acknowledgement reloads exact shared thread');
+assert.equal(chatWrites,1,'double tap sends only one create');
+
 job={...standard,status:'in_progress',accepted_tradesperson_id:'trader-b'};
 await act(async()=>{channels[0].invalidate({new:{status:'cancelled'}});channels[0].invalidate();await wait();});
 assert.equal(status(),'Job in_progress','Realtime payload cannot replace a fresh scoped read');
@@ -103,4 +129,4 @@ await act(async()=>tree.update(make('demo','demo-one')));
 assert.equal(observed.length,count,'Demo has no live data flow');
 await act(async()=>tree.unmount());
 assert.equal(wakes.size,0);
-console.log('PASS real native customer job detail: scoped foreground/reconnect, burst coalescing, stale trader rejection, failures, retry and isolated demos.');
+console.log('PASS real native job detail and chat: foreground/reconnect, stale read rejection, retry, exact shared thread, lost create acknowledgement, double tap and isolated demos.');
