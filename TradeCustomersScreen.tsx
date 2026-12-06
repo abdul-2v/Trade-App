@@ -1,3 +1,4 @@
+import {WorkspaceSummary} from './ToolWorkspaceSummary';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, ChevronRight, Plus, Search, Users, FileText, Receipt, CalendarDays, Pencil, Trash2, Phone, Mail, Lock } from 'lucide-react-native';
@@ -227,7 +228,7 @@ export default function TradeCustomersScreen({goBack,onOpenHistory,leaveGuard,in
         </MotionPressable>
       </View>:
       screen === 'list' ? <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-        <Text style={s.intro}>Keep private customer contact details and work history together. Only your business account can see this book.</Text>
+        <WorkspaceSummary kind="customers" kicker="Private customer directory" title="Your customer book." description="Find the right contact, property and work history when preparing a job." metrics={[{value:customers.length,label:'Saved contacts'},{value:customers.filter(c=>!!c.phone||!!c.email).length,label:'With contact details'}]}/>
         <View style={s.searchRow}><Search size={19} color={C.muted}/>
           <TextInput value={search} onChangeText={setSearch} placeholder="Search customers"
             style={s.searchInput} accessibilityLabel="Search customer book" placeholderTextColor="#8C999C" />
@@ -237,7 +238,7 @@ export default function TradeCustomersScreen({goBack,onOpenHistory,leaveGuard,in
           <View style={s.avatar}><Text style={s.avatarText}>{item.name.slice(0,1).toUpperCase()}</Text></View>
           <View style={{ flex: 1 }}>
             <Text style={s.cardTitle}>{item.name}</Text>
-            <Text style={s.cardSub} numberOfLines={2}>{item.address || item.phone || item.email || 'Add contact details'}</Text>
+            <Text style={s.cardSub} numberOfLines={2}>{item.address || 'No property address recorded'}</Text><Text style={{color:C.teal,fontSize:11,fontWeight:'700',marginTop:4}}>{[item.phone?'Phone':null,item.email?'Email':null].filter(Boolean).join(' · ')||'No phone or email recorded'}</Text>
           </View><ChevronRight color={C.teal} size={20}/>
         </MotionPressable>) :
           <View style={s.empty}><Users size={33} color={C.teal}/>
