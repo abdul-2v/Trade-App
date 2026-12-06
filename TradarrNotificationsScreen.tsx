@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,AppState,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,AppState,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {ArrowLeft,Bell,BellRing,BriefcaseBusiness,CalendarClock,
  CheckCheck,ChevronRight,MessageCircle,RefreshCw,FileText,Users} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
@@ -8,6 +8,7 @@ import TradarrEmailPreferences from './TradarrEmailPreferences';
 import {supabase} from './lib/supabase';
 import {historyBefore} from './lib/historyCursor.mjs';
 import {theme} from './theme';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 
 type AlertKind='message'|'job_offer'|'job_accepted'|'job_status'|'appointment'|
  'appointment_change'|'route_match'|'quote_update'|'appointment_reminder'|'invoice_update'|'verification_update'|'support_update'|'admin_notice'|'crew_update'|'grid_update'|'scope_update'|'handover_update'|'review_update'|'payment_update'|'billing_update'|'safety_update'|'job_lifecycle'|'booking_lifecycle'|'support_ack';
@@ -24,91 +25,135 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+ const [actionIssue,setActionIssue]=useState('');
  const [unreadOnly,setUnreadOnly]=useState(false);
  const [totalUnread,setTotalUnread]=useState(0);
  const [hasOlder,setHasOlder]=useState(false);
  const [loadingOlder,setLoadingOlder]=useState(false);
  const [olderError,setOlderError]=useState('');
  const PAGE_SIZE=50;
+ const DEADLINE=8500;
+ const mounted=useRef(false);
+ const identity=useRef({uid:'',version:0});
  const refreshVersion=useRef(0);
- const activeUserRef=useRef('');
+ const refreshRun=useRef<{version:number;trailing:boolean}|null>(null);
+ const olderRun=useRef<symbol|null>(null);
+ const allRun=useRef<symbol|null>(null);
+ const pendingItems=useRef(new Map<string,symbol>());
 
- const refresh=useCallback(async()=>{
-  const version=++refreshVersion.current;
-  setLoadingOlder(false);
-  const {data:{user},error:authError}=await supabase.auth.getUser();
-  if(version!==refreshVersion.current)return;
-  if(authError||!user){
-    activeUserRef.current='';
-    setUid('');setItems([]);setHasOlder(false);setTotalUnread(0);
-    setError('Sign in to see your notifications.');
-    setLoading(false);return;
-  }
-  if(activeUserRef.current!==user.id){
-    // Never show a previous account's notifications after account switching.
-    activeUserRef.current=user.id;
-    setItems([]);setHasOlder(false);setTotalUnread(0);
-  }
-  setUid(user.id);
-  const [alerts,unreadCount]=await Promise.all([
-   supabase.from('tradarr_notifications')
-    .select('id,kind,title,body,data,created_at,read_at')
-    .eq('recipient_id',user.id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(PAGE_SIZE),
-   supabase.from('tradarr_notifications').select('id',{count:'exact',head:true})
-    .eq('recipient_id',user.id).is('read_at',null)
-  ]);
-  if(version!==refreshVersion.current)return;
-  if(alerts.error||unreadCount.error){
-   setError('Your updates could not be loaded. '+(alerts.error?.message||unreadCount.error?.message));
-   setLoading(false);return;
-  }
-  setItems((alerts.data||[]) as TradarrAlert[]);
-  setLoadingOlder(false);
-  setHasOlder((alerts.data||[]).length===PAGE_SIZE);
-  setTotalUnread(unreadCount.count||0);
-  setOlderError('');
-  setError('');setLoading(false);
+ const activate=useCallback((next:string)=>{
+  if(identity.current.uid===next)return;
+  identity.current={uid:next,version:identity.current.version+1};
+  refreshVersion.current++;
+  refreshRun.current=null;olderRun.current=null;allRun.current=null;
+  pendingItems.current.clear();
+  setUid(next);setItems([]);setHasOlder(false);setTotalUnread(0);
+  setBusy(false);setLoadingOlder(false);setOlderError('');setError('');setActionIssue('');
  },[]);
 
+ const refresh=useCallback(function load(force=false):Promise<void>|undefined{
+  if(!mounted.current)return;
+  if(refreshRun.current&&!force){refreshRun.current.trailing=true;return;}
+  const run={version:++refreshVersion.current,trailing:false};
+  refreshRun.current=run;
+  olderRun.current=null;
+  setLoadingOlder(false);
+  const active=()=>mounted.current&&refreshRun.current===run&&refreshVersion.current===run.version;
+  return (async()=>{
+   try{
+    const {data:{user},error:authError}=await withRequestDeadline(
+      ()=>supabase.auth.getUser(),DEADLINE,'Notification sign-in check timed out.');
+    if(!active())return;
+    if(authError&&authError.name!=='AuthSessionMissingError')throw authError;
+    if(!user){activate('');setError('Sign in to see your notifications.');setLoading(false);return;}
+    if(identity.current.uid&&identity.current.uid!==user.id)
+     throw Error('Notification account changed during sign-in verification.');
+    if(!identity.current.uid){
+     activate(user.id);
+     run.version=refreshVersion.current;
+     refreshRun.current=run;
+    }
+    const userId=user.id;
+    const [alerts,unreadCount]=await withRequestDeadline(()=>Promise.all([
+     supabase.from('tradarr_notifications')
+      .select('id,kind,title,body,data,created_at,read_at')
+      .eq('recipient_id',userId).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(PAGE_SIZE),
+     supabase.from('tradarr_notifications').select('id',{count:'exact',head:true})
+      .eq('recipient_id',userId).is('read_at',null),
+    ]),DEADLINE,'Notification loading timed out.');
+    if(!active()||identity.current.uid!==userId)return;
+    if(alerts.error||unreadCount.error||typeof unreadCount.count!=='number')throw Error('Unable to verify notification records.');
+    setItems((alerts.data||[]) as TradarrAlert[]);
+    setHasOlder((alerts.data||[]).length===PAGE_SIZE);
+    setTotalUnread(unreadCount.count);
+    setOlderError('');setError('');
+   }catch{
+    if(active())setError('Could not load your notifications. Check your connection and try again.');
+   }finally{
+    if(active()){
+     setLoading(false);
+     refreshRun.current=null;
+     if(run.trailing)void load();
+    }
+   }
+  })();
+ },[activate]);
+
  useEffect(()=>{
-  let active=true;
-  void refresh();
-  const loadChannel=async()=>{
-    const {data:{user}}=await supabase.auth.getUser();
-    if(!user||!active)return;
-    const channel=supabase.channel('tradarr-notifications-'+user.id)
-      .on('postgres_changes',{event:'*',schema:'public',
-       table:'tradarr_notifications',filter:'recipient_id=eq.'+user.id},
-       ()=>{if(active)void refresh()})
-      .subscribe();
-    subscription=channel;
-  };
-  let subscription:ReturnType<typeof supabase.channel>|null=null;
-  void loadChannel();
+  mounted.current=true;
+  let authTimer:ReturnType<typeof setTimeout>|null=null;
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(!mounted.current)return;
+   const next=session?.user.id??'';
+   if(next===identity.current.uid&&event!=='SIGNED_OUT')return;
+   if(!next&&!identity.current.uid){refreshVersion.current++;refreshRun.current=null;}
+   activate(next);
+   setLoading(Boolean(next));
+   if(authTimer!==null)clearTimeout(authTimer);
+   if(!next){setError('Sign in to see your notifications.');return;}
+   // Supabase auth callbacks must return before performing another auth call.
+   authTimer=setTimeout(()=>refresh(),0);
+  });
+  refresh();
   const foreground=AppState.addEventListener('change',state=>{
-    if(state==='active'&&active)void refresh();
+   if(state==='active')refresh();
   });
   return()=>{
-    active=false;refreshVersion.current++;foreground.remove();
-    if(subscription)void supabase.removeChannel(subscription);
+   mounted.current=false;refreshVersion.current++;refreshRun.current=null;
+   olderRun.current=null;allRun.current=null;pendingItems.current.clear();
+   foreground.remove();subscription.unsubscribe();
+   if(authTimer!==null)clearTimeout(authTimer);
   };
- },[refresh]);
+ },[activate,refresh]);
+
+ useEffect(()=>{
+  if(!uid)return;
+  const sameOwner=()=>mounted.current&&identity.current.uid===uid;
+  const channel=supabase.channel('tradarr-notifications-'+uid)
+   .on('postgres_changes',{event:'*',schema:'public',table:'tradarr_notifications',filter:'recipient_id=eq.'+uid},
+    ()=>{if(sameOwner())refresh();})
+   .subscribe(status=>{if(status==='SUBSCRIBED'&&sameOwner())refresh()});
+  return()=>{void supabase.removeChannel(channel).catch(()=>{});};
+ },[uid,refresh]);
 
  const unread=totalUnread;
  useEffect(()=>{onUnreadCountChange?.(unread);},[unread,onUnreadCountChange]);
  const loadOlder=async()=>{
-  if(loadingOlder||!hasOlder||!uid||!items.length)return;
+  if(olderRun.current||refreshRun.current||!hasOlder||!uid||!items.length||identity.current.uid!==uid)return;
   const oldest=items[items.length-1],version=refreshVersion.current,userId=uid;
   if(!Number.isFinite(Date.parse(oldest.created_at)))return;
+  const token=Symbol();
+  olderRun.current=token;
+  const active=()=>mounted.current&&olderRun.current===token&&version===refreshVersion.current&&identity.current.uid===userId;
   setLoadingOlder(true);setOlderError('');
   try{
-   // A new alert arriving while scrolling shifts OFFSET pages and skips
-   // records. Page by the previously loaded oldest timestamp instead.
-   const {data,error:pageError}=await supabase.from('tradarr_notifications')
+   // Cursor paging stays stable when new notifications arrive.
+   const {data,error:pageError}=await withRequestDeadline(()=>supabase.from('tradarr_notifications')
     .select('id,kind,title,body,data,created_at,read_at')
     .eq('recipient_id',userId).or(historyBefore(oldest))
-    .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(PAGE_SIZE);
-   if(version!==refreshVersion.current||activeUserRef.current!==userId)return;
+    .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(PAGE_SIZE),
+    DEADLINE,'Older notifications loading timed out.');
+   if(!active())return;
    if(pageError)throw pageError;
    const next=(data||[]) as TradarrAlert[];
    setItems(previous=>{
@@ -116,45 +161,66 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
     return [...previous,...next.filter(x=>!known.has(x.id))];
    });
    setHasOlder(next.length===PAGE_SIZE);
-  }catch(e:any){
-   if(version===refreshVersion.current&&activeUserRef.current===userId)
-    setOlderError(e?.message||'Older notifications could not be loaded.');
+  }catch{
+   if(active())setOlderError('Could not load older notifications.');
   }finally{
-   if(version===refreshVersion.current&&activeUserRef.current===userId)setLoadingOlder(false);
+   if(active()){olderRun.current=null;setLoadingOlder(false);}
   }
  };
- const shown=useMemo(()=>unreadOnly?items.filter(x=>!x.read_at):items,
-  [unreadOnly,items]);
 
- const markRead=async(id:string)=>{
-  if(!uid)return;
-  const stamp=new Date().toISOString();
-  const {data:saved,error:markError}=await supabase.from('tradarr_notifications')
-    .update({read_at:stamp}).eq('id',id).eq('recipient_id',uid)
-    .is('read_at',null).select('id');
-  if(markError){setError(markError.message);return;}
-  if(!saved?.length){await refresh();return;}
-  setItems(previous=>previous.map(item=>item.id===id?{...item,read_at:stamp}:item));
-  setTotalUnread(value=>Math.max(0,value-1));
+ const shown=useMemo(()=>unreadOnly?items.filter(x=>!x.read_at):items,[unreadOnly,items]);
+ const markRead=async(item:TradarrAlert,owner:typeof identity.current)=>{
+  if(allRun.current||pendingItems.current.has(item.id))return;
+  const token=Symbol();
+  pendingItems.current.set(item.id,token);
+  try{
+   await withRequestDeadline(async()=>{
+    if(identity.current!==owner)return;
+    const result=await supabase.from('tradarr_notifications')
+     .update({read_at:new Date().toISOString()}).eq('id',item.id).eq('recipient_id',owner.uid).is('read_at',null);
+    if(result.error)throw result.error;
+   },DEADLINE,'The notification update timed out.');
+  }catch{
+   if(mounted.current&&identity.current===owner)
+    setActionIssue('Could not confirm that this notification was marked read.');
+  }finally{
+   if(pendingItems.current.get(item.id)===token)pendingItems.current.delete(item.id);
+   // A Realtime read may already include this update. Never decrement a local count.
+   if(mounted.current&&identity.current===owner)refresh(true);
+  }
  };
- const open=async(item:TradarrAlert)=>{
-  if(!item.read_at)await markRead(item.id);
+ const open=(item:TradarrAlert)=>{
+  const owner=identity.current;
+  if(!mounted.current||!uid||owner.uid!==uid)return;
+  if(!item.read_at)void markRead(item,owner);
   onOpen(item);
  };
  const markAll=async()=>{
-  if(!uid||busy||!unread)return;
-  setBusy(true);
-  const stamp=new Date().toISOString();
-  const {data:saved,error:saveError}=await supabase.from('tradarr_notifications')
-   .update({read_at:stamp}).eq('recipient_id',uid).is('read_at',null).select('id');
-  setBusy(false);
-  if(saveError){Alert.alert('Could not update notifications',saveError.message);return;}
-  if(!saved?.length){await refresh();return;}
-  const confirmed=new Set(saved.map(row=>row.id));
-  setItems(old=>old.map(item=>confirmed.has(item.id)
-    ?{...item,read_at:item.read_at||stamp}:item));
-  await refresh();
+  const owner=identity.current;
+  if(!mounted.current||!uid||owner.uid!==uid||allRun.current||!unread)return;
+  const token=Symbol();
+  allRun.current=token;
+  setBusy(true);setActionIssue('');
+  try{
+   await withRequestDeadline(async()=>{
+    if(identity.current!==owner)return;
+    const result=await supabase.from('tradarr_notifications')
+     .update({read_at:new Date().toISOString()}).eq('recipient_id',owner.uid).is('read_at',null);
+    if(result.error)throw result.error;
+   },DEADLINE,'The notification update timed out.');
+  }catch{
+   if(mounted.current&&identity.current===owner)
+    setActionIssue('Could not confirm that all notifications were marked read.');
+  }finally{
+   if(mounted.current&&identity.current===owner&&allRun.current===token){
+    await refresh(true);
+    if(mounted.current&&identity.current===owner&&allRun.current===token){
+     allRun.current=null;setBusy(false);
+    }
+   }
+  }
  };
+ const retryStatus=()=>{setActionIssue('');refresh(true);};
  const iconFor=(kind:AlertKind)=>{
    if(kind==='message')return MessageCircle;
    if(kind==='appointment'||kind==='appointment_change'||kind==='appointment_reminder'||kind==='grid_update'||kind==='booking_lifecycle')return CalendarClock;
@@ -177,7 +243,7 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
     <Text style={s.sub}>{unread>0?unread+' unread alert'+(unread===1?'':'s'):
       'Your latest Tradarr updates'}</Text>
    </View>
-   <MotionPressable onPress={()=>{void refresh()}} style={s.back}
+   <MotionPressable onPress={retryStatus} style={s.back}
      accessibilityRole="button" accessibilityLabel="Refresh notifications">
     <RefreshCw size={19} color={theme.colors.teal}/>
    </MotionPressable>
@@ -190,23 +256,29 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
      const selected=unreadOnly===(tab.key==='unread');
      return <MotionPressable key={tab.key} onPress={()=>setUnreadOnly(tab.key==='unread')}
        style={[s.tab,selected&&s.selected]} accessibilityRole="button"
-       accessibilityLabel={'Show '+tab.label.toLowerCase()+' notifications'}>
+       accessibilityState={{selected}} accessibilityLabel={'Show '+tab.label.toLowerCase()+' notifications'}>
       <Text style={[s.tabText,selected&&s.selectedText]}>{tab.label}</Text>
      </MotionPressable>
     })}
    </View>
    <MotionPressable onPress={()=>{void markAll()}} disabled={busy||!unread}
-      style={{flexDirection:'row',alignItems:'center',gap:6,opacity:unread?1:.5}}
-      accessibilityRole="button" accessibilityLabel="Mark all notifications as read">
+      style={[s.markAll,(!unread||busy)&&{opacity:.6}]}
+      accessibilityRole="button" accessibilityState={{disabled:busy||!unread,busy}} accessibilityLabel="Mark all notifications as read">
     <CheckCheck size={16} color={theme.colors.teal}/>
     <Text style={{fontSize:11,fontWeight:'800',color:theme.colors.teal}}>
-      Mark all read</Text>
+      {busy?'Marking read…':'Mark all read'}</Text>
    </MotionPressable>
   </View>
+  {actionIssue?<View style={s.actionWarning}>
+   <Text style={s.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{actionIssue}</Text>
+   <MotionPressable onPress={retryStatus} style={s.statusRetry} accessibilityRole="button" accessibilityLabel="Refresh notification status">
+    <Text style={s.loadMoreText}>Refresh status</Text>
+   </MotionPressable>
+  </View>:null}
   {error&&!items.length?<View style={s.errorPanel}>
     <BellRing size={26} color={theme.colors.coralDark}/>
     <Text style={s.error}>{error}</Text>
-    <MotionPressable onPress={()=>void refresh()} style={s.retry}
+    <MotionPressable onPress={retryStatus} style={s.retry}
       accessibilityRole="button" accessibilityLabel="Retry loading notifications">
       <RefreshCw size={17} color="#FFFFFF"/>
       <Text style={{color:'#FFFFFF',fontWeight:'800'}}>Try again</Text>
@@ -214,12 +286,12 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
    </View>:null}
   {loading?<ActivityIndicator style={{marginTop:45}} color={theme.colors.teal}/>:
    error&&!items.length?null:<ScrollView contentContainerStyle={{paddingHorizontal:16,paddingBottom:55}}>
-    {error?<MotionPressable style={s.inlineWarning} onPress={()=>void refresh()} accessibilityRole="button">
+    {error?<MotionPressable style={s.inlineWarning} onPress={retryStatus} accessibilityRole="button">
        <Text style={s.error}>Connection issue. Showing your last loaded updates. Tap to retry.</Text>
       </MotionPressable>:null}
     {shown.map(item=>{
       const Icon=iconFor(item.kind);
-      return <MotionPressable key={item.id} onPress={()=>{void open(item)}}
+      return <MotionPressable key={item.id} onPress={()=>open(item)}
         style={[s.row,!item.read_at&&s.unreadRow]} accessibilityRole="button"
         accessibilityLabel={item.title}>
        <View style={s.roundIcon}><Icon size={22} color={theme.colors.teal}/></View>
@@ -262,7 +334,10 @@ const s=StyleSheet.create({
  title:{fontSize:25,color:theme.colors.ink,fontWeight:'900'},
  sub:{fontSize:12,color:theme.colors.muted,marginTop:5,lineHeight:18},
  tools:{paddingHorizontal:16,paddingBottom:16,flexDirection:'row',alignItems:'center',
-  justifyContent:'space-between',gap:10},
+  justifyContent:'space-between',gap:8,flexWrap:'wrap'},
+ markAll:{flexDirection:'row',alignItems:'center',gap:6,minHeight:48,paddingHorizontal:5},
+ actionWarning:{marginHorizontal:16,marginBottom:8,borderRadius:13,backgroundColor:'#FFF2E9',padding:10,alignItems:'center'},
+ statusRetry:{minHeight:48,justifyContent:'center',paddingHorizontal:10},
  tabs:{flexDirection:'row',padding:4,backgroundColor:'#E8EFEB',borderRadius:16},
  tab:{paddingVertical:9,paddingHorizontal:15,borderRadius:12},
  selected:{backgroundColor:'#FFFFFF'},

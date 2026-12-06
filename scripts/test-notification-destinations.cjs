@@ -40,12 +40,10 @@ for(const [kind,c,t] of [
 const inbox=fs.readFileSync('TradarrNotificationsScreen.tsx','utf8');
 assert(inbox.includes('const refreshVersion=useRef(0)'),
  'Newer notification refreshes must invalidate older results');
-assert(inbox.includes('if(version!==refreshVersion.current)return'),
- 'Out-of-order response must not overwrite fresh notifications');
-assert(inbox.includes("setUid('');setItems([]);setHasOlder(false);setTotalUnread(0)"),
- 'Signed-out users must not see previous notification contents');
-assert(inbox.includes('if(activeUserRef.current!==user.id)'),
- 'Switching accounts must discard previous account notification state');
+assert(inbox.includes('refreshVersion.current===run.version')&&inbox.includes('if(!active()||identity.current.uid!==userId)return'),
+ 'Out-of-order or cross-account responses must not overwrite fresh notifications');
+assert(inbox.includes("setUid(next);setItems([]);setHasOlder(false);setTotalUnread(0)")&&inbox.includes("event!=='SIGNED_OUT'"),
+ 'Account changes and sign-out must clear previous notification contents');
 assert(inbox.includes(".or(historyBefore(oldest))"),
  'Use keyset pagination to avoid missing alerts when new notifications arrive');
 assert(!inbox.includes('.range(items.length,items.length+PAGE_SIZE-1)'),

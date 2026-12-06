@@ -82,7 +82,9 @@ jobs:
         run: node scripts/test-customer-planning.cjs
 
       - name: Test native notification destinations and safe app role routing
-        run: node scripts/test-notification-destinations.cjs
+        run: |
+          node scripts/test-notification-destinations.cjs
+          node scripts/test-native-notification-reconcile.mjs
 
       - name: Verify sponsored results, labels and organic ranking
         run: node scripts/test-sponsored-visibility.cjs
