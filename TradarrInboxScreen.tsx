@@ -139,7 +139,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
   {!threadOpen?<View style={s.top}>
     <Text style={s.title}>Inbox</Text>
     <Text style={s.subtitle}>Conversations and updates in one place.</Text>
-    {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" accessibilityLabel="Toggle test messages" style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
+    {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" accessibilityLabel="Toggle test messages" style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}{inlinePreview.enabled&&inlinePreview.status!=='ready'?' · '+inlinePreview.notice:''}</Text></MotionPressable>:null}
     <View style={s.segment}>
       {([
        {key:'messages',label:'Messages',Icon:MessageCircle,count:unreadMessages},
