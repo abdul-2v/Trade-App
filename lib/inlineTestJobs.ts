@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import type {InlineResult,InlineStatus} from './inlineTestReplication.mjs';
 import {sandboxPacks,stageName,jobGroup,type SandboxJob,type SandboxRole} from './adminSandbox';
 export type InlineJob=SandboxJob&{mode:'urgent'|'normal'|'route'|'street_run'|'opportunity';pack:string;etaMinutes?:number};
 export const testId=(id?:string|null)=>typeof id==='string'&&id.startsWith('inline-test:');
@@ -8,14 +8,4 @@ export const inlineStatus=(stage:string)=>({posted:'posted',offer:'offered',quot
 export const inlineModeLabel=(job:InlineJob)=>job.mode==='urgent'?'Urgent':job.mode==='route'?'On My Way':job.mode==='street_run'?'Street Run':job.mode==='opportunity'?'Open opportunity':'Flexible booking';
 export const inlineOffers=(rows:InlineJob[],urgent:boolean)=>rows.filter(j=>(j.mode==='urgent')===urgent).map((j,index)=>({offerId:j.id,offerStatus:jobGroup(j.stage)==='offers'?'offered':'accepted',distance:1.2+(index%7)*.6,eta:j.etaMinutes??18,quotedPrice:j.amountPence==null?null:j.amountPence/100,routePrice:j.mode==='route'||j.mode==='street_run'?(j.amountPence==null?null:j.amountPence/100):null,detourMinutes:j.mode==='route'||j.mode==='street_run'?8:null,request:{id:j.id,trade:j.trade,issue:'[TEST] '+j.title,urgency:'Urgent',status:urgent&&j.stage==='booked'?'matched':inlineStatus(j.stage),job_mode:j.mode==='route'||j.mode==='street_run'?j.mode:'normal',timing:inlineModeLabel(j)+' · '+j.area,estimated_arrival_minutes:j.etaMinutes??18,eta_updated_at:new Date().toISOString(),appointment_id:jobGroup(j.stage)==='active'?'test-appointment':null,requested_start:null,exactLocation:null,testJob:j}}));
 export const inlineRequests=(rows:InlineJob[])=>rows.map(j=>({id:j.id,trade:j.trade,issue:'[TEST] '+j.title,urgency:inlineModeLabel(j),status:stageName(j.stage),source:'demo' as const,testJob:j}));
-export type InlinePreview={enabled:boolean;jobs:InlineJob[];toggle:()=>void;advance:(id:string,stage:string)=>void;reply:(id:string,role:SandboxRole,body:string)=>void;decline:(id:string)=>void;updateEta:(id:string,minutes:number)=>void};
-export function useInlinePreview(owner?:string):InlinePreview|undefined{
- const [state,setState]=useState<{owner?:string;enabled:boolean;jobs:InlineJob[]}>({enabled:true,jobs:[]});
- useEffect(()=>{setState({owner,enabled:true,jobs:owner?initialInlineJobs():[]})},[owner]);
- const toggle=useCallback(()=>setState(s=>s.owner===owner?{...s,enabled:!s.enabled}:s),[owner]);
- const advance=useCallback((id:string,stage:string)=>setState(s=>s.owner===owner&&s.enabled?{...s,jobs:s.jobs.map(j=>j.id===id?{...j,stage,messages:[...j.messages,{from:'system' as const,text:'Test status: '+stageName(stage),time:new Date().toISOString()}]}:j)}:s),[owner]);
- const reply=useCallback((id:string,role:SandboxRole,body:string)=>setState(s=>s.owner===owner&&s.enabled?{...s,jobs:s.jobs.map(j=>j.id===id&&!['cancelled','expired'].includes(j.stage)?{...j,messages:[...j.messages,{from:role,text:body,time:new Date().toISOString()}]}:j)}:s),[owner]);
- const decline=useCallback((id:string)=>advance(id,'cancelled'),[advance]);
- const updateEta=useCallback((id:string,minutes:number)=>setState(s=>s.owner===owner&&s.enabled?{...s,jobs:s.jobs.map(j=>j.id===id&&['booked','en_route'].includes(j.stage)?{...j,stage:'en_route',etaMinutes:minutes,messages:[...j.messages,{from:'system' as const,text:'Test arrival estimate: '+minutes+' minutes',time:new Date().toISOString()}]}:j)}:s),[owner]);
- return useMemo(()=>owner&&state.owner===owner?{enabled:state.enabled,jobs:state.enabled?state.jobs:[],toggle,advance,reply,decline,updateEta}:undefined,[owner,state,toggle,advance,reply,decline,updateEta]);
-}
+export type InlinePreview={enabled:boolean;jobs:InlineJob[];status:InlineStatus;notice:string;saving:boolean;toggle:()=>void;advance:(id:string,stage:string)=>Promise<InlineResult>;reply:(id:string,role:SandboxRole,body:string)=>Promise<InlineResult>;decline:(id:string)=>Promise<InlineResult>;updateEta:(id:string,minutes:number)=>Promise<InlineResult>};
