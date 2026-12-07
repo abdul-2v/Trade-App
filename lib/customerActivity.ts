@@ -4,6 +4,8 @@ export function activityStage(status: unknown){
  if(/cancelled|canceled|expired|declined/.test(v))return {step:-1,decision:false,tone:'#9B5141',next:'Request closed',action:'View record',waiting:false};
  if(/completed|paid|aftercare|invoice/.test(v))return {step:3,decision:v==='invoice'||/invoice awaiting/.test(v),tone:'#287E66',next:/invoice/.test(v)?'Review the invoice':'Review the completed work',action:'View record',waiting:false};
  if(v==='visit'||/visit time proposed|appointment proposed/.test(v))return {step:2,decision:true,tone:'#287E66',next:'Confirm a visit time',action:'Review visit',waiting:false};
+ if(v==='visit to arrange')return {step:2,decision:false,tone:'#AF791B',next:'Arrange a visit time',action:'View visit',waiting:false};
+ if(v==='matched')return {step:1,decision:false,tone:'#287E66',next:'Check for an arrival update',action:'View arrival',waiting:false};
  if(/booked|accepted|matched|en route|on the way|on my way|arrived|in progress|on site/.test(v))return {step:2,decision:false,tone:'#287E66',next:/arrived|in progress|on site/.test(v)?'Follow the work in progress':'Track your appointment',action:'View booking',waiting:false};
  if(v==='quote'||/quote awaiting/.test(v))return {step:1,decision:true,tone:'#AF791B',next:'Decide on the quote',action:'Review quote',waiting:false};
  if(v==='offer'||v==='offered'||/offer received|new offer/.test(v))return {step:1,decision:true,tone:'#C65A38',next:'Review the offer',action:'Review offer',waiting:false};

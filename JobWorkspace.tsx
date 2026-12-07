@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {View,Text,StyleSheet,TextInput,Pressable,ScrollView,Linking,Alert,Image} from 'react-native';
+import {View,Text,StyleSheet,TextInput,Pressable,ScrollView,Linking,Alert,Image,useWindowDimensions} from 'react-native';
 import {MapPin,Clock3,CalendarDays,ChevronRight,Check,MessageCircle,BriefcaseBusiness,Route,Zap,FileText,ArrowLeft,CheckCircle2,UserRound,Wallet,Car,Navigation,Wrench,Flag,HardHat,ClipboardList,ExternalLink,Droplet,KeyRound,Flame,Hammer,ArrowRight} from 'lucide-react-native';
 import Svg,{Defs,LinearGradient,Stop,Rect,Circle} from 'react-native-svg';
 import WorkAreaMapPreview from './WorkAreaMapPreview';
@@ -9,21 +9,25 @@ import {theme} from './theme';
 import {stageName,type SandboxRole} from './lib/adminSandbox';
 import {inlineModeLabel,type InlineJob} from './lib/inlineTestJobs';
 import {stageActions,type StageTool,type JobStage} from './lib/jobStageTools';
+import {appointmentWindow,postedBrief} from './lib/jobAppointment.mjs';
 import {formatUKDateTime} from './lib/scheduling';
 export type JobRecord={offerId:string;offerStatus:string;distance:number;eta:number;request:any;quotedPrice?:number|null;routePrice?:number|null;detourMinutes?:number|null};
 const c=theme.colors;
 const money=(n:number)=>'£'+n.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
-export const jobStage=(j:JobRecord):string=>j.request.testJob?.stage|| (['completed','cancelled','expired'].includes(j.request.status)?j.request.status:j.offerStatus==='offered'?'offer':({matched:'booked',accepted:'booked',searching:'posted',offered:'offer'} as Record<string,string>)[j.request.status]||j.request.status||'posted');
+export const jobStage=(j:JobRecord):string=>j.request.testJob?.stage|| (['completed','cancelled','expired'].includes(j.request.status)?j.request.status:j.offerStatus==='offered'?'offer':({matched:'matched',accepted:j.request.job_mode==null&&j.request.urgency!=null?'matched':appointmentWindow(j.request).confirmed?'booked':'arrange',searching:'posted',offered:'offer'} as Record<string,string>)[j.request.status]||j.request.status||'posted');
+export const jobDisplayStage=(stage:string)=>stage==='arrange'?'Visit to arrange':stage==='matched'?'Matched':stageName(stage);
 export const jobBucket=(j:JobRecord)=>['completed','paid','cancelled','expired'].includes(jobStage(j))?'history':j.offerStatus==='offered'?'offers':'active';
 export const jobMode=(j:JobRecord,urgent:boolean)=>j.request.testJob?inlineModeLabel(j.request.testJob):urgent?'Urgent call-out':j.request.job_mode==='route'?'On My Way':j.request.job_mode==='street_run'?'Street Run':'Flexible booking';
 const price=(j:JobRecord)=>{const raw=j.request.testJob?(j.request.testJob.amountPence==null?null:j.request.testJob.amountPence/100):j.quotedPrice??j.routePrice??j.request.standard_price??null;return raw!==null&&raw!==undefined&&Number.isFinite(Number(raw))?money(Number(raw)):'Price to agree'};
 const place=(j:JobRecord)=>j.request.testJob?.area||(j.offerStatus==='accepted'?j.request.exactLocation?.addressLabel:null)||'Location protected';
-const timing=(j:JobRecord)=>j.request.requested_start?formatUKDateTime(j.request.requested_start):j.request.testJob?jobStage(j)==='en_route'?'Travelling now':jobStage(j)==='booked'?'Visit agreed':jobStage(j)==='arrived'?'On site':jobStage(j)==='in_progress'?'Work underway':jobBucket(j)==='history'?'Closed record':j.request.testJob.mode==='urgent'?'As soon as possible':'Time to agree':j.request.timing||j.request.urgency||'Time to agree';
+const timing=(j:JobRecord)=>{const visit=appointmentWindow(j.request);return visit.requested&&!j.request.testJob?(visit.confirmed?'':'Preferred: ')+formatUKDateTime(visit.requested):j.request.testJob?jobStage(j)==='en_route'?'Travelling now':jobStage(j)==='booked'?'Visit agreed':jobStage(j)==='arrived'?'On site':jobStage(j)==='in_progress'?'Work underway':jobBucket(j)==='history'?'Closed record':j.request.testJob.mode==='urgent'?'As soon as possible':'Time to agree':jobStage(j)==='arrange'?'Time to agree':j.request.timing||j.request.urgency||'Time to agree';};
 export const jobNext=(stage:string):[string,string]=>({
  posted:['Review the request','Check the scope and availability before accepting.'],
  offer:['Respond to the offer','Review the work and accept or decline.'],
  quote:['Quote awaiting decision','Check the proposed scope and price.'],
  visit:['Confirm visit time','Review the appointment and access details.'],
+ arrange:['Agree a visit time','The job is accepted, but no visit is confirmed yet.'],
+ matched:['Prepare to head out','This urgent request is matched. Update the customer when you are on the way.'],
  booked:['Prepare for the visit','Check your diary, materials and journey before leaving.'],
  en_route:['Share arrival progress','Keep the customer informed and mark arrival when on site.'],
  arrived:['Check scope and access','Agree the work before starting.'],
@@ -34,17 +38,19 @@ export const jobNext=(stage:string):[string,string]=>({
  cancelled:['Request closed','No further work is scheduled.'],
  expired:['Offer expired','No booking was confirmed.'],
 } as Record<string,[string,string]>)[stage]||['Review job','Check the latest recorded information.'];
-const title=(j:JobRecord)=>String(j.request.issue||j.request.trade||'Job').replace(/^\[TEST\]\s*/,'');
-const stageTone=(stage:string)=>['cancelled','expired'].includes(stage)?{backgroundColor:'#F3E9E5',color:'#944A36'}:['quote','visit','invoice','offer','posted'].includes(stage)?{backgroundColor:'#FFF0E3',color:'#994924'}:{backgroundColor:'#E1F1E9',color:'#17654C'};
-export function JobStatus({stage}:{stage:string}){const tone=stageTone(stage);return <View style={[s.badge,{backgroundColor:tone.backgroundColor}]}><Text style={[s.badgeText,{color:tone.color}]}>{stageName(stage)}</Text></View>}
+const title=(j:JobRecord)=>postedBrief(j.request.issue).title||j.request.trade||'Job';
+const stageTone=(stage:string)=>['cancelled','expired'].includes(stage)?{backgroundColor:'#F3E9E5',color:'#944A36'}:['quote','visit','invoice','offer','posted','arrange'].includes(stage)?{backgroundColor:'#FFF0E3',color:'#994924'}:{backgroundColor:'#E1F1E9',color:'#17654C'};
+export function JobStatus({stage}:{stage:string}){const tone=stageTone(stage);return <View style={[s.badge,{backgroundColor:tone.backgroundColor}]}><Text style={[s.badgeText,{color:tone.color}]} >{jobDisplayStage(stage)}</Text></View>}
 function Meta({Icon,value}:{Icon:typeof MapPin;value:string}){return <View style={s.meta}><Icon size={14} color={c.teal}/><Text style={s.metaText}>{value}</Text></View>}
 export function JobBoardCard({job,urgent,onOpen}:{job:JobRecord;urgent:boolean;onOpen:()=>void}){
  const stage=jobStage(job),test=!!job.request.testJob;
+ const {width,fontScale}=useWindowDimensions();
+ const fullWidth=(width-28)/Math.max(1,fontScale)<238;
  const art=jobArtwork(job.request.trade,title(job),job.request.testJob?.summary||job.request.description);
  const amount=price(job),arrival=urgent&&job.eta>0&&jobBucket(job)!=='history'?'~'+job.eta+' min':timing(job);
  const distance=Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Distance unknown';
  const label=jobMode(job,urgent);
- return <Pressable accessibilityRole="button" accessibilityLabel={title(job)+' · '+stageName(stage)+' · '+amount+' · '+distance+' · '+arrival} onPress={onOpen} style={({pressed})=>[s.photoTile,pressed&&{opacity:.84}]}>
+ return <Pressable accessibilityRole="button" accessibilityLabel={title(job)+' · '+jobDisplayStage(stage)+' · '+amount+' · '+distance+' · '+arrival} onPress={onOpen} style={({pressed})=>[s.photoTile,fullWidth&&{flexBasis:'100%'},pressed&&{opacity:.84}]}>
   <View style={s.photoArtwork} pointerEvents="none">
    <View style={s.artFallback}><Wrench size={82} color="#528583" strokeWidth={1}/></View>
    <Image key={art.uri} source={{uri:art.uri,cache:'force-cache'}} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} accessible={false}/>
@@ -72,7 +78,7 @@ function ActivityTimeline({step,tone}:{step:number;tone:string}){
  </View>;
 }
 export function CustomerActivityTile({item,onOpen}:{item:CustomerActivityJob;onOpen:()=>void}){
- const heading=item.issue.replace(/^\[TEST\]\s*/,'');
+ const heading=postedBrief(item.issue).title||'Job request';
  const trade=activityTrade(item.trade),stage=activityStage(item.testJob?.stage||item.status),Icon=activityIcons[trade.key as keyof typeof activityIcons]||Wrench;
  return <Pressable accessibilityRole="button" accessibilityLabel={'View '+heading+' · '+item.status} onPress={onOpen} style={({pressed})=>[s.activityCard,pressed&&{opacity:.86}]}>
   <View style={[s.activityTradeHeader,{backgroundColor:trade.bg}]}><View style={s.activityTradeIcon}><Icon size={17} color={trade.ink}/></View><Text style={[s.activityTradeName,{color:trade.ink}]}>{item.trade}</Text><View style={s.activityMode}><Text style={[s.activityModeText,/urgent/i.test(item.urgency)&&{color:'#AC4E32'}]}>{item.urgency}</Text></View>{item.testJob?<Text style={s.activityTest}>TEST</Text>:null}</View>
@@ -85,12 +91,12 @@ export function CustomerDecisionCard({item,onOpen,width}:{item:CustomerActivityJ
  const stage=activityStage(item.testJob?.stage||item.status),trade=activityTrade(item.trade),Icon=activityIcons[trade.key as keyof typeof activityIcons]||Wrench;
  return <Pressable accessibilityRole="button" accessibilityLabel={stage.action+' · '+item.issue} onPress={onOpen} style={({pressed})=>[s.activityDecision,{width},pressed&&{opacity:.86}]}>
   <View style={s.between}><View style={[s.activityDecisionStatus,{backgroundColor:stage.tone+'16'}]}><View style={[s.activityStatusDot,{backgroundColor:stage.tone}]}/><Text style={[s.activityStatus,{color:stage.tone}]}>{item.status}</Text></View>{item.testJob?<Text style={s.activityTest}>TEST</Text>:null}</View>
-  <View style={{flexDirection:'row',alignItems:'center',gap:10}}><View style={[s.activityDecisionIcon,{backgroundColor:trade.bg}]}><Icon size={20} color={trade.ink}/></View><View style={{flex:1,minWidth:0,gap:3}}><Text style={s.activityTitle}>{item.issue.replace(/^\[TEST\]\s*/,'')}</Text><Text style={s.activityNext}>{item.trade} · {item.urgency}</Text></View></View>
+  <View style={{flexDirection:'row',alignItems:'center',gap:10}}><View style={[s.activityDecisionIcon,{backgroundColor:trade.bg}]}><Icon size={20} color={trade.ink}/></View><View style={{flex:1,minWidth:0,gap:3}}><Text style={s.activityTitle}>{postedBrief(item.issue).title||'Job request'}</Text><Text style={s.activityNext}>{item.trade} · {item.urgency}</Text></View></View>
   <View style={{flexDirection:'row',gap:4}}>{[0,1,2,3].map(i=><View key={i} style={{flex:1,height:4,borderRadius:2,backgroundColor:i<=stage.step?stage.tone:'#E3E8E6'}}/>)}</View>
   <View style={s.activityReview}><Text style={s.activityReviewText}>{stage.action}</Text><ArrowRight size={17} color="white"/></View>
  </Pressable>;
 }
-const milestones=[{label:'Request',stages:['posted','offer','quote','visit']},{label:'Booked',stages:['booked']},{label:'On site',stages:['en_route','arrived']},{label:'Work',stages:['in_progress']},{label:'Finished',stages:['completed','invoice','paid']}];
+const milestones=[{label:'Request',stages:['posted','offer','quote','visit','arrange','matched']},{label:'Booked',stages:['booked']},{label:'On site',stages:['en_route','arrived']},{label:'Work',stages:['in_progress']},{label:'Finished',stages:['completed','invoice','paid']}];
 function Info({label,value}:{label:string;value:string}){return <View style={s.info}><Text style={s.label}>{label}</Text><Text style={s.infoValue}>{value}</Text></View>}
 function DetailMetric({Icon,label,value}:{Icon:typeof MapPin;label:string;value:string}){return <View style={s.detailMetric}><Icon size={18} color="#83E2D3"/><Text style={s.metricLabel}>{label}</Text><Text style={s.metricValue}>{value}</Text></View>}
 const progressIcons=[ClipboardList,CalendarDays,HardHat,Wrench,Flag];
@@ -113,7 +119,7 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
    <View style={s.detailMetrics}><DetailMetric Icon={Wallet} label="Job value" value={price(job)}/><DetailMetric Icon={Clock3} label={urgent?'Est. arrival':'Visit'} value={arrival}/><DetailMetric Icon={Car} label="Distance" value={distance}/></View>
   </View>
   <View style={s.detailPanel}><View style={s.between}><Text style={s.section}>Job progress</Text>{progress>=0?<Text style={s.stepCount}>Step {progress+1} of 5</Text>:null}</View>{closed?<Text style={s.sub}>{stageName(stage)} · no further work scheduled.</Text>:<View style={s.timeline}><View style={s.track}/>{milestones.map((step,i)=>{const Icon=progressIcons[i];return <View key={step.label} style={s.step}><View style={[s.detailDot,i<=progress&&s.detailDotDone]}>{i<progress?<Check size={19} color="white"/>:<Icon size={19} color={i===progress?'white':'#526A73'}/>}</View><Text style={[s.stepLabel,i===progress&&{color:c.ink,fontWeight:'800'}]}>{step.label}</Text></View>})}</View>}<View style={s.nextInline}><CheckCircle2 size={19} color="#12796A"/><View style={{flex:1,gap:2}}><Text style={s.nextTitle}>{next[0]}</Text><Text style={s.sub}>{next[1]}</Text></View></View></View>
-  <View style={s.detailPanel}><View style={s.row}><View style={s.detailIcon}><FileText size={20} color="#08665F"/></View><Text style={s.section}>Job brief</Text></View><Text style={s.body}>{test?.summary||job.request.description||job.request.issue||'No further description has been provided.'}</Text><View style={s.rule}/><View style={s.detailFacts}><Info label="Urgency" value={urgent?'Urgent':job.request.urgency||'Flexible'}/><Info label="Timing" value={timing(job)}/></View>{job.request.requested_end?<Info label="Visit ends" value={formatUKDateTime(job.request.requested_end)}/>:null}{job.request.created_at?<Info label="Requested" value={formatUKDateTime(job.request.created_at)}/>:null}{test?<Info label="Job reference" value={test.id.split(':').slice(-1)[0]}/>:null}</View>
+  <View style={s.detailPanel}><View style={s.row}><View style={s.detailIcon}><FileText size={20} color="#08665F"/></View><Text style={s.section}>Job brief</Text></View><Text style={s.body}>{test?.summary||job.request.description||postedBrief(job.request.issue).body||job.request.issue||'No further description has been provided.'}</Text><View style={s.rule}/><View style={s.detailFacts}><Info label="Urgency" value={urgent?'Urgent':job.request.urgency||'Flexible'}/><Info label="Timing" value={timing(job)}/></View>{appointmentWindow(job.request).end?<Info label={appointmentWindow(job.request).confirmed?'Confirmed end':'Requested end'} value={formatUKDateTime(appointmentWindow(job.request).end!)}/>:null}{job.request.created_at?<Info label="Requested" value={formatUKDateTime(job.request.created_at)}/>:null}{test?<Info label="Job reference" value={test.id.split(':').slice(-1)[0]}/>:null}</View>
   <View style={s.detailPanel}><View style={s.between}><View style={[s.row,{flex:1}]}><View style={s.detailIcon}><MapPin size={20} color="#08665F"/></View><View style={{flex:1}}><Text style={s.label}>LOCATION</Text><Text style={s.infoValue}>{location}</Text></View></View>{mapQuery?<Pressable accessibilityRole="button" onPress={openMap} style={s.mapButton}><Text style={s.link}>{test?'Area map':'Open maps'}</Text><ExternalLink size={14} color="#08665F"/></Pressable>:null}</View>{hasCoords?<View style={{height:112,borderRadius:13,overflow:'hidden'}}><WorkAreaMapPreview latitude={exact.latitude} longitude={exact.longitude} showPin demandZones={[]}/></View>:null}<View style={s.travelBar}><Navigation size={19} color="#86DFD1"/><View style={{flex:1}}><Text style={s.metricValue}>{distance}</Text><Text style={s.metricLabel}>{test?'Example travel estimate':urgent?'Estimated travel':'Job travel'}{job.detourMinutes!=null?' · +'+job.detourMinutes+' min detour':''}</Text></View><Text style={s.metricValue}>{urgent&&job.eta>0&&jobBucket(job)!=='history'?'~'+job.eta+' min':''}</Text></View></View>
   {test?<View style={s.detailPanel}><Text style={s.section}>{role==='customer'?'Your tradesperson':'Customer'}</Text><View style={s.row}><View style={s.avatar}><UserRound color={c.teal} size={21}/></View><View style={{flex:1}}><Text style={s.title}>{role==='customer'?test.business:test.customer}</Text><Text style={s.sub}>Fictional contact · {test.area}</Text></View></View>{onChat?<Pressable accessibilityRole="button" onPress={onChat} style={s.secondary}><MessageCircle size={18} color={c.teal}/><Text style={s.link}>Open conversation</Text><ChevronRight size={17} color={c.teal}/></Pressable>:null}{test.messages.length?<View style={s.message}><Text style={s.label}>RECENT CONVERSATION · {test.messages.length} MESSAGES</Text>{test.messages.slice(-3).map((message,index)=><View key={index} style={{gap:3,paddingTop:8,borderTopWidth:index?1:0,borderTopColor:'#DCE7E2'}}><Text style={[s.label,{color:c.teal}]}>{message.from==='system'?'Job update':message.from==='customer'?test.customer:test.business} · {message.time.includes('T')?new Date(message.time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):message.time}</Text><Text style={s.body}>{message.text}</Text></View>)}</View>:null}</View>:contactName?<View style={s.detailPanel}><Text style={s.section}>Customer</Text><View style={s.row}><View style={s.avatar}><UserRound size={20} color={c.teal}/></View><Text style={s.title}>{contactName}</Text></View>{onChat?<Pressable accessibilityRole="button" onPress={onChat} style={s.secondary}><MessageCircle size={18} color={c.teal}/><Text style={s.link}>Open customer conversation</Text></Pressable>:null}</View>:null}
   {(test?.amountPence!=null||(!test&&price(job)!=='Price to agree'))?<View style={s.detailPanel}><Text style={s.section}>Pricing & payment</Text><Info label={test?'Example job value':'Indicative price'} value={price(job)}/>{test?<><Info label="Deposit recorded" value={money((test.depositPence||0)/100)}/><Info label="Remaining balance" value={money(stage==='paid'?0:Math.max(0,(test.amountPence!-(test.depositPence||0))/100))}/><Text style={s.sub}>Fictional values only. No money has been collected.</Text></>:<Text style={s.sub}>Check the agreed quote and invoice for the final amount.</Text>}</View>:null}

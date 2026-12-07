@@ -8,6 +8,7 @@ import type {InlineJob} from './lib/inlineTestJobs';
 import type {StageTool} from './lib/jobStageTools';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
+import {appointmentWindow,postedBrief} from './lib/jobAppointment.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 
 export type CustomerDetailTab='overview'|'visit'|'documents'|'more';
@@ -20,7 +21,7 @@ function Panel({title,Icon,children}:{title:string;Icon:typeof FileText;children
 function Fact({label,value}:{label:string;value:string}){return <View style={s.fact}><Text style={s.caption}>{label}</Text><Text style={s.factValue}>{value}</Text></View>}
 function LinkRow({Icon,title,subtitle,onPress}:{Icon:typeof FileText;title:string;subtitle:string;onPress:()=>void}){return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({pressed})=>[s.linkRow,pressed&&{opacity:.7}]}><View style={s.icon}><Icon size={18} color="#245C59"/></View><View style={{flex:1,minWidth:0,gap:3}}><Text style={s.rowTitle}>{title}</Text><Text style={s.caption}>{subtitle}</Text></View><ChevronRight size={18} color="#245C59"/></Pressable>}
 export default function CustomerRequestOverview({viewerId,id,title,trade,timing,status,rawStatus,details,test,demo,market,onTool,onChat,chatBusy,onAssurance,tab,onTab}:Props){
- const state=activityStage(test?.stage||(rawStatus==='offered'?'Waiting for tradesperson':rawStatus)),tone=activityTrade(trade);
+ const state=activityStage(test?.stage||(rawStatus==='offered'?'Waiting for tradesperson':rawStatus==='accepted'?status:rawStatus)),tone=activityTrade(trade);
  const {width,fontScale}=useWindowDimensions();
  const stacked=(width-28)/Math.max(1,fontScale)<285;
  const account=!demo&&!test?viewerId:'';
@@ -58,12 +59,13 @@ export default function CustomerRequestOverview({viewerId,id,title,trade,timing,
  useEffect(()=>{void refresh();return()=>{serial.current++;};},[refresh,rawStatus,details?.updated_at]);
  useWorkspaceRefresh(account,'customer-job-paperwork-'+id,refresh);
  const posted=!test?date(details?.created_at):null,updated=!test?date(details?.updated_at):null;
- const requested=date(details?.requested_start),ends=date(details?.requested_end);
- const hasAppointment=!!details?.appointment_id&&!!requested&&!test;
+ const visit=appointmentWindow(details||{}),requested=date(visit.requested),ends=date(visit.end);
+ const hasAppointment=visit.confirmed&&!test;
  const exampleAmount=test?.amountPence;
  const isClosed=state.step<0;
  const displayStatus=test?stageName(test.stage):status;
- const summary=test?.summary||details?.description||details?.issue||title;
+ const brief=postedBrief(title);
+ const summary=test?.summary||details?.description||brief.body||details?.issue||title;
  const pending=!isClosed&&(counts.pending??0)>0;
  const next=pending?'Review your quotation'+((counts.pending??0)>1?'s':''):test?.stage==='invoice'?'Review the issued example invoice':state.next;
  const decision=!isClosed&&(pending||state.decision);
@@ -71,7 +73,7 @@ export default function CustomerRequestOverview({viewerId,id,title,trade,timing,
  const activeTravel=!test&&rawStatus==='en_route'&&Number(details?.estimated_arrival_minutes)>0;
  return <View style={{gap:11,marginBottom:12}}>
   <View style={s.hero}><View style={s.heroRing}/><View style={s.heroTop}><View style={[s.tradePill,{backgroundColor:tone.bg}]}><Wrench size={15} color={tone.ink}/><Text style={{color:tone.ink,fontSize:11,fontWeight:'800',flexShrink:1}}>{trade}</Text></View>{test||demo?<Text style={s.test}>TEST / DEMO</Text>:null}</View>
-   <Text style={s.heroTitle}>{title.replace(/^\[TEST\]\s*/,'')}</Text>
+   <Text style={s.heroTitle}>{brief.title||'Job request'}</Text>
    <View style={s.heroMeta}><Clock3 size={15} color="#B5CDCB"/><Text style={s.heroSub}>{timing}</Text>{test?.area?<><MapPin size={15} color="#B5CDCB"/><Text style={s.heroSub}>{test.area}</Text></>:null}</View>
    <View style={s.heroDivider}/><View style={s.heroStatus}><View style={{width:9,height:9,borderRadius:5,backgroundColor:state.step<0?'#E9A48E':'#9ED8C5'}}/><Text style={s.heroStatusText}>{displayStatus}</Text></View>
    <Text style={s.heroSub}>{test?'Example request · no real booking':updated?'Updated '+updated:'Your job workspace'}</Text>
@@ -83,11 +85,11 @@ export default function CustomerRequestOverview({viewerId,id,title,trade,timing,
    {!isClosed?<View style={s.timeline}>{milestoneLabels.map((label,i)=><View key={label} style={s.step}>{i<3?<View style={[s.connector,{backgroundColor:i<state.step?state.tone:'#DCE6E1'}]}/>:null}<View style={[s.dot,i<=state.step&&{backgroundColor:state.tone,borderColor:state.tone},i===state.step&&{borderWidth:3,borderColor:'#FFFFFF'}]}>{i<state.step?<Check size={13} color="white"/>:null}</View><Text style={[s.caption,{textAlign:'center'},i===state.step&&{color:state.tone,fontWeight:'800'}]}>{label}</Text></View>)}</View>:<Text style={s.caption}>No further steps are scheduled.</Text>}
    <Text style={s.caption}>{isClosed?'Request closed':'Stage '+(state.step+1)+' of 4 · '+displayStatus}</Text>
   </Panel>
-  <View style={s.quickRow}>{(!demo||test)?<Pressable accessibilityRole="button" onPress={()=>onTab('documents')} style={[s.quick,stacked&&s.stack]}><FileText size={19} color="#245C59"/><Text style={s.quickTitle}>Paperwork</Text><Text style={s.caption}>{test?'Example records':counts.quotes===null||counts.invoices===null?'View records':(counts.quotes+counts.invoices)+' '+(counts.quotes+counts.invoices===1?'document':'documents')}</Text></Pressable>:null}<Pressable accessibilityRole="button" onPress={()=>onTab('visit')} style={[s.quick,stacked&&s.stack]}><CalendarDays size={19} color="#245C59"/><Text style={s.quickTitle}>Your visit</Text><Text style={s.caption}>{hasAppointment?'Appointment linked':activeTravel?'On the way':'View details'}</Text></Pressable>{onChat?<Pressable accessibilityRole="button" onPress={onChat} disabled={chatBusy} accessibilityState={{disabled:!!chatBusy,busy:!!chatBusy}} style={[s.quick,stacked&&s.stack]}><MessageCircle size={19} color="#245C59"/><Text style={s.quickTitle}>Messages</Text><Text style={s.caption}>{chatBusy?'Opening chat…':'Open chat'}</Text></Pressable>:null}</View>
+  <View style={s.quickRow}>{(!demo||test)?<Pressable accessibilityRole="button" onPress={()=>onTab('documents')} style={[s.quick,stacked&&s.stack]}><FileText size={19} color="#245C59"/><Text style={s.quickTitle}>Paperwork</Text><Text style={s.caption}>{test?'Example records':counts.quotes===null||counts.invoices===null?'View records':(counts.quotes+counts.invoices)+' '+(counts.quotes+counts.invoices===1?'document':'documents')}</Text></Pressable>:null}<Pressable accessibilityRole="button" onPress={()=>onTab('visit')} style={[s.quick,stacked&&s.stack]}><CalendarDays size={19} color="#245C59"/><Text style={s.quickTitle}>Your visit</Text><Text style={s.caption}>{hasAppointment?'Confirmed appointment':activeTravel?'On the way':'View details'}</Text></Pressable>{onChat?<Pressable accessibilityRole="button" onPress={onChat} disabled={chatBusy} accessibilityState={{disabled:!!chatBusy,busy:!!chatBusy}} style={[s.quick,stacked&&s.stack]}><MessageCircle size={19} color="#245C59"/><Text style={s.quickTitle}>Messages</Text><Text style={s.caption}>{chatBusy?'Opening chat…':'Open chat'}</Text></Pressable>:null}</View>
   <Panel title="Your job brief" Icon={FileText}><Text style={s.body}>{String(summary).replace(/^\[TEST\]\s*/,'')}</Text><View style={s.facts}><Fact label="Trade" value={trade}/><Fact label="Booking type" value={timing}/>{test?.area?<Fact label="Area" value={test.area}/>:null}{posted?<Fact label="Submitted" value={posted}/>:null}<Fact label="Request reference" value={test?id.split(':').slice(-1)[0]||id:id}/></View></Panel>
   </>:null}
   {tab==='visit'?<>
-  <Panel title="Appointment & arrival" Icon={CalendarDays}><View style={s.facts}><Fact label="Visit status" value={isClosed?'Closed':hasAppointment?'Appointment linked':test?test.stage==='visit'?'Time proposed':state.step>=2?'Example visit stage':'Not yet confirmed':requested?'Time requested':'Not yet confirmed'}/><Fact label="Date / time" value={requested||'To be arranged'}/>{ends?<Fact label="Requested end" value={ends}/>:null}{activeTravel?<Fact label="Estimated arrival" value={String(details.estimated_arrival_minutes)+' min'}/>:null}</View><Text style={s.caption}>{hasAppointment?'Manage your booking using the appointment controls below.':'A requested or proposed time is not a confirmed booking.'}</Text></Panel>
+  <Panel title="Appointment & arrival" Icon={CalendarDays}><View style={s.facts}><Fact label="Visit status" value={isClosed?'Closed':hasAppointment?'Confirmed appointment':test?test.stage==='visit'?'Time proposed':state.step>=2?'Example visit stage':'Not yet confirmed':requested?'Time requested':'Not yet confirmed'}/><Fact label={hasAppointment?"Confirmed start":"Preferred time"} value={requested||'To be arranged'}/>{ends?<Fact label={hasAppointment?"Confirmed end":"Requested end"} value={ends}/>:null}{activeTravel?<Fact label="Estimated arrival" value={String(details.estimated_arrival_minutes)+' min'}/>:null}</View><Text style={s.caption}>{hasAppointment?'Manage your booking using the appointment controls below.':'A requested or proposed time is not a confirmed booking.'}</Text></Panel>
   {test?<Panel title="Tradesperson & conversation" Icon={UserRound}><View style={s.contact}><View style={s.avatar}><Text style={s.rowTitle}>{test.business.split(' ').slice(0,2).map(w=>w[0]).join('')}</Text></View><View style={{flex:1,gap:3}}><Text style={s.rowTitle}>{test.business}</Text><Text style={s.caption}>{trade} · Fictional contact</Text></View></View>{test.messages.slice(-2).map((m,i)=><View key={i} style={s.message}><Text style={s.caption}>{m.from==='system'?'Job update':m.from==='customer'?'You':test.business} · {m.time.includes('T')?new Date(m.time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):m.time}</Text><Text style={s.body}>{m.text}</Text></View>)}{onChat?<LinkRow Icon={MessageCircle} title="Open test conversation" subtitle={test.messages.length+' example messages'} onPress={onChat}/>:null}</Panel>:null}
   </>:null}
   {tab==='documents'?<>

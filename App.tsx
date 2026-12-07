@@ -3,6 +3,7 @@ import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-s
 import {ModalSafeArea,PhoneKeyboardFrame,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
 import {overflowCanScroll} from './lib/phoneLayout.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
+import {appointmentWindow} from './lib/jobAppointment.mjs';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
 import SwipeNavigation from './SwipeNavigation';
 import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflowScreen';
@@ -23,7 +24,7 @@ import JobStageActions from './JobStageActions';
 import CustomerRequestOverview,{type CustomerDetailTab} from './CustomerRequestOverview';
 import {activityStage,activityMatches} from './lib/customerActivity';
 import {CUSTOMER_PROFILE_FIELDS,customerProfileChanges,customerProfileValues,type CustomerProfileEditor} from './lib/customerProfileEdits';
-import {JobBoardCard,CustomerActivityTile,CustomerDecisionCard,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobMode} from './JobWorkspace';
+import {JobBoardCard,CustomerActivityTile,CustomerDecisionCard,JobDetailOverview,TestJobToolPanel,jobBucket,jobStage,jobDisplayStage,jobMode} from './JobWorkspace';
 import {activeMarketAssignmentStatuses,activeUrgentAssignmentStatuses,assignedJobReadLimit,knownJobEstimate,mergeAssignedJobRows,readJobIdPages} from './lib/assignedJobRows';
 import {liveStage,stageActions,type JobDocumentTarget,type StageTool} from './lib/jobStageTools';
 import CustomerQuotesScreen from './CustomerQuotesScreen';
@@ -229,9 +230,9 @@ const dispatchStatusLabel = (status: string) => {
   return 'Searching';
 };
 
-const marketJobStatusLabel = (status: string) => {
+const marketJobStatusLabel = (status: string, appointment?: Parameters<typeof appointmentWindow>[0]) => {
   if (status === 'posted' || status === 'offered') return 'Waiting for tradesperson';
-  if (status === 'accepted') return 'Accepted';
+  if (status === 'accepted') return appointmentWindow(appointment).confirmed?'Booked':'Visit to arrange';
   if (status === 'en_route') return 'On the way';
   if (status === 'arrived') return 'Arrived';
   if (status === 'in_progress') return 'In progress';
@@ -867,6 +868,7 @@ function TradarrApp() {
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [requestsOwner,setRequestsOwner]=useState<string|null>(null);
   const [customerRequestsSyncError,setCustomerRequestsSyncError]=useState(false);
+  const customerActivityRetry=useRef<null|(()=>Promise<void>)>(null);
   const [requestSelection, setRequestSelection] = useState<{owner:string;request:RequestItem} | null>(null);
   const selectedRequest=requestSelection&&requestSelection.owner===session?.user.id?requestSelection.request:null;
   const setSelectedRequest=(request:RequestItem)=>{if(session?.user.id)setRequestSelection({owner:session.user.id,request});};
@@ -886,64 +888,75 @@ function TradarrApp() {
     if (!session?.user.id || mode !== 'customer') return;
 
     let active = true;
+    let sequence = 0;
+    const userId = session.user.id;
+    const channelStatus = (status:string) => {
+      if (status==='SUBSCRIBED'&&active) void loadCustomerRequests();
+    };
     let urgentChannel: any = null;
     let jobsChannel: any = null;
 
     const loadCustomerRequests = async () => {
-      const userId = session.user.id;
-      const [urgentResult,jobResult] = await Promise.all([
-        supabase
-          .from('urgent_requests')
-          .select('id, trade, issue, urgency, status, created_at')
-          .eq('customer_id', userId)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('jobs')
-          .select('id, trade, issue, timing, job_mode, status, created_at')
-          .eq('customer_id', userId)
-          .order('created_at', { ascending: false }),
-      ]);
+      const read=++sequence;
+      const current=()=>active&&read===sequence;
+      try {
+        const [urgentResult,jobResult] = await withRequestDeadline(()=>Promise.all([
+          supabase
+            .from('urgent_requests')
+            .select('id, trade, issue, urgency, status, created_at')
+            .eq('customer_id', userId)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('jobs')
+            .select('id, trade, issue, timing, job_mode, status, appointment_id, requested_start, requested_end, created_at')
+            .eq('customer_id', userId)
+            .order('created_at', { ascending: false }),
+        ]),10000,'Could not refresh your jobs.');
 
-      if (!active) return;
-      if(urgentResult.error||jobResult.error){
-        // Keep the last known jobs visible if the network drops.
-        setCustomerRequestsSyncError(true);
-        return;
+        if (!current()) return;
+        if(urgentResult.error||jobResult.error){
+          // Keep the last known jobs visible if the network drops.
+          setCustomerRequestsSyncError(true);
+          return;
+        }
+        setCustomerRequestsSyncError(false);
+        const urgentRows=urgentResult.data;
+        const jobRows=jobResult.data;
+
+        const merged = [
+          ...(urgentRows ?? []).map(row => ({
+            id: row.id,
+            trade: row.trade,
+            issue: row.issue,
+            urgency: row.urgency,
+            status: dispatchStatusLabel(row.status),
+            source: 'urgent' as const,
+            createdAt: row.created_at,
+          })),
+          ...(jobRows ?? []).map(row => ({
+            id: row.id,
+            trade: row.trade,
+            issue: row.issue,
+            urgency:
+              row.job_mode === 'street_run'
+                ? 'Street Run · ' + row.timing
+                : row.job_mode === 'route'
+                  ? 'On My Way · ' + row.timing
+                  : row.timing,
+            status: marketJobStatusLabel(row.status,row),
+            source: 'job' as const,
+            createdAt: row.created_at,
+          })),
+        ]
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .map(({ createdAt, ...item }) => item);
+
+        setRequests(merged);setRequestsOwner(userId);
+      } catch {
+        if(current())setCustomerRequestsSyncError(true);
       }
-      setCustomerRequestsSyncError(false);
-      const urgentRows=urgentResult.data;
-      const jobRows=jobResult.data;
-
-      const merged = [
-        ...(urgentRows ?? []).map(row => ({
-          id: row.id,
-          trade: row.trade,
-          issue: row.issue,
-          urgency: row.urgency,
-          status: dispatchStatusLabel(row.status),
-          source: 'urgent' as const,
-          createdAt: row.created_at,
-        })),
-        ...(jobRows ?? []).map(row => ({
-          id: row.id,
-          trade: row.trade,
-          issue: row.issue,
-          urgency:
-            row.job_mode === 'street_run'
-              ? 'Street Run · ' + row.timing
-              : row.job_mode === 'route'
-                ? 'On My Way · ' + row.timing
-                : row.timing,
-          status: marketJobStatusLabel(row.status),
-          source: 'job' as const,
-          createdAt: row.created_at,
-        })),
-      ]
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .map(({ createdAt, ...item }) => item);
-
-      setRequests(merged);setRequestsOwner(userId);
     };
+    customerActivityRetry.current=loadCustomerRequests;
 
     void loadCustomerRequests();
     const foreground=AppState.addEventListener('change',state=>{
@@ -962,7 +975,7 @@ function TradarrApp() {
         },
         loadCustomerRequests
       )
-      .subscribe();
+      .subscribe(channelStatus);
 
     jobsChannel = supabase
       .channel('customer-job-list-' + session.user.id)
@@ -976,10 +989,11 @@ function TradarrApp() {
         },
         loadCustomerRequests
       )
-      .subscribe();
+      .subscribe(channelStatus);
 
     return () => {
       active = false;
+      if(customerActivityRetry.current===loadCustomerRequests)customerActivityRetry.current=null;
       foreground.remove();
       if (urgentChannel) void supabase.removeChannel(urgentChannel);
       if (jobsChannel) void supabase.removeChannel(jobsChannel);
@@ -1424,9 +1438,9 @@ function TradarrApp() {
   if (customerScreen === 'requests') {
     return (
       <RequestsScreen
-        inlinePreview={inlinePreview} requests={requests}
-        syncError={customerRequestsSyncError}
-        userId={session?.user.id||''}
+        key={session?.user.id||'customer-activity'} inlinePreview={inlinePreview} requests={requestsOwner===session?.user.id?requests:[]}
+        syncError={customerRequestsSyncError} loading={requestsOwner!==session?.user.id&&!customerRequestsSyncError}
+        retry={()=>void customerActivityRetry.current?.()}
         navigate={screen => {if(screen==='myHome')setHomeBackScreen('requests');setCustomerScreen(screen);}}
         openRequest={request => {
           setSelectedRequest(request);
@@ -5010,100 +5024,26 @@ function BookingScreen({
  </CustomerShell>;
 }
 
-let lastCustomerActivity: {owner:string;items:RequestItem[]}|null=null;
 function RequestsScreen({
   requests,
   syncError,
+  loading,
+  retry,
   navigate,
   openRequest,
-  userId,
-  onOpenSandbox,inlinePreview,
+  inlinePreview,
 }: {
   requests: RequestItem[];
   inlinePreview?:InlinePreview;
   syncError:boolean;
+  loading:boolean;
+  retry:()=>void;
   navigate: (screen: CustomerScreen) => void;
   openRequest: (request: RequestItem) => void;
-  userId:string;
-  onOpenSandbox?:()=>void;
 }) {
-  const cached=lastCustomerActivity?.owner===userId?lastCustomerActivity.items:null;
-  const [liveRequests,setLiveRequests]=useState<RequestItem[]>(cached||[]);
-  const [loading,setLoading]=useState(!cached);
-  const [loadError,setLoadError]=useState(false);
   const {width,fontScale}=useWindowDimensions();
   const stackActions=width<350||fontScale>1.2;
-
-  const loadLiveRequests = async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user||user.id!==userId) {
-      setLoadError(true);
-      setLoading(false);
-      return;
-    }
-
-    const { data,error } = await supabase
-      .from('urgent_requests')
-      .select('id, trade, issue, urgency, status, created_at')
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false });
-    setLoadError(Boolean(error));
-    if(!error){
-      const fresh=(data||[]).map(row=>({
-        id:row.id,trade:row.trade,issue:row.issue,urgency:row.urgency,
-        status:dispatchStatusLabel(row.status)
-      }));
-      lastCustomerActivity={owner:user.id,items:fresh};
-      setLiveRequests(fresh);
-    }
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    let channel: any = null;
-
-    const start = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-
-      await loadLiveRequests();
-
-      channel = supabase
-        .channel('customer-urgent-requests-' + user.id)
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'urgent_requests',
-            filter: 'customer_id=eq.' + user.id,
-          },
-          loadLiveRequests
-        )
-        .subscribe();
-    };
-
-    start();
-
-    return () => {
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, []);
-
-  const combined = [
-    ...inlineRequests(inlinePreview?.jobs||[]),
-    ...liveRequests,
-    ...requests.filter(local => !liveRequests.some(live => live.id === local.id)),
-  ];
+  const combined=[...inlineRequests(inlinePreview?.jobs||[]),...requests];
   const [view, setView] = useState<'active' | 'past'>('active');
   const pastStatuses = ['Completed', 'Cancelled', 'Expired','Paid / aftercare'];
   const active = combined.filter(item => !pastStatuses.includes(item.status));
@@ -5119,7 +5059,7 @@ function RequestsScreen({
   const displayed=expandedActivity?shown:shown.slice(0,8);
   const activityFilters=[{id:'all',label:'All',count:searched.length},{id:'decision',label:'Needs decision',count:decisions.length},{id:'urgent',label:'Urgent',count:searched.filter(i=>activityMatches('urgent',i.status,i.urgency)).length},{id:'waiting',label:'Waiting',count:searched.filter(i=>activityStage(i.testJob?.stage||i.status).waiting).length}];
   const switchActivity=(next:'active'|'past')=>{setView(next);setActivityFilter('all');setExpandedActivity(false);setActivityQuery('');};
-  const countsKnown=!!inlinePreview?.enabled||!(loading||syncError||loadError);
+  const countsKnown=!!inlinePreview?.enabled||!(loading||syncError);
 
 
   return (
@@ -5133,9 +5073,9 @@ function RequestsScreen({
         <View style={{backgroundColor:'#102A30',borderRadius:23,padding:16,gap:12,marginBottom:2,overflow:'hidden'}}>
           <View pointerEvents="none" style={{position:'absolute',right:-28,top:-49,width:150,height:150,borderRadius:75,borderWidth:1,borderColor:'#FFFFFF12'}}/><View pointerEvents="none" style={{position:'absolute',right:-9,top:-31,width:100,height:100,borderRadius:50,borderWidth:1,borderColor:'#FFFFFF15'}}/>
           <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
-          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError||loadError)?'–':active.length}</Text><Text style={styles.premiumJobMetricLabel}>Open requests</Text></View></View>
+          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError)?'–':active.length}</Text><Text style={styles.premiumJobMetricLabel}>Open requests</Text></View></View>
           <View style={styles.premiumJobDivider}/>
-          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError||loadError)?'–':past.length}</Text><Text style={styles.premiumJobMetricLabel}>Past requests</Text></View></View>
+          <View style={styles.premiumJobMetric}><View style={{flex:1,minWidth:0}}><Text style={styles.premiumJobMetricNumber}>{!inlinePreview?.enabled&&(loading||syncError)?'–':past.length}</Text><Text style={styles.premiumJobMetricLabel}>Past requests</Text></View></View>
           </View>
           {countsKnown&&active.length+past.length>0?<View style={{flexDirection:'row',gap:4,height:5}}>{active.length>0?<View style={{flex:active.length,backgroundColor:'#E37150',borderRadius:4}}/>:null}{past.length>0?<View style={{flex:past.length,backgroundColor:'#58767B',borderRadius:4}}/>:null}</View>:null}
         </View>
@@ -5148,11 +5088,14 @@ function RequestsScreen({
             <Text style={{fontSize:11,color:theme.colors.muted,lineHeight:17}}>Review extras, finished-work records and aftercare</Text></View>
           <ChevronRight size={18} color={theme.colors.teal}/>
         </MotionPressable>
-        {syncError||loadError?<View style={{padding:12,borderRadius:14,backgroundColor:'#FFF1DE',marginBottom:12}}>
+        {syncError?<View style={{padding:12,borderRadius:14,backgroundColor:'#FFF1DE',marginBottom:12}}>
           <Text style={{fontSize:12,fontWeight:'800',color:'#705124'}}>Connection unavailable</Text>
           <Text style={{fontSize:11,color:'#705124',lineHeight:17,marginTop:3}}>
-            Showing your last loaded requests. Reconnect to update booking status.
+            {requests.length?'Showing your last loaded requests.':'Could not load your job requests.'}
           </Text>
+          <MotionPressable onPress={retry} accessibilityRole="button" style={{minHeight:44,justifyContent:'center'}}>
+            <Text style={{fontSize:12,fontWeight:'800',color:'#705124'}}>Retry loading requests</Text>
+          </MotionPressable>
         </View>:null}
         <View style={[styles.customerActivityQuickRow,stackActions&&{flexDirection:'column'}]}>
           {([{route:'customerQuotes',Icon:FileText,title:'Quotes'},{route:'customerInvoices',Icon:ClipboardList,title:'Invoices'},{route:'myHome',Icon:HomeIcon,title:'My home'}] as const).map(({route,Icon,title})=><MotionPressable key={route}
@@ -5195,8 +5138,8 @@ function RequestsScreen({
           </>
         ) : (activityQuery.trim()||activityFilter!=='all') ? (
           <View style={styles.customerActivityEmptyCard}><Search size={26} color={theme.colors.teal}/><Text style={styles.customerActivityEmptyTitle}>No matching projects</Text><Text style={styles.customerActivityEmptyBody}>Try another job title, trade or status.</Text></View>
-        ) : syncError||loadError ? (
-          <View style={styles.customerActivityEmptyCard}><Text style={styles.customerActivityEmptyTitle}>Could not confirm requests</Text><Text style={styles.customerActivityEmptyBody}>Reconnect to see your latest booking status.</Text><MotionPressable style={styles.customerActivityPostButton} onPress={()=>{setLoading(true);void loadLiveRequests();}} accessibilityLabel="Retry loading requests"><Text style={styles.customerActivityPostText}>Retry</Text></MotionPressable></View>
+        ) : syncError ? (
+          <View style={styles.customerActivityEmptyCard}><Text style={styles.customerActivityEmptyTitle}>Could not confirm requests</Text><Text style={styles.customerActivityEmptyBody}>Reconnect to see your latest booking status.</Text><MotionPressable style={styles.customerActivityPostButton} onPress={retry} accessibilityLabel="Retry latest job status"><Text style={styles.customerActivityPostText}>Retry</Text></MotionPressable></View>
         ) : (
           <>
             <View style={styles.customerActivityEmptyCard}>
@@ -5353,7 +5296,7 @@ function RequestDetailScreen({
       }
       confirmedPeer.current=data.accepted_tradesperson_id||null;
       setDetails(data);setSyncError(null);
-      setLiveStatus(isMarketJob?marketJobStatusLabel(data.status):dispatchStatusLabel(data.status));
+      setLiveStatus(isMarketJob?marketJobStatusLabel(data.status,data):dispatchStatusLabel(data.status));
       // Keep a confirmed match only while it still belongs to this job snapshot.
       setMatchedTrade(old=>old?.id==='live-'+data.accepted_tradesperson_id?old:null);
       void buildMatchedTrade(data,current).catch(()=>{});
@@ -5519,6 +5462,7 @@ function RequestDetailScreen({
     setReviewBusy(false);
   };
 
+  const bookingWindow=appointmentWindow(details||{});
   const displayIssue = details?.issue || request.issue;
   const displayUrgency = (isMarketJob ? details?.timing : details?.urgency) || request.urgency;
   const rawStatus = liveStatus==='Cancelled'?'cancelled':details?.status || (isDemo ? 'matched' : isMarketJob ? 'posted' : 'searching');
@@ -5557,16 +5501,12 @@ function RequestDetailScreen({
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
               onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} chatBusy={openingChat} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
             {detailTab==='visit'?<>
-            {isMarketJob && details?.appointment_id && details?.requested_start && details?.requested_end &&
-              !['cancelled','completed'].includes(details.status) ? (
+            {isMarketJob&&details&&((bookingWindow.confirmed&&!['cancelled','completed','expired'].includes(rawStatus))||
+              (!bookingWindow.confirmed&&details.accepted_tradesperson_id&&['accepted','en_route'].includes(rawStatus))) ? (
               <BookingReschedulePanel jobId={request.id}
-                currentStart={details.requested_start} currentEnd={details.requested_end}
+                currentStart={bookingWindow.confirmed?bookingWindow.requested:null}
+                currentEnd={bookingWindow.confirmed?bookingWindow.end:null}
                 onUpdated={()=>{void loadRequest()}} />
-            ) : null}
-            {isMarketJob && details?.accepted_tradesperson_id && !details?.appointment_id &&
-              ['accepted','en_route'].includes(details.status) ? (
-              <BookingReschedulePanel jobId={request.id}
-                currentStart={null} currentEnd={null} onUpdated={()=>{void loadRequest()}} />
             ) : null}
             {!isDemo&&isMarketJob&&details?.job_mode==='normal'&&['Flexible','Scheduled'].includes(details?.timing)&&['posted','offered'].includes(rawStatus)&&<CustomerOpportunity jobId={request.id} onChanged={()=>void loadRequest()}/>}
             {testJob&&details&&stage&&<JobStageActions role="customer" stage={stage} demo actions={Object.fromEntries(stageActions('customer',stage).filter(action=>['appointment','route','scope'].includes(action.key)).map(action=>[action.key,()=>setCustomerTestTool(action.key)]))}/>}
@@ -7815,7 +7755,7 @@ function TradeJobsScreen({
   const offerFilterDescription='Filter scheduled bookings, On My Way and Street Run jobs.';
   const visibleJobs=allRows.filter(row=>jobBucket(row.job)===jobsView)
     .filter(row=>jobsView!=='offers'||(offerFilter==='all'||(offerFilter==='urgent'?row.source==='urgent':row.source==='market'&&(flexibleMode==='all'||row.job.request.job_mode===flexibleMode))))
-    .filter(row=>!jobQuery.trim()||[row.job.request.issue,row.job.request.trade,row.job.request.testJob?.area,row.job.request.testJob?.customer,stageName(jobStage(row.job)),jobMode(row.job,row.source==='urgent')].join(' ').toLowerCase().includes(jobQuery.trim().toLowerCase()));
+    .filter(row=>!jobQuery.trim()||[row.job.request.issue,row.job.request.trade,row.job.request.testJob?.area,row.job.request.testJob?.customer,jobDisplayStage(jobStage(row.job)),jobMode(row.job,row.source==='urgent')].join(' ').toLowerCase().includes(jobQuery.trim().toLowerCase()));
   const selectedJob=allRows.find(row=>row.key===detailKey);
   const contactJobId=selectedJob?.job.request.id;
   const contactCustomerId=selectedJob?.job.request.customer_id;
@@ -7975,12 +7915,13 @@ function TradeJobsScreen({
         <ModalSafeArea style={styles.dashboardDetail}>
         {testTool?<TestJobToolPanel key={testTool.job.id+':'+testTool.tool} job={testTool.job} tool={testTool.tool} role="tradesperson" onClose={()=>setTestTool(null)}/>:selectedJob?(()=>{
           const job=selectedJob.job,urgent=selectedJob.source==='urgent',stage=jobStage(job),bucket=jobBucket(job),test=job.request.testJob as InlineJob|undefined;
-          const actionLabel=stage==='booked'?'Start journey':stage==='en_route'?"I've arrived":stage==='arrived'?(urgent?'Complete job':'Start job'):stage==='in_progress'?'Complete job':null;
+          const actionLabel=(stage==='booked'||stage==='matched'||stage==='arrange')?'Start journey':stage==='en_route'?"I've arrived":stage==='arrived'?(urgent?'Complete job':'Start job'):stage==='in_progress'?'Complete job':null;
+          const bookingWindow=appointmentWindow(job.request);
           const market=job as MarketOfferJob;
           return <><View style={[styles.dashboardDetailHeader,{justifyContent:'flex-start',gap:10,backgroundColor:'#102F38',paddingVertical:7}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" onPress={()=>setDetailKey(null)} style={[styles.dashboardPageButton,{backgroundColor:'#21464D',borderColor:'#426269'}]}><ArrowLeft size={22} color="white"/></MotionPressable><View style={{flex:1}}><Text style={{color:'#B9D5D6',fontSize:10,fontWeight:'800',letterSpacing:.8}}>JOBS / {bucket==='offers'?'OFFER':bucket==='history'?'HISTORY':'ACTIVE'}</Text><Text style={{fontSize:20,fontWeight:'900',color:'white'}}>{bucket==='offers'?'Review offer':'Job details'}</Text></View></View>
           <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,paddingBottom:24,gap:12}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             <JobDetailOverview job={job} urgent={urgent} contactName={!test&&jobContact&&jobContact.jobId===job.request.id?jobContact.name:undefined} onChat={test?()=>{setDetailKey(null);onOpenTestChat?.(job.offerId)}:jobContact&&jobContact.jobId===job.request.id?()=>{setDetailKey(null);onOpenTestChat?.(jobContact.conversationId)}:undefined}/>
-            {bucket==='active'&&!urgent&&!test&&['accepted','en_route'].includes(job.request.status)?<BookingReschedulePanel jobId={job.request.id} currentStart={job.request.appointment_id?job.request.requested_start:null} currentEnd={job.request.appointment_id?job.request.requested_end:null} onUpdated={()=>{void loadMarketJobs(currentUserId||undefined)}}/>:null}
+            {bucket==='active'&&!urgent&&!test&&['accepted','en_route'].includes(job.request.status)?<BookingReschedulePanel jobId={job.request.id} currentStart={bookingWindow.confirmed?bookingWindow.requested:null} currentEnd={bookingWindow.confirmed?bookingWindow.end:null} onUpdated={()=>{void loadMarketJobs(currentUserId||undefined)}}/>:null}
             {bucket==='active'&&!urgent&&job.request.status==='en_route'?<MotionPressable accessibilityRole="button" onPress={()=>setMarketEtaPickerJobId(job.request.id)} style={styles.compactUtilityRow}><Clock3 size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Update arrival estimate</Text></MotionPressable>:null}
             {marketEtaPickerJobId===job.request.id?<View style={{padding:14,borderRadius:16,backgroundColor:'#EAF2EF',gap:8}}><Text style={styles.compactUtilityTitle}>Choose estimated arrival</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{ARRIVAL_ETA_PRESETS.map(minutes=><MotionPressable key={minutes} disabled={busyId===job.offerId} onPress={()=>void setMarketJourneyEta(market,minutes)} accessibilityRole="button" style={{padding:12,borderRadius:12,backgroundColor:'white'}}><Text style={{color:theme.colors.teal,fontWeight:'800'}}>{minutes} min</Text></MotionPressable>)}</View></View>:null}
             {stageLinks(job,urgent?'urgent':'job',bucket==='offers')}
