@@ -1,5 +1,7 @@
 import {useSwipeActions} from './SwipeNavigation';
 import {linePence as pennies} from './lib/documentMoney.mjs';
+import {createSingleFlight} from './lib/confirmedWrite.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {quoteMaterialsPence} from './lib/businessSuiteWorkflows.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Platform,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -25,7 +27,7 @@ type Customer={id:string;name:string;phone:string|null;email:string|null;address
 type Extra={name:string;price:number};
 type DraftExtra={name:string;price:string};
 type AppJobRecipient={id:string;customer_id:string;trade:string;issue:string;status:string;job_kind:'job'|'urgent'};
-type QuoteDelivery={id:string;quote_id:string;decision:string;feedback:string|null;customer_id:string;job_id:string|null;urgent_request_id:string|null};
+type QuoteDelivery={id:string;quote_id:string;tradesperson_id:string;decision:string;feedback:string|null;customer_id:string;job_id:string|null;urgent_request_id:string|null};
 type Quote={
  id:string;tradesperson_id:string;quote_no:number;customer_id:string|null;business_name:string;business_address:string;
  business_email:string|null;business_phone:string|null;vat_number:string|null;
@@ -147,12 +149,17 @@ function Pill({name,selected,onPress}:{name:string;selected:boolean;onPress:()=>
  return <MotionPressable onPress={onPress} style={[s.pill,selected&&s.pillOn]}>
  <Text style={[s.pillText,selected&&s.pillTextOn]}>{name}</Text></MotionPressable>;
 }
+const quoteDeliveryFields='id,quote_id,tradesperson_id,decision,feedback,customer_id,job_id,urgent_request_id';
+const documentUuid=(value:unknown)=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const quoteDeadline=<T,>(work:()=>T|PromiseLike<T>)=>withRequestDeadline(work,10000,'The document service did not respond.');
 export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCreated,initialDraft,initialCreate=false,onCreateOpened,jobTarget}:{
  goBack:()=>void;onInvoiceCreated:(invoiceId:string)=>void;onMaterialsCreated:(kitId:string)=>void;
  initialDraft?:QuoteDraftFromSuite|null;
  initialCreate?:boolean;onCreateOpened?:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null;
 }){
  const handledCreate=useRef(false);
+ const mounted=useRef(false), writes=useRef(createSingleFlight()), prompt=useRef(false), documentEpoch=useRef(0);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;}},[]);
  const scrollRef=useRef<ScrollViewInstance>(null);
  const inlineFooter=useInlineDocumentFooter();
  const bringBottomIntoView=()=>{setTimeout(()=>scrollRef.current?.scrollToEnd({animated:true}),360);};
@@ -172,6 +179,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  const [editingQuoteId,setEditingQuoteId]=useState<string|null>(null);
  const [customers,setCustomers]=useState<Customer[]>([]);
  const [selectedId,setSelectedId]=useState<string|null>(null);
+ const selectedRef=useRef(selectedId);selectedRef.current=selectedId;
  const [customerId,setCustomerId]=useState<string|null>(null);
  const [showPicker,setShowPicker]=useState(false);
  const [businessName,setBusinessName]=useState('');
@@ -246,7 +254,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       .in('status',['accepted','en_route','arrived','in_progress','completed']).order('created_at',{ascending:false}).limit(50),
    supabase.from('urgent_requests').select('id,customer_id,trade,issue,status').eq('accepted_tradesperson_id',id)
       .in('status',['matched','en_route','arrived','completed']).order('created_at',{ascending:false}).limit(50),
-   supabase.from('trade_customer_proposals').select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id').eq('tradesperson_id',id),
+   supabase.from('trade_customer_proposals').select(quoteDeliveryFields).eq('tradesperson_id',id),
    supabase.from('trade_invoices').select('id,quote_id,items,created_at,status').eq('tradesperson_id',id).order('created_at',{ascending:false}).limit(100),
   ]);
   if(!alive)return;
@@ -271,15 +279,22 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  useEffect(()=>{
   if(!uid)return;
   return watchWorkspace(uid,async(isActive)=>{
-   const [q,p,i]=await Promise.all([
-    supabase.from('trade_quotes').select('*').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100),
-    supabase.from('trade_customer_proposals').select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id').eq('tradesperson_id',uid),
-    supabase.from('trade_invoices').select('id,quote_id,items,created_at,status').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100)
-   ]);
-   if(!isActive())return;
-   if(!q.error)setQuotes((q.data||[]) as Quote[]);
-   if(!p.error)setDeliveries((p.data||[]) as QuoteDelivery[]);
-   if(!q.error&&!i.error)setWorkHistory([...(q.data||[]),...(i.data||[])]);
+   // A read started before our mutation can arrive afterwards. Give it one
+   // fresh pass so a concurrent customer decision is not dropped with it.
+   for(let pass=0;pass<2;pass++){
+    const epoch=documentEpoch.current;
+    const [q,p,i]=await Promise.all([
+     supabase.from('trade_quotes').select('*').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100),
+     supabase.from('trade_customer_proposals').select(quoteDeliveryFields).eq('tradesperson_id',uid),
+     supabase.from('trade_invoices').select('id,quote_id,items,created_at,status').eq('tradesperson_id',uid).order('created_at',{ascending:false}).limit(100)
+    ]);
+    if(!isActive())return;
+    if(documentEpoch.current!==epoch)continue;
+    if(!q.error)setQuotes((q.data||[]) as Quote[]);
+    if(!p.error)setDeliveries((p.data||[]) as QuoteDelivery[]);
+    if(!q.error&&!i.error)setWorkHistory([...(q.data||[]),...(i.data||[])]);
+    return;
+   }
   });
  },[uid]);
  const newQuote=()=>{
@@ -444,30 +459,48 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   }catch(e){Alert.alert('Unable to share quote',String(e))}
   finally{setSharing(false)}
  };
+ const signedTrade=async(q:Quote)=>{
+  const {data,error}=await quoteDeadline(()=>supabase.auth.getUser());
+  if(error||!mounted.current||!uid||data?.user?.id!==uid||q.tradesperson_id!==uid)throw new Error('Sign in as the quote owner before continuing.');
+ };
  const convert=async(q:Quote)=>{
-  if(converting)return;
-  if(q.invoice_id){onInvoiceCreated(q.invoice_id);return;}
+  if(writes.current.busy()||prompt.current)return;
   const delivery=deliveries.find(d=>d.quote_id===q.id);
-  if(delivery&&delivery.decision!=='accepted'){
-   Alert.alert('Customer approval required',
-    delivery.decision==='pending'
+  if(!q.invoice_id&&delivery&&delivery.decision!=='accepted'){
+   Alert.alert('Customer approval required',delivery.decision==='pending'
      ?'The customer must accept this quotation inside Tradarr before it can be invoiced.'
      :'This quotation was not accepted. Prepare a revised quote instead.');
    return;
   }
-  if(q.status==='declined'){
+  if(!q.invoice_id&&q.status==='declined'){
    Alert.alert('Quote declined','A declined quotation cannot become an invoice.');return;
   }
+  const release=writes.current.start();if(!release)return;
   setConverting(true);
   try{
-   // Server transaction: validated approval, job links, invoice number and idempotency.
-   const {data,error}=await supabase.rpc('tradarr_convert_quote_to_invoice',{p_quote_id:q.id});
-   if(error||!data)throw new Error(error?.message||'The invoice could not be created.');
-   const invoiceId=String(data);
+   await signedTrade(q);
+   if(!mounted.current||selectedRef.current!==q.id)return;
+   let invoiceId=documentUuid(q.invoice_id)?q.invoice_id:null;
+   let reason:string|undefined;
+   if(!invoiceId){
+    try{
+     const {data,error}=await quoteDeadline(()=>supabase.rpc('tradarr_convert_quote_to_invoice',{p_quote_id:q.id}));
+     if(!error&&documentUuid(data))invoiceId=String(data);
+     else reason=error?.message;
+    }catch{ /* A dropped acknowledgement can still leave an exact linked invoice. */ }
+    if(!invoiceId){
+     const {data,error}=await quoteDeadline(()=>supabase.from('trade_invoices').select('id,quote_id,tradesperson_id')
+      .eq('quote_id',q.id).eq('tradesperson_id',uid).maybeSingle());
+     if(!error&&documentUuid(data?.id)&&data?.quote_id===q.id&&data.tradesperson_id===uid)invoiceId=data.id;
+    }
+   }
+   if(!invoiceId)throw new Error(reason||'Invoice creation was not confirmed. Refresh before retrying.');
+   if(!mounted.current)return;
+   documentEpoch.current++;
    setQuotes(old=>old.map(v=>v.id===q.id?{...v,invoice_id:invoiceId,status:'converted'}:v));
-   onInvoiceCreated(invoiceId);
-  }catch(e:any){Alert.alert('Could not create invoice',e?.message||'Please retry.');}
-  finally{setConverting(false);}
+   if(selectedRef.current===q.id)onInvoiceCreated(invoiceId);
+  }catch(e:any){if(mounted.current)Alert.alert('Could not confirm invoice',e?.message||'Refresh before retrying.');}
+  finally{release();if(mounted.current)setConverting(false);}
  };
  const createMaterials=async(q:Quote)=>{
   if(creatingKit)return;
@@ -500,24 +533,65 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
     '. Happy to discuss the scope or any optional upgrades. Thanks!'
    });}catch(e){Alert.alert('Could not share message',String(e))}
  };
- const sendInsideApp=async(q:Quote,job:AppJobRecipient)=>{
-  if(sendingToApp)return;
+ const sendInsideApp=(q:Quote,job:AppJobRecipient)=>{
+  if(writes.current.busy()||prompt.current)return;
+  prompt.current=true;
+  let open=true;
+  const dismiss=()=>{if(!open)return false;open=false;prompt.current=false;return true;};
   Alert.alert('Send quote to this customer?',
     'Tradarr will send quote '+quoteNo(q.quote_no)+' ('+money(q.total)+') to the customer on the selected accepted job: '+job.issue+
     '. Check that the name and scope match. This will not take a payment.',
-    [{text:'Cancel',style:'cancel'},{text:'Send in Tradarr',onPress:async()=>{
+    [{text:'Cancel',style:'cancel',onPress:dismiss},{text:'Send in Tradarr',onPress:async()=>{
+      if(!dismiss()||!mounted.current||selectedRef.current!==q.id)return;
+      const release=writes.current.start();if(!release)return;
       setSendingToApp(true);
-      const payload={quote_id:q.id,tradesperson_id:uid,customer_id:job.customer_id,
+      try{
+       await signedTrade(q);
+       if(!mounted.current||selectedRef.current!==q.id)return;
+       const valid=job.job_kind==='job'?['accepted','en_route','arrived','in_progress','completed']:['matched','en_route','arrived','completed'];
+       const {data:recipient,error:recipientError}=await quoteDeadline(()=>supabase
+        .from(job.job_kind==='job'?'jobs':'urgent_requests').select('id,customer_id,accepted_tradesperson_id')
+        .eq('id',job.id).eq('accepted_tradesperson_id',uid).eq('customer_id',job.customer_id).in('status',valid).maybeSingle());
+       if(recipientError||recipient?.id!==job.id||recipient.customer_id!==job.customer_id||recipient.accepted_tradesperson_id!==uid)
+        throw new Error('This job is no longer available for delivering this quote.');
+       const payload={quote_id:q.id,tradesperson_id:uid,customer_id:job.customer_id,
         job_id:job.job_kind==='job'?job.id:null,urgent_request_id:job.job_kind==='urgent'?job.id:null};
-      const {data,error}=await supabase.from('trade_customer_proposals').insert(payload)
-        .select('id,quote_id,decision,feedback,customer_id,job_id,urgent_request_id').single();
-      setSendingToApp(false);
-      if(error||!data){Alert.alert('Could not deliver proposal',error?.message||'Please try again.');return;}
-      setDeliveries(old=>[data as QuoteDelivery,...old]);
-      if(q.status==='draft')await setStatus(q,'sent');
-      setScreen('preview');
-      Alert.alert('Delivered','The customer can review the quotation in their Quote Centre and respond inside Tradarr.');
-    }}]);
+       const matches=(row:QuoteDelivery|null)=>Boolean(row?.id&&Object.entries(payload).every(([k,v])=>row[k as keyof QuoteDelivery]===v));
+       const find=async()=>{
+        const {data,error}=await quoteDeadline(()=>supabase.from('trade_customer_proposals').select(quoteDeliveryFields)
+         .eq('quote_id',q.id).eq('tradesperson_id',uid).maybeSingle());
+        if(error)throw new Error('Could not check whether this quotation was delivered.');
+        return data as QuoteDelivery|null;
+       };
+       let row=await find();
+       if(!mounted.current||selectedRef.current!==q.id)return;
+       if(!row){
+        const {data:latest,error:quoteError}=await quoteDeadline(()=>supabase.from('trade_quotes').select('id,tradesperson_id,status')
+         .eq('id',q.id).eq('tradesperson_id',uid).maybeSingle());
+        if(quoteError||latest?.id!==q.id||latest.tradesperson_id!==uid||!['draft','sent'].includes(latest.status))
+         throw new Error('Only an available draft or shared quote can be sent to a job.');
+        if(!mounted.current||selectedRef.current!==q.id)return;
+        try{
+         const saved=await quoteDeadline(()=>supabase.from('trade_customer_proposals').insert(payload)
+          .select(quoteDeliveryFields).maybeSingle());
+         if(!saved.error&&matches(saved.data as QuoteDelivery|null))row=saved.data as QuoteDelivery;
+        }catch{ /* Another device or the first attempt may already have delivered it. */ }
+        if(!row)row=await find();
+       }
+       if(!row||!matches(row))throw new Error(row?'This quotation is already linked to another job.':'Delivery not confirmed. Refresh before trying again.');
+       if(!mounted.current)return;
+       documentEpoch.current++;
+       const receipt=row;
+       setDeliveries(old=>{const prior=old.find(v=>v.quote_id===q.id);
+        return prior?.decision!=='pending'&&prior&&receipt.decision==='pending'?old:[receipt,...old.filter(v=>v.quote_id!==q.id)];});
+       // The database trigger records delivery and a customer's response. Never
+       // follow the insert with a separate "sent" write that could undo an approval.
+       setQuotes(old=>old.map(v=>v.id!==q.id||['converted','accepted','declined'].includes(v.status)?v:
+        {...v,status:receipt.decision==='accepted'?'accepted':receipt.decision==='declined'?'declined':'sent'}));
+       if(selectedRef.current===q.id){setScreen('preview');Alert.alert('Delivered','The customer can review the quotation in their Quote Centre.');}
+      }catch(error:any){if(mounted.current)Alert.alert('Could not confirm delivery',error?.message||'Refresh and try again.');}
+      finally{release();if(mounted.current)setSendingToApp(false);}
+    }}],{cancelable:true,onDismiss:dismiss});
  };
  const back=()=>screen==='list'?goBack():screen==='draftPreview'?setScreen('new'):screen==='send'?setScreen('preview'):screen==='new'&&stage!=='overview'?setStage('overview'):setScreen('list');
  const swipeStages=['scope','pricing','terms'] as const;
@@ -624,9 +698,9 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
         {selectedDelivery.job_id||selectedDelivery.urgent_request_id?
          <Text style={s.deliveryStatusText}>Linked to {selectedDelivery.job_id?'scheduled job':'urgent job'} · {appJobs.find(j=>j.id===(selectedDelivery.job_id||selectedDelivery.urgent_request_id))?.issue||'Tradarr work'}</Text>:null}
         {selectedDelivery.feedback?<Text style={s.deliveryStatusText}>Customer message: {selectedDelivery.feedback}</Text>:null}
-      </View>:<MotionPressable style={s.sendInApp} onPress={()=>setScreen('send')} accessibilityRole="button">
+      </View>:['draft','sent'].includes(selected.status)?<MotionPressable style={s.sendInApp} onPress={()=>setScreen('send')} accessibilityRole="button">
         <Send color="#FFFFFF" size={18}/><Text style={s.sendInAppText}>Send inside Tradarr</Text><ChevronRight size={19} color="#FFFFFF"/>
-      </MotionPressable>}
+      </MotionPressable>:null}
       <MotionPressable style={s.primary} onPress={()=>share(selected)} disabled={sharing}><Share2 size={19} color="#FFFFFF"/>
         <Text style={s.primaryText}>{sharing?'Preparing PDF…':'Share quote PDF'}</Text></MotionPressable>
       <View style={s.statusRow}>
@@ -652,7 +726,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
         </MotionPressable>:null}
        {selected.status==='sent'?<MotionPressable style={s.partsAction} onPress={()=>followUp(selected)}>
          <Send size={16} color={C.teal}/><Text style={s.partsActionText}>Prepare follow-up message</Text></MotionPressable>:null}
-       <Text style={s.previewHint}>Statuses are marked manually. Sharing a PDF does not mean the customer has accepted it.</Text>
+       <Text style={s.previewHint}>In-app decisions update automatically. If you share a PDF separately, only mark it accepted once the customer has agreed.</Text>
     </DocumentPreviewRegion>
    </View>:<View style={{flex:1}}><ScrollView ref={scrollRef} style={{flex:1}}
      contentContainerStyle={[s.page,{paddingBottom:inlineFooter?22:125}]}
