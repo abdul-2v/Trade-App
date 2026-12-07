@@ -165,6 +165,8 @@ for(const profile of profiles){
  descendants(trade()).find(n=>n.props.accessibilityLabel==='Search tools').props.onSubmitEditing();
  assert.equal(destinationId(hits.at(-1)),'tradePro','single search result opens directly');
  control(trade(),'Back to all tools').props.onPress();
+ // The restored dashboard keeps playbooks accessible through tool search.
+ control(trade(),'Find a tool').props.onPress();
  control(trade(),'Open job playbooks').props.onPress();
  for(const [playbook,steps] of [
   ['Price an enquiry',['quoteStudio','tradeMaterials','tradeQuotes']],
