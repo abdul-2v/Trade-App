@@ -282,11 +282,10 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
      <MainButton label={busy?'Sending…':'Send message'} onPress={sendMessage} disabled={busy||!messageDraft.trim()}/>
     </View>
    </>:<>
-   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom:16}}
-    contentContainerStyle={{gap:7,paddingRight:16}}>
+   <View style={s.tabs} accessibilityLabel="Crew sections">
     {tabItems.map(t=><Chip key={t.key} label={t.label} selected={tab===t.key}
       onPress={()=>{setTab(t.key);setPosting(false);setApplicationFor(null);}}/>)}
-   </ScrollView>
+   </View>
    {error?<View style={[s.card,{borderColor:'#EAB6A3'}]}><Text style={{color:'#9A3F20'}}>{error}</Text></View>:null}
    {loading?<ActivityIndicator style={{marginTop:60}} color={C.teal}/>:null}
    {reportFor?<View style={s.card}>
@@ -493,7 +492,8 @@ const s=StyleSheet.create({
  hero:{backgroundColor:C.darkTeal,padding:22,borderRadius:26,marginBottom:22,gap:10},
  heroTitle:{fontSize:23,color:'#FFFFFF',fontWeight:'900',marginTop:4},
  heroText:{color:'#D7E6E1',fontSize:13,lineHeight:20,marginBottom:6},
- chip:{backgroundColor:'#E7EFEC',paddingHorizontal:14,paddingVertical:11,borderRadius:20,alignItems:'center'},
+ tabs:{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:16},
+ chip:{minHeight:44,justifyContent:'center',maxWidth:'100%',backgroundColor:'#E7EFEC',paddingHorizontal:14,paddingVertical:11,borderRadius:20,alignItems:'center'},
  chipSelected:{backgroundColor:C.darkTeal},
  chipText:{fontSize:12,fontWeight:'800',color:C.teal},
  wrap:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,marginBottom:12},

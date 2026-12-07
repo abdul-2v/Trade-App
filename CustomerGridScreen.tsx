@@ -213,9 +213,9 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
       <Text style={s.section}>Find a slot</Text>
       <TextInput style={s.input} value={area} onChangeText={setArea} placeholder="Filter by area, e.g. Leicester"
         placeholderTextColor="#9AA6A6"/>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-       {tr.map(k=><MotionPressable key={k} onPress={()=>setTrade(k)} style={[s.chip,trade===k&&s.chipOn]}>
-        <Text style={[s.chipText,trade===k&&s.chipTextOn]}>{k}</Text></MotionPressable>)}</ScrollView>
+      <View style={s.chips} accessibilityLabel="Filter by trade">
+       {tr.map(k=><MotionPressable key={k} onPress={()=>setTrade(k)} accessibilityRole="button" accessibilityState={{selected:trade===k}} style={[s.chip,trade===k&&s.chipOn]}>
+        <Text style={[s.chipText,trade===k&&s.chipTextOn]}>{k}</Text></MotionPressable>)}</View>
       {slotsReady&&filtered.length?filtered.map(v=><MotionPressable key={v.id} style={s.slot} onPress={()=>selectSlot(v.id)}>
        <View style={s.slotIcon}><CalendarDays size={22} color={C.teal}/></View>
        <View style={{flex:1}}><Text style={s.slotTitle}>{v.trade} · {v.area_label}</Text>
@@ -243,8 +243,8 @@ const s=StyleSheet.create({
  section:{fontSize:18,fontWeight:'800',color:C.ink,marginTop:23,marginBottom:12},
  input:{backgroundColor:'#FFFFFF',borderColor:C.line,borderWidth:1,borderRadius:15,minHeight:49,
   paddingHorizontal:13,color:C.ink,fontSize:14},
- chips:{gap:7,paddingVertical:12,paddingRight:25},
- chip:{borderRadius:20,borderWidth:1,borderColor:C.line,backgroundColor:'#FFFFFF',paddingVertical:9,paddingHorizontal:14},
+ chips:{flexDirection:'row',flexWrap:'wrap',gap:7,paddingVertical:12},
+ chip:{minHeight:44,maxWidth:'100%',justifyContent:'center',borderRadius:20,borderWidth:1,borderColor:C.line,backgroundColor:'#FFFFFF',paddingVertical:9,paddingHorizontal:14},
  chipOn:{backgroundColor:C.tealTint,borderColor:C.teal},
  chipText:{fontSize:12,fontWeight:'800',color:C.muted},chipTextOn:{color:C.teal},
  slot:{backgroundColor:'#FFFFFF',borderRadius:21,padding:15,marginBottom:11,flexDirection:'row',alignItems:'center',gap:12,...theme.shadow},
