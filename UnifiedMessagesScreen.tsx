@@ -49,8 +49,11 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const [inbox,setInbox]=useState<Inbox[]>([]);
  const [selectedId,setSelectedId]=useState<string|null>(null);
  const testJob=inlinePreview?.jobs.find(j=>j.id===selectedId);
- const [testSeen,setTestSeen]=useState<Record<string,boolean>>({});
+ const [testSeen,setTestSeen]=useState<Record<string,number>>({});
  useEffect(()=>{if(testId(selectedId)&&!testJob)setSelectedId(null)},[selectedId,testJob]);
+ useEffect(()=>{
+  if(testJob)setTestSeen(seen=>seen[testJob.id]===testJob.messages.length?seen:{...seen,[testJob.id]:testJob.messages.length});
+ },[testJob?.id,testJob?.messages.length]);
  const [thread,setThread]=useState<Message[]>([]);
  const [draft,setDraft]=useState('');
  const [query,setQuery]=useState('');
@@ -396,7 +399,21 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  },[selectedId,uid]);
 
  const send=async()=>{
-  if(testId(selectedId)){if(testJob&&draft.trim()&&!['cancelled','expired'].includes(testJob.stage)){inlinePreview?.reply(testJob.id,role,draft.trim());setDraft('');}return;}
+  if(testId(selectedId)){
+   if(!testJob||!draft.trim()||!inlinePreview)return;
+   const release=sendFlight.current.start();
+   if(!release)return;
+   const epoch=conversationEpoch.current,target=testJob.id;
+   setBusy(true);setSendError('');
+   try{
+    const result=await inlinePreview.reply(target,role,draft.trim());
+    if(liveRef.current&&selectedRef.current===target&&conversationEpoch.current===epoch){
+     if(result.ok)setDraft(current=>current===draft?'':current);
+     else setSendError(result.message);
+    }
+   }finally{release();if(liveRef.current)setBusy(false);}
+   return;
+  }
   const body=draft.trim()||(photo?'📷 Photo':document?'📄 '+safeChatDocumentName(document.name):'');
   if(!selectedId||!uid||!body||sendFlight.current.busy())return;
   const targetConversationId=selectedId;
@@ -465,7 +482,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   if(thread.some(row=>messageMatchesRetry(row,pending)))finishDelivery(pending.client_token);
  },[busy,sendError,selectedId,thread,finishDelivery]);
 
- const testInbox:Inbox[]=(inlinePreview?.jobs||[]).map((j,index)=>({id:j.id,otherName:'[TEST] '+(role==='customer'?j.business:j.customer),otherTrade:j.trade+' · '+j.title,avatar:null,lastMessage:j.messages[j.messages.length-1]?.text||'',updatedAt:new Date(Date.UTC(2026,11,5,9,index%60)).toISOString(),unread:testSeen[j.id]?0:j.messages.filter(m=>m.from!==role).length}));
+ const testInbox:Inbox[]=(inlinePreview?.jobs||[]).map((j,index)=>({id:j.id,otherName:'[TEST] '+(role==='customer'?j.business:j.customer),otherTrade:j.trade+' · '+j.title,avatar:null,lastMessage:j.messages[j.messages.length-1]?.text||'',updatedAt:new Date(Date.UTC(2026,11,5,9,index%60)).toISOString(),unread:j.id===selectedId?0:j.messages.slice(testSeen[j.id]||0).filter(m=>m.from!==role).length}));
  const combinedInbox=[...testInbox,...inbox];
  const selected=combinedInbox.find(x=>x.id===selectedId)||null;
  const visible=combinedInbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+i.lastMessage).toLowerCase().includes(query.trim().toLowerCase()));
@@ -644,7 +661,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
     {error ? <Text style={s.errorText}>{error}</Text> : null}
     {loadingInbox&&!testInbox.length?<ActivityIndicator style={{marginTop:40}} color={theme.colors.teal}/>:
      <ScrollView contentContainerStyle={{paddingBottom:32,paddingHorizontal:17}}>
-      {visible.map(v=><MotionPressable key={v.id} onPress={()=>{if(testId(v.id))setTestSeen(prev=>({...prev,[v.id]:true}));setSelectedId(v.id)}}
+      {visible.map(v=><MotionPressable key={v.id} onPress={()=>{setSelectedId(v.id)}}
         style={s.inboxRow} accessibilityRole="button"
         accessibilityLabel={'Open conversation with '+v.otherName+(v.unread?', '+v.unread+' unread':'')}>
        <View style={s.avatar}><Text style={s.avatarText}>
