@@ -20,7 +20,8 @@ export const jobDisplayStage=(stage:string)=>stage==='arrange'?'Visit to arrange
 export const jobBucket=(j:JobRecord)=>['completed','paid','cancelled','expired'].includes(jobStage(j))?'history':j.offerStatus==='offered'?'offers':'active';
 export const jobMode=(j:JobRecord,urgent:boolean)=>j.request.testJob?inlineModeLabel(j.request.testJob):urgent?'Urgent call-out':j.request.job_mode==='route'?'On My Way':j.request.job_mode==='street_run'?'Street Run':'Flexible booking';
 const price=(j:JobRecord)=>{const raw=j.request.testJob?(j.request.testJob.amountPence==null?null:j.request.testJob.amountPence/100):j.quotedPrice??j.routePrice??j.request.standard_price??null;return raw!==null&&raw!==undefined&&Number.isFinite(Number(raw))?money(Number(raw)):'Price to agree'};
-const place=(j:JobRecord)=>j.request.testJob?.area||(j.offerStatus==='accepted'?j.request.exactLocation?.addressLabel:null)||'Location protected';
+const isActiveAssignment=(j:JobRecord)=>j.offerStatus==='accepted'&&jobBucket(j)==='active';
+const place=(j:JobRecord)=>j.request.testJob?.area||(isActiveAssignment(j)?(j.request.exactLocation?'Location in job details':'Location unavailable'):'Location protected');
 const timing=(j:JobRecord)=>{const visit=appointmentWindow(j.request);return visit.requested&&!j.request.testJob?(visit.confirmed?'':'Preferred: ')+formatUKDateTime(visit.requested):j.request.testJob?jobStage(j)==='en_route'?'Travelling now':jobStage(j)==='booked'?'Visit agreed':jobStage(j)==='arrived'?'On site':jobStage(j)==='in_progress'?'Work underway':jobBucket(j)==='history'?'Closed record':j.request.testJob.mode==='urgent'?'As soon as possible':'Time to agree':jobStage(j)==='arrange'?'Time to agree':j.request.timing||j.request.urgency||'Time to agree';};
 export function jobArrival(j:JobRecord,urgent:boolean){
  const stage=jobStage(j);
@@ -117,9 +118,9 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
  const progress=milestones.findIndex(m=>m.stages.includes(stage));
  const eta=jobArrival(job,urgent),next=jobNext(stage),arrival=eta||timing(job);
  const distance=Number.isFinite(job.distance)?job.distance.toFixed(1)+' miles':'Not estimated';
- const exact=job.offerStatus==='accepted'&&!test?job.request.exactLocation:null;
+ const exact=isActiveAssignment(job)&&!test?job.request.exactLocation:null;
  const hasCoords=!!exact&&Number.isFinite(exact.latitude)&&Number.isFinite(exact.longitude)&&Math.abs(exact.latitude)<=90&&Math.abs(exact.longitude)<=180;
- const location=test?test.area:exact?.addressLabel||(hasCoords?'Confirmed job location':'Exact address available after acceptance');
+ const location=test?test.area:exact?.addressLabel||(hasCoords?'Shared job location':isActiveAssignment(job)?'Location not loaded. Refresh Jobs to try again.':jobBucket(job)==='history'?'Location not shown for closed jobs.':'Exact location is private until the job is assigned.');
  const mapQuery=hasCoords?exact.latitude+','+exact.longitude:test?test.area+', UK':null;
  const openMap=()=>{if(mapQuery)void Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)).catch(()=>Alert.alert('Maps unavailable','Please try again.'));};
  return <View style={{gap:10}}>
@@ -127,7 +128,7 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none"><Defs><LinearGradient id="jobShade" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#10272F"/><Stop offset="1" stopColor="#075F59"/></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#jobShade)"/><Circle cx="100%" cy="0%" r="43%" fill="#70CFC0" opacity={.07}/></Svg>
    <View style={s.between}><View style={[s.modePill,urgent&&s.urgentPill]}>{urgent?<Zap size={13} color="white"/>:<BriefcaseBusiness size={13} color="white"/>}<Text style={s.modeText}>{jobMode(job,urgent).toUpperCase()}{test?' · TEST':''}</Text></View><JobStatus stage={stage}/></View>
    <Text style={s.detailTitle}>{title(job)}</Text>
-   <View style={s.row}><Wrench size={15} color="#8FE1D4"/><Text style={s.heroSub}>{job.request.trade||'Trade work'}</Text><MapPin size={15} color="#8FE1D4"/><Text style={[s.heroSub,{flexShrink:1}]}>{test?test.area:hasCoords?'Location confirmed':'Location protected'}</Text></View>
+   <View style={s.row}><Wrench size={15} color="#8FE1D4"/><Text style={s.heroSub}>{job.request.trade||'Trade work'}</Text><MapPin size={15} color="#8FE1D4"/><Text style={[s.heroSub,{flexShrink:1}]}>{test?test.area:hasCoords?'Location shared':isActiveAssignment(job)?'Location unavailable':'Location protected'}</Text></View>
    <View style={s.detailMetrics}><DetailMetric Icon={Wallet} label="Job value" value={price(job)}/><DetailMetric Icon={Clock3} label={eta?'Est. arrival':'Visit'} value={arrival}/><DetailMetric Icon={Car} label="Distance" value={distance}/></View>
   </View>
   <View style={s.detailPanel}><View style={s.between}><Text style={s.section}>Job progress</Text>{progress>=0?<Text style={s.stepCount}>Step {progress+1} of 5</Text>:null}</View>{closed?<Text style={s.sub}>{stageName(stage)} · no further work scheduled.</Text>:<View style={s.timeline}><View style={s.track}/>{milestones.map((step,i)=>{const Icon=progressIcons[i];return <View key={step.label} style={s.step}><View style={[s.detailDot,i<=progress&&s.detailDotDone]}>{i<progress?<Check size={19} color="white"/>:<Icon size={19} color={i===progress?'white':'#526A73'}/>}</View><Text style={[s.stepLabel,i===progress&&{color:c.ink,fontWeight:'800'}]}>{step.label}</Text></View>})}</View>}<View style={s.nextInline}><CheckCircle2 size={19} color="#12796A"/><View style={{flex:1,gap:2}}><Text style={s.nextTitle}>{next[0]}</Text><Text style={s.sub}>{next[1]}</Text></View></View></View>

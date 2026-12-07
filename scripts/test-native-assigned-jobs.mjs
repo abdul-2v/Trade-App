@@ -1,3 +1,4 @@
+import {withRequestDeadline} from '../lib/requestDeadline.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
@@ -58,7 +59,7 @@ function prepare(kind,config={}){
     setLoadingMarket:value=>states.loading.push(value),
     setCurrentUserId:value=>states.ids.push(value),
   };
-  const bindings={...helpers,...note,supabase,urgentRequest:ref,marketRequest:ref,availabilityMounted:mounted};
+  const bindings={...helpers,...note,withRequestDeadline:(work,_ms,reason)=>withRequestDeadline(work,75,reason),supabase,urgentRequest:ref,marketRequest:ref,availabilityMounted:mounted};
   const load=new Function(...Object.keys(bindings),loaders+'\nreturn '+(market?'loadMarketJobs':'loadJobs')+';')(...Object.values(bindings));
   return {load,flow,calls,states,mounted,jobs,offers,locations,reference,market};
 }
@@ -124,6 +125,7 @@ for(const kind of ['urgent','market']){
   ];
   await f.load(owner,true);
   const rows=new Map(f.states.jobs.map(row=>[row.request.id,row]));
+  assert.deepEqual(f.calls.findLast(call=>call.table===f.locations).filters,[['in',f.reference,['overlap','actual-owner','legacy']]],'Ask only for active locations assigned to the current user.');
   assert.deepEqual([...rows.keys()],['overlap','actual-owner','open','expired','finished','between','legacy']);
   assert.equal(rows.get('overlap').request.status,'en_route','Use the fresher offer-linked parent read.');
   assert.equal(rows.get('overlap').offerId,'real-overlap');
@@ -140,6 +142,13 @@ for(const kind of ['urgent','market']){
   assert.ok(Number.isNaN(rows.get('legacy').eta));
   assert.ok(Number.isNaN(rows.get('legacy').distance));
 
+  const locationReply=f.flow.locations;
+  f.flow.locations=()=>new Promise(()=>{});
+  await f.load(owner,true);
+  assert.equal(f.states.jobs.length,7,'A stalled map lookup must not suppress the job list.');
+  assert.ok(f.states.jobs.every(item=>item.request.exactLocation===null));
+  f.flow.locations=locationReply;
+  await f.load(owner,true);
   const lastGood=f.states.jobs;
   for(const read of ['offers','assigned','parents']){
     const actual=f.flow[read];

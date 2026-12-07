@@ -7310,22 +7310,24 @@ function TradeJobsScreen({
       const offers=offerRows??[];
       const assignments=(assignedRows??[]).filter(row=>row.accepted_tradesperson_id===userId&&activeUrgentAssignmentStatuses.includes(row.status));
       const offerIds=[...new Set(offers.map(row=>row.request_id))];
-      const locationIds=[...new Set([...offerIds,...assignments.map(row=>row.id)])];
-      const [{data:requestRows,error:requestError},{data:exactLocationRows}]=await Promise.all([
-        readJobIdPages(offerIds,ids=>supabase.from('urgent_requests').select(columns).in('id',ids)),
-        readJobIdPages(locationIds,ids=>supabase.from('urgent_request_locations').select('request_id, latitude, longitude').in('request_id',ids)),
-      ]);
+      const {data:requestRows,error:requestError}=await readJobIdPages(offerIds,ids=>supabase.from('urgent_requests').select(columns).in('id',ids));
       if(!current())return;
       if(requestError)throw requestError;
+      const rows=mergeAssignedJobRows({owner:userId,statuses:activeUrgentAssignmentStatuses,offerableStatuses:['searching'],assigned:assignments,
+        offeredJobs:requestRows??[],offers,reference:row=>row.request_id});
+      const locationIds=rows.filter(({job})=>job.accepted_tradesperson_id===userId&&activeUrgentAssignmentStatuses.includes(job.status)).map(({job})=>job.id);
+      const permittedLocations=new Set(locationIds);
+      const exactLocationRows=await withRequestDeadline(()=>readJobIdPages(locationIds,ids=>supabase.from('urgent_request_locations')
+        .select('request_id, latitude, longitude').in('request_id',ids)),5000,'Could not refresh the job location.')
+        .then(response=>response.data??[]).catch(()=>[]);
+      if(!current())return;
 
       const exactMap=new Map((exactLocationRows??[]).flatMap(row=>{
-        if(row.latitude==null||row.longitude==null)return [];
+        if(!permittedLocations.has(row.request_id)||row.latitude==null||row.longitude==null)return [];
         const latitude=Number(row.latitude),longitude=Number(row.longitude);
         return Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180
           ?[[row.request_id,{latitude,longitude}] as const]:[];
       }));
-      const rows=mergeAssignedJobRows({owner:userId,statuses:activeUrgentAssignmentStatuses,offerableStatuses:['searching'],assigned:assignments,
-        offeredJobs:requestRows??[],offers,reference:row=>row.request_id});
       setJobs(rows.map(({job,offer,offerStatus})=>({
         offerId:offer?.id??'assignment:'+job.id,
         offerStatus,
@@ -7364,22 +7366,24 @@ function TradeJobsScreen({
       const offers=offerRows??[];
       const assignments=(assignedRows??[]).filter(row=>row.accepted_tradesperson_id===userId&&activeMarketAssignmentStatuses.includes(row.status));
       const offerIds=[...new Set(offers.map(row=>row.job_id))];
-      const locationIds=[...new Set([...offerIds,...assignments.map(row=>row.id)])];
-      const [{data:jobRows,error:jobError},{data:exactLocationRows}]=await Promise.all([
-        readJobIdPages(offerIds,ids=>supabase.from('jobs').select(columns).in('id',ids)),
-        readJobIdPages(locationIds,ids=>supabase.from('job_locations').select('job_id, latitude, longitude, address_label').in('job_id',ids)),
-      ]);
+      const {data:jobRows,error:jobError}=await readJobIdPages(offerIds,ids=>supabase.from('jobs').select(columns).in('id',ids));
       if(!current())return;
       if(jobError)throw jobError;
+      const rows=mergeAssignedJobRows({owner:userId,statuses:activeMarketAssignmentStatuses,offerableStatuses:['posted','offered'],assigned:assignments,
+        offeredJobs:jobRows??[],offers,reference:row=>row.job_id});
+      const locationIds=rows.filter(({job})=>job.accepted_tradesperson_id===userId&&activeMarketAssignmentStatuses.includes(job.status)).map(({job})=>job.id);
+      const permittedLocations=new Set(locationIds);
+      const exactLocationRows=await withRequestDeadline(()=>readJobIdPages(locationIds,ids=>supabase.from('job_locations')
+        .select('job_id, latitude, longitude, address_label').in('job_id',ids)),5000,'Could not refresh the job location.')
+        .then(response=>response.data??[]).catch(()=>[]);
+      if(!current())return;
 
       const exactMap=new Map((exactLocationRows??[]).flatMap(row=>{
-        if(row.latitude==null||row.longitude==null)return [];
+        if(!permittedLocations.has(row.job_id)||row.latitude==null||row.longitude==null)return [];
         const latitude=Number(row.latitude),longitude=Number(row.longitude);
         return Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180
           ?[[row.job_id,{latitude,longitude,addressLabel:row.address_label||'Customer location'}] as const]:[];
       }));
-      const rows=mergeAssignedJobRows({owner:userId,statuses:activeMarketAssignmentStatuses,offerableStatuses:['posted','offered'],assigned:assignments,
-        offeredJobs:jobRows??[],offers,reference:row=>row.job_id});
       setMarketJobs(rows.map(({job,offer,offerStatus})=>{
         const routePrice=offer?.route_price??job.route_price;
         const detourMinutes=offer?.detour_minutes??job.detour_minutes;
