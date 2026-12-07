@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
+import * as quoteSignals from '../lib/jobQuoteSignals.mjs';
 import * as appointment from '../lib/jobAppointment.mjs';
 import {withRequestDeadline} from '../lib/requestDeadline.mjs';
 
@@ -79,18 +80,18 @@ function mod(path,requires){
  new Function('exports','require',compile(source(path)))(out,id=>{assert.ok(id in requires,id);return requires[id]});
  return out;
 }
-const customerActivity=mod('lib/customerActivity.ts',{});
+const customerActivity=mod('lib/customerActivity.ts',{'./jobQuoteSignals.mjs':quoteSignals});
 const workspace=mod('JobWorkspace.tsx',{
  react:React,'react-native':rn,'lucide-react-native':icons,'react-native-svg':{default:'Svg',Defs:'Defs',LinearGradient:'Gradient',Stop:'Stop',Rect:'Rect',Circle:'Circle',__esModule:true},
  './WorkAreaMapPreview':{default:()=>null,__esModule:true},'./lib/jobArtwork':{jobArtwork:()=>({uri:'fixture:job-art'})},
  './lib/customerActivity':customerActivity,'./theme':{theme:{colors:{ink:'#000',teal:'#147',proBackground:'#fff',darkTeal:'#147',muted:'#555'}}},
  './lib/adminSandbox':{stageName:s=>s==='booked'?'Booked':s},'./lib/jobStageTools':{},'./lib/inlineTestJobs':{},
- './lib/scheduling':{formatUKDateTime:v=>v},'./lib/jobAppointment.mjs':appointment,
+ './lib/scheduling':{formatUKDateTime:v=>v},'./lib/jobAppointment.mjs':appointment,'./lib/jobQuoteSignals.mjs':quoteSignals,
 });
 const offer={request:row,offerStatus:'accepted',offerId:'offer-A',distance:NaN,eta:NaN};
 let tree;
 const text=()=>tree.root.findAllByType('Text').flatMap(n=>n.children).filter(x=>typeof x==='string').join(' ');
-const renderCard=(job,onOpen=()=>{})=>React.createElement(workspace.JobBoardCard,{job,urgent:false,onOpen});
+const renderCard=(job,onOpen=()=>{},quoteCount=0)=>React.createElement(workspace.JobBoardCard,{job,urgent:false,onOpen,quoteCount});
 let opened=0;
 await act(async()=>{tree=create(renderCard(offer,()=>opened++));});
 assert.match(text(),/Visit to arrange/);
@@ -109,6 +110,22 @@ assert.match(text(),/Booked/);
 assert.doesNotMatch(text(),/Preferred:/);
 assert.equal(workspace.jobStage({...offer,request:{...row,appointment_id:'broken',requested_end:row.requested_start}}),'arrange');
 assert.equal(workspace.jobStage({...offer,request:urgent}),'matched');
+assert.equal(workspace.jobArrival({...offer,eta:17,request:{...urgent,status:'en_route',estimated_arrival_minutes:45}},true),'~45 min');
+assert.equal(workspace.jobArrival({...offer,eta:17,request:{...row,status:'en_route'}},false),null);
+assert.equal(workspace.jobArrival({...offer,eta:17,request:{...row,status:'en_route',estimated_arrival_minutes:28}},false),'~28 min');
+assert.equal(workspace.jobArrival({...offer,eta:17,request:{...urgent,status:'arrived',estimated_arrival_minutes:45}},true),null);
+
 assert.equal(workspace.jobStage({...offer,request:{...row,testJob:{stage:'booked'}}}),'booked');
+await act(async()=>tree.update(renderCard(offer,()=>{},1)));
+assert.match(text(),/Quote awaiting reply/);
+assert.match(text(),/Visit to arrange/,'A quote must not replace the appointment status');
+await act(async()=>tree.update(React.createElement(workspace.CustomerActivityTile,{
+ item:{id:row.id,issue:row.issue,trade:row.trade,status:'Booked',urgency:row.timing,quoteCount:2},onOpen(){} })));
+assert.match(text(),/Review 2 pending quotes/);
+assert.match(text(),/Booked/);
+assert.equal(customerActivity.activityMatches('decision','Booked','Scheduled',2),true);
+assert.equal(customerActivity.activityMatches('waiting','Searching','Urgent',1),false);
+assert.equal(customerActivity.activityMatches('decision','Cancelled','Scheduled',2),false);
+
 await act(async()=>tree.unmount());
 console.log('PASS shared customer Activity ownership, Realtime/foreground latest-wins, stale/failure retry, exact trade post brief and honest booked versus preferred time.');

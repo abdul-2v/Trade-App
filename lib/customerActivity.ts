@@ -1,5 +1,6 @@
 // Customer Activity presentation rules shared by web and native.
-export function activityStage(status: unknown){
+import {jobQuoteCopy,canShowJobQuote} from './jobQuoteSignals.mjs';
+function baseActivityStage(status:unknown){
  const v=String(status||'').trim().toLowerCase().replace(/_/g,' ');
  if(/cancelled|canceled|expired|declined/.test(v))return {step:-1,decision:false,tone:'#9B5141',next:'Request closed',action:'View record',waiting:false};
  if(/completed|paid|aftercare|invoice/.test(v))return {step:3,decision:v==='invoice'||/invoice awaiting/.test(v),tone:'#287E66',next:/invoice/.test(v)?'Review the invoice':'Review the completed work',action:'View record',waiting:false};
@@ -11,6 +12,11 @@ export function activityStage(status: unknown){
  if(v==='offer'||v==='offered'||/offer received|new offer/.test(v))return {step:1,decision:true,tone:'#C65A38',next:'Review the offer',action:'Review offer',waiting:false};
  return {step:0,decision:false,tone:'#809695',next:'Waiting for trades to respond',action:'View request',waiting:true};
 }
+export function activityStage(status:unknown,quotes=0){
+ const stage=baseActivityStage(status);
+ const next=stage.step>=0&&canShowJobQuote(status)?jobQuoteCopy(quotes,'customer'):'';
+ return next?{...stage,decision:true,waiting:false,action:next,next}:stage;
+}
 export function activityTrade(trade: unknown){
  const t=String(trade||'').toLowerCase();
  if(/plumb|drain/.test(t))return {key:'plumbing',bg:'#FBE7DF',ink:'#AC4E32'};
@@ -21,7 +27,7 @@ export function activityTrade(trade: unknown){
  if(/garden|landscap/.test(t))return {key:'garden',bg:'#E4EFE1',ink:'#476D42'};
  return {key:'general',bg:'#E7EFED',ink:'#315F60'};
 }
-export function activityMatches(filter: unknown,status: unknown,urgency: unknown){
- const stage=activityStage(status);
+export function activityMatches(filter: unknown,status: unknown,urgency: unknown,quotes=0){
+ const stage=activityStage(status,quotes);
  return filter==='decision'?stage.decision:filter==='urgent'?/urgent/i.test(String(urgency||'')):filter==='waiting'?stage.waiting:true;
 }

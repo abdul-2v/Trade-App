@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
+import * as quoteSignals from '../lib/jobQuoteSignals.mjs';
 import * as jobAppointment from '../lib/jobAppointment.mjs';
 import {withRequestDeadline} from '../lib/requestDeadline.mjs';
 global.IS_REACT_ACT_ENVIRONMENT=true;
@@ -23,7 +24,7 @@ const supabase={auth:{getUser:async()=>({data:{user:{id:activeId}}})},
  },
 };
 const libraries={
- react:React,'./lib/supabase':{supabase},'./supabase':{supabase},'./lib/requestDeadline.mjs':{withRequestDeadline},'./lib/jobAppointment.mjs':jobAppointment,
+ react:React,'./jobQuoteSignals.mjs':quoteSignals,'./lib/supabase':{supabase},'./supabase':{supabase},'./lib/requestDeadline.mjs':{withRequestDeadline},'./lib/jobAppointment.mjs':jobAppointment,
  'react-native':new Proxy({StyleSheet:{create:v=>v},AppState:appState,Platform:{OS:'android'},useWindowDimensions:()=>({width,fontScale})},{get:(o,k)=>o[k]??String(k)}),
  'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),
  './lib/scheduling':{formatUKDateTime:String},'./lib/adminSandbox':{stageName:String},
