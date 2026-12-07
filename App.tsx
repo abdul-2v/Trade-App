@@ -1178,7 +1178,7 @@ function TradarrApp() {
       </TradeShell>;
     if (tradeScreen === 'tradeTools') return <TradeShell current="tradeTools" navigate={navigateTrade}
       onTabReselect={()=>setTradeHub(overviewHub)} swipeActions={tradeHub.section!=='overview'?{back:()=>setTradeHub(overviewHub)}:undefined}>
-      <TradeToolsHub key={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool}/>
+      <TradeToolsHub key={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool} headerArt={<TradeToolsOrbit/>}/>
     </TradeShell>;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
