@@ -18,16 +18,11 @@ const icons={
  messages:MessageCircle,search:Search,box:Package,assistant:Bot,spark:Sparkles,people:Users,repeat:Repeat,
  bell:Bell,profile:Globe,crew:BriefcaseBusiness,
 };
-const accents:Record<string,{fill:string;ink:string}>={
- finance:{fill:'#E3F0EA',ink:'#245A4E'},jobs:{fill:'#E8EFF8',ink:'#345578'},
- paperwork:{fill:'#FAECE1',ink:'#8A4B28'},materials:{fill:'#EEF0DF',ink:'#53632F'},
- people:{fill:'#EEE9F4',ink:'#624C78'},
-};
 export type HubView={section:'overview'|'category'|'search'|'playbooks';group?:string;page?:number;query?:string;playbook?:string};
 export const overviewHub:HubView={section:'overview'};
 
-export default function TradeToolsHub({view,onChange,onOpen}:{
- view:HubView;onChange:(next:HubView)=>void;onOpen:(destination:ToolDestination)=>void;
+export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
+ view:HubView;onChange:(next:HubView)=>void;onOpen:(destination:ToolDestination)=>void;headerArt?:React.ReactNode;
 }){
  const {width,height,fontScale,pixelRatio,short}=usePhoneViewport();
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
@@ -35,6 +30,13 @@ export default function TradeToolsHub({view,onChange,onOpen}:{
  const stack=width<300||fontScale>1.45;
  const wrapQuick=width<307||fontScale>1.2;
  const dense=height<=700&&fontScale<=1.15;
+ const overview=view.section==='overview';
+ const oldCompact=width<350||fontScale>1.2;
+ const showOrbit=width>=350&&fontScale<=1.2;
+ const tall=viewport>=720;
+ const shortLayout=viewport>0&&viewport<630;
+ const tileHeight=tall?150:shortLayout?126:136;
+ const wideHeight=tall?102:shortLayout?78:88;
  const pocket=height<=585&&fontScale<=1.1;
  const group=toolGroups.find(g=>g.id===view.group);
  const playbook=playbooks.find(p=>p.id===view.playbook);
@@ -64,7 +66,7 @@ export default function TradeToolsHub({view,onChange,onOpen}:{
    <ChevronRight size={18} color={C.teal} />
   </MotionPressable>;
  };
- return <ScrollView style={s.base} contentContainerStyle={[s.content,(height<700||compact)&&s.tight,pocket&&{paddingBottom:7}]}
+ return <ScrollView style={s.base} contentContainerStyle={[s.content,(height<700||compact)&&s.tight,pocket&&{paddingBottom:7},overview&&s.restoredPage]}
    onLayout={e=>setViewport(e.nativeEvent.layout.height)} onContentSizeChange={(_,h)=>setContent(h)}
    scrollEnabled={searchMode||dynamicScroll} showsVerticalScrollIndicator={searchMode||dynamicScroll}
    bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -72,13 +74,14 @@ export default function TradeToolsHub({view,onChange,onOpen}:{
    {view.section!=='overview'&&<MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}>
     <ArrowLeft size={18} color={C.teal}/><Text style={s.backText}>All tools</Text>
    </MotionPressable>}
-   <View style={[s.heading,dense&&{marginBottom:9}]}>
+   <View style={[s.heading,dense&&{marginBottom:9},overview&&s.restoredHeading]}>
     <View style={s.rowText}>
-     {view.section==='overview'&&<Text style={s.eyebrow}>TRADARR WORKSPACE</Text>}
-     <Text accessibilityRole="header" style={[s.title,compact&&s.compactTitle]}>{sectionTitle}</Text>
-     {!(pocket&&view.section==='overview')&&<Text style={s.subtitle}>{sectionDescription}</Text>}
+     {overview&&<Text style={s.restoredEyebrow}>Run your business</Text>}
+     <Text accessibilityRole="header" style={[s.title,compact&&s.compactTitle,overview&&s.restoredTitle]}>{sectionTitle}</Text>
+     {!(pocket&&overview)&&<Text style={[s.subtitle,overview&&s.restoredSubtitle]}>{overview?'Your business, all in one place.':sectionDescription}</Text>}
     </View>
-    {!searchMode&&<MotionPressable style={s.searchIcon} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}>
+    {overview&&showOrbit&&headerArt?<View style={[s.orbitFrame,shortLayout&&{width:100,height:88}]}><View style={[s.orbitInner,shortLayout&&{transform:[{scale:.76}],left:-16,top:-14}]}>{headerArt}</View></View>:null}
+    {!searchMode&&!overview&&<MotionPressable style={s.searchIcon} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}>
      <Search size={22} color={C.teal}/>
     </MotionPressable>}
    </View>
@@ -97,22 +100,27 @@ export default function TradeToolsHub({view,onChange,onOpen}:{
       })}
      </View>
     </View>
-    <MotionPressable style={s.playbookTeaser} onPress={()=>onChange({section:'playbooks'})} accessibilityLabel="Open job playbooks" pressScale={.985}>
-     <View style={[s.glyph,{backgroundColor:C.coralTint}]}><Compass size={20} color={C.coralText}/></View>
-     <View style={s.rowText}><Text style={s.rowTitle}>Job playbooks</Text><Text style={s.detail}>Price, prepare and close out jobs.</Text></View>
-     <ArrowRight size={19} color={C.teal}/>
-    </MotionPressable>
-    <View style={s.sectionHead}><Text accessibilityRole="header" style={s.sectionHeading}>Browse tools</Text><Text style={s.meta}>{allTools.length} tools</Text></View>
-    <View style={s.tileGrid}>
+    <View style={s.restoredIndex}>
+     <Text accessibilityRole="header" style={s.restoredIndexTitle}>All tools</Text>
+     <View style={s.indexActions}>
+      <Text style={s.restoredIndexMeta}>{allTools.length} tools · {toolGroups.length} categories</Text>
+      <MotionPressable style={s.indexSearch} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}><Search size={18} color={C.teal}/></MotionPressable>
+     </View>
+    </View>
+    <View style={s.restoredGrid}>
      {toolGroups.map((g,i)=>{
-      const Icon=icons[g.icon],accent=accents[g.id];
-      const wide=stack||fontScale>1.2||i===toolGroups.length-1;
+      const Icon=icons[g.icon];
+      const wide=oldCompact||i===toolGroups.length-1;
       return <MotionPressable key={g.id} onPress={()=>onChange({section:'category',group:g.id,page:0})}
-       accessibilityLabel={'Open '+g.title+', '+g.tools.length+' tools'} accessibilityHint={g.detail} pressScale={.98}
-       style={[s.tile,wide&&s.tileWide,wide&&s.tileHorizontal,dense&&s.tileDense]}>
-       <View style={[s.glyph,dense&&s.glyphDense,{backgroundColor:accent.fill}]}><Icon size={20} color={accent.ink} strokeWidth={2}/></View>
-       <View style={s.rowText}><Text style={s.rowTitle}>{g.title}</Text><Text style={s.detail}>{dense?g.tools.length+' tools':g.detail}</Text></View>
-       <View style={s.tileEnd}><ChevronRight size={17} color={accent.ink}/></View>
+       accessibilityRole="button" accessibilityLabel={'Open '+g.title+', '+g.tools.length+' tools'} accessibilityHint={g.detail} pressScale={.975}
+       style={[s.restoredTile,{minHeight:tileHeight},wide&&s.restoredTileWide,wide&&{minHeight:wideHeight}]}>
+       <View pointerEvents="none" style={s.restoredAccent}/>
+       <View style={[s.restoredGlyph,wide&&{marginBottom:0}]}><Icon size={24} color={C.teal} strokeWidth={1.9}/></View>
+       <View style={s.restoredBody}>
+        <View><Text style={s.restoredTileTitle}>{g.title}</Text><Text style={s.restoredDetail}>{g.detail}</Text></View>
+        <View style={s.restoredCount}><Text style={s.restoredCountText}>{g.tools.length} tools</Text></View>
+       </View>
+       <View style={wide?s.restoredArrowWide:s.restoredArrow}><ChevronRight size={17} color={C.teal}/></View>
       </MotionPressable>;
      })}
     </View>
@@ -143,6 +151,11 @@ export default function TradeToolsHub({view,onChange,onOpen}:{
      <View style={s.chips}>{['Risk assessment','Overdue invoices','Timesheets','Supplier prices','Appointment'].map(term=><MotionPressable key={term}
       onPress={()=>onChange({section:'search',query:term})} accessibilityLabel={'Find '+term} style={s.chip}><Text style={s.backText}>{term}</Text></MotionPressable>)}</View>
     </View>}
+    {!query.trim()&&<MotionPressable style={s.playbookTeaser} onPress={()=>{Keyboard.dismiss();onChange({section:'playbooks'});}} accessibilityLabel="Open job playbooks" pressScale={.985}>
+     <View style={[s.glyph,{backgroundColor:C.tealTint}]}><Compass size={20} color={C.teal}/></View>
+     <View style={s.rowText}><Text style={s.rowTitle}>Job playbooks</Text><Text style={s.detail}>Price, prepare and close out jobs.</Text></View>
+     <ArrowRight size={19} color={C.teal}/>
+    </MotionPressable>}
    </>}
    {view.section==='playbooks'&&<FadeSlideIn>
     <View style={s.list}>{playbooks.map((p,i)=><MotionPressable key={p.id} onPress={()=>onChange({section:'playbooks',playbook:p.id})}
@@ -167,8 +180,31 @@ const s=StyleSheet.create({
  content:{flexGrow:1,paddingHorizontal:18,paddingTop:18,paddingBottom:16},
  tight:{paddingHorizontal:14,paddingTop:10},
  inner:{width:'100%',maxWidth:740,alignSelf:'center'},
+ restoredPage:{paddingHorizontal:18,paddingTop:24,paddingBottom:14},
+ restoredHeading:{marginBottom:16,gap:9},
+ restoredEyebrow:{color:C.muted,fontSize:16,fontWeight:'500'},
+ restoredTitle:{fontFamily:theme.font.editorial,fontSize:34,lineHeight:40,letterSpacing:-1.3,fontWeight:'800'},
+ restoredSubtitle:{fontSize:14,lineHeight:21,marginTop:4},
+ orbitFrame:{width:116,height:101,position:'relative',flexShrink:0},
+ orbitInner:{position:'absolute',left:-8,top:-7,transform:[{scale:.88}]},
+ restoredIndex:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:4,marginTop:8,marginBottom:5},
+ restoredIndexTitle:{fontFamily:theme.font.heading,fontSize:17,fontWeight:'800',color:C.ink},
+ indexActions:{flexDirection:'row',alignItems:'center',gap:5,flexShrink:1},
+ restoredIndexMeta:{fontSize:11,color:C.muted,fontWeight:'500',flexShrink:1},
+ indexSearch:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+ restoredGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
+ restoredTile:{width:'48.5%',backgroundColor:C.white,borderWidth:1,borderColor:C.line,borderRadius:21,padding:11,overflow:'hidden',position:'relative'},
+ restoredTileWide:{width:'100%',flexDirection:'row',alignItems:'center',gap:11},
+ restoredAccent:{position:'absolute',width:98,height:75,top:-24,left:-21,borderRadius:45,transform:[{rotate:'-22deg'}],backgroundColor:C.tealTint,opacity:.68},
+ restoredGlyph:{width:35,height:35,borderRadius:11,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center',marginBottom:6},
+ restoredBody:{flex:1,minWidth:0,justifyContent:'space-between'},
+ restoredTileTitle:{fontFamily:theme.font.heading,fontSize:15,lineHeight:19,fontWeight:'800',color:C.ink,letterSpacing:-.2},
+ restoredDetail:{fontSize:12,lineHeight:15,color:C.muted,marginTop:3},
+ restoredCount:{alignSelf:'flex-start',borderRadius:10,backgroundColor:C.tealTint,paddingHorizontal:8,paddingVertical:2,marginTop:5},
+ restoredCountText:{fontSize:10.5,fontWeight:'800',color:C.teal},
+ restoredArrow:{position:'absolute',right:10,top:13,width:28,height:28,alignItems:'center',justifyContent:'center',borderRadius:14,backgroundColor:C.soft},
+ restoredArrowWide:{width:28,height:28,alignItems:'center',justifyContent:'center',borderRadius:14,backgroundColor:C.soft},
  heading:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:13},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.5,color:C.teal,marginBottom:3},
  title:{fontSize:34,fontWeight:'800',letterSpacing:-.7,color:C.ink},
  compactTitle:{fontSize:29},
  subtitle:{color:C.muted,fontSize:13,marginTop:3,flexShrink:1},
@@ -189,14 +225,7 @@ const s=StyleSheet.create({
  sectionHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginTop:13,marginBottom:7},
  sectionHeading:{fontSize:14,fontWeight:'800',color:C.ink,flexShrink:1},
  meta:{fontSize:12,color:C.muted,flexShrink:1},
- tileGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},
- tile:{flexBasis:'48%',flexGrow:1,minHeight:108,position:'relative',borderRadius:16,borderWidth:1,borderColor:C.line,backgroundColor:C.white,padding:9,paddingRight:25,gap:6},
- tileDense:{minHeight:63,gap:5,padding:7,paddingRight:23,flexDirection:'row',alignItems:'center'},
- tileWide:{flexBasis:'100%',minHeight:59},
- tileHorizontal:{flexDirection:'row',alignItems:'center',gap:10,paddingRight:28},
- tileEnd:{position:'absolute',right:7,top:12},
  glyph:{width:34,height:34,borderRadius:11,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
- glyphDense:{width:28,height:28,borderRadius:9},
  rowText:{flex:1,minWidth:0},
  rowTitle:{fontSize:14,fontWeight:'800',color:C.ink,flexShrink:1},
  detail:{fontSize:12,color:C.muted,marginTop:3,flexShrink:1},
