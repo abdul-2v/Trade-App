@@ -139,7 +139,7 @@ async function entryPointTests(){
  assert.equal(inlineOffers(examples,true).length+inlineOffers(examples,false).length,78);
  assert.equal(inlineRequests(examples).length,78);
  assert.match(app, /<TradeJobsScreen[^\n]+inlinePreview=\{inlinePreview\}/);
- assert.match(app, /<RequestsScreen\s+inlinePreview=\{inlinePreview\}/);
+ assert.match(app, /<RequestsScreen\b[^<>]{0,160}\binlinePreview=\{inlinePreview\}/);
  assert.match(app, /<TradeMessagesScreen[^\n]+inlinePreview=\{inlinePreview\}/);
  assert.ok(app.includes('const visibleUrgent=[...inlineOffers(testRows,true),...jobs]'));
  assert.ok(app.includes('const visibleMarket=[...inlineOffers(testRows,false),...marketJobs]'));
