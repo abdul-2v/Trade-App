@@ -609,7 +609,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text>
-    <Text style={s.title}>{screen==='new'?(editingQuoteId?'Edit quote draft':stage==='scope'?'Plan the work':stage==='pricing'?'Build your price':'Final details'):screen==='draftPreview'?'Preview quotation':screen==='preview'?'Customer proposal':screen==='send'?'Send to customer':'Quotes'}</Text></View>
+    <Text style={s.title}>{screen==='new'?(editingQuoteId?'Edit quote draft':stage==='overview'?'New quote':stage==='scope'?'Plan the work':stage==='pricing'?'Build your price':'Final details'):screen==='draftPreview'?'Preview quotation':screen==='preview'?'Customer proposal':screen==='send'?'Send to customer':'Quotes'}</Text></View>
    {screen==='list'?<MotionPressable style={s.add} onPress={newQuote}><Plus size={19} color="#FFFFFF"/><Text style={s.addText}>New</Text></MotionPressable>:null}
   </View>
   {loading?<ActivityIndicator style={{marginTop:50}} color={C.teal} size="large"/>:
