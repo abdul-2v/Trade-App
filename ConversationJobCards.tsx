@@ -9,16 +9,16 @@ import BookingReschedulePanel from './BookingReschedulePanel';
 
 type Job={id:string;issue:string;status:string;requested_start:string|null;
  requested_end:string|null;appointment_id:string|null;created_at:string};
-type Props={conversationId:string;role:'customer'|'tradesperson';onOpenJob:(jobId:string)=>void};
+type Props={conversationId:string;viewerId:string;role:'customer'|'tradesperson';onOpenJob:(jobId:string)=>void};
 const active=(status:string)=>['accepted','en_route','arrived','in_progress'].includes(status);
-export default function ConversationJobCards({conversationId,role,onOpenJob}:Props){
+export default function ConversationJobCards({conversationId,viewerId,role,onOpenJob}:Props){
  const [jobs,setJobs]=useState<Job[]>([]);
  const [expanded,setExpanded]=useState<string|null>(null);
  const [loading,setLoading]=useState(true);
  const reload=useCallback(async()=>{
   const {data:conversation}=await supabase.from('conversations')
    .select('id,customer_id,tradesperson_id').eq('id',conversationId).maybeSingle();
-  if(!conversation){setJobs([]);setLoading(false);return;}
+  if(!conversation||!viewerId||![conversation.customer_id,conversation.tradesperson_id].includes(viewerId)){setJobs([]);setLoading(false);return;}
   const {data,error}=await supabase.from('jobs')
    .select('id,issue,status,requested_start,requested_end,appointment_id,created_at')
    .eq('customer_id',conversation.customer_id)
@@ -27,7 +27,7 @@ export default function ConversationJobCards({conversationId,role,onOpenJob}:Pro
    .order('created_at',{ascending:false}).limit(4);
   if(!error)setJobs((data||[]) as Job[]);
   setLoading(false);
- },[conversationId]);
+ },[conversationId,viewerId]);
 
  useEffect(()=>{
   let alive=true;
@@ -66,7 +66,7 @@ export default function ConversationJobCards({conversationId,role,onOpenJob}:Pro
         active(job.status)?'You can propose a visit time. It must be agreed by both people.':
         'A requested time is not a confirmed booking.'}
       </Text>
-      {mayArrange?<BookingReschedulePanel jobId={job.id}
+      {mayArrange?<BookingReschedulePanel viewerId={viewerId} jobId={job.id}
        currentStart={confirmed?job.requested_start:null}
        currentEnd={confirmed?job.requested_end:null} onUpdated={()=>{void reload()}}/>:null}
       <MotionPressable style={s.action} onPress={()=>onOpenJob(job.id)} accessibilityRole="button">

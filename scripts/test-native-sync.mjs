@@ -114,7 +114,7 @@ const startup=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
 assert.ok(startup.indexOf("runOptionalWrite(supabase.from('tradarr_notifications').update")<
  startup.indexOf("if(target.mode==='crew')"),'Crew notifications also dispatch the scoped read update');
 assert.ok(app.includes("payload.new.kind==='message'")&&app.includes("filter:'recipient_id=eq.'+user.id"));
-assert.ok(appointments.includes('key={props.jobId}')&&appointments.includes('writeFlight.current.start()'));
+assert.ok(appointments.includes("key={props.jobId+':'+props.viewerId}")&&appointments.includes('writeFlight.current.start()'));
 assert.ok(appointments.includes("status==='SUBSCRIBED'&&live.current")&&appointments.includes('sameInstant(start,currentStart)'));
 console.log('PASS native delivery and reschedule reconciliation, scoped reconnect races and burst refresh');
 

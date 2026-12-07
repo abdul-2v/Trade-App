@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,StyleSheet,Text,View} from 'react-native';
 import {CalendarClock,Check,Clock3,X} from 'lucide-react-native';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {supabase} from './lib/supabase';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId,sameInstant} from './lib/confirmedWrite.mjs';
 import {MotionPressable} from './Motion';
@@ -10,15 +11,16 @@ import {APPOINTMENT_TIMES,formatUKDateTime,nextUKDays,ukSlotToISO,advanceISOByMi
 
 type Change={id:string;job_id:string;proposer_id:string;proposed_start:string;
  proposed_end:string;status:'pending'|'accepted'|'declined'|'withdrawn';note:string|null};
-type Props={jobId:string;currentStart:string|null;currentEnd:string|null;
+type Props={jobId:string;viewerId:string;currentStart:string|null;currentEnd:string|null;
  onUpdated?:()=>void;};
 
 export default function BookingReschedulePanel(props:Props){
  // A different job must never inherit the previous job's pending request,
  // selected time, route window, or in-flight mutations.
- return <RescheduleContent key={props.jobId} {...props}/>;
+ return <RescheduleContent key={props.jobId+':'+props.viewerId} {...props}/>;
 }
-function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
+const appointmentRequest = <T,>(work:()=>PromiseLike<T>)=>withRequestDeadline(work,8000,'Appointment service did not respond.');
+function RescheduleContent({jobId,viewerId,currentStart,currentEnd,onUpdated}:Props){
  const {width,fontScale}=usePhoneViewport();
  const stackActions=fontScale>1.4||(width<350&&fontScale>1.15);
  const onUpdatedRef=useRef(onUpdated);
@@ -34,6 +36,7 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
  const [loadError,setLoadError]=useState('');
  const [routeWindow,setRouteWindow]=useState<{start:string;end:string;mode:string}|null>(null);
  const [routeMode,setRouteMode]=useState(true);
+ const [routeError,setRouteError]=useState(false);
  const live=useRef(false);
  const loadRequest=useRef(createLatestRequest());
  const windowRequest=useRef(createLatestRequest());
@@ -42,50 +45,51 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
  const loadWindow=useCallback(async()=>{
   const current=windowRequest.current.start();
   try{
-   const {data:job,error}=await supabase.from('jobs')
-    .select('job_mode,accepted_tradesperson_id').eq('id',jobId).maybeSingle();
-   if(error||!job)throw error||new Error('No appointment record');
+   const {data:job,error}=await appointmentRequest(()=>supabase.from('jobs')
+    .select('job_mode,customer_id,accepted_tradesperson_id').eq('id',jobId).maybeSingle());
+   if(error||!job||!viewerId||![job.customer_id,job.accepted_tradesperson_id].includes(viewerId))throw error||new Error('No appointment record');
    if(!current())return;
    const isRoute=['route','street_run'].includes(job.job_mode);
    setRouteMode(isRoute);
-   if(!isRoute){setRouteWindow(null);return;}
-   const {data:offer,error:offerError}=await supabase.from('job_offers').select('route_plan_id')
+   if(!isRoute){setRouteWindow(null);setRouteError(false);return;}
+   const {data:offer,error:offerError}=await appointmentRequest(()=>supabase.from('job_offers').select('route_plan_id')
     .eq('job_id',jobId).eq('tradesperson_id',job.accepted_tradesperson_id)
-    .eq('status','accepted').maybeSingle();
+    .eq('status','accepted').order('offered_at',{ascending:false}).limit(1).maybeSingle());
    if(offerError||!offer?.route_plan_id)throw offerError||new Error('No published journey');
    if(!current())return;
-   const {data:plan,error:planError}=await supabase.from('trade_route_plans')
-    .select('starts_at,ends_at,mode').eq('id',offer.route_plan_id).maybeSingle();
-   if(planError||!plan)throw planError||new Error('No journey window');
-   if(current())setRouteWindow({start:plan.starts_at,end:plan.ends_at,mode:plan.mode});
+   const {data:plan,error:planError}=await appointmentRequest(()=>supabase.from('trade_route_plans')
+    .select('starts_at,ends_at,mode,status').eq('id',offer.route_plan_id).maybeSingle());
+   if(planError||!plan||plan.status!=='open'||!(Date.parse(plan.ends_at)>Date.parse(plan.starts_at)&&Date.parse(plan.ends_at)>Date.now()))
+    throw planError||new Error('No open journey window');
+   if(current()){setRouteWindow({start:plan.starts_at,end:plan.ends_at,mode:plan.mode});setRouteError(false);}
   }catch{
    // Missing/failed route lookup never authorises a new out-of-window proposal.
-   if(current()){setRouteMode(true);setRouteWindow(null);}
+   if(current()){setRouteMode(true);setRouteWindow(null);setRouteError(true);}
   }
- },[jobId]);
+ },[jobId,viewerId]);
 
  const load=useCallback(async()=>{
   const current=loadRequest.current.start();
   try{
-   const [{data:{user},error:authError},{data,error}]=await Promise.all([
+   const [{data:{user},error:authError},{data,error}]=await appointmentRequest(()=>Promise.all([
     supabase.auth.getUser(),
     supabase.from('trade_appointment_changes')
      .select('id,job_id,proposer_id,proposed_start,proposed_end,status,note')
      .eq('job_id',jobId).eq('status','pending').order('created_at',{ascending:false}).limit(1)
-   ]);
+   ]));
    if(!current())return;
-   if(authError||!user||error)throw authError||error||new Error('Session unavailable');
+   if(authError||!user||user.id!==viewerId||error)throw authError||error||new Error('Session unavailable');
    setUserId(user.id);
    setChange((data?.[0]||null) as Change|null);
    setLoadError('');
   }catch{
    if(current()){
-    setUserId('');setLoadError('Could not refresh appointment requests. Please try again.');
+    setUserId('');setChange(null);setLoadError('Could not refresh appointment requests. Please try again.');
    }
   }finally{
    if(current())setLoading(false);
   }
- },[jobId]);
+ },[jobId,viewerId]);
 
  const refresh=useCallback(()=>{void load();void loadWindow();},[load,loadWindow]);
  useEffect(()=>{
@@ -112,8 +116,13 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
   };
  },[jobId,load,refresh]);
 
+ const verifyViewer=async()=>{
+  const {data,error}=await appointmentRequest(()=>supabase.auth.getUser());
+  if(!live.current||error||!viewerId||userId!==viewerId||data?.user?.id!==viewerId)
+   throw new Error('Could not verify this account. Refresh the job.');
+ };
  const propose=async()=>{
-  if(writeFlight.current.busy()||!userId)return;
+  if(writeFlight.current.busy()||!userId||loadError||change)return;
   const start=ukSlotToISO(date,time);
   const end=start?advanceISOByMinutes(start,duration):null;
   if(!start||!end||Date.parse(start)<=Date.now()+10*60000){
@@ -146,10 +155,11 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
   };
   setBusy(true);
   try{
+   await verifyViewer();
    await confirmedWrite<Pick<Change,'id'|'job_id'|'proposer_id'|'proposed_start'|'proposed_end'>>({
-    write:()=>supabase.from('trade_appointment_changes').insert(payload).select(fields).maybeSingle(),
-    verify:()=>supabase.from('trade_appointment_changes').select(fields)
-      .eq('id',id).eq('job_id',jobId).eq('proposer_id',userId).maybeSingle(),
+    write:()=>appointmentRequest(()=>supabase.from('trade_appointment_changes').insert(payload).select(fields).maybeSingle()),
+    verify:()=>appointmentRequest(()=>supabase.from('trade_appointment_changes').select(fields)
+      .eq('id',id).eq('job_id',jobId).eq('proposer_id',userId).maybeSingle()),
     matches:row=>Boolean(row&&row.id===id&&row.job_id===jobId&&row.proposer_id===userId&&
       sameInstant(row.proposed_start,start)&&sameInstant(row.proposed_end,end))
    });
@@ -165,18 +175,19 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
  };
 
  const decide=async(next:'accepted'|'declined'|'withdrawn')=>{
-  if(!change||!userId)return;
+  if(!change||!userId||loadError||(next==='accepted'&&routeMode&&!routeWindow))return;
   if((next==='withdrawn')!==(change.proposer_id===userId))return;
   const release=writeFlight.current.start();
   if(!release)return;
   const id=change.id;
   setBusy(true);
   try{
+   await verifyViewer();
    await confirmedWrite<Pick<Change,'id'|'job_id'|'status'>>({
-    write:()=>supabase.from('trade_appointment_changes').update({status:next})
-     .eq('id',id).eq('job_id',jobId).eq('status','pending').select('id,job_id,status').maybeSingle(),
-    verify:()=>supabase.from('trade_appointment_changes').select('id,job_id,status')
-     .eq('id',id).eq('job_id',jobId).maybeSingle(),
+    write:()=>appointmentRequest(()=>supabase.from('trade_appointment_changes').update({status:next})
+     .eq('id',id).eq('job_id',jobId).eq('status','pending').select('id,job_id,status').maybeSingle()),
+    verify:()=>appointmentRequest(()=>supabase.from('trade_appointment_changes').select('id,job_id,status')
+     .eq('id',id).eq('job_id',jobId).maybeSingle()),
     matches:row=>Boolean(row&&row.id===id&&row.job_id===jobId&&row.status===next)
    });
    if(live.current&&next==='accepted')Alert.alert('Appointment confirmed',
@@ -203,7 +214,7 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
       <Text style={s.detail}>The job is accepted, but neither party has confirmed the time. Propose a visit time for approval.</Text>}
    </View>
   </View>
-  {routeMode&&routeWindow?(
+  {userId&&!loadError&&routeMode&&routeWindow?(
     <View style={{backgroundColor:'#EAF3F1',borderRadius:12,padding:11,gap:5}}>
       <Text style={{color:theme.colors.teal,fontWeight:'800',fontSize:12}}>
         {routeWindow.mode==='street_run'?'Street Run':'On My Way'} journey window
@@ -214,6 +225,12 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
       }. Please leave time to travel between jobs.</Text>
     </View>
   ):null}
+  {userId&&!loadError&&routeError?<View style={s.request}>
+   <Text style={s.note}>The available visit window could not be verified.</Text>
+   <MotionPressable accessibilityRole="button" style={s.secondary} onPress={()=>void loadWindow()}>
+    <Text style={s.secondaryText}>Retry visit availability</Text>
+   </MotionPressable>
+  </View>:null}
   {loadError?<View style={s.request}>
    <Text style={s.note}>{loadError}</Text>
    <MotionPressable style={s.secondary} onPress={()=>{setLoading(true);refresh()}}>
@@ -236,13 +253,13 @@ function RescheduleContent({jobId,currentStart,currentEnd,onUpdated}:Props){
         <MotionPressable onPress={()=>{void decide('declined')}} disabled={busy} style={s.secondary}>
          <Text style={s.secondaryText}>Keep original time</Text>
         </MotionPressable>
-        <MotionPressable onPress={()=>{void decide('accepted')}} disabled={busy} style={s.primary}>
+        <MotionPressable onPress={()=>{void decide('accepted')}} disabled={busy||(routeMode&&!routeWindow)} style={s.primary}>
          <Check size={15} color="#FFFFFF"/><Text style={s.primaryText}>Accept new time</Text>
         </MotionPressable>
        </>}
     </View>
    </View>
-  ):<>
+  ):routeError?null:<>
    <MotionPressable style={s.secondary} onPress={()=>setExpanded(x=>!x)} accessibilityRole="button">
     <Clock3 size={16} color={theme.colors.teal}/>
     <Text style={s.secondaryText}>{expanded?'Close time options':confirmed?'Request a different time':'Propose an appointment'}</Text>

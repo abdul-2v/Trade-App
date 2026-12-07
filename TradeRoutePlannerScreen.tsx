@@ -608,7 +608,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
               stop.appointmentId?'Request another visit time':'Agree the visit time'}</Text>
            </MotionPressable>
            {editingStop===stop.jobId?<BookingReschedulePanel
-            jobId={stop.jobId}
+            viewerId={uid} jobId={stop.jobId}
             currentStart={stop.appointmentId?stop.requestedStart:null}
             currentEnd={stop.appointmentId?stop.requestedEnd:null}
             onUpdated={()=>{void load()}}/>:null}

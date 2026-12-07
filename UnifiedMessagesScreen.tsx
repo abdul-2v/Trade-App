@@ -527,7 +527,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
        <Text style={s.sub}>{selected.otherTrade}</Text>
       </View>
     </View>
-    {testJob?<Text style={{padding:10,color:theme.colors.teal,fontWeight:'800'}}>TEST · {testJob.title} · {testJob.stage.replace(/_/g,' ')}</Text>:onOpenJob?<ConversationJobCards conversationId={selected.id} role={role} onOpenJob={onOpenJob}/>:null}
+    {testJob?<Text style={{padding:10,color:theme.colors.teal,fontWeight:'800'}}>TEST · {testJob.title} · {testJob.stage.replace(/_/g,' ')}</Text>:onOpenJob?<ConversationJobCards key={selected.id+':'+uid} viewerId={uid} conversationId={selected.id} role={role} onOpenJob={onOpenJob}/>:null}
     {sendError||chatError?<MotionPressable
      onPress={()=>{if(sendError)void send();else void loadThread(selected.id);}} style={s.errorBar}>
      <Text style={s.errorText}>{sendError?sendError+' Tap to retry.':chatError+' · Tap to refresh'}</Text>

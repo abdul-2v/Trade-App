@@ -350,7 +350,7 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  {x.address?<View style={s.info}><MapPin size={15} color={C.muted}/><Text style={s.sub}>{x.address}</Text></View>:null}
  {view==='week'&&ukDayOf(new Date(x.starts_at))!==weekDay?<Text style={s.note}>Continued from a previous day</Text>:null}
  {x.notes?<Text style={s.note}>{x.notes}</Text>:null}
- {x.job_id&&x.status==='scheduled'?<BookingReschedulePanel jobId={x.job_id}
+ {x.job_id&&x.status==='scheduled'?<BookingReschedulePanel viewerId={uid} jobId={x.job_id}
    currentStart={x.starts_at} currentEnd={x.ends_at} onUpdated={()=>{void refreshAppointments()}}/>:null}
  {x.grid_request_id?<Text style={s.note}>Grid booking · exact time reserved</Text>:null}
  <View style={s.actions}>
