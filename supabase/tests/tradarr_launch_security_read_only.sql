@@ -28,18 +28,34 @@ begin
   where n.nspname='public' and x.prosecdef
     and has_function_privilege('authenticated',x.oid,'EXECUTE')
     and x.proname like 'tradarr_admin_%'
-    and (position('staff_authorised' in pg_get_functiondef(x.oid))=0
-         or position('auth.uid()' in pg_get_functiondef(x.oid))=0)
+    and (position('trade_private.tradarr_staff_authorised()' in pg_get_functiondef(x.oid))=0
+         or (x.proname not in ('tradarr_admin_email_health','tradarr_admin_operations_health','tradarr_admin_reliability_review')
+             and position('auth.uid()' in pg_get_functiondef(x.oid))=0))
  ) then raise exception 'Admin RPC without staff/MFA gate'; end if;
 
  if not (select
    pg_get_functiondef('trade_private.tradarr_staff_authorised()'::regprocedure)
      like '%auth.sessions%'
+   and pg_get_functiondef('trade_private.tradarr_staff_authorised()'::regprocedure) like '%auth.uid()%'
    and pg_get_functiondef('trade_private.tradarr_staff_authorised()'::regprocedure)
      like '%raw_app_meta_data%'
    and pg_get_functiondef('trade_private.tradarr_staff_authorised()'::regprocedure)
      like '%aal2%'
  ) then raise exception 'Staff guard lost live MFA verification'; end if;
+
+ -- Exact job coordinates are private, even when an old assignment exists.
+ if has_table_privilege('anon','public.job_locations','SELECT')
+    or has_table_privilege('anon','public.urgent_request_locations','SELECT') then
+    raise exception 'Anonymous private job location access';
+ end if;
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='job_locations'
+  and policyname='job_locations_participants_read' and qual like '%status%'
+  and qual like '%in_progress%' and qual not like '%completed%')
+ or not exists(select 1 from pg_policies where schemaname='public' and tablename='urgent_request_locations'
+  and policyname='urgent_request_locations_participants_read' and qual like '%status%'
+  and qual like '%matched%' and qual not like '%completed%') then
+  raise exception 'Active assignment location privacy policy missing';
+ end if;
 
  if not (select
    pg_get_functiondef('public.tradarr_suggest_booking_slots(uuid,date,integer)'::regprocedure)
