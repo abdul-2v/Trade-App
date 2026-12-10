@@ -119,3 +119,5 @@ assert.ok(appointments.includes("status==='SUBSCRIBED'&&live.current")&&appointm
 console.log('PASS native delivery and reschedule reconciliation, scoped reconnect races and burst refresh');
 
 await import("./test-trade-jobs-reconciliation.mjs");
+
+await import('./test-native-auth-race.mjs');

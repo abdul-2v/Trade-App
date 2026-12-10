@@ -520,34 +520,48 @@ function TradarrApp() {
 
   useEffect(() => {
     let active = true;
+    let revision=0;
+    let verifiedOwner:string|null=null;
+    let scheduled:ReturnType<typeof setTimeout>|undefined;
+    const current=(version:number)=>active&&version===revision;
+    const verifyRole=async(userId:string,version:number)=>{
+      const roleResult=await withRequestDeadline(
+        ()=>supabase.from('profiles').select('account_type').eq('id',userId).maybeSingle(),
+        10000,'Account verification timed out');
+      if(!current(version)||signedInUserIdRef.current!==userId)return;
+      const {data:sessionState,error:sessionError}=await withRequestDeadline(
+        ()=>supabase.auth.getSession(),10000,'Account session verification timed out');
+      if(!current(version)||signedInUserIdRef.current!==userId)return;
+      if(sessionError)throw sessionError;
+      if(sessionState.session?.user.id!==userId)throw new Error('Account changed. Please sign in again.');
+      if(roleResult.error||!roleResult.data)
+        throw new Error(roleResult.error?.message||'Your account profile could not be loaded.');
+      const accountRole:Mode=roleResult.data.account_type==='crew'?'crew':
+        roleResult.data.account_type==='tradesperson'?'tradesperson':'customer';
+      setAccountType(accountRole);
+      // Only the first verified identity sets the mode. A token refresh
+      // must not reset a selected workspace or the admin gateway.
+      if(verifiedOwner!==userId)setMode(accountRole);
+      verifiedOwner=userId;
+      setAuthError('');
+    };
 
     const loadSession = async () => {
+      const version=++revision;
       try{
-        const {data,error}=await supabase.auth.getSession();
-        if(!active)return;
+        const {data,error}=await withRequestDeadline(
+          ()=>supabase.auth.getSession(),10000,'Account session timed out');
+        if(!current(version))return;
         if(error)throw error;
+        const userId=data.session?.user.id??null;
+        signedInUserIdRef.current=userId;
         setSession(data.session);
-        if(data.session?.user.id){
-          signedInUserIdRef.current=data.session.user.id;
-          const roleResult=await Promise.race([
-            supabase.from('profiles').select('account_type')
-              .eq('id',data.session.user.id).maybeSingle(),
-            new Promise<never>((_,reject)=>setTimeout(
-              ()=>reject(new Error('Account verification timed out')),10000))
-          ]);
-          if(!active)return;
-          if(roleResult.error||!roleResult.data)
-            throw new Error(roleResult.error?.message||'Your account profile could not be loaded.');
-          const accountRole:Mode=roleResult.data.account_type==='crew'?'crew':
-            roleResult.data.account_type==='tradesperson'?'tradesperson':'customer';
-          setAccountType(accountRole);
-          setMode(accountRole);
-        }
-        if(active)setAuthError('');
+        if(userId)await verifyRole(userId,version);
+        else if(current(version))setAuthError('');
       }catch(error:any){
-        if(active)setAuthError(error?.message||'Could not restore your account. Check your connection.');
+        if(current(version))setAuthError(error?.message||'Could not restore your account. Check your connection.');
       }finally{
-        if(active)setAuthLoading(false);
+        if(current(version))setAuthLoading(false);
       }
     };
 
@@ -557,13 +571,21 @@ function TradarrApp() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
+      const version=++revision;
+      if(scheduled!==undefined)clearTimeout(scheduled);
       if (event === 'PASSWORD_RECOVERY') setRecoveringPassword(true);
       const newUserId=nextSession?.user.id??null;
       const switchedAccount=signedInUserIdRef.current!==newUserId;
       signedInUserIdRef.current=newUserId;
+      if(switchedAccount){
+        verifiedOwner=null;
+        setNativeConversationId(null);
+        setNativeActivity(false);
+      }
       setSession(nextSession);
 
-      if (!nextSession?.user.id) {
+      if (!newUserId) {
+        verifiedOwner=null;
         if(event==='SIGNED_OUT'){setRecoveringPassword(false);setRecoveryEmail('');}
         setAuthError('');
         setAuthLoading(false);
@@ -573,40 +595,24 @@ function TradarrApp() {
         return;
       }
 
-      // Don't await another Supabase call from inside onAuthStateChange:
-      // the auth client can be holding a session lock during this callback.
-      const userId = nextSession.user.id;
-      setTimeout(async () => {
+      if(verifiedOwner!==newUserId)setAuthLoading(true);
+      // Leave the Supabase auth callback before starting another auth request.
+      scheduled=setTimeout(async () => {
         try{
-          if(!active)return;
-          const profileResult=await Promise.race([
-            supabase.from('profiles').select('account_type')
-             .eq('id',userId).maybeSingle(),
-            new Promise<never>((_,reject)=>setTimeout(
-              ()=>reject(new Error('Account verification timed out')),10000))
-          ]);
-          if(!active)return;
-          const {data:current,error:sessionError}=await supabase.auth.getSession();
-          if(!active||current.session?.user.id!==userId)return;
-          if(sessionError||profileResult.error||!profileResult.data)
-            throw new Error(profileResult.error?.message||sessionError?.message||'Could not check account type.');
-          const accountRole:Mode=profileResult.data.account_type==='crew'?'crew':
-            profileResult.data.account_type==='tradesperson'?'tradesperson':'customer';
-          setAccountType(accountRole);
-          // MFA/session refresh must not kick an admin out of the gateway or
-          // unexpectedly switch customer/tradesperson testing views.
-          if(switchedAccount)setMode(accountRole);
-          setAuthError('');
+          if(!current(version))return;
+          await verifyRole(newUserId,version);
         }catch(e:any){
-          if(active)setAuthError(e?.message||'Unable to verify your account while offline.');
+          if(current(version))setAuthError(e?.message||'Unable to verify your account while offline.');
         }finally{
-          if(active)setAuthLoading(false);
+          if(current(version))setAuthLoading(false);
         }
       }, 0);
     });
 
     return () => {
       active = false;
+      ++revision;
+      if(scheduled!==undefined)clearTimeout(scheduled);
       subscription.unsubscribe();
     };
   }, [sessionCheckNonce]);
