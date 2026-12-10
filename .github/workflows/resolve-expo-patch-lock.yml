@@ -1,0 +1,37 @@
+name: Resolve Expo patch lockfile
+on:
+  push:
+    branches: ['reliability/expo-patch-lock-20261210']
+permissions:
+  contents: write
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/reliability/expo-patch-lock-20261210'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'reliability/expo-patch-lock-20261210'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve and install locked dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Record lockfile on isolated repair branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Resolve Expo SDK 58 patch dependency lockfile'
+            git push origin HEAD:reliability/expo-patch-lock-20261210
+          fi
+      - name: Check Expo compatibility
+        run: CI=1 npx expo install --check
+      - name: Typecheck and account race regression
+        run: |
+          npm run typecheck
+          node scripts/test-native-auth-race.mjs
