@@ -8,3 +8,6 @@ export function scheduleMinutes(days:WeeklyDay[]):number;
 export function loadWeeklyHours(rows:HoursRow[]):WeeklyDay[];
 export function weeklyPayload(days:WeeklyDay[],baseline:WeeklyDay[],owner:string,stamp:string):HoursWrite[];
 export function matchHours(returned:unknown,wanted:HoursRow[]):boolean;
+
+export const hourlyQuickTimes:string[];
+export function normalizeWorkingTime(value:unknown):string|null;

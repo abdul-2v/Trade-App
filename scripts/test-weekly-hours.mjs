@@ -31,3 +31,8 @@ assert.deepEqual(operation,after);assert.equal(writes,1);assert.equal(reads,1);
 const flight=createSingleFlight();const release=flight.start();assert.ok(release);
 assert.equal(flight.start(),null);release();assert.ok(flight.start());
 console.log('PASS: weekly availability includes exact readback after a lost acknowledgement, closed-days fallback, partial schedules, London wall-clock validation and a single write lock.');
+
+const {normalizeWorkingTime,hourlyQuickTimes}=await import('../lib/weeklyHours.mjs');
+assert.equal(hourlyQuickTimes.length,24);assert.equal(hourlyQuickTimes[0],'00:00');assert.equal(hourlyQuickTimes[23],'23:00');
+for(let h=0;h<24;h++)for(let m=0;m<60;m++){const expected=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');assert.equal(normalizeWorkingTime(expected),expected);assert.equal(normalizeWorkingTime(expected.replace(':','')),expected);}
+assert.equal(normalizeWorkingTime('5:42pm'),'17:42');assert.equal(normalizeWorkingTime('25:00'),null);

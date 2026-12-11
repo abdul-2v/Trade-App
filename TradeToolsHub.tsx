@@ -12,6 +12,7 @@ import {allTools,playbooks,quickTools,searchDocumentTemplates,searchTradeTools,t
 import {theme} from './theme';
 
 const C=theme.colors;
+const groupPalettes=[{bg:'#FBE7DF',ink:'#AC4E32'},{bg:'#DCEEE6',ink:'#176B56'},{bg:'#F5E6D4',ink:'#AE5E26'},{bg:'#E2E8ED',ink:'#31545F'},{bg:'#FBF0DC',ink:'#926314'}];
 const icons={
  invoice:ClipboardList,quote:FileText,money:HandCoins,profit:TrendingUp,insights:BarChart3,voice:MessageCircle,
  diary:CalendarDays,radar:Radar,tasks:ClipboardCheck,clock:Clock3,route:Route,compass:Compass,folder:FolderLock,
@@ -109,16 +110,16 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
     </View>
     <View style={s.restoredGrid}>
      {toolGroups.map((g,i)=>{
-      const Icon=icons[g.icon];
+      const Icon=icons[g.icon],palette=groupPalettes[i%groupPalettes.length];
       const wide=oldCompact||i===toolGroups.length-1;
       return <MotionPressable key={g.id} onPress={()=>onChange({section:'category',group:g.id,page:0})}
        accessibilityRole="button" accessibilityLabel={'Open '+g.title+', '+g.tools.length+' tools'} accessibilityHint={g.detail} pressScale={.975}
        style={[s.restoredTile,{minHeight:tileHeight},wide&&s.restoredTileWide,wide&&{minHeight:wideHeight}]}>
-       <View pointerEvents="none" style={s.restoredAccent}/>
-       <View style={[s.restoredGlyph,wide&&{marginBottom:0}]}><Icon size={24} color={C.teal} strokeWidth={1.9}/></View>
+       <View pointerEvents="none" style={[s.restoredAccent,{backgroundColor:palette.bg}]}/>
+       <View style={[s.restoredGlyph,{backgroundColor:palette.bg},wide&&{marginBottom:0}]}><Icon size={24} color={palette.ink} strokeWidth={1.9}/></View>
        <View style={s.restoredBody}>
         <View><Text style={s.restoredTileTitle}>{g.title}</Text><Text style={s.restoredDetail}>{g.detail}</Text></View>
-        <View style={s.restoredCount}><Text style={s.restoredCountText}>{g.tools.length} tools</Text></View>
+        <View style={[s.restoredCount,{backgroundColor:palette.bg}]}><Text style={[s.restoredCountText,{color:palette.ink}]}>{g.tools.length} tools</Text></View>
        </View>
        <View style={wide?s.restoredArrowWide:s.restoredArrow}><ChevronRight size={17} color={C.teal}/></View>
       </MotionPressable>;

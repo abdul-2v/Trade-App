@@ -54,6 +54,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const [thread,setThread]=useState<Message[]>([]);
  const [draft,setDraft]=useState('');
  const [query,setQuery]=useState('');
+ const [unreadOnly,setUnreadOnly]=useState(false);
  const [loadingInbox,setLoadingInbox]=useState(true);
  const [loadingThread,setLoadingThread]=useState(false);
  const [loadingOlder,setLoadingOlder]=useState(false);
@@ -468,7 +469,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const testInbox:Inbox[]=(inlinePreview?.jobs||[]).map((j,index)=>({id:j.id,otherName:'[TEST] '+(role==='customer'?j.business:j.customer),otherTrade:j.trade+' · '+j.title,avatar:null,lastMessage:j.messages[j.messages.length-1]?.text||'',updatedAt:new Date(Date.UTC(2026,11,5,9,index%60)).toISOString(),unread:testSeen[j.id]?0:j.messages.filter(m=>m.from!==role).length}));
  const combinedInbox=[...testInbox,...inbox];
  const selected=combinedInbox.find(x=>x.id===selectedId)||null;
- const visible=combinedInbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+i.lastMessage).toLowerCase().includes(query.trim().toLowerCase()));
+ const visible=combinedInbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+i.lastMessage).toLowerCase().includes(query.trim().toLowerCase())&&(!unreadOnly||i.unread>0));
  const shownThread:Message[]=testJob?testJob.messages.map((m,index)=>({id:index+1,conversation_id:testJob.id,sender_id:m.from===role?(uid||'test-self'):'test-peer',body:m.text,read_at:m.from===role?new Date().toISOString():null,created_at:m.time.includes('T')?m.time:'2026-12-05T'+m.time+':00Z'})):thread;
  const quick=role==='customer'?quickCustomer:quickTrade;
  const totalUnread=combinedInbox.reduce((sum,item)=>sum+item.unread,0);
@@ -641,14 +642,15 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       <RotateCw size={18} color={theme.colors.teal}/>
      </MotionPressable>:null}
     </View>
+    <View style={s.inboxFilters}>{[false,true].map(value=><MotionPressable key={String(value)} onPress={()=>setUnreadOnly(value)} accessibilityRole="button" accessibilityState={{selected:unreadOnly===value}} style={[s.inboxFilter,unreadOnly===value&&s.inboxFilterSelected]}><Text style={[s.inboxFilterText,unreadOnly===value&&{color:'white'}]}>{value?'Unread · '+combinedInbox.filter(v=>v.unread>0).length:'All messages'}</Text></MotionPressable>)}</View>
     {error ? <Text style={s.errorText}>{error}</Text> : null}
     {loadingInbox&&!testInbox.length?<ActivityIndicator style={{marginTop:40}} color={theme.colors.teal}/>:
      <ScrollView contentContainerStyle={{paddingBottom:32,paddingHorizontal:17}}>
-      {visible.map(v=><MotionPressable key={v.id} onPress={()=>{if(testId(v.id))setTestSeen(prev=>({...prev,[v.id]:true}));setSelectedId(v.id)}}
-        style={s.inboxRow} accessibilityRole="button"
+      {visible.map((v,index)=><MotionPressable key={v.id} onPress={()=>{if(testId(v.id))setTestSeen(prev=>({...prev,[v.id]:true}));setSelectedId(v.id)}}
+        style={[s.inboxRow,v.unread>0&&{backgroundColor:'#FDF1EB',borderColor:'#F0D8CD'}]} accessibilityRole="button"
         accessibilityLabel={'Open conversation with '+v.otherName+(v.unread?', '+v.unread+' unread':'')}>
-       <View style={s.avatar}><Text style={s.avatarText}>
-        {v.otherName.trim().split(' ').slice(0,2).map(x=>x[0]).join('').toUpperCase()}</Text></View>
+       <View style={[s.avatar,{backgroundColor:['#DCEEE6','#FBE7DF','#E2E8ED'][index%3]}]}><Text style={s.avatarText}>
+        {v.otherName.replace(/^\[TEST\]\s*/,'').trim().split(' ').slice(0,2).map(x=>x[0]).join('').toUpperCase()}</Text></View>
        <View style={{flex:1,gap:5}}>
         <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:6}}>
          <Text style={[s.person,v.unread>0&&{fontWeight:'900'}]} numberOfLines={1}>{v.otherName}</Text>
@@ -660,8 +662,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       </MotionPressable>)}
       {!visible.length?<View style={s.noMessages}>
        {query?<MessageCircle size={35} color={theme.colors.teal}/>:<InboxEmptyMotion/>}
-       <Text style={s.emptyTitle}>{query?'No matching conversations':'No messages yet'}</Text>
-       <Text style={s.emptySubtitle}>{query
+       <Text style={s.emptyTitle}>{unreadOnly?'No unread conversations':query?'No matching conversations':'No messages yet'}</Text>
+       <Text style={s.emptySubtitle}>{unreadOnly?'Choose All messages to see every conversation.':query
         ?'Try another name or clear the search to see all your conversations.'
         :'When you connect with someone, your conversations will appear here.'}</Text>
       </View>:null}
@@ -670,6 +672,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  </PhoneKeyboardFrame>;
 }
 const s=StyleSheet.create({
+ inboxFilters:{flexDirection:'row',gap:7,paddingHorizontal:17,marginBottom:10},inboxFilter:{backgroundColor:'#E7EFEB',borderRadius:18,paddingVertical:9,paddingHorizontal:13,minHeight:36,justifyContent:'center'},inboxFilterSelected:{backgroundColor:theme.colors.darkTeal},inboxFilterText:{fontSize:12,fontWeight:'800',color:theme.colors.teal},
  root:{flex:1,minWidth:0,minHeight:0,width:'100%',alignSelf:'stretch',overflow:'hidden',backgroundColor:theme.colors.customerBackground},
  head:{paddingHorizontal:21,paddingTop:23,paddingBottom:18,flexDirection:'row',alignItems:'center'},
  title:{color:theme.colors.ink,fontSize:28,fontWeight:'900'},sub:{color:theme.colors.muted,fontSize:12,marginTop:4,lineHeight:18},
@@ -682,7 +685,7 @@ const s=StyleSheet.create({
  avatarText:{fontWeight:'900',color:theme.colors.teal,fontSize:15},
  person:{flex:1,color:theme.colors.ink,fontSize:15,fontWeight:'800'},
  date:{fontSize:10,color:theme.colors.muted},preview:{fontSize:12,color:theme.colors.muted,lineHeight:17},
- unread:{borderRadius:15,minWidth:23,minHeight:23,backgroundColor:theme.colors.teal,alignItems:'center',
+ unread:{borderRadius:15,minWidth:23,minHeight:23,backgroundColor:theme.colors.coral,alignItems:'center',
   justifyContent:'center',paddingHorizontal:5},
  unreadText:{color:'#FFFFFF',fontWeight:'900',fontSize:10},
  chatHeader:{width:'100%',minWidth:0,flexDirection:'row',alignItems:'center',gap:10,minHeight:69,paddingHorizontal:13,paddingVertical:6,
@@ -703,7 +706,7 @@ const s=StyleSheet.create({
  attachButton:{flexShrink:0,width:44,height:44,alignItems:'center',justifyContent:'center'},
  input:{flex:1,minWidth:0,maxHeight:115,minHeight:44,borderRadius:20,backgroundColor:'#F4F7F5',
   paddingHorizontal:15,paddingTop:11,paddingBottom:10,color:theme.colors.ink,fontSize:14},
- send:{flexShrink:0,width:44,height:44,borderRadius:22,backgroundColor:theme.colors.darkTeal,justifyContent:'center',alignItems:'center'},
+ send:{flexShrink:0,width:44,height:44,borderRadius:22,backgroundColor:theme.colors.coral,justifyContent:'center',alignItems:'center'},
  typing:{color:theme.colors.teal,fontSize:11,paddingHorizontal:18,paddingVertical:5},
  documentPreview:{paddingHorizontal:12,paddingVertical:9,backgroundColor:'#FFFFFF',flexDirection:'row',alignItems:'center',gap:12},
  privacy:{fontSize:10,color:theme.colors.muted,textAlign:'center',backgroundColor:'#FFFFFF',paddingBottom:6},

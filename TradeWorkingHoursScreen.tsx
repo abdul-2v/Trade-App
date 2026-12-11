@@ -5,7 +5,7 @@ import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {confirmedWrite,createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
-import {loadWeeklyHours,matchHours,scheduleMinutes,validInterval,weeklyDays,weeklyPayload,type WeeklyDay} from './lib/weeklyHours.mjs';
+import {loadWeeklyHours,matchHours,scheduleMinutes,validInterval,weeklyDays,weeklyPayload,normalizeWorkingTime,hourlyQuickTimes,type WeeklyDay} from './lib/weeklyHours.mjs';
 import {useSwipeActions} from './SwipeNavigation';
 import {usePhoneViewport} from './PhoneLayout';
 import {theme} from './theme';
@@ -26,6 +26,7 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
  const [notice,setNotice]=useState('');
  const [loadFailed,setLoadFailed]=useState(false);
  const [expanded,setExpanded]=useState<number|null>(null);
+ const [picker,setPicker]=useState<{day:number;field:'start'|'end'}|null>(null);
  const baseline=useRef<WeeklyDay[]>(weeklyDays);
  const latest=useRef(createLatestRequest()).current;
  const flight=useRef(createSingleFlight()).current;
@@ -76,9 +77,10 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
   if(patch.enabled===false&&expanded===weekday)setExpanded(null);
   setDirty(true);setError('');setNotice('');
  };
- const setPreset=(kind:'weekdays'|'close')=>{
+ const setPreset=(kind:'weekdays'|'standard'|'longer'|'weekend'|'close')=>{
   if(flight.busy())return;
-  setRows(old=>kind==='close'?old.map(day=>({...day,enabled:false})):weeklyDays.map(day=>({...day})));
+  setRows(old=>old.map(day=>{if(kind==='close')return {...day,enabled:false};const enabled=kind==='weekend'?[6,0].includes(day.weekday):day.weekday>=1&&day.weekday<=5;return {...day,enabled,...(enabled?{start:kind==='weekend'?'09:00':kind==='longer'?'07:00':'08:00',end:kind==='weekend'?'16:00':kind==='longer'?'18:00':kind==='standard'?'17:00':'18:00'}:{})}}));
+  setPicker(null);
   setExpanded(null);setDirty(true);setError('');setNotice('');
  };
  const copyOpenDays=(from:WeeklyDay)=>{
@@ -91,7 +93,7 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
   const done=flight.start();if(!done)return;
   let writeStarted=false;
   try{
-   const payload=weeklyPayload(rows,baseline.current,userId,new Date().toISOString());
+   const payload=weeklyPayload(rows.map(day=>({...day,start:normalizeWorkingTime(day.start)??day.start,end:normalizeWorkingTime(day.end)??day.end})),baseline.current,userId,new Date().toISOString());
    setSaving(true);setError('');setNotice('');
    const {data:{user},error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not verify your sign-in.');
    if(authError||user?.id!==userId)throw new Error('Your signed-in account changed. Reload before saving.');
@@ -115,7 +117,10 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
   }
  };
  const count=rows.filter(day=>day.enabled).length;
- const hasInvalid=rows.some(day=>day.enabled&&!validInterval(day.start,day.end));
+ const normalizedRows=rows.map(day=>({...day,start:normalizeWorkingTime(day.start)??day.start,end:normalizeWorkingTime(day.end)??day.end}));
+ const hasInvalid=normalizedRows.some(day=>day.enabled&&!validInterval(day.start,day.end));
+ const opened=normalizedRows.filter(day=>day.enabled);
+ const typical=opened.length&&opened.every(day=>day.start===opened[0].start&&day.end===opened[0].end)&&!hasInvalid?opened[0].start+' – '+opened[0].end:opened.length?'Varies by day':'Not set';
  const blocked=saving||!userId||hasInvalid||(!dirty&&published);
  return <View style={s.root}>
   <View style={s.header}>
@@ -142,11 +147,10 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
        <Text style={s.heroNote}>{dirty?'Unsaved changes':published?'Published schedule':'Suggested hours, not yet published'}</Text>
       </View>
      </View>
-     <View style={s.metrics}><Text style={s.metric}>{count} open {count===1?'day':'days'}</Text>
-      <Text style={s.metric}>{duration(scheduleMinutes(rows))} weekly</Text><Text style={s.metric}>UK time</Text></View>
+     <View style={s.metrics}><View style={[s.metricCard,{backgroundColor:'#FBE7DF'}]}><Text style={s.metricValue}>{count} days</Text><Text style={s.metricCaption}>Working per week</Text></View><View style={[s.metricCard,{backgroundColor:'#DCEEE6'}]}><Text style={s.metricValue}>{hasInvalid?'Check times':duration(scheduleMinutes(normalizedRows))}</Text><Text style={s.metricCaption}>Weekly hours</Text></View><View style={[s.metricCard,{backgroundColor:'#F5E6D4'}]}><Text style={s.metricValue}>{typical}</Text><Text style={s.metricCaption}>Typical hours · UK</Text></View></View>
     </View>
     <View style={s.presets}>
-     <MotionPressable disabled={saving} onPress={()=>setPreset('weekdays')} style={s.secondary} accessibilityLabel="Use Monday to Friday, 8 am to 6 pm"><Text style={s.buttonText}>Mon–Fri · 08:00–18:00</Text></MotionPressable>
+     {([{kind:'standard',label:'Standard week',time:'Mon–Fri · 08–17'},{kind:'longer',label:'Longer hours',time:'Mon–Fri · 07–18'},{kind:'weekend',label:'Weekend work',time:'Sat–Sun · 09–16'}] as const).map((p,index)=><MotionPressable key={p.kind} disabled={saving} onPress={()=>setPreset(p.kind)} style={[s.presetTile,{backgroundColor:['#FBE7DF','#DCEEE6','#F5E6D4'][index]}]} accessibilityLabel={p.label}><CalendarClock size={17} color={C.teal}/><Text style={s.presetTitle}>{p.label}</Text><Text style={s.metricCaption}>{p.time}</Text></MotionPressable>)}
      <MotionPressable disabled={saving} onPress={()=>setPreset('close')} style={s.secondary} accessibilityLabel="Mark all days closed"><Text style={s.buttonText}>Close all days</Text></MotionPressable>
     </View>
     <View style={s.card}>
@@ -154,8 +158,8 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
      <Text style={s.note}>Tap an open day to adjust its hours. Changes go live only when you save.</Text>
      {rows.map((day,index)=>{
       const editing=expanded===day.weekday&&day.enabled;
-      const invalid=day.enabled&&!validInterval(day.start,day.end);
-      return <View key={day.weekday} style={[s.day,index>0&&s.line]}>
+      const invalid=day.enabled&&!validInterval(normalizeWorkingTime(day.start),normalizeWorkingTime(day.end));
+      return <View key={day.weekday} style={[s.day,{backgroundColor:day.enabled?'#E5F2EB':'#EEF1F2'},invalid&&{backgroundColor:'#FBE7DF'}]}>
        <View style={s.dayHead}>
         <MotionPressable disabled={saving||!day.enabled} onPress={()=>setExpanded(editing?null:day.weekday)}
          accessibilityLabel={'Edit '+day.name+' hours'} accessibilityState={{expanded:editing,disabled:saving||!day.enabled}}
@@ -173,14 +177,11 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
        </View>
        {editing&&<View style={s.editor}>
         <View style={[s.inputs,stacked&&{flexDirection:'column'}]}>
-         <View style={s.flex}><Text style={s.label}>Opens</Text><TextInput value={day.start} editable={!saving}
-          onChangeText={start=>update(day.weekday,{start})} maxLength={5} autoCorrect={false} keyboardType="numbers-and-punctuation"
-          style={s.input} placeholder="08:00" accessibilityLabel={day.name+' opening time'}/></View>
-         <View style={s.flex}><Text style={s.label}>Closes</Text><TextInput value={day.end} editable={!saving}
-          onChangeText={end=>update(day.weekday,{end})} maxLength={5} autoCorrect={false} keyboardType="numbers-and-punctuation"
-          style={s.input} placeholder="18:00" accessibilityLabel={day.name+' closing time'}/></View>
+         <View style={s.flex}><Text style={s.label}>Opens</Text><View style={s.timeField}><TextInput value={day.start} editable={!saving} onChangeText={start=>update(day.weekday,{start})} onBlur={()=>{const v=normalizeWorkingTime(day.start);if(v&&v!==day.start)update(day.weekday,{start:v})}} maxLength={12} autoCorrect={false} selectTextOnFocus keyboardType="default" style={[s.input,s.timeInput]} placeholder="08:00" accessibilityLabel={day.name+' opening time'}/><MotionPressable disabled={saving} style={s.pickerButton} accessibilityLabel={'Choose '+day.name+' opening time'} onPress={()=>setPicker(old=>old?.day===day.weekday&&old.field==='start'?null:{day:day.weekday,field:'start'})}><ChevronDown size={18} color={C.teal}/></MotionPressable></View></View>
+         <View style={s.flex}><Text style={s.label}>Closes</Text><View style={s.timeField}><TextInput value={day.end} editable={!saving} onChangeText={end=>update(day.weekday,{end})} onBlur={()=>{const v=normalizeWorkingTime(day.end);if(v&&v!==day.end)update(day.weekday,{end:v})}} maxLength={12} autoCorrect={false} selectTextOnFocus keyboardType="default" style={[s.input,s.timeInput]} placeholder="18:00" accessibilityLabel={day.name+' closing time'}/><MotionPressable disabled={saving} style={s.pickerButton} accessibilityLabel={'Choose '+day.name+' closing time'} onPress={()=>setPicker(old=>old?.day===day.weekday&&old.field==='end'?null:{day:day.weekday,field:'end'})}><ChevronDown size={18} color={C.teal}/></MotionPressable></View></View>
         </View>
-        {count>1&&<MotionPressable disabled={saving||invalid} onPress={()=>copyOpenDays(day)}
+        {picker?.day===day.weekday&&<View style={s.hourPicker}><Text style={s.label}>Choose {picker.field==='start'?'opening':'closing'} hour</Text><ScrollView style={{maxHeight:144}} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={s.hourGrid}>{hourlyQuickTimes.map(time=><MotionPressable key={time} disabled={saving} accessibilityLabel={'Select '+time} onPress={()=>{update(day.weekday,picker.field==='start'?{start:time}:{end:time});setPicker(null)}} style={[s.hourChoice,day[picker.field]===time&&{backgroundColor:'#DCEEE6'}]}><Text style={s.buttonText}>{time}</Text></MotionPressable>)}</ScrollView></View>}
+        {count>1&&<MotionPressable disabled={saving||invalid} onPress={()=>copyOpenDays({...day,start:normalizeWorkingTime(day.start)??day.start,end:normalizeWorkingTime(day.end)??day.end})}
          accessibilityLabel={'Copy '+day.name+' hours to other open days'} style={[s.secondary,(saving||invalid)&&s.disabled]}>
          <Copy size={16} color={C.teal}/><Text style={s.buttonText}>Copy to open days</Text>
         </MotionPressable>}
@@ -191,7 +192,7 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard}:{goBack:()=>
     <View style={s.help}><Clock3 size={20} color={C.teal}/><Text style={[s.note,s.flex]}>Published hours suggest available times around confirmed jobs. They don’t accept or move bookings.</Text></View>
     {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
-    {hasInvalid&&<Text accessibilityLiveRegion="polite" style={s.error}>Use 24-hour HH:MM times. Close later than you open.</Text>}
+    {hasInvalid&&<Text accessibilityLiveRegion="polite" style={s.error}>Enter any time (e.g. 07:37 or 5:42pm). Close later than you open.</Text>}
     <MotionPressable onPress={()=>void save()} disabled={blocked} accessibilityLabel="Save working hours"
      accessibilityState={{disabled:blocked,busy:saving}} style={[s.primary,blocked&&s.disabled]}>
      {saving?<ActivityIndicator color={C.white}/>:<><Save size={18} color={C.white}/><Text style={s.primaryText}>{published&&!dirty?'Hours saved':'Save working hours'}</Text></>}
@@ -218,7 +219,7 @@ const s=StyleSheet.create({
  card:{backgroundColor:C.white,paddingHorizontal:13,paddingVertical:11,borderRadius:19,borderColor:C.line,borderWidth:1,gap:3},
  cardTitle:{color:C.ink,fontSize:15,fontWeight:'800'},
  note:{color:C.muted,fontSize:12,lineHeight:18},
- day:{paddingVertical:5},line:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
+ day:{paddingVertical:4,paddingHorizontal:9,borderRadius:12,marginTop:4},line:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  dayHead:{flexDirection:'row',alignItems:'center',gap:7},
  dayLink:{flex:1,minWidth:0,minHeight:46,flexDirection:'row',alignItems:'center',gap:8,paddingVertical:5},
  switchSlot:{minHeight:46,minWidth:49,justifyContent:'center',alignItems:'flex-end'},
@@ -231,7 +232,8 @@ const s=StyleSheet.create({
  help:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#E8F0EF',padding:10,borderRadius:13},
  error:{fontSize:12,color:C.coralText,fontWeight:'700'},
  notice:{color:C.teal,fontSize:12,fontWeight:'700'},
- primary:{minHeight:50,backgroundColor:C.darkTeal,borderRadius:16,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,padding:10},
+ primary:{minHeight:50,backgroundColor:C.coral,borderRadius:16,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,padding:10},
  primaryText:{color:C.white,fontWeight:'800',fontSize:14,flexShrink:1},
+ metricCard:{flex:1,minWidth:85,padding:9,borderRadius:12,gap:3},metricValue:{fontSize:15,fontWeight:'900',color:C.ink},metricCaption:{fontSize:10,color:C.muted,lineHeight:14},presetTile:{flex:1,minWidth:85,padding:9,borderRadius:14,gap:4},presetTitle:{fontSize:12,fontWeight:'800',color:C.ink},timeField:{flexDirection:'row',alignItems:'center',backgroundColor:C.white,borderRadius:11,borderWidth:1,borderColor:C.line},timeInput:{flex:1,minWidth:0,borderWidth:0,backgroundColor:'transparent'},pickerButton:{width:36,minHeight:44,justifyContent:'center',alignItems:'center'},hourPicker:{backgroundColor:C.white,padding:8,borderRadius:12},hourGrid:{flexDirection:'row',flexWrap:'wrap',gap:5},hourChoice:{minWidth:61,minHeight:38,borderRadius:9,backgroundColor:C.soft,justifyContent:'center',alignItems:'center',padding:7},
  disabled:{opacity:.5},
 });

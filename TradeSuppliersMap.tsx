@@ -362,13 +362,13 @@ function createMapHtml(centre: Coordinates,reducedMotion:boolean) {
 /* Untinted, light neutral basemap for readable streets and place labels. */
 html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#F3F5F3}
 .maplibregl-canvas{filter:none}
-.leaflet-tile-pane img{filter:none}
+.leaflet-tile-pane img{filter:grayscale(.94) saturate(.26) brightness(1.055) contrast(.82)}
 .leaflet-control-attribution{font-size:8px!important;background:rgba(255,255,255,.92)!important;color:#5C6E68!important;padding:2px 5px!important;border-top-left-radius:5px!important}
 .leaflet-control-attribution a{color:#4B7567!important;text-decoration:none!important}
 .you-label{border-radius:13px;background:rgba(15,42,48,.94);border:1px solid #5E8588;padding:4px 8px;color:#fff;font:700 10px sans-serif;white-space:nowrap;text-align:center;box-shadow:0 3px 10px #0b272844}
 .pin{position:relative;width:32px;height:32px;border-radius:10px;background:#F1F7F4;border:2px solid white;box-shadow:0 3px 10px #0B262A70;color:#245758;display:flex;align-items:center;justify-content:center}
 .pin.general{background:#E0704C}.pin:hover{transform:scale(1.12)}
-.cluster{width:38px;height:38px;border-radius:19px;background:#FFFDF7;border:2px solid #3B7377;box-shadow:0 3px 12px #0C202D66;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#0C1F24}
+.cluster{width:38px;height:38px;border-radius:13px;background:#294B53;border:2px solid white;box-shadow:0 3px 12px #0C202D33;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:white}
 .you-pin{width:24px;height:24px;border-radius:50%;background:#E0704C;border:5px solid #fff;box-shadow:0 0 0 6px #E0704C33,0 2px 14px #1B467A77;box-sizing:border-box}
 .work-pin{border:2px solid #68788C;background:#F9FAFC;border-radius:9px;padding:4px 7px;color:#35465A;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 2px 8px #233A4A33}
 
@@ -378,7 +378,7 @@ html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#F3F5F
 
 .pin,.cluster{animation:markerDrop .32s cubic-bezier(.2,.78,.32,1) both}
 .pin{transition:transform .23s cubic-bezier(.2,.8,.25,1),box-shadow .24s ease}
-.pin.is-selected{transform:scale(1.07);box-shadow:0 0 0 3px #F2A98480,0 7px 20px #132E3555;border-color:#F2A984}
+.pin.is-selected{transform:scale(1.07);background:#E0704C;color:white;box-shadow:0 0 0 3px #F2A98480,0 7px 20px #132E3533;border-color:white}
 .pin.is-selected:after{content:"";position:absolute;inset:-7px;border:2px solid #E0704C;border-radius:15px;pointer-events:none;animation:chosenPulse .75s ease-out both}
 @keyframes chosenPulse{0%{transform:scale(.77);opacity:.82}100%{transform:scale(1.5);opacity:0}}
 @keyframes clusterBloom{0%{box-shadow:0 0 0 0 #E0704C88;transform:scale(.94)}75%{box-shadow:0 0 0 13px #E0704C00;transform:scale(1.035)}100%{box-shadow:0 0 0 16px #E0704C00;transform:scale(1)}}
