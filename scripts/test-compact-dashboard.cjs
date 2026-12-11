@@ -31,7 +31,8 @@ assert(jobs.includes('accessibilityLabel="Job offers"')&&jobs.includes('accessib
 assert.equal((jobs.match(/>Open opportunities<\/Text>/g)||[]).length,1,'Opportunity card appears once');
 const workspace=fs.readFileSync('JobWorkspace.tsx','utf8');
 for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation','jobNext(stage)','RECENT CONVERSATION','Job reference'])assert(workspace.includes(section));
-assert(workspace.includes("flexBasis:'48%'")&&workspace.includes('jobArtwork(job.request.trade')&&workspace.includes('onPress={onOpen}'),'Image tiles remain two-column, matched to work and tappable');
+assert(workspace.includes("referenceTile:{flexBasis:'48%'")&&workspace.includes("referenceFull:{flexBasis:'100%'")&&workspace.includes('activityTrade(job.request.trade)')&&workspace.includes('onPress={onOpen}')&&workspace.includes('<ActivityTimeline step={progress.step}')&&workspace.includes('onPress={onSave}'),'Pastel trade tiles retain responsive width, real stages and separate view/save actions');
+assert(jobs.includes('savedJobKeys.includes(row.key)')&&jobs.includes('tradarr:saved-jobs:')&&jobs.includes('setSavedJobsOnly'),'Saved job filter uses account-scoped local bookmarks');
 const artSource=fs.readFileSync('lib/jobArtwork.ts','utf8');
 const artJs=ts.transpileModule(artSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const artExports={};new Function('exports',artJs)(artExports);

@@ -385,7 +385,7 @@ const s=StyleSheet.create({
  chipOn:{backgroundColor:C.darkTeal},chipText:{color:C.muted,fontSize:12,fontWeight:'800'},chipTextOn:{color:'#FFFFFF'},
  primary:{minHeight:55,paddingHorizontal:17,backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',borderRadius:28,gap:9,marginTop:10},
  primaryText:{color:'#FFFFFF',fontWeight:'800',fontSize:14},
- summary:{borderRadius:24,backgroundColor:'#FFFFFF',padding:19,flexDirection:'row',alignItems:'center',gap:15,...theme.shadow},
+ summary:{borderRadius:24,backgroundColor:'#DCEEE6',padding:19,flexDirection:'row',alignItems:'center',gap:15,...theme.shadow},
  summaryBig:{fontSize:19,fontWeight:'800',color:C.ink},summarySub:{fontSize:12,color:C.muted,marginTop:5},
  tabs:{flexDirection:'row',gap:5,padding:4,backgroundColor:'#E7EFED',borderRadius:18,marginVertical:18},
  tab:{flex:1,minHeight:46,borderRadius:15,alignItems:'center',justifyContent:'center'},tabOn:{backgroundColor:'#FFFFFF'},

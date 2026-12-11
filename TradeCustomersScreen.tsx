@@ -288,7 +288,7 @@ export default function TradeCustomersScreen({goBack,onOpenHistory,leaveGuard,in
         <Text accessibilityRole="header" style={s.section}>Work history</Text>
         <View style={s.stats}>{(['quotes','invoices','diary'] as const).map(kind=>{
           const Icon=kindIcons[kind],count=displayed&&!displayed.errors.includes(kind)?displayed[kind].length:null;
-          return <MotionPressable onPress={()=>setHistoryKind(kind)} accessibilityLabel={kindTitles[kind]+' history'} accessibilityState={{selected:historyKind===kind}} key={kind} style={[s.stat,historyKind===kind&&s.statSelected]}>
+          return <MotionPressable onPress={()=>setHistoryKind(kind)} accessibilityLabel={kindTitles[kind]+' history'} accessibilityState={{selected:historyKind===kind}} key={kind} style={[s.stat,{backgroundColor:kind==='quotes'?'#F5E6D4':kind==='invoices'?'#FBE7DF':'#DCEEE6'},historyKind===kind&&s.statSelected]}>
             <Icon size={19} color={C.teal}/><Text style={s.statN}>{count===null?'·':count===25?'25+':count}</Text><Text style={s.statLabel}>{kindTitles[kind]}</Text>
           </MotionPressable>;
         })}</View>

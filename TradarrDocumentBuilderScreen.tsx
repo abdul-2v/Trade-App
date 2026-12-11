@@ -344,7 +344,7 @@ const sx=StyleSheet.create({
  lead:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:12,lineHeight:17,marginTop:6,marginBottom:10},
  tiles:{gap:12},
  tile:{flexDirection:'row',alignItems:'center',gap:13,minHeight:76,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:theme.colors.line,borderRadius:20,padding:12},
- tileIcon:{width:44,height:44,borderRadius:14,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
+ tileIcon:{width:44,height:44,borderRadius:14,backgroundColor:'#F5E6D4',alignItems:'center',justifyContent:'center'},
  tileTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:14,fontWeight:'800'},
  tileSubtitle:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:12,lineHeight:18,marginTop:5},
  group:{backgroundColor:'#FFFFFF',padding:17,borderRadius:21,borderWidth:1,borderColor:theme.colors.line},

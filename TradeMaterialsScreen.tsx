@@ -315,7 +315,7 @@ const s=StyleSheet.create({
  new:{flexShrink:0,backgroundColor:C.darkTeal,borderRadius:24,flexDirection:'row',alignItems:'center',gap:4,minHeight:40,paddingHorizontal:10},
  newText:{color:'#FFFFFF',fontWeight:'800',fontSize:12},page:{paddingHorizontal:12,paddingTop:3,paddingBottom:18,gap:8},
  explain:{color:C.muted,lineHeight:18,fontSize:12,marginBottom:0},
- statRow:{flexDirection:'row',gap:6},stat:{flex:1,minWidth:0,padding:8,backgroundColor:'#FFFFFF',borderRadius:14,borderWidth:1,borderColor:C.line,flexDirection:'row',alignItems:'center',gap:5},
+ statRow:{flexDirection:'row',gap:6},stat:{flex:1,minWidth:0,padding:8,backgroundColor:'#E2E8ED',borderRadius:14,borderWidth:1,borderColor:C.line,flexDirection:'row',alignItems:'center',gap:5},
  statNumber:{fontSize:14,fontWeight:'800',color:C.ink},statLabel:{color:C.muted,fontSize:10,marginTop:3},
  section:{color:C.ink,fontSize:19,fontWeight:'800',marginTop:19,marginBottom:13},
  card:{backgroundColor:'#FFFFFF',padding:12,borderRadius:15,borderWidth:1,borderColor:C.line,gap:9},

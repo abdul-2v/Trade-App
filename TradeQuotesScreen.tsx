@@ -927,7 +927,7 @@ const s=StyleSheet.create({
  scopeHelperTitle:{color:C.teal,fontSize:13,fontWeight:'800'},
  scopeHelperText:{color:C.muted,fontSize:11,lineHeight:18,marginTop:6},
  sectionSub:{fontSize:12,color:C.muted,lineHeight:19,marginTop:-4,marginBottom:15},
- projectSummary:{backgroundColor:'#FFFFFF',borderRadius:21,padding:17,...theme.shadow},
+ projectSummary:{backgroundColor:'#F5E6D4',borderRadius:21,padding:17,...theme.shadow},
  projectSummaryTitle:{fontSize:18,fontWeight:'800',color:C.ink},
  projectSummarySub:{fontSize:12,color:C.muted,marginTop:7,lineHeight:18},
  editScope:{flexDirection:'row',alignItems:'center',gap:5,marginTop:10,alignSelf:'flex-start'},

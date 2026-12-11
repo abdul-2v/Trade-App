@@ -683,8 +683,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         </View>:null}
         {listReady?<><Text style={s.section}>Payment overview</Text>
         <View style={s.statRow}>
-          <View style={s.stat}><Text style={s.statLabel}>Paid</Text><Text style={s.statNumber}>{money(paid)}</Text></View>
-          <View style={s.stat}><Text style={s.statLabel}>Sent · unpaid</Text><Text style={s.statNumber}>{ledgerReady?money(outstanding):'Unavailable'}</Text></View>
+          <View style={[s.stat,{backgroundColor:"#DCEEE6"}]}><Text style={s.statLabel}>Paid</Text><Text style={s.statNumber}>{money(paid)}</Text></View>
+          <View style={[s.stat,{backgroundColor:"#FBE7DF"}]}><Text style={s.statLabel}>Sent · unpaid</Text><Text style={s.statNumber}>{ledgerReady?money(outstanding):'Unavailable'}</Text></View>
         </View>{!ledgerReady?<Text style={s.helper} accessibilityLiveRegion="polite">The payment history could not be verified. The outstanding total is hidden until it can be verified.</Text>:null}</>:null}
         <Text style={s.section}>Your invoices</Text>
         {!relevantInvoices.length ? listReady&&!readIssue?<View style={s.empty}><FileText color={theme.colors.teal} size={35} />

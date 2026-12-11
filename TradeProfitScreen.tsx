@@ -142,8 +142,8 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  <Text style={s.explain}>Know what a job is really worth. Record your actual material, labour and travel costs against each quote or invoice.</Text>
  {Object.values(limited).some(Boolean)?<Text accessibilityRole="alert" style={s.helper}>Only recent records are shown. Totals that could be incomplete are hidden.</Text>:null}
  <View style={s.stats}>
-  <View style={s.stat}><Text style={s.statLabel}>Issued invoices ex VAT</Text><Text style={s.statAmount}>{pounds(totals.invoiced)}</Text></View>
-  <View style={s.stat}><Text style={s.statLabel}>Recorded costs</Text><Text style={s.statAmount}>{pounds(totals.recorded)}</Text></View>
+  <View style={[s.stat,{backgroundColor:"#DCEEE6"}]}><Text style={s.statLabel}>Issued invoices ex VAT</Text><Text style={s.statAmount}>{pounds(totals.invoiced)}</Text></View>
+  <View style={[s.stat,{backgroundColor:"#FBE7DF"}]}><Text style={s.statLabel}>Recorded costs</Text><Text style={s.statAmount}>{pounds(totals.recorded)}</Text></View>
  </View>
  <View style={s.collectNote}><Wallet size={20} color={C.teal}/><Text style={s.collectText}>Marked paid (ex VAT): <Text style={{fontWeight:'800'}}>{pounds(totals.collected)}</Text>. Invoice status only. This is not a payment-ledger cash total.</Text></View>
  {options.length?<>

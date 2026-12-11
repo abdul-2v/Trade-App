@@ -1152,7 +1152,7 @@ const sx=StyleSheet.create({
  summary:{backgroundColor:'#F0F5F2',borderRadius:15,padding:14,gap:6},
  iconHeading:{flexDirection:'row',gap:10,alignItems:'center'},
  metrics:{flexDirection:'row',flexWrap:'wrap',gap:9},
- metric:{backgroundColor:'#FFFFFF',borderRadius:19,padding:15,width:'48%',gap:5,borderColor:'#E6EEEA',borderWidth:1},
+ metric:{backgroundColor:'#DCEEE6',borderRadius:19,padding:15,width:'48%',gap:5,borderColor:'#E6EEEA',borderWidth:1},
  metricValue:{fontWeight:'900',fontSize:21,color:C.ink},
  footer:{marginTop:14,flexDirection:'row',gap:10,backgroundColor:'#EDF3EF',padding:16,borderRadius:17}
 });
