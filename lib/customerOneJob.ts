@@ -1,4 +1,4 @@
-export const oneJobTrades=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer'] as const;
+export const oneJobTrades=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'] as const;
 type Trade=(typeof oneJobTrades)[number];
 type StageStatus='planned'|'requested'|'booked'|'done';
 export type OneJobStage={id:string;trade:Trade;task:string;status:StageStatus;targetDate?:string;note?:string};

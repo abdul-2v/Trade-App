@@ -10,7 +10,7 @@ const C=theme.colors;
 type Group={id:string;organiser_id:string;trade:string;service:string;area_label:string;desired_window:string|null;target_homes:number;member_count:number;status:'open'|'closed';created_at:string;closes_at:string};
 type Member={collective_id:string;customer_id:string};
 type Offer={id:string;collective_id:string;tradesperson_id:string;price_per_home:number;includes_vat:boolean;terms:string;earliest_date:string|null;status:string;created_at:string};
-const trades=['Plumber','Electrician','Builder','Heating','Roofer','Carpenter','Other'];
+const trades=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'];
 const money=(v:number)=>'£'+Number(v).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const date=(s:string)=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 function Field({label,value,onChange,placeholder,multi}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;multi?:boolean}){

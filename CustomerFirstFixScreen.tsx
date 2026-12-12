@@ -21,12 +21,31 @@ const catalog={
  Builder:['Wall or ceiling damage','Door or window opening','General building repair'],
  Locksmith:['Lock not working','Lost keys or lockout','General lock repair'],
  Carpenter:['Door or frame issue','Flooring issue','General carpentry repair'],
- Roofer:['Roof leak','Damaged roof covering','Guttering issue','General roof repair']
+ Roofer:['Roof leak','Damaged roof covering','Guttering issue','General roof repair'],
+ "Multi-trade":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Mechanic":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Gas Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Handyman":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Painter & Decorator":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Plasterer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Tiler":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Bricklayer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Landscaper":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Groundworker":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Glazier":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Flooring Fitter":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Drainage Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "HVAC Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Welder":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Joiner":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Appliance Repair":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
+ "Other":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue']
 } as const;
 type Trade=keyof typeof catalog;
 type Hazard='gas'|'immediate'|null;
 const trades=Object.keys(catalog) as Trade[];
-const neutralSearch:Record<Trade,string>={Plumber:'Plumbing repair',Heating:'Heating repair',Electrician:'Electrical repair',Builder:'Building repair',Locksmith:'Lock repair',Carpenter:'Carpentry repair',Roofer:'Roof repair'};
+const neutralSearch:Record<Trade,string>={Plumber:'Plumbing repair',Heating:'Heating repair',Electrician:'Electrical repair',Builder:'Building repair',Locksmith:'Lock repair',Carpenter:'Carpentry repair',Roofer:'Roof repair',"Multi-trade":"Multi-trade work","Mechanic":"Mechanic work","Engineer":"Engineer work","Gas Engineer":"Gas Engineer work","Handyman":"Handyman work","Painter & Decorator":"Painter & Decorator work","Plasterer":"Plasterer work","Tiler":"Tiler work","Bricklayer":"Bricklayer work","Landscaper":"Landscaper work","Groundworker":"Groundworker work","Glazier":"Glazier work","Flooring Fitter":"Flooring Fitter work","Drainage Engineer":"Drainage Engineer work","HVAC Engineer":"HVAC Engineer work","Welder":"Welder work","Joiner":"Joiner work","Appliance Repair":"Appliance Repair work","Other":"Other repair"};
 const fieldProjection='id,customer_id,trade,title,symptoms,appliance_model,access_notes,photo_paths,created_at,updated_at';
 const appearances=['Not sure','Just started','Last few days','Longer than a week'];
 const patterns=['Not sure','Constant','Intermittent','When in use'];

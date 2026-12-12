@@ -1328,7 +1328,7 @@ function TradarrApp() {
               tradesperson_id: tradespersonId,
               customer_display_name: customerName,
               tradesperson_display_name: selectedTrade.name,
-              tradesperson_trade: selectedTrade.role,
+              tradesperson_trade: selectedCategory!=='All'&&selectedTrade.secondaryTrades?.includes(selectedCategory)?selectedCategory:selectedTrade.role,
               tradesperson_avatar_url: selectedTrade.image,
               updated_at: new Date().toISOString(),
             },
@@ -1391,7 +1391,7 @@ function TradarrApp() {
             setRequests(prev => [
               {
                 id: 'demo-booking-' + Date.now(),
-                trade: selectedTrade.role,
+                trade: selectedCategory!=='All'&&selectedTrade.secondaryTrades?.includes(selectedCategory)?selectedCategory:selectedTrade.role,
                 issue: booking.service + ' with ' + selectedTrade.name,
                 urgency: booking.date + ' · ' + booking.time,
                 status: 'Booked (demo)',
@@ -1434,7 +1434,7 @@ function TradarrApp() {
             .from('jobs')
             .insert({
               customer_id: user.id,
-              trade: selectedTrade.role,
+              trade: selectedCategory!=='All'&&selectedTrade.secondaryTrades?.includes(selectedCategory)?selectedCategory:selectedTrade.role,
               issue: booking.service,
               job_mode: 'normal',
               timing,
@@ -1481,7 +1481,7 @@ function TradarrApp() {
           setRequests(prev => [
             {
               id: job.id,
-              trade: selectedTrade.role,
+              trade: selectedCategory!=='All'&&selectedTrade.secondaryTrades?.includes(selectedCategory)?selectedCategory:selectedTrade.role,
               issue: booking.service + ' with ' + selectedTrade.name,
               urgency: timing,
               status: 'Waiting for tradesperson',
@@ -2627,7 +2627,7 @@ function MapScreen({
 
   const filtered = useMemo(()=>marketplaceTrades.filter(trade => {
     const query = searchQuery.trim().toLowerCase();
-    if (query && !trade.name.toLowerCase().includes(query) && !trade.role.toLowerCase().includes(query)) return false;
+    if (query && !trade.name.toLowerCase().includes(query) && !trade.role.toLowerCase().includes(query) && !trade.secondaryTrades?.some(item=>item.toLowerCase().includes(query))) return false;
     if (selectedCategory !== 'All' && trade.role !== selectedCategory && !trade.secondaryTrades?.includes(selectedCategory)) return false;
     if ((trade.coverageDistanceMiles ?? trade.distance) > maxDistance) return false;
     if (trade.rating < minRating) return false;
@@ -2790,7 +2790,7 @@ function MapScreen({
             years: 0,
             phone: profile.public_phone || '',
             about: profile.bio || 'Local trade professional on Tradarr.',
-            services: serviceCatalog[role].slice(0, 5),
+            services: role==='Multi-trade'&&Array.isArray(profile.secondary_trades)&&profile.secondary_trades.length?profile.secondary_trades:serviceCatalog[role].slice(0, 5),
             mapLatitude: mapPoint.latitude,
             mapLongitude: mapPoint.longitude,
             nearbyNow,

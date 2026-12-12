@@ -76,6 +76,7 @@ async function postcodeArea(value:string){
 export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:Props){
  const [uid,setUid]=useState('');
  const [trade,setTrade]=useState('');
+ const [registeredTrades,setRegisteredTrades]=useState<string[]>([]);
  const [appointments,setAppointments]=useState<Appointment[]>([]);
  const [journeys,setJourneys]=useState<Journey[]>([]);
  const [stops,setStops]=useState<Stop[]>([]);
@@ -114,7 +115,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
   const current=()=>version===readVersion.current;
   roadVersion.current++;setRoadPreviews({});setRoadErrors({});setStopsReady(false);
   const clear=()=>{
-   activeOwner.current='';setUid('');setTrade('');setAppointments([]);setJourneys([]);setStops([]);
+   activeOwner.current='';setUid('');setTrade('');setRegisteredTrades([]);setAppointments([]);setJourneys([]);setStops([]);
    setDiaryReady(false);setPlansReady(false);setStopsReady(false);setProfileReady(false);
    setCreating(false);setAnchorId('');setStartPostcode('');setEndPostcode('');
    setAddressDrafts({});setEditingStop(null);setEtaPickerJobId(null);setVehicleMpg('');
@@ -135,7 +136,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
    }
    setUid(user.id);
    const [prof,diary,plans,offers]=await Promise.allSettled([
-    supabase.from('tradesperson_profiles').select('primary_trade').eq('user_id',user.id).maybeSingle(),
+    supabase.from('tradesperson_profiles').select('primary_trade,secondary_trades').eq('user_id',user.id).maybeSingle(),
     supabase.from('trade_appointments').select('id,title,starts_at,ends_at,address')
      .eq('tradesperson_id',user.id).eq('status','scheduled')
      .gte('starts_at',new Date().toISOString()).order('starts_at').limit(100),
@@ -150,7 +151,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
    const offersOK=offers.status==='fulfilled'&&!offers.value.error;
    const diaryRows=diaryOK?diary.value.data||[]:[];
    setProfileReady(profOK);setDiaryReady(diaryOK);setPlansReady(plansOK);
-   if(profOK)setTrade(prof.value.data?.primary_trade||'');else failures.push('trade profile');
+   if(profOK){const p=prof.value.data;const choices=[...new Set<string>([p?.primary_trade,...(p?.secondary_trades||[])].filter(Boolean))];setRegisteredTrades(choices);setTrade(previous=>choices.includes(previous)?previous:choices.find(x=>x!=='Multi-trade')||choices[0]||'');}else failures.push('trade profile');
    if(diaryOK)setAppointments(diaryRows as Appointment[]);else failures.push('upcoming diary appointments');
    if(plansOK)setJourneys((plans.value.data||[]) as Journey[]);else failures.push('published journeys');
    if(!offersOK){setStopsReady(false);failures.push('accepted stops');return;}
@@ -483,6 +484,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
     <MotionPressable style={s.secondary} disabled={saving||refreshing} onPress={()=>void reload()}><Text style={s.secondaryText}>Try again</Text></MotionPressable>
    </View>:null}
    {creating?<View style={s.card}>
+    {registeredTrades.length>1&&<><Text style={s.section}>Trade for this journey</Text><View style={s.row}>{registeredTrades.map(item=><MotionPressable key={item} accessibilityRole="radio" accessibilityState={{checked:trade===item}} onPress={()=>setTrade(item)} style={[s.chip,trade===item&&s.chipActive]}><Text style={[s.chipText,trade===item&&s.chipTextActive]}>{item}</Text></MotionPressable>)}</View></>}
     <Text style={s.section}>Choose the type of work</Text>
     <View style={s.row}>
      {([['on_my_way','On My Way'],['street_run','Street Run']] as const).map(([value,label])=>

@@ -21,7 +21,7 @@ const requestStatus=(row:Request,now=Date.now())=>{
   default:return 'Status unavailable';
  }
 };
-const tr=['All','Plumber','Electrician','Heating','Builder','Locksmith','Carpenter','Roofer'];
+const tr=['All','Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'];
 export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>void;openMessages:()=>void}){
  const [uid,setUid]=useState(''),[slots,setSlots]=useState<Slot[]>([]),[requests,setRequests]=useState<Request[]>([]);
  const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[saving,setSaving]=useState(false);

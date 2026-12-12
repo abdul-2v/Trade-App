@@ -35,8 +35,8 @@ const LIGHT = theme.colors.white;
 const ACCENT = theme.colors.coral;
 const LEICESTER: Coordinates = { latitude: 52.6369, longitude: -1.1398 };
 const ALL_TRADES: TradeName[] = ['Plumber', 'Electrician', 'Builder', 'Heating', 'Locksmith', 'Carpenter', 'Roofer', 'Multi-trade', 'Mechanic', 'Engineer', 'Gas Engineer', 'Handyman', 'Painter & Decorator', 'Plasterer', 'Tiler', 'Bricklayer', 'Landscaper', 'Groundworker', 'Glazier', 'Flooring Fitter', 'Drainage Engineer', 'HVAC Engineer', 'Welder', 'Joiner', 'Appliance Repair', 'Other'];
-const PLUMBING: TradeName[] = ['Plumber', 'Heating'];
-const BUILDING: TradeName[] = ['Builder', 'Roofer', 'Carpenter'];
+const PLUMBING: TradeName[] = ['Plumber', 'Heating', 'Gas Engineer', 'Drainage Engineer', 'HVAC Engineer'];
+const BUILDING: TradeName[] = ['Builder', 'Roofer', 'Carpenter', 'Joiner', 'Bricklayer', 'Plasterer', 'Groundworker', 'Handyman', 'Landscaper', 'Tiler', 'Flooring Fitter'];
 const STORE_CACHE = new Map<string, { expires: number; stores: Supplier[] }>();
 const IN_FLIGHT = new Map<string, Promise<Supplier[]>>();
 const EMPTY_REGIONAL:Supplier[]=[];
@@ -44,12 +44,12 @@ let regionalCache:Supplier[]|null=null;
 let regionalWork:Promise<Supplier[]>|null=null;
 // A trade selection includes general-purpose merchants that serve that trade.
 // Specialist is deliberately across ALL trades, not just the profile trade.
-function supplierMatchesFilter(shop:Pick<Supplier,'general'|'kinds'>, filter:Filter, primaryTrade:TradeName|null):boolean {
+function supplierMatchesFilter(shop:Pick<Supplier,'general'|'kinds'>, filter:Filter, primaryTrade:TradeName|null, secondaryTrades:TradeName[]=[]):boolean {
   if(filter==='all')return true;
   if(filter==='general')return shop.general;
   if(filter==='specialist')return !shop.general;
   const trade=filter==='mine'?primaryTrade:filter;
-  return !trade||shop.general||shop.kinds.includes(trade);
+  return !trade||shop.general||shop.kinds.includes(trade)||(filter==='mine'&&secondaryTrades.some(item=>shop.kinds.includes(item)));
 }
 function supplierFilterLabel(filter:Filter, primaryTrade:TradeName|null):string {
   return filter==='mine'?primaryTrade||'Choose trade':filter==='all'?'All shops':filter==='general'?'General':filter==='specialist'?'Specialist':filter;
@@ -616,6 +616,7 @@ export default function TradeSuppliersMap() {
   const [gpsState, setGpsState] = useState<'checking' | 'ready' | 'disabled' | 'unavailable'>('checking');
   const [savedWorkArea, setSavedWorkArea] = useState<Coordinates | null>(null);
   const [primaryTrade, setPrimaryTrade] = useState<TradeName | null>(null);
+  const [secondaryTrades,setSecondaryTrades]=useState<TradeName[]>([]);
   const [filter, setFilter] = useState<Filter>('mine');
   const [tradeChoice,setTradeChoice]=useState<TradeName|'mine'|'specialist'>('mine');
   const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
@@ -716,13 +717,14 @@ export default function TradeSuppliersMap() {
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
           const [{ data: profile }, { data: availability }] = await Promise.all([
-            supabase.from('tradesperson_profiles').select('primary_trade').eq('user_id', user.id).maybeSingle(),
+            supabase.from('tradesperson_profiles').select('primary_trade,secondary_trades').eq('user_id', user.id).maybeSingle(),
             supabase.from('trade_availability')
               .select('location_mode, work_area_latitude, work_area_longitude')
               .eq('user_id', user.id).maybeSingle(),
           ]);
           if (profile?.primary_trade && ALL_TRADES.includes(profile.primary_trade as TradeName) && active) {
             setPrimaryTrade(profile.primary_trade as TradeName);
+            setSecondaryTrades((profile.secondary_trades||[]).filter((item:TradeName)=>ALL_TRADES.includes(item)));
           }
           if (typeof availability?.work_area_latitude === 'number' &&
               typeof availability?.work_area_longitude === 'number') {
@@ -823,7 +825,7 @@ export default function TradeSuppliersMap() {
   // start at the user's device, even when browsing merchants near a postcode.
   const referencePosition = gpsPosition || manualArea || savedWorkArea || centre;
   const usingGps = gpsState === 'ready' && !!gpsPosition;
-  const matchesFilter=(shop:Supplier)=>supplierMatchesFilter(shop,filter,primaryTrade);
+  const matchesFilter=(shop:Supplier)=>supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades);
   const visible = useMemo(() => shops
     .filter(matchesFilter)
     .map(shop => ({
@@ -831,11 +833,11 @@ export default function TradeSuppliersMap() {
       distance: haversine(referencePosition, { latitude: shop.latitude, longitude: shop.longitude }),
     }))
     .sort((a,b) => a.distance - b.distance),
-  [shops, filter, primaryTrade, referencePosition.latitude, referencePosition.longitude]);
+  [shops, filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude]);
 
   // The wider directory is browsable without changing the radius-limited nearby list.
   // The native WebView clusters only points in its padded viewport, not the whole dataset.
-  const mapVisible=useMemo(()=>mergeMerchantSources(regional.filter(matchesFilter),shops.filter(matchesFilter)),[regional,shops,filter,primaryTrade]);
+  const mapVisible=useMemo(()=>mergeMerchantSources(regional.filter(matchesFilter),shops.filter(matchesFilter)),[regional,shops,filter,primaryTrade,secondaryTrades]);
   const mapVisibleById=useMemo(()=>new Map(mapVisible.map(shop=>[shop.id,shop])),[mapVisible]);
   const onScreenSupplierCount=viewportCount??visible.length;
   useEffect(() => {

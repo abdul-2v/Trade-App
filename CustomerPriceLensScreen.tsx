@@ -9,8 +9,8 @@ import {confirmedWrite,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {VAT_OPTIONS,comparablePrices,depositLabel,poundText,readAmount,readDeposit,vatLabel,type LensQuote,type VatStatus} from './lib/customerPriceLens';
 import {theme} from './theme';
 const C=theme.colors;
-type Trade='Plumber'|'Electrician'|'Builder'|'Heating'|'Locksmith'|'Carpenter'|'Roofer';
-const tradeOptions:Trade[]=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer'];
+type Trade='Plumber'|'Electrician'|'Builder'|'Heating'|'Locksmith'|'Carpenter'|'Roofer'|'Multi-trade'|'Mechanic'|'Engineer'|'Gas Engineer'|'Handyman'|'Painter & Decorator'|'Plasterer'|'Tiler'|'Bricklayer'|'Landscaper'|'Groundworker'|'Glazier'|'Flooring Fitter'|'Drainage Engineer'|'HVAC Engineer'|'Welder'|'Joiner'|'Appliance Repair'|'Other';
+const tradeOptions:Trade[]=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'];
 type Check={id:string;customer_id:string;title:string;trade:string;quotes:LensQuote[];created_at:string;updated_at:string};
 type Received={id:string;job_id:string|null;urgent_request_id:string|null;document:{
  business_name?:string;title?:string;total?:number;scope_included?:string|null;scope_excluded?:string|null;
