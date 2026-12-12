@@ -130,7 +130,7 @@ const merchantGroups: Array<{ match: RegExp; trades: TradeName[]; general?: bool
   { match: /city plumbing|wolseley|plumbase|plumbing trade|plumbing supplies|plumb cent(?:re|er)|graham plumbers|james hargreaves|heat merchant|heating supplies|pts plumbing|\bpts\b|the bathroom showroom|uk plumbing supplies|\bhps\b|williams trade supplies|plumbworld|plumbing merchant|heating merchant|plumbers merchant/i, trades: PLUMBING },
   { match: /\bcef\b|city electrical factors|yesss|rexel|edmundson|denmans|electrical wholesale|electrical supplies|electric center|electric centre|tlc electrical|\baw electrical\b|electrical distributor|electrical merchant|\bnewey\b|\bwilts electrical\b|\bqvs electrical\b/i, trades: ['Electrician'] },
   { match: /travis perkins|jewson|\bmkm\b|huws gray|huws grey|buildbase|builders.? merchant|building supplies|building materials|bradfords|eh smith|\bj t atkinson\b|\bjt atkinson\b|\blbs builders\b|\bturnbull\b.*(?:building|merchant)|\bsand and gravel\b|\baggregate supplies\b|\binsulation supplies\b/i, trades: BUILDING },
-  { match: /howdens|benchmarx|timber merchant|timber centre|timber yard|wood supplier|joinery supplies|timber supplies|timber and plywood|\btravis perkins timber\b|\balsford\b|\bkj howells\b|\bchandlers timber\b/i, trades: ['Carpenter', 'Builder'] },
+  { match: /howdens|benchmarx|timber merchant|timber centre|timber yard|wood supplier|joinery supplies|timber supplies|timber and plywood|\btravis perkins timber\b|\balsford\b|\bkj howells\b|\bchandlers timber\b/i, trades: ['Carpenter', 'Builder', 'Joiner'] },
   { match: /sig roofing|roofing supplies|roofing merchant|roofing centre|roofing depot|\bburton roofing\b|\broofbase\b|\bmagma roofing\b|roofing materials/i, trades: ['Roofer', 'Builder'] },
   { match: /ironmong|lock supplies|lock centre|locksmith supplies|security hardware|door hardware|lock wholesal|lock merchant/i, trades: ['Locksmith', 'Carpenter'] },
 ];
@@ -181,23 +181,26 @@ function classifyShop(tags: Record<string, string>): { kinds: TradeName[]; gener
   if (['hardware', 'doityourself', 'power_tools','tool','tools','tool_hire'].includes(shop)) {
     return { kinds: ALL_TRADES, general: true };
   }
+  if (shop==='car_parts'||shop==='tyres'||/motor factors|auto parts|car parts|vehicle parts|euro car parts|gsf car parts|motor spares/.test(name.toLowerCase())||/auto_parts|car_parts|vehicle_parts/.test(specialty)) return {kinds:['Mechanic'],general:false};
+  if (shop==='welding_supplies'||/welding supplies|steel stockholder|metal supplies|engineering supplies|bearing supplies|industrial gases/.test(name.toLowerCase())||/welding|metal_supplies|engineering_supplies/.test(specialty)) return {kinds:['Welder','Engineer'],general:false};
+  if (shop==='appliance_parts'||/appliance spares|appliance parts/.test(name.toLowerCase())) return {kinds:['Appliance Repair'],general:false};
   if (shop === 'electrical' || /electric|lighting/.test(specialty)) {
     return { kinds: ['Electrician'], general: false };
   }
   if (shop==='plumbing'||/plumb|bathroom|heating|gas|hvac/.test(specialty)) return { kinds: PLUMBING, general: false };
   if (shop==='roofing'||/roof/.test(specialty)) return { kinds: ['Roofer', 'Builder'], general: false };
-  if (shop==='timber'||/timber|joinery|wood/.test(specialty)) return { kinds: ['Carpenter', 'Builder'], general: false };
+  if (shop==='timber'||/timber|joinery|wood/.test(specialty)) return { kinds: ['Carpenter', 'Builder', 'Joiner'], general: false };
   if (shop==='ironmonger'||shop==='locksmith'||/lock|ironmong|security_hardware/.test(specialty)) return { kinds: ['Locksmith', 'Carpenter'], general: false };
   if (/building|construction|aggregate|insulation|cement|brick/.test(specialty) || ['building_materials','builders_merchant','building_supplies'].includes(shop)) {
     return { kinds: BUILDING, general: false };
   }
   if (shop === 'tiles' || shop === 'bathroom_furnishing') {
-    return { kinds: ['Plumber', 'Builder'], general: false };
+    return { kinds: ['Plumber', 'Builder','Tiler'], general: false };
   }
-  if (shop === 'doors' || shop === 'windows' || shop === 'flooring') {
-    return { kinds: ['Carpenter', 'Builder'], general: false };
-  }
-  if (shop === 'paint'||/paint|decorat/.test(specialty)) return { kinds: ['Builder', 'Carpenter'], general: false };
+  if (shop === 'doors' || shop === 'windows' || shop === 'glaziery') return {kinds:['Carpenter','Builder','Joiner','Glazier'],general:false};
+  if (shop === 'flooring') return {kinds:['Flooring Fitter','Carpenter','Builder'],general:false};
+  if (shop==='garden_centre'||/landscape supplies|paving supplies|garden supplies/.test(name.toLowerCase())) return {kinds:['Landscaper','Groundworker'],general:false};
+  if (shop === 'paint'||/paint|decorat/.test(specialty)) return { kinds: ['Painter & Decorator','Builder','Carpenter'], general: false };
   if (/tool|hardware|fastener|fixing|industrial_supplies/.test(specialty)||(shop==='trade'&&!specialty)) return { kinds: ALL_TRADES, general: true };
   // Unknown wholesale and unrelated trade shops are deliberately excluded.
   return null;
@@ -1005,9 +1008,10 @@ export default function TradeSuppliersMap() {
                 </MotionPressable>
               </View>
               <ScrollView bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+                <MotionPressable onPress={()=>{setTradeChoice('mine');setFilter('mine');setTradeMenuOpen(false)}} style={[S.tradeMenuOption,tradeChoice==='mine'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:tradeChoice==='mine'}}><View style={{flex:1}}><Text style={S.tradeMenuOptionText}>My trades</Text><Text style={S.tradeMenuHint}>{[primaryTrade,...secondaryTrades].filter(Boolean).join(', ')||'Registered professions'}</Text></View>{tradeChoice==='mine'&&<Check size={17} color={theme.colors.teal}/>}</MotionPressable>
                 {ALL_TRADES.map(trade=>{
-                  const isMine=trade===primaryTrade;
-                  const checked=tradeChoice===trade||(tradeChoice==='mine'&&isMine);
+                  const isMine=trade===primaryTrade||secondaryTrades.includes(trade);
+                  const checked=tradeChoice===trade;
                   return <MotionPressable key={trade} onPress={()=>chooseTrade(trade)}
                     style={[S.tradeMenuOption,checked&&S.tradeMenuOptionActive]}
                     accessibilityRole="radio" accessibilityState={{checked}}

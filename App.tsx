@@ -1927,7 +1927,7 @@ function MarketplaceHomeScreen({
           <View style={{flex:1,minWidth:0}}><Text style={styles.mapHomeEyebrow}>WHERE YOU NEED HELP</Text><Text style={styles.mapHomeAddressText} numberOfLines={2}>{address||'Choose an address'}</Text></View>
           <ChevronRight size={19} color={theme.colors.muted}/>
         </MotionPressable>
-        <CustomerHomeMapHero onPost={()=>beginFlow()} onExplore={()=>onExploreTrade()} compact={compact} mapHeight={heroMapHeight} tight={tightHome}/>
+        <CustomerHomeMapHero onPost={()=>beginFlow()} onExplore={value=>onExploreTrade(value as TradeCategory|undefined)} trades={customerCategoryOrder} compact={compact} mapHeight={heroMapHeight} tight={tightHome}/>
         <Text style={[styles.mapHomeSection,tightHome&&styles.mapHomeSectionTight]}>Choose your route</Text>
         <View style={[styles.mapHomeRouteRow,compact&&{flexDirection:'column'}]}>
           <MotionPressable style={[styles.mapHomeRoute,styles.mapHomeUrgent,tightHome&&styles.mapHomeRouteTight]} onPress={()=>beginFlow(undefined,true)} accessibilityRole="button" accessibilityLabel="Help ASAP">
@@ -3103,7 +3103,7 @@ function MapScreen({
                       <AppIcon icon={{ ios: 'checkmark.seal.fill', android: 'verified' }} size={16} color={C.blue} />
                     ) : null}
                   </View>
-                  <Text style={styles.mapPreviewRole}>{selectedMapTrade.role}</Text>
+                  <Text style={styles.mapPreviewRole}>{selectedMapTrade.role}{selectedMapTrade.secondaryTrades?.length?' · '+selectedMapTrade.secondaryTrades.join(', '):''}</Text>
                   {selectedMapTrade.promoted ?
                     <Text style={{fontSize:10,fontWeight:'900',color:theme.colors.coralDark}}>
                       Promoted · paid placement
@@ -3419,7 +3419,7 @@ function MapMock({
     return {
       id: trade.id,
       name: trade.name,
-      role: trade.role,
+      role: trade.secondaryTrades?.length ? trade.role+' · '+trade.secondaryTrades.join(', ') : trade.role,
       distance: trade.distance,
       image: trade.image,
       accent: trade.accent,
@@ -6514,6 +6514,7 @@ function TradeHomeScreen({
   const [locationMode, setLocationMode] = useState<'work_area' | 'live'>('work_area');
   const [profileCompletion, setProfileCompletion] = useState(0);
   const [profileTrade, setProfileTrade] = useState('Trade professional');
+  const [profileSecondaryTrades,setProfileSecondaryTrades]=useState<string[]>([]);
   const [profileName, setProfileName] = useState('');
   const [profileAvatar, setProfileAvatar] = useState<string | null>(null);
   const [previewArea, setPreviewArea] = useState<{
@@ -6594,6 +6595,7 @@ function TradeHomeScreen({
       if (tradeProfile) {
         setProfileName(tradeProfile.display_name || person?.first_name || 'Your business');
         setProfileTrade(tradeProfile.primary_trade || 'Trade professional');
+        setProfileSecondaryTrades(tradeProfile.secondary_trades||[]);
         setProfileAvatar(tradeProfile.avatar_url || null);
         // Profile completion covers the editable public profile only.
         // ID and insurance are not part of the setup checklist.
@@ -6902,6 +6904,7 @@ function TradeHomeScreen({
                 longitude={previewArea?.longitude ?? -1.1398}
                 showPin={Boolean(previewArea)}
                 trade={profileTrade}
+                secondaryTrades={profileSecondaryTrades}
               />
             </View>
             <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}

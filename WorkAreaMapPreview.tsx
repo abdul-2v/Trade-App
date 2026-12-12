@@ -8,19 +8,20 @@ type WorkAreaMapPreviewProps = {
   longitude: number;
   showPin: boolean;
   trade?: string;
+  secondaryTrades?: string[];
   demandZones?: {lat:number;lng:number;band:string}[];
   demandRadius?: number;
 };
 
 /** Lightweight, view-only map. The full merchant finder lives in the Map tab. */
-export default function WorkAreaMapPreview({ latitude, longitude, showPin, trade = '', demandZones, demandRadius=20 }: WorkAreaMapPreviewProps) {
+export default function WorkAreaMapPreview({ latitude, longitude, showPin, trade = '', secondaryTrades, demandZones, demandRadius=20 }: WorkAreaMapPreviewProps) {
   const lat = Number.isFinite(latitude) && Math.abs(latitude) <= 90 ? Number(latitude.toFixed(4)) : 52.6369;
   const lon = Number.isFinite(longitude) && Math.abs(longitude) <= 180 ? Number(longitude.toFixed(4)) : -1.1398;
   const nearby = useMemo(() => {
     if(demandZones)return [];
-    const kind = trade.toLowerCase().trim();
+    const kinds = [trade,...(secondaryTrades||[])].map(x=>x.toLowerCase().trim()).filter(Boolean);
     return LEICESTER_SUPPLIER_SEEDS
-      .filter(shop => !kind || shop.kinds.some(item => item.toLowerCase() === kind))
+      .filter(shop => !kinds.length || shop.general || shop.kinds.some(item => kinds.includes(item.toLowerCase())))
       .filter(shop => Math.abs(shop.latitude - lat) < 0.19 && Math.abs(shop.longitude - lon) < 0.28)
       .sort((a, b) => {
         const da = (a.latitude - lat) ** 2 + (a.longitude - lon) ** 2;
@@ -29,7 +30,7 @@ export default function WorkAreaMapPreview({ latitude, longitude, showPin, trade
       })
       .slice(0, 9)
       .map(shop => [shop.longitude, shop.latitude]);
-  }, [lat, lon, trade, demandZones]);
+  }, [lat, lon, trade, secondaryTrades, demandZones]);
 
   const html = useMemo(() => `
 <!doctype html>

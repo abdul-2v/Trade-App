@@ -22,7 +22,13 @@
     "locksmith",
     "tool",
     "tools",
-    "tool_hire"
+    "tool_hire",
+    "car_parts",
+    "tyres",
+    "welding_supplies",
+    "appliance_parts",
+    "glaziery",
+    "garden_centre"
   ],
-  "brandPattern": "Screwfix|Toolstation|B&Q|Wickes|Homebase|TradePoint|City Plumbing|Wolseley|Plumbase|Plumb Centre|Plumb Center|Graham Plumbers|James Hargreaves|PTS Plumbing|UK Plumbing Supplies|Williams Trade Supplies|Plumbing Supplies|Plumbing Merchant|Heating Supplies|Heating Merchant|City Electrical Factors|CEF|YESSS|Rexel|Edmundson|Denmans|Electrical Wholesale|Electrical Supplies|Electric Center|Electric Centre|TLC Electrical|Travis Perkins|Jewson|Selco|MKM|Huws Gray|Huws Grey|Buildbase|Builders Merchant|Building Supplies|Building Materials|Bradfords|EH Smith|JT Atkinson|Howdens|Benchmarx|Timber Merchant|Timber Supplies|SIG Roofing|Burton Roofing|Roofbase|Roofing Supplies|Roofing Merchant|Ironmongery|Lock Supplies|Door Hardware"
+  "brandPattern": "Screwfix|Toolstation|B&Q|Wickes|Homebase|TradePoint|City Plumbing|Wolseley|Plumbase|Plumb Centre|Plumb Center|Graham Plumbers|James Hargreaves|PTS Plumbing|UK Plumbing Supplies|Williams Trade Supplies|Plumbing Supplies|Plumbing Merchant|Heating Supplies|Heating Merchant|City Electrical Factors|CEF|YESSS|Rexel|Edmundson|Denmans|Electrical Wholesale|Electrical Supplies|Electric Center|Electric Centre|TLC Electrical|Travis Perkins|Jewson|Selco|MKM|Huws Gray|Huws Grey|Buildbase|Builders Merchant|Building Supplies|Building Materials|Bradfords|EH Smith|JT Atkinson|Howdens|Benchmarx|Timber Merchant|Timber Supplies|SIG Roofing|Burton Roofing|Roofbase|Roofing Supplies|Roofing Merchant|Ironmongery|Lock Supplies|Door Hardware|Euro Car Parts|GSF Car Parts|Motor Factors|Auto Parts|Motor Spares|Welding Supplies|Steel Stockholder|Engineering Supplies|Bearing Supplies|Appliance Spares|Decorating Centre|Paint Supplies|Landscape Supplies|Paving Supplies"
 }

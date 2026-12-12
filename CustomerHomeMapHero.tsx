@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Animated,Easing,StyleSheet,Text,View} from 'react-native';
+import {Animated,Easing,StyleSheet,Text,View,Modal,ScrollView} from 'react-native';
 import Svg,{Path,Rect,Circle} from 'react-native-svg';
-import {ArrowRight,Zap,Map as MapIcon,Wrench,PlugZap,Hammer} from 'lucide-react-native';
+import {ArrowRight,Zap,Map as MapIcon,Wrench,PlugZap,Hammer,ChevronDown,X} from 'lucide-react-native';
 import {MotionPressable,useAppForeground,useReducedMotion} from './Motion';
 import {theme} from './theme';
 import {HOME_MAP_DURATION,HOME_MAP_ORIGIN,HOME_MAP_SIGNALS} from './lib/homeMapMotion';
@@ -9,7 +9,8 @@ import {HOME_MAP_DURATION,HOME_MAP_ORIGIN,HOME_MAP_SIGNALS} from './lib/homeMapM
 const roads=['M-15 140 L125 65 L365 12','M-10 100 L365 155','M20 -10 L95 185','M82 -10 L185 185','M160 -10 L265 185','M235 -10 L330 185','M-10 32 L365 100','M-10 67 L365 130','M-10 167 L365 57','M-5 185 L365 110','M115 -10 L25 185','M275 -10 L188 185'];
 const icons={Plumber:Wrench,Electrician:PlugZap,Builder:Hammer};
 const {x:cx,y:cy}=HOME_MAP_ORIGIN;
-export default function CustomerHomeMapHero({onPost,onExplore,compact=false,mapHeight=154,tight=false}:{onPost:()=>void;onExplore:()=>void;compact?:boolean;mapHeight?:number;tight?:boolean}){
+export default function CustomerHomeMapHero({onPost,onExplore,trades=[],compact=false,mapHeight=154,tight=false}:{onPost:()=>void;onExplore:(trade?:string)=>void;trades?:readonly string[];compact?:boolean;mapHeight?:number;tight?:boolean}){
+ const [chooseTrade,setChooseTrade]=useState(false);
  const pulse=useRef(new Animated.Value(0)).current;
  const reduce=useReducedMotion();
  const foreground=useAppForeground();
@@ -61,8 +62,10 @@ export default function CustomerHomeMapHero({onPost,onExplore,compact=false,mapH
   </View>
   <View style={[S.actions,tight&&{padding:8},compact&&{flexDirection:'column'}]}>
    <MotionPressable style={[S.button,{backgroundColor:'#D9633C'}]} onPress={onPost} accessibilityRole="button" accessibilityLabel="Post a job"><Zap size={19} color="#fff"/><Text style={[S.actionText,{color:'#fff'}]}>Post a job</Text><ArrowRight size={18} color="#fff"/></MotionPressable>
-   <MotionPressable style={[S.button,{backgroundColor:'#E1EFED'}]} onPress={onExplore} accessibilityRole="button" accessibilityLabel="Explore map"><MapIcon size={19} color={theme.colors.teal}/><Text style={S.actionText}>Explore map</Text><ArrowRight size={18} color={theme.colors.ink}/></MotionPressable>
+   <MotionPressable style={[S.button,{backgroundColor:'#E1EFED'}]} onPress={()=>onExplore()} accessibilityRole="button" accessibilityLabel="Explore map"><MapIcon size={19} color={theme.colors.teal}/><Text style={S.actionText}>Explore map</Text><ArrowRight size={18} color={theme.colors.ink}/></MotionPressable>
   </View>
+  <MotionPressable accessibilityRole="button" onPress={()=>setChooseTrade(true)} style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,paddingBottom:10}}><Text style={{color:'#E1EFED',fontWeight:'700',fontSize:12}}>Find a specific trade</Text><ChevronDown color="#E1EFED" size={15}/></MotionPressable>
+  <Modal visible={chooseTrade} transparent animationType="fade" onRequestClose={()=>setChooseTrade(false)}><View style={{flex:1,backgroundColor:'#0006',justifyContent:'center',padding:20}}><View style={{backgroundColor:'#fff',borderRadius:22,padding:16,maxHeight:'78%'}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:10}}><Text style={{fontSize:19,fontWeight:'800',color:theme.colors.ink}}>Choose a trade</Text><MotionPressable onPress={()=>setChooseTrade(false)} accessibilityLabel="Close trade choices"><X size={22} color={theme.colors.ink}/></MotionPressable></View><ScrollView>{['All trades',...trades].map(item=><MotionPressable key={item} onPress={()=>{setChooseTrade(false);onExplore(item==='All trades'?undefined:item)}} style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:'#E6EDEA'}}><Text style={{fontWeight:'700',color:theme.colors.ink}}>{item}</Text></MotionPressable>)}</ScrollView></View></View></Modal>
  </View>
 }
 const S=StyleSheet.create({

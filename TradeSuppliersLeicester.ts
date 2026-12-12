@@ -12,13 +12,13 @@ export type LeicesterSupplierSeed = {
   longitude: number;
   address: string;
   phone?: string;
-  kinds: Array<'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer'>;
+  kinds: Array<'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer' | 'Multi-trade' | 'Mechanic' | 'Engineer' | 'Gas Engineer' | 'Handyman' | 'Painter & Decorator' | 'Plasterer' | 'Tiler' | 'Bricklayer' | 'Landscaper' | 'Groundworker' | 'Glazier' | 'Flooring Fitter' | 'Drainage Engineer' | 'HVAC Engineer' | 'Welder' | 'Joiner' | 'Appliance Repair' | 'Other'>;
   general: boolean;
 };
 
-const all: LeicesterSupplierSeed['kinds'] = ['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer'];
-const plumbing: LeicesterSupplierSeed['kinds'] = ['Plumber','Heating'];
-const building: LeicesterSupplierSeed['kinds'] = ['Builder','Carpenter','Roofer'];
+const all: LeicesterSupplierSeed['kinds'] = ['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'];
+const plumbing: LeicesterSupplierSeed['kinds'] = ['Plumber','Heating','Gas Engineer','Drainage Engineer','HVAC Engineer'];
+const building: LeicesterSupplierSeed['kinds'] = ['Builder','Carpenter','Roofer','Joiner','Bricklayer','Plasterer','Groundworker','Handyman','Landscaper','Tiler','Flooring Fitter'];
 
 export const LEICESTER_SUPPLIER_SEEDS: LeicesterSupplierSeed[] = [
   { id:'leicester-pts-cobden',name:'PTS Plumbing Trade Supplies',latitude:52.641097,longitude:-1.116755,address:'117 Cobden Street, Leicester LE1 2LB',phone:'0116 242 7700',kinds:plumbing,general:false },
