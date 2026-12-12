@@ -20,7 +20,7 @@ assert(mainHome.indexOf('styles.referenceHomeMapCard')<mainHome.indexOf('Find yo
 assert(mainHome.includes("navigate('tradeRoutes')"),'Route jobs shortcut opens journey tools');
 assert(home.includes('homeViewport||680')&&home.includes('homeMapHeight'),'Map size follows actual safe-area height');
 assert(frame.includes('scrollEnabled={overflow}'),'Other compact dashboards retain adaptive overflow');
-assert(jobs.includes('<ScrollView style={{flex:1,minHeight:0')&&jobs.includes('visibleJobs.length?<View')&&jobs.includes("flexWrap:'wrap',justifyContent:'space-between'")&&jobs.includes('visibleJobs.map(row=>')&&jobs.includes('<JobBoardCard'),'Jobs must render every matching job in a scrollable two-column board');
+assert(jobs.includes('<ScrollView style={{flex:1,minHeight:0')&&jobs.includes('visibleJobs.length?<View')&&jobs.includes("flexDirection:'column',gap:10,alignItems:'stretch'")&&jobs.includes('visibleJobs.map(row=>')&&jobs.includes('<JobBoardCard'),'Jobs must render every matching job in a scrollable full-width list');
 assert(!jobs.includes('visibleJobs[currentPage]')&&!jobs.includes('Previous job'),'No one-at-a-time pagination');
 for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
 assert(jobs.includes('visible={showJobGuide}')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob)}'));
@@ -31,7 +31,7 @@ assert(jobs.includes('accessibilityLabel="Job offers"')&&jobs.includes('accessib
 assert.equal((jobs.match(/>Open opportunities<\/Text>/g)||[]).length,1,'Opportunity card appears once');
 const workspace=fs.readFileSync('JobWorkspace.tsx','utf8');
 for(const section of ['Job brief','Job progress','Pricing & payment','Open conversation','jobNext(stage)','RECENT CONVERSATION','Job reference'])assert(workspace.includes(section));
-assert(workspace.includes("referenceTile:{flexBasis:'48%'")&&workspace.includes("referenceFull:{flexBasis:'100%'")&&workspace.includes('activityTrade(job.request.trade)')&&workspace.includes('onPress={onOpen}')&&workspace.includes('<ActivityTimeline step={progress.step}')&&workspace.includes('onPress={onSave}'),'Pastel trade tiles retain responsive width, real stages and separate view/save actions');
+assert(workspace.includes("listJobCard:{width:'100%'")&&workspace.includes('activityTrade(job.request.trade)')&&workspace.includes('onPress={onOpen}')&&workspace.includes('s.listJobSegments')&&workspace.includes('onPress={onSave}'),'Full-width trade cards retain real stages and separate view/save actions');
 assert(jobs.includes('savedJobKeys.includes(row.key)')&&jobs.includes('tradarr:saved-jobs:')&&jobs.includes('setSavedJobsOnly'),'Saved job filter uses account-scoped local bookmarks');
 const artSource=fs.readFileSync('lib/jobArtwork.ts','utf8');
 const artJs=ts.transpileModule(artSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
