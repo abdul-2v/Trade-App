@@ -298,3 +298,8 @@ for(const pack of scenarioSets){
 
 const {createSandboxPack,sandboxPackId}=load('lib/adminSandbox');
 for(const pack of scenarioSets){const loaded=createSandboxPack(pack.id);assert.equal(sandboxPackId(loaded.jobs),pack.id);assert.deepEqual(loaded.jobs,pack.jobs);}
+
+// Inbox redesign retains one conversation action, actual fixture stage and live refresh.
+{const messageList=fs.readFileSync('UnifiedMessagesScreen.tsx','utf8'),entry=fs.readFileSync('TradarrInboxScreen.tsx','utf8');
+ assert.ok(messageList.includes('jobStage:j.stage')&&messageList.includes('activityTrade(v.trade)')&&messageList.includes('stageName(v.jobStage)')&&messageList.includes('s.unreadStripe')&&messageList.includes('s.previewBar')&&messageList.includes('setSelectedId(v.id)'));
+ assert.ok(messageList.includes('<InboxEmptyMotion/>')&&messageList.includes('setUnreadOnly(false)')&&entry.includes('style={s.testToggle}'),'Inbox retains empty animation, filter reset and compact test toggle');}

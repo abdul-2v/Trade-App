@@ -137,9 +137,8 @@ export default function TradarrInboxScreen({role,onOpenOther,
 
  return <View style={s.root}>
   {!threadOpen?<View style={s.top}>
-    <Text style={s.title}>Inbox</Text>
-    <Text style={s.subtitle}>Conversations and updates in one place.</Text>
-    {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" accessibilityLabel="Toggle test messages" style={{padding:8,marginBottom:8,borderRadius:10,backgroundColor:'#EAF4ED'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
+    <View style={s.titleRow}><Text style={s.title}>Inbox</Text>
+    {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" accessibilityLabel="Toggle test messages" accessibilityState={{selected:inlinePreview.enabled}} style={s.testToggle}><View style={[s.testDot,{backgroundColor:inlinePreview.enabled?'#287E66':'#9AA8A6'}]}/><Text style={s.testToggleText}>Test data · {inlinePreview.enabled?'hide':'show'}</Text></MotionPressable>:null}</View>
     <View style={s.segment}>
       {([
        {key:'messages',label:'Messages',Icon:MessageCircle,count:unreadMessages},
@@ -151,7 +150,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
         accessibilityState={{selected}}
         pressScale={0.987} disableFlash
         style={s.segmentButton}>
-        <NavPill active={selected} background={theme.colors.darkTeal}>
+        <NavPill active={selected} background={theme.colors.darkTeal} height={43}>
          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7}}>
           <Icon size={18} color={selected?theme.colors.white:theme.colors.teal}/>
           <Text style={[s.segmentLabel,selected&&s.selectedLabel]}>{label}</Text>
@@ -186,15 +185,15 @@ export default function TradarrInboxScreen({role,onOpenOther,
 
 const s=StyleSheet.create({
  root:{flex:1,backgroundColor:theme.colors.customerBackground},
- top:{paddingHorizontal:17,paddingTop:17,paddingBottom:11},
- title:{fontFamily:theme.font.editorial,fontSize:27,fontWeight:'900',color:theme.colors.ink},
+ top:{paddingHorizontal:17,paddingTop:10,paddingBottom:9},
+ titleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:13},title:{fontFamily:theme.font.editorial,fontSize:34,lineHeight:40,letterSpacing:-1,fontWeight:'900',color:theme.colors.ink},testToggle:{flexDirection:'row',alignItems:'center',gap:6,borderWidth:1,borderStyle:'dashed',borderColor:'#B7CBC5',borderRadius:22,paddingVertical:8,paddingHorizontal:11},testDot:{width:6,height:6,borderRadius:3},testToggleText:{fontSize:12,fontWeight:'700',color:theme.colors.teal},
  subtitle:{fontSize:12,color:theme.colors.muted,marginTop:4,marginBottom:15},
- segment:{backgroundColor:'#E9F0EC',padding:5,borderRadius:17,
+ segment:{backgroundColor:'#E7ECE8',padding:4,borderRadius:27,
   flexDirection:'row',gap:5},
- segmentButton:{flex:1,height:47,borderRadius:13,flexDirection:'row',
+ segmentButton:{flex:1,minWidth:0,height:43,borderRadius:23,flexDirection:'row',
   alignItems:'center',justifyContent:'center',gap:7,paddingHorizontal:7},
  selected:{backgroundColor:theme.colors.darkTeal},
- segmentLabel:{fontSize:13,fontWeight:'800',color:theme.colors.teal},
+ segmentLabel:{fontSize:15,fontWeight:'800',color:theme.colors.teal},
  selectedLabel:{color:theme.colors.white},
  count:{minWidth:20,height:20,paddingHorizontal:4,borderRadius:10,
   justifyContent:'center',alignItems:'center',backgroundColor:theme.colors.darkTeal},
