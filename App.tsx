@@ -3563,7 +3563,7 @@ function MapMock({
     font-size:10px;
     line-height:12px;
     font-weight:800;
-    white-space:nowrap;
+    max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     box-shadow:0 2px 8px rgba(7,27,49,.13);
   }
   body.show-trade-labels .trade-label {
@@ -3808,7 +3808,7 @@ function MapMock({
         (marker.available ? 'trade-online' : 'trade-offline') +
         '"></span>'+(marker.promoted&&!marker.demo?'<span class="trade-ad-tag">Ad</span>':'')+
         '</div><div class="trade-label">' +
-        escapeMarkerText(marker.role + (marker.demo ? '' : marker.nearbyNow ? ' · Nearby now' : ' · Service area')) +
+        escapeMarkerText(marker.name || marker.role) +
         '</div></div>',
       iconSize: [64,68],
       // Pin anchors to the actual avatar centre, not the centre of the role label.
@@ -3878,7 +3878,7 @@ function MapMock({
   const renderTrades = () => {
     const desired=new Set();
     const zoom = map.getZoom();
-    document.body.classList.toggle('show-trade-labels', zoom >= 15.75);
+    document.body.classList.toggle('show-trade-labels', zoom >= 14.75);
 
     const visible = visibleMarkers();
     const groups = clusterMarkers(visible, zoom);
@@ -6507,7 +6507,7 @@ function TradeHomeScreen({
   const [homeViewport,setHomeViewport]=useState(0);
   const [showHomeExtras,setShowHomeExtras]=useState(false);
   const shortHome=homeViewport>0&&homeViewport<630;
-  const homeMapHeight=Math.min(270,Math.max(145,Math.round((homeViewport||680)*(shortHome ? .28 : .32))));
+  const homeMapHeight=Math.min(310,Math.max(160,Math.round((homeViewport||680)*(shortHome ? .31 : .37))));
   const stackHomeChoices=homeWidth<345||homeFontScale>1.25;
   const [offersRefreshKey, setOffersRefreshKey] = useState(0);
   const [activeJobCount, setActiveJobCount] = useState<number | null>(null);
@@ -11072,8 +11072,8 @@ const styles = StyleSheet.create({
   referenceTabActive:{backgroundColor:theme.colors.white},
   referenceTabExpanded:{flex:2.12},
   referenceTabLabel:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:12,fontWeight:'700',flexShrink:1},
-  referenceMapSegment:{flexDirection:'row',marginHorizontal:16,marginTop:8,marginBottom:6,padding:4,gap:4,borderRadius:28,backgroundColor:theme.colors.tealTint},
-  referenceMapSegmentItem:{flex:1,minHeight:40,paddingVertical:8,paddingHorizontal:5,borderRadius:23,alignItems:'center',justifyContent:'center'},
+  referenceMapSegment:{flexDirection:'row',marginHorizontal:9,marginTop:3,marginBottom:3,padding:3,gap:4,borderRadius:28,backgroundColor:theme.colors.tealTint},
+  referenceMapSegmentItem:{flex:1,minHeight:34,paddingVertical:5,paddingHorizontal:5,borderRadius:23,alignItems:'center',justifyContent:'center'},
   referenceMapSegmentActive:{backgroundColor:theme.colors.darkTeal},
   referenceMapSegmentText:{fontSize:14,fontWeight:'700',color:theme.colors.darkTeal,textAlign:'center'},
   premiumTabIcon: { width: 43, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 19 },
@@ -11452,11 +11452,11 @@ const styles = StyleSheet.create({
   mapHomeRouteTight:{minHeight:65,padding:7,gap:5},
   mapHomeShortcutTight:{minHeight:46,padding:6,gap:5},
   mapHomeRecentTight:{minHeight:52,padding:8,marginTop:2},
-  customerMapTopReference:{paddingTop:7,paddingBottom:7},
-  customerMapTradeChips:{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:8},
+  customerMapTopReference:{paddingTop:3,paddingBottom:4,paddingHorizontal:8},
+  customerMapTradeChips:{flexDirection:'row',flexWrap:'wrap',gap:5,marginTop:4},
   customerMapTradeChip:{minHeight:36,borderRadius:21,paddingHorizontal:10,paddingVertical:8,backgroundColor:'#fff',justifyContent:'center',alignItems:'center',flexGrow:1,minWidth:0},
   customerMapOtherTrade:{flexDirection:'row',gap:4,maxWidth:'100%'},
-  customerMapReferenceFrame:{flex:1,minHeight:0,marginHorizontal:13,marginBottom:3,borderRadius:25,overflow:'hidden',borderWidth:1,borderColor:theme.colors.line,backgroundColor:theme.colors.tealTint},
+  customerMapReferenceFrame:{flex:1,minHeight:0,marginHorizontal:4,marginBottom:2,borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:theme.colors.line,backgroundColor:theme.colors.tealTint},
   mapHomeHeader:{flexDirection:'row',alignItems:'center',gap:10,marginBottom:14},
   mapHomeGreeting:{fontFamily:theme.font.heading,fontSize:27,fontWeight:'800',letterSpacing:-.8,color:theme.colors.ink},
   mapHomeSubtitle:{fontSize:13,color:theme.colors.muted,marginTop:4,lineHeight:18},

@@ -6,6 +6,7 @@ import { supabase } from './lib/supabase';
 import { LEICESTER_SUPPLIER_SEEDS } from './TradeSuppliersLeicester';
 import type { DirectoryElement } from './data/TradeSupplierDirectory';
 import supplierRules from './data/supplier-query-rules.json';
+import {MAP_LABEL_LAYOUT_SOURCE} from './lib/mapLabelLayout.mjs';
 import { theme } from './theme';
 import { MotionPressable,useReducedMotion } from './Motion';
 import {usePhoneViewport} from './PhoneLayout';
@@ -362,6 +363,11 @@ function createMapHtml(centre: Coordinates,reducedMotion:boolean) {
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
 <style>
+.merchant-name-label{box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px 7px;border:1px solid #cddbd6;border-radius:8px;background:#fffffff5;color:#17383b;box-shadow:0 2px 7px #10272c24;font:700 11px/14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden;overflow-wrap:anywhere;cursor:pointer}
+.merchant-name-label.is-selected{background:#123c3b;color:#fff;border-color:#fff;box-shadow:0 3px 9px #10272c40}
+.merchant-name-label span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
+.merchant-name-host{background:transparent;border:0}
+
 /* Untinted, light neutral basemap for readable streets and place labels. */
 html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#F3F5F3}
 .maplibregl-canvas{filter:none}
@@ -425,8 +431,10 @@ if(L.maplibreGL){
 map.attributionControl.setPrefix('');
 map.attributionControl.addAttribution('© OpenStreetMap contributors · OpenFreeMap');
 var layer=L.layerGroup().addTo(map);
+var nameLayer=L.layerGroup().addTo(map);
+${MAP_LABEL_LAYOUT_SOURCE}
 var activeShops=new Map();
-var shops=[],selectedShopId=null,lastViewportCount=-1;
+var shops=[],shopsById=new Map(),selectedShopId=null,lastViewportCount=-1;
 function playShopSweep(){
  var el=document.getElementById('shop-sweep');
  if(!el||mapMotion.isReduced())return;
@@ -488,6 +496,7 @@ window.clearShopLine=function(){
   stopFocusAnimation();
   removeFeature(shopLine);shopLine=null;
   selectedShopId=null;
+  scheduleDraw();
   document.querySelectorAll('.pin.is-selected').forEach(function(el){el.classList.remove('is-selected');});
 };
 function draw(){
@@ -498,7 +507,7 @@ function draw(){
   if(!bounds.contains([shop.lat,shop.lng]))return;
   var p=map.project([shop.lat,shop.lng],zoom);
   // World-pixel buckets remain stable while panning; selected pins always open individually.
-  var spacing=(zoom>=15||shop.id===selectedShopId)?0:zoom>=13.5?44:zoom>=12.7?56:76;
+  var spacing=(zoom>=15||shop.id===selectedShopId)?0:zoom>=13.5?40:zoom>=12.7?48:64;
   var key=spacing?Math.floor(p.x/spacing)+':'+Math.floor(p.y/spacing):shop.id;
   if(!buckets[key])buckets[key]=[];
   buckets[key].push(shop);
@@ -518,6 +527,7 @@ function draw(){
         document.querySelectorAll('.pin[data-id]').forEach(function(pin){
           pin.classList.toggle('is-selected',pin.getAttribute('data-id')===selectedShopId);
         });
+        scheduleDraw();
         window.ReactNativeWebView.postMessage(JSON.stringify({type:'supplier',id:item.id}));
       }).addTo(layer);
       activeShops.set(identity,marker);
@@ -545,13 +555,28 @@ function draw(){
  activeShops.forEach(function(marker,key){
   if(!desired.has(key)){layer.removeLayer(marker);activeShops.delete(key);}
  });
+ // Draw names only where there is room, while keeping every underlying pin clickable.
+ nameLayer.clearLayers();
+ var screen=map.getSize(),candidates=[],obstacles=[];
+ activeShops.forEach(function(marker,key){
+  var p=map.latLngToContainerPoint(marker.getLatLng()),r=key.indexOf('s:')===0?18:22;
+  obstacles.push({x:p.x-r,y:p.y-r,w:r*2,h:r*2});
+  if(key.indexOf('s:')===0){var item=shopsById.get(key.slice(2));if(item)candidates.push({id:item.id,name:item.name,x:p.x,y:p.y,radius:r,selected:item.id===selectedShopId});}
+ });
+ obstacles.push({x:0,y:0,w:Math.min(190,screen.x*.52),h:88},{x:screen.x-58,y:0,w:58,h:106},{x:0,y:screen.y-62,w:screen.x,h:62});
+ layoutMapLabels(candidates,obstacles,screen.x,screen.y,{limit:40}).forEach(function(label){
+  var pin=activeShops.get('s:'+label.id);if(!pin)return;
+  var el=document.createElement('div');el.className='merchant-name-label'+(label.selected?' is-selected':'');el.style.width=label.w+'px';el.style.height=label.h+'px';
+  var copy=document.createElement('span');copy.textContent=label.name;el.appendChild(copy);
+  L.marker(pin.getLatLng(),{icon:L.divIcon({className:'merchant-name-host',html:el,iconSize:[label.w,label.h],iconAnchor:[label.anchorX,label.anchorY]}),title:label.name,zIndexOffset:label.selected?950:100,keyboard:false}).on('click',function(){pin.fire('click')}).addTo(nameLayer);
+ });
  if(viewportCount!==lastViewportCount&&window.ReactNativeWebView){
   lastViewportCount=viewportCount;
   window.ReactNativeWebView.postMessage(JSON.stringify({type:'viewportCount',count:viewportCount}));
  }
 }
 window.showSuppliers=function(list){
-  shops=Array.isArray(list)?list:[];scheduleDraw();refreshShopLine();
+  shops=Array.isArray(list)?list:[];shopsById=new Map(shops.map(function(item){return [item.id,item]}));scheduleDraw();refreshShopLine();
 };
 window.focusSupplier=function(id){
   window.clearShopLine();
@@ -560,6 +585,7 @@ window.focusSupplier=function(id){
   var lat=picked.lat,lng=picked.lng;
   if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
   selectedShopId=picked.id;
+  scheduleDraw();
   refreshShopLine();
   document.querySelectorAll('.pin[data-id]').forEach(function(el){
     el.classList.toggle('is-selected',el.getAttribute('data-id')===selectedShopId);
@@ -656,6 +682,7 @@ export default function TradeSuppliersMap() {
   const [selected, setSelected] = useState<Supplier | null>(null);
   const [searchExpanded,setSearchExpanded]=useState(false);
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
+  const [mapFocused,setMapFocused]=useState(false);
   const sheetMotion=useRef(new Animated.Value(1)).current;
   useEffect(()=>{
     sheetMotion.stopAnimation();
@@ -847,7 +874,7 @@ export default function TradeSuppliersMap() {
     if (selected && !mapVisibleById.has(selected.id)) setSelected(null);
   }, [mapVisibleById, selected]);
 
-  const encodedSuppliers=useMemo(()=>JSON.stringify(mapVisible.map(s=>({id:s.id,lat:s.latitude,lng:s.longitude,general:s.general}))).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,''),[mapVisible]);
+  const encodedSuppliers=useMemo(()=>JSON.stringify(mapVisible.map(s=>({id:s.id,name:s.name,lat:s.latitude,lng:s.longitude,general:s.general}))).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,''),[mapVisible]);
   useEffect(()=>{
     if(!mapReady)return;
     mapRef.current?.injectJavaScript('if(window.showSuppliers){window.showSuppliers(' + encodedSuppliers + ')};true;');
@@ -958,7 +985,7 @@ export default function TradeSuppliersMap() {
 
   return (
     <View style={S.root}>
-      <View style={S.header}>
+      <View style={[S.header,mapFocused&&{display:'none'}]}>
         <View style={S.headerRow}>
           <View style={{flex:1,minWidth:0}}>
             <Text style={S.eyebrow}>LOCAL TRADE SUPPLIES</Text>
@@ -1079,6 +1106,7 @@ export default function TradeSuppliersMap() {
         >
           <Crosshair size={23} color={INK} strokeWidth={2} />
         </MotionPressable>
+        <MotionPressable style={[S.recenterButton,{top:60}]} accessibilityRole="button" accessibilityLabel={mapFocused?'Restore map filters':'Expand map'} onPress={()=>{setMapFocused(v=>!v);setNearbyExpanded(false);setSearchExpanded(false);setTradeMenuOpen(false)}}><Text style={{fontSize:22,color:INK,fontWeight:'800'}}>{mapFocused?'↙':'↗'}</Text></MotionPressable>
         <View pointerEvents="none" style={S.counter}>
           <Store size={15} strokeWidth={2} color={theme.colors.coralDark}/><Text style={S.counterText}>{loading&&!onScreenSupplierCount ? 'Finding shops…' : onScreenSupplierCount + ' shops on map'}</Text>
         </View>
@@ -1184,10 +1212,10 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
 }
 const S = StyleSheet.create({
   root:{flex:1,backgroundColor:theme.colors.proBackground,paddingBottom:4},
-  header:{backgroundColor:theme.colors.proBackground,paddingTop:8,paddingHorizontal:16,paddingBottom:10},
+  header:{backgroundColor:theme.colors.proBackground,paddingTop:3,paddingHorizontal:10,paddingBottom:5},
   headerRow:{flexDirection:'row',alignItems:'center',gap:8},
   eyebrow:{fontFamily:theme.font.heading,fontSize:10,fontWeight:'700',letterSpacing:1.3,color:theme.colors.teal,marginBottom:3},
-  title:{fontFamily:theme.font.editorial,fontSize:27,fontWeight:theme.type.titleWeight,color:INK,letterSpacing:-.8},
+  title:{fontFamily:theme.font.editorial,fontSize:23,fontWeight:theme.type.titleWeight,color:INK,letterSpacing:-.8},
   subtitle:{marginTop:2,color:theme.colors.muted,fontFamily:theme.font.body,fontSize:10,fontWeight:'500'},
   searchToggle:{width:46,height:46,borderRadius:24,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
   searchToggleActive:{backgroundColor:'#D8E8DC'},
@@ -1195,8 +1223,8 @@ const S = StyleSheet.create({
   radiusNumber:{color:INK,fontFamily:theme.font.numeric,fontSize:13,fontWeight:'700'},
   radiusCaption:{color:'#658075',fontFamily:theme.font.body,fontSize:9,fontWeight:'500'},
   radiusCaptionRow:{flexDirection:'row',alignItems:'center',gap:4},
-  filters:{paddingTop:12,paddingRight:4,paddingBottom:2},
-  chip:{backgroundColor:theme.colors.white,borderRadius:24,minHeight:42,paddingHorizontal:16,paddingVertical:9,marginRight:8,justifyContent:'center'},
+  filters:{paddingTop:5,paddingRight:4,paddingBottom:1},
+  chip:{backgroundColor:theme.colors.white,borderRadius:24,minHeight:36,paddingHorizontal:13,paddingVertical:6,marginRight:6,justifyContent:'center'},
   chipActive:{backgroundColor:theme.colors.darkTeal},
   tradeChip:{flexDirection:'row',alignItems:'center',gap:5},
   tradeMenuOverlay:{flex:1,backgroundColor:'#0C1F2426'},
@@ -1219,7 +1247,7 @@ const S = StyleSheet.create({
     justifyContent:'center',alignItems:'center',paddingHorizontal:10},
   areaButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
   areaError:{marginTop:6,color:'#A94332',fontSize:11},
-  mapArea:{flex:1,minHeight:0,marginHorizontal:16,borderRadius:26,borderWidth:1,borderColor:'#D8E2DF',backgroundColor:'#F3F5F3',overflow:'hidden'},
+  mapArea:{flex:1,minHeight:0,marginHorizontal:4,borderRadius:16,borderWidth:1,borderColor:'#D8E2DF',backgroundColor:'#F3F5F3',overflow:'hidden'},
   webView:{flex:1,backgroundColor:'#F3F5F3'},
   counter:{position:'absolute',top:12,left:11,borderRadius:22,minHeight:37,maxWidth:'72%',paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:7,justifyContent:'center',backgroundColor:'#FFFFFF',...theme.shadow},
   counterText:{fontSize:12,fontWeight:'600',color:INK,fontFamily:theme.font.heading,flexShrink:1},
@@ -1246,7 +1274,7 @@ const S = StyleSheet.create({
   noticeActions:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
   noticeButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
   bottomPanel:{position:'absolute',bottom:8,left:8,right:8,maxHeight:"88%",borderRadius:24,
-    paddingHorizontal:16,paddingTop:20,paddingBottom:12,backgroundColor:'#FFFFFF',
+    paddingHorizontal:12,paddingTop:8,paddingBottom:7,backgroundColor:'#FFFFFF',
     shadowColor:'#1A3229',shadowOpacity:.10,shadowRadius:17,
     shadowOffset:{width:0,height:5},elevation:4},
   collapsedSheetHeader:{minHeight:48,flexDirection:'row',alignItems:'center',gap:11},

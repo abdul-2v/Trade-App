@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LEICESTER_SUPPLIER_SEEDS } from './TradeSuppliersLeicester';
+import {MAP_LABEL_LAYOUT_SOURCE} from './lib/mapLabelLayout.mjs';
 
 type WorkAreaMapPreviewProps = {
   latitude: number;
@@ -29,7 +30,7 @@ export default function WorkAreaMapPreview({ latitude, longitude, showPin, trade
         return da - db;
       })
       .slice(0, 9)
-      .map(shop => [shop.longitude, shop.latitude]);
+      .map(shop => ({coords:[shop.longitude, shop.latitude],name:shop.name}));
   }, [lat, lon, trade, secondaryTrades, demandZones]);
 
   const html = useMemo(() => `
@@ -43,6 +44,11 @@ html,body,#map{width:100%;height:100%;margin:0;overflow:hidden;background:#738E9
 body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;}
 #fallback{position:absolute;inset:0;z-index:2;display:flex;justify-content:center;align-items:center;color:#B9D2CF;
 background:repeating-linear-gradient(35deg,#102B31 0px,#102B31 29px,#174047 31px,#174047 50px);font-size:12px;}
+.merchant-name-label{box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px 7px;border:1px solid #cddbd6;border-radius:8px;background:#fffffff5;color:#17383b;box-shadow:0 2px 7px #10272c24;font:700 11px/14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden;overflow-wrap:anywhere;cursor:pointer}
+.merchant-name-label.is-selected{background:#123c3b;color:#fff;border-color:#fff;box-shadow:0 3px 9px #10272c40}
+.merchant-name-label span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
+.merchant-name-host{background:transparent;border:0}
+
 .shop-pin{width:14px;height:14px;border-radius:50%;border:3px solid #DDEAF1;background:#E0704C;box-shadow:0 2px 5px #27546A55;box-sizing:border-box;}
 .pin{width:23px;height:23px;border:5px solid white;border-radius:50%;background:#E0704C;
 box-shadow:0 0 0 6px rgba(206,112,82,.20),0 4px 14px #203E5555;box-sizing:border-box;}
@@ -66,6 +72,7 @@ box-shadow:0 0 0 6px rgba(206,112,82,.20),0 4px 14px #203E5555;box-sizing:border
 <div id="attribution">© OpenStreetMap contributors · OpenFreeMap</div>
 <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
 <script>
+${MAP_LABEL_LAYOUT_SOURCE}
 try {
   var map = new maplibregl.Map({
     container:'map',style:'https://tiles.openfreemap.org/styles/liberty',
@@ -80,10 +87,22 @@ try {
     var zones = ${JSON.stringify((demandZones||[]).filter(z=>Number.isFinite(z.lat)&&Number.isFinite(z.lng)&&['5–9','10–19','20+'].includes(z.band)))};
     if(zones.length){map.addSource('pulse-zones',{type:'geojson',data:{type:'FeatureCollection',features:zones.map(z=>({type:'Feature',geometry:{type:'Point',coordinates:[z.lng,z.lat]},properties:{band:z.band}}))}});map.addLayer({id:'pulse-zones',type:'circle',source:'pulse-zones',paint:{'circle-radius':['interpolate',['linear'],['zoom'],8,13,12,47],'circle-color':'#E0704C','circle-opacity':0.28,'circle-stroke-width':1,'circle-stroke-color':'#C4502B'}});zones.forEach(z=>{var label=document.createElement('div');label.style.cssText='background:#0F2A30;color:white;border-radius:12px;padding:4px 8px;font-weight:700;font-size:12px';label.textContent=z.band;new maplibregl.Marker({element:label}).setLngLat([z.lng,z.lat]).addTo(map)});}
     var shops = ${JSON.stringify(nearby)};
-    shops.forEach(function(coords,index){
+    shops.forEach(function(shop,index){
       var pin=document.createElement('div');pin.className='shop-pin';pin.style.setProperty('--delay',(index*95)+'ms');
-      new maplibregl.Marker({element:pin,anchor:'center'}).setLngLat(coords).addTo(map);
+      new maplibregl.Marker({element:pin,anchor:'center'}).setLngLat(shop.coords).addTo(map);
     });
+    var nameMarkers=[];
+    function renderNames(){
+      nameMarkers.forEach(m=>m.remove());nameMarkers=[];
+      var canvas=map.getContainer(),width=canvas.clientWidth,height=canvas.clientHeight;
+      var candidates=shops.map((shop,i)=>{var p=map.project(shop.coords);return {id:String(i),name:shop.name,x:p.x,y:p.y,radius:8}});
+      var blocked=candidates.map(p=>({x:p.x-8,y:p.y-8,w:16,h:16}));blocked.push({x:width/2-17,y:height/2-17,w:34,h:34},{x:0,y:0,w:width,h:38});
+      layoutMapLabels(candidates,blocked,width,height,{limit:5,maxWidth:132}).forEach(label=>{
+       var el=document.createElement('div');el.className='merchant-name-label';el.style.width=label.w+'px';el.style.height=label.h+'px';var copy=document.createElement('span');copy.textContent=label.name;el.appendChild(copy);
+       var shop=shops[Number(label.id)];if(shop)nameMarkers.push(new maplibregl.Marker({element:el,anchor:'top-left',offset:[-label.anchorX,-label.anchorY]}).setLngLat(shop.coords).addTo(map));
+      });
+    }
+    map.on('moveend',renderNames);map.on('resize',renderNames);renderNames();
     if(${showPin ? 'true' : 'false'}){
       var dot=document.createElement('div');dot.className='pin';
       new maplibregl.Marker({element:dot,anchor:'center'}).setLngLat([${lon},${lat}]).addTo(map);
