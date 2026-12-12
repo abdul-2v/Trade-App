@@ -2104,7 +2104,7 @@ function RouteSaverScreen({
         matchCount
           ? 'Found '+matchCount+' relevant published journey'+(matchCount===1?'':'s')+
             '. Professionals must still accept, agree a time and confirm pricing. Route fit uses approximate geography.'
-          : 'No eligible published journeys exist for this area and window yet. Your request will be considered when a suitable new journey is published. No visit, price or saving is confirmed.');
+          : 'No eligible published journeys yet. Open this request in Activity to send it to nearby tradespeople instead, or wait for a matching journey. No visit, price or saving is confirmed.');
       navigate('requests');
     }catch(error:any){
       Alert.alert('Could not post flexible job',error?.message||'Please try again.');
@@ -5237,6 +5237,8 @@ function RequestDetailScreen({
   const [reviewComment, setReviewComment] = useState('');
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [nearbySending,setNearbySending]=useState(false);
+  const nearbyFlight=useRef(false);
 
 
   const buildMatchedTrade = async (row: any, current:()=>boolean) => {
@@ -5296,7 +5298,7 @@ function RequestDetailScreen({
     const current=()=>isMounted.current&&detailReads.current===attempt;
     try {
       const query=isMarketJob?supabase.from('jobs')
-        .select('id, customer_id, trade, issue, timing, job_mode, status, accepted_tradesperson_id, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, created_at, updated_at')
+        .select('id, customer_id, trade, issue, timing, job_mode, status, accepted_tradesperson_id, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, flexible_deadline, created_at, updated_at')
         :supabase.from('urgent_requests')
         .select('id, customer_id, trade, issue, urgency, status, accepted_tradesperson_id, estimated_arrival_minutes, created_at, updated_at');
       const {data,error,status}=await withRequestDeadline(()=>query.eq('id',request.id).eq('customer_id',viewerId).maybeSingle(),
@@ -5474,6 +5476,18 @@ function RequestDetailScreen({
     setReviewBusy(false);
   };
 
+  const sendNearby=async()=>{
+    if(nearbyFlight.current)return;
+    nearbyFlight.current=true;setNearbySending(true);
+    try{
+      const {data,error}=await supabase.rpc('tradarr_send_nearby_flexible',{p_job:request.id});
+      if(error||!data?.id)throw error||new Error('Could not send request.');
+      const count=Number(data.candidate_count)||0;
+      await loadRequest();
+      Alert.alert(count?'Request sent':'No nearby matches yet',count?'Sent to '+count+' nearby tradesperson'+(count===1?'':'s')+'. They can now review your request. Timing and pricing must still be agreed.':'Your original journey request remains open. You can try again or wait for a matching journey.');
+    }catch(e:any){Alert.alert('Could not send request',e?.message||'Please try again.');}
+    finally{nearbyFlight.current=false;if(isMounted.current)setNearbySending(false);}
+  };
   const bookingWindow=appointmentWindow(details||{});
   const displayIssue = details?.issue || request.issue;
   const displayUrgency = (isMarketJob ? details?.timing : details?.urgency) || request.urgency;
@@ -5512,6 +5526,11 @@ function RequestDetailScreen({
             <CustomerRequestOverview viewerId={viewerId} id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
               onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} chatBusy={openingChat} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
+            {!isDemo&&!testJob&&!syncError&&isMarketJob&&details?.status==='posted'&&['route','street_run'].includes(details.job_mode)&&!details.accepted_tradesperson_id&&Date.parse(details.flexible_deadline)>Date.now()&&<View style={{backgroundColor:'#FFF4EE',borderRadius:19,padding:14,gap:9,borderWidth:1,borderColor:'#EECFC0'}}>
+              <Text style={{fontSize:16,fontWeight:'900',color:theme.colors.ink}}>Want to reach more tradespeople?</Text>
+              <Text style={{fontSize:13,lineHeight:19,color:theme.colors.muted}}>No journey invitation yet. Send this as a normal flexible request to nearby tradespeople instead. Journey discounts are not included; you can agree a price and visit directly.</Text>
+              <MotionPressable accessibilityRole="button" disabled={nearbySending} onPress={()=>Alert.alert('Send to nearby tradespeople?','Your request will become a standard flexible job if a match is found, without a route-saving guarantee.',[{text:'Keep journey request',style:'cancel'},{text:'Send request',onPress:()=>void sendNearby()}])} style={{minHeight:44,borderRadius:22,backgroundColor:theme.colors.darkTeal,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8,paddingHorizontal:10}}>{nearbySending?<ActivityIndicator color="white"/>:<><Text style={{color:'white',fontSize:13,fontWeight:'800'}}>Send to nearby tradespeople</Text><ArrowRight size={17} color="white"/></>}</MotionPressable>
+            </View>}
             {detailTab==='visit'?<>
             {isMarketJob&&details&&((bookingWindow.confirmed&&!['cancelled','completed','expired'].includes(rawStatus))||
               (!bookingWindow.confirmed&&details.accepted_tradesperson_id&&['accepted','en_route'].includes(rawStatus))) ? (
