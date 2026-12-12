@@ -810,8 +810,8 @@ function TradarrApp() {
     })();
     return()=>{active=false;};
   },[nativeNotificationId,session?.user.id,authLoading,recoveringPassword,mode,accountType]);
-  const openTradeJobs = (view: TradeJobsEntry['view'], filter: TradeJobsEntry['filter'] = 'all') => {
-    setTradeJobsEntry({ view, filter });
+  const openTradeJobs = (view: TradeJobsEntry['view'], filter: TradeJobsEntry['filter'] = 'all', detailKey?:string) => {
+    setTradeJobsEntry({ view, filter, detailKey });
     setTradeScreen('tradeJobs');
   };
   // One foreground-only Nearby Now publisher for the whole tradesperson app.
@@ -6390,7 +6390,7 @@ function TradeHomeScreen({
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
-  openJobs: (view: TradeJobsEntry['view'], filter?: TradeJobsEntry['filter']) => void;
+  openJobs: (view: TradeJobsEntry['view'], filter?: TradeJobsEntry['filter'], detailKey?:string) => void;
   openActivity:()=>void;
 }) {
   const [available, setAvailable] = useState<boolean | null>(null);
@@ -6425,17 +6425,13 @@ function TradeHomeScreen({
     label: string;
   } | null>(null);
   const [radarBusy, setRadarBusy] = useState<string | null>(null);
-  const [incomingOffers, setIncomingOffers] = useState<
-    Array<{
-      offerId: string;
-      requestId: string;
-      trade: string;
-      issue: string;
-      urgency: string;
-      distance: number;
-      eta: number;
-    }>
-  >([]);
+  type HomeOffer={offerId:string;requestId:string;source:'urgent'|'market';trade:string;issue:string;urgency:string;distance:number;eta:number;offeredAt:string};
+  const [homeOffers,setIncomingOffers]=useState<HomeOffer[]>([]);
+  const [homeOffersError,setHomeOffersError]=useState(false);
+  const [homeOffersLoading,setHomeOffersLoading]=useState(true);
+  const incomingOffers=homeOffers.filter(offer=>offer.source==='urgent');
+  const newestOffer=homeOffers[0];
+  const reviewIncoming=(offer:HomeOffer)=>openJobs('offers',offer.source==='urgent'?'urgent':'flexible',offer.source+':'+offer.offerId);
 
   useEffect(() => {
     let active = true;
@@ -6584,93 +6580,63 @@ function TradeHomeScreen({
     };
   },[refreshHomeAvailability]);
 
-  useEffect(() => {
-    let active = true;
-    let channel: any = null;
-
-    const loadIncoming = async (knownUserId?: string) => {
-      const userId =
-        knownUserId ||
-        (
-          await supabase.auth.getUser()
-        ).data.user?.id ||
-        null;
-
-      if (!userId || !active) return;
-
-      const { data: offers } = await supabase
-        .from('urgent_request_offers')
-        .select('id, request_id, distance_miles, eta_minutes, offered_at')
-        .eq('tradesperson_id', userId)
-        .eq('status', 'offered')
-        .order('offered_at', { ascending: false })
-        .limit(3);
-
-      if (!active || !offers?.length) {
-        if (active) setIncomingOffers([]);
-        return;
-      }
-
-      const ids = offers.map(item => item.request_id);
-      const { data: requests } = await supabase
-        .from('urgent_requests')
-        .select('id, trade, issue, urgency, status')
-        .in('id', ids)
-        .eq('status', 'searching');
-
-      const requestMap = new Map((requests ?? []).map(item => [item.id, item]));
-
-      setIncomingOffers(
-        offers
-          .map(offer => {
-            const request = requestMap.get(offer.request_id);
-            if (!request) return null;
-
-            return {
-              offerId: offer.id,
-              requestId: offer.request_id,
-              trade: request.trade,
-              issue: request.issue,
-              urgency: request.urgency,
-              distance: Number(offer.distance_miles) || 0,
-              eta: Number(offer.eta_minutes) || 0,
-            };
-          })
-          .filter(Boolean) as any
-      );
+  // Pending invitations from BOTH job systems. Realtime invalidates the
+  // authoritative participant-scoped reads; foreground polling closes missed events.
+  useEffect(()=>{
+    let active=true,revision=0;
+    let userId:string|undefined;
+    let channel:ReturnType<typeof supabase.channel>|null=null;
+    let timer:ReturnType<typeof setTimeout>|null=null;
+    let loading=false,dirty=false;
+    const loadIncoming=async()=>{
+      if(!active)return;
+      if(loading){dirty=true;return;}
+      loading=true;const seq=++revision;
+      try{
+        if(!userId){const {data:{user},error}=await supabase.auth.getUser();if(error||!user)throw error||new Error('Session unavailable');userId=user.id;}
+        if(!active)return;
+        const [urgent,market]=await Promise.all([
+          supabase.from('urgent_request_offers').select('id,request_id,distance_miles,eta_minutes,offered_at').eq('tradesperson_id',userId).eq('status','offered').order('offered_at',{ascending:false}).limit(100),
+          supabase.from('job_offers').select('id,job_id,distance_miles,eta_minutes,offered_at').eq('tradesperson_id',userId).eq('status','offered').order('offered_at',{ascending:false}).limit(100)
+        ]);
+        if(urgent.error||market.error)throw urgent.error||market.error;
+        const u=urgent.data||[],m=market.data||[];
+        const [urgentJobs,marketJobs]=await Promise.all([
+          u.length?readJobIdPages(u.map(v=>v.request_id),ids=>supabase.from('urgent_requests').select('id,customer_id,trade,issue,urgency,status,accepted_tradesperson_id').in('id',ids)):Promise.resolve({data:[],error:null}),
+          m.length?readJobIdPages(m.map(v=>v.job_id),ids=>supabase.from('jobs').select('id,customer_id,trade,issue,job_mode,timing,status,accepted_tradesperson_id,flexible_deadline').in('id',ids)):Promise.resolve({data:[],error:null})
+        ]);
+        if(urgentJobs.error||marketJobs.error)throw urgentJobs.error||marketJobs.error;
+        const um=new Map((urgentJobs.data||[]).map(v=>[v.id,v]));
+        const mm=new Map((marketJobs.data||[]).map(v=>[v.id,v]));
+        const result:HomeOffer[]=[];
+        for(const o of u){const j=um.get(o.request_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&j.status==='searching')result.push({offerId:o.id,requestId:j.id,source:'urgent',trade:j.trade,issue:j.issue,urgency:j.urgency,distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at});}
+        for(const o of m){const j=mm.get(o.job_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&['posted','offered'].includes(j.status)&&(!j.flexible_deadline||Date.parse(j.flexible_deadline)>Date.now()))result.push({offerId:o.id,requestId:j.id,source:'market',trade:j.trade,issue:j.issue,urgency:j.job_mode==='route'?'On My Way':j.job_mode==='street_run'?'Street Run':j.timing||'Flexible request',distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at});}
+        result.sort((a,b)=>Number(b.source==='urgent')-Number(a.source==='urgent')||Date.parse(b.offeredAt)-Date.parse(a.offeredAt));
+        if(active&&seq===revision){setIncomingOffers(result);setHomeOffersError(false);}
+      }catch{if(active&&seq===revision)setHomeOffersError(true);}
+      finally{loading=false;if(active){setHomeOffersLoading(false);if(dirty){dirty=false;void loadIncoming();}}}
     };
-
-    const start = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user || !active) return;
-
-      await loadIncoming(user.id);
-
-      channel = supabase
-        .channel('trade-home-offers-' + user.id)
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'urgent_request_offers',
-            filter: 'tradesperson_id=eq.' + user.id,
-          },
-          () => loadIncoming(user.id)
-        )
-        .subscribe();
+    const invalidate=()=>{if(!active||AppState.currentState!=='active'||timer!==null)return;timer=setTimeout(()=>{timer=null;void loadIncoming();},180);};
+    const start=async()=>{
+      const {data:{user},error}=await supabase.auth.getUser();
+      if(!active)return;
+      if(error||!user){setHomeOffersError(true);setHomeOffersLoading(false);return;}
+      userId=user.id;
+      try{
+        const filter='tradesperson_id=eq.'+userId;
+        channel=supabase.channel('trade-home-all-offers-'+userId)
+          .on('postgres_changes',{event:'*',schema:'public',table:'urgent_request_offers',filter},invalidate)
+          .on('postgres_changes',{event:'*',schema:'public',table:'job_offers',filter},invalidate)
+          .on('postgres_changes',{event:'INSERT',schema:'public',table:'tradarr_notifications',filter:'recipient_id=eq.'+userId},invalidate)
+          .subscribe(status=>{if(status==='SUBSCRIBED')invalidate();});
+      }catch{if(channel){void supabase.removeChannel(channel);channel=null;}}
+      void loadIncoming();
     };
-
-    start();
-
-    return () => {
-      active = false;
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, [offersRefreshKey]);
+    void start().catch(()=>{if(active){setHomeOffersError(true);setHomeOffersLoading(false);}});
+    const foreground=AppState.addEventListener('change',state=>{if(state==='active')void loadIncoming();});
+    const poll=setInterval(()=>{if(AppState.currentState==='active')void loadIncoming();},15000);
+    return()=>{active=false;revision++;foreground.remove();clearInterval(poll);if(timer!==null)clearTimeout(timer);if(channel)void supabase.removeChannel(channel);};
+  },[offersRefreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -6825,6 +6791,12 @@ function TradeHomeScreen({
           </MotionPressable>
         </View>
 
+        {newestOffer&&<View style={styles.homeIncomingCard} accessibilityLiveRegion="polite">
+          <View style={styles.homeIncomingTop}><View style={styles.homeIncomingIcon}>{newestOffer.source==='urgent'?<Zap size={23} color="white"/>:<BriefcaseBusiness size={23} color="white"/>}</View><View style={{flex:1,minWidth:0}}><Text style={styles.homeIncomingKicker}>{homeOffersError?'LAST AVAILABLE OFFERS':'INCOMING JOB REQUEST'}</Text><Text style={styles.homeIncomingTitle} numberOfLines={2}>{newestOffer.issue}</Text><Text style={styles.homeIncomingMeta}>{newestOffer.trade} · {newestOffer.urgency}{Number.isFinite(newestOffer.distance)?' · '+newestOffer.distance.toFixed(1)+' mi':''}</Text></View><View style={styles.homeIncomingCount}><Text style={styles.homeIncomingCountText}>{homeOffers.length>=100?'100+':homeOffers.length}</Text></View></View>
+          <MotionPressable accessibilityRole="button" accessibilityLabel="Review incoming job request" onPress={()=>reviewIncoming(newestOffer)} style={styles.homeIncomingReview}><Text style={styles.homeIncomingReviewText}>Review request</Text><ArrowRight size={19} color="white"/></MotionPressable>
+          {homeOffers.length>1&&<MotionPressable accessibilityRole="button" onPress={()=>openJobs('offers', 'all')} style={{alignSelf:'center',padding:5}}><Text style={styles.homeIncomingMeta}>View all incoming offers</Text></MotionPressable>}
+        </View>}
+        {homeOffersError&&!newestOffer&&<MotionPressable accessibilityRole="button" onPress={()=>setOffersRefreshKey(v=>v+1)} style={styles.homeIncomingRetry}><RotateCw size={17} color={theme.colors.coralDark}/><Text style={{flex:1,color:theme.colors.coralDark,fontSize:12,fontWeight:'700'}}>Couldn’t check incoming jobs · tap to retry</Text></MotionPressable>}
         <View style={styles.referenceHomeMapCard}>
           <View style={[styles.referenceHomeMapCanvas,{height:homeFontScale>1.25?Math.max(180,homeMapHeight):homeMapHeight}]}>
             <View style={styles.premiumMapPreview} pointerEvents="none">
@@ -6849,7 +6821,7 @@ function TradeHomeScreen({
           <View style={[styles.referenceAvailabilityStrip,stackHomeChoices&&{flexWrap:'wrap'}]}>
             <View style={{flex:1,minWidth:stackHomeChoices?145:0}}>
               <Text style={styles.referenceAvailabilityTitle}>{available===null?(availabilityReadFailed?'Availability not confirmed':'Checking availability'):available?"You're online":"You're offline"}</Text>
-              <Text style={styles.referenceAvailabilityHint}>{available===null?(availabilityReadFailed?'Tap to check again':'Getting your saved status'):available?'New offers will pop up here':'Go online to get job offers'}</Text>
+              <Text style={styles.referenceAvailabilityHint}>{available===null?(availabilityReadFailed?'Tap to check again':'Getting your saved status'):available?(homeOffersError?'Job feed could not refresh':homeOffersLoading?'Checking job offers…':homeOffers.length?'Job offers ready to review':'Waiting for matching jobs'):'Go online to get urgent job offers'}</Text>
             </View>
             <MotionPressable style={[styles.premiumAvailabilityButton,styles.referenceAvailabilityButton,stackHomeChoices&&{width:'100%'}]}
               onPress={() => changeAvailable(!available)}
@@ -6879,7 +6851,7 @@ function TradeHomeScreen({
           <View style={styles.referenceOfferGlyph}><Search size={23} color={theme.colors.white} strokeWidth={2.2}/></View>
           <View style={{flex:1,minWidth:0}}>
             <Text style={styles.referenceOfferTitle}>View job offers</Text>
-            <Text style={styles.referenceOfferHint}>Matched to your trade and area</Text>
+            <Text style={styles.referenceOfferHint}>{homeOffersError?'Check your connection':homeOffersLoading?'Checking for offers…':homeOffers.length?homeOffers.length+' ready to review':'Matched to your trade and area'}</Text>
           </View>
           <View style={styles.referenceOfferArrow}><ArrowRight size={20} color={theme.colors.white} strokeWidth={2.4}/></View>
         </MotionPressable>
@@ -11026,6 +10998,17 @@ const styles = StyleSheet.create({
   referenceAvailabilityHint:{fontSize:12,lineHeight:16,color:'#D3E3E1',marginTop:3},
   referenceAvailabilityButton:{position:'relative',bottom:undefined,left:undefined,right:undefined,minWidth:132,paddingHorizontal:15},
   referenceHomeIntro:{alignItems:'center',marginTop:0,marginBottom:0,gap:6},
+  homeIncomingCard:{backgroundColor:'#FFF7F3',borderWidth:1.5,borderColor:'#E6633E',borderRadius:21,padding:12,gap:10},
+  homeIncomingTop:{flexDirection:'row',alignItems:'flex-start',gap:10},
+  homeIncomingIcon:{width:42,height:42,borderRadius:14,backgroundColor:'#E6633E',alignItems:'center',justifyContent:'center',flexShrink:0},
+  homeIncomingKicker:{color:'#A54028',fontSize:10,fontWeight:'900',letterSpacing:.7},
+  homeIncomingTitle:{fontSize:17,lineHeight:22,fontWeight:'900',color:'#10272C',marginTop:3},
+  homeIncomingMeta:{fontSize:12,lineHeight:17,color:'#52666A',flexShrink:1},
+  homeIncomingCount:{backgroundColor:'#FBE2D8',borderRadius:18,paddingHorizontal:9,paddingVertical:5},
+  homeIncomingCountText:{fontSize:14,fontWeight:'900',color:'#A54028'},
+  homeIncomingReview:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,minHeight:43,borderRadius:22,backgroundColor:'#10272C'},
+  homeIncomingReviewText:{color:'white',fontSize:14,fontWeight:'800'},
+  homeIncomingRetry:{flexDirection:'row',gap:8,alignItems:'center',backgroundColor:'#FFF0EB',borderRadius:14,padding:10},
   referenceJobOffer:{minHeight:70,borderRadius:21,paddingHorizontal:12,paddingVertical:10,gap:10,marginBottom:0},
   referenceOfferGlyph:{width:44,height:44,borderRadius:14,backgroundColor:'#2C494F',alignItems:'center',justifyContent:'center'},
   referenceOfferTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},

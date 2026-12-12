@@ -43,3 +43,5 @@ assert(a.includes('tradeJobsEmptyArt:{width:146,height:95'),'Preserve the origin
 assert(a.includes('<TradeToolsHub'), 'Tools hub stays wired to the app shell');
 require('node:child_process').execFileSync(process.execPath,[require('node:path').join(__dirname,'test-tools-entrypoints.mjs')],{stdio:'inherit'});
 console.log('Home and Jobs searchable list, history and detail actions passed');
+
+assert(home.includes("from('job_offers')")&&home.includes("from('urgent_request_offers')")&&home.includes('trade-home-all-offers-')&&home.includes('15000')&&home.includes('reviewIncoming(newestOffer)')&&home.includes('INCOMING JOB REQUEST'),'Home visibly reconciles both real offer feeds with direct job review');
