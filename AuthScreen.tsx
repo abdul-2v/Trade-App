@@ -18,7 +18,7 @@ import { Eye, EyeOff, ArrowRight } from 'lucide-react-native';
 type AccountType = 'customer' | 'tradesperson' | 'crew';
 type AuthMode = 'signin' | 'signup' | 'verify';
 
-const trades = ['Plumber', 'Electrician', 'Builder', 'Heating', 'Locksmith', 'Carpenter', 'Roofer'];
+const trades = ['Plumber', 'Electrician', 'Builder', 'Heating', 'Locksmith', 'Carpenter', 'Roofer', 'Multi-trade', 'Mechanic', 'Engineer', 'Gas Engineer', 'Handyman', 'Painter & Decorator', 'Plasterer', 'Tiler', 'Bricklayer', 'Landscaper', 'Groundworker', 'Glazier', 'Flooring Fitter', 'Drainage Engineer', 'HVAC Engineer', 'Welder', 'Joiner', 'Appliance Repair', 'Other'];
 
 const normaliseUkMobile = (value: string) => {
   // Convert whole-number formats at submission, never invent digits on typing.
@@ -42,6 +42,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
   const [accountType, setAccountType] = useState<AccountType>('customer');
   const [crewAdultConfirmed,setCrewAdultConfirmed]=useState(false);
   const [primaryTrade, setPrimaryTrade] = useState('Plumber');
+  const [secondaryTrades,setSecondaryTrades]=useState<string[]>([]);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('07');
@@ -137,6 +138,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
 
     if (!beginAuthRequest()) return;
     try {
+      if(accountType==='tradesperson'&&primaryTrade==='Multi-trade'&&secondaryTrades.length<2)throw new Error('Select at least two trades you offer.');
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
@@ -147,6 +149,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
             phone: cleanPhone,
             account_type: accountType,
             primary_trade: accountType === 'tradesperson' ? primaryTrade : null,
+            secondary_trades: accountType==='tradesperson'&&primaryTrade==='Multi-trade'?secondaryTrades:[],
           },
         },
       });
@@ -376,6 +379,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
                       </MotionPressable>
                     ))}
                   </ScrollView>
+                  {primaryTrade==='Multi-trade'&&<><Text style={styles.label}>Trades offered (choose at least two)</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{trades.filter(item=>item!=='Multi-trade').map(item=><MotionPressable key={item} disabled={loading} accessibilityRole="button" accessibilityState={{selected:secondaryTrades.includes(item)}} style={[styles.tradeChip,secondaryTrades.includes(item)&&styles.tradeChipActive]} onPress={()=>setSecondaryTrades(prev=>prev.includes(item)?prev.filter(value=>value!==item):[...prev,item])}><Text style={[styles.tradeChipText,secondaryTrades.includes(item)&&styles.tradeChipTextActive]}>{item}</Text></MotionPressable>)}</View></>}
                 </>
               ) : null}
 

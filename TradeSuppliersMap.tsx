@@ -12,7 +12,7 @@ import {usePhoneViewport} from './PhoneLayout';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
 import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin } from 'lucide-react-native';
 
-type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer';
+type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer' | 'Multi-trade' | 'Mechanic' | 'Engineer' | 'Gas Engineer' | 'Handyman' | 'Painter & Decorator' | 'Plasterer' | 'Tiler' | 'Bricklayer' | 'Landscaper' | 'Groundworker' | 'Glazier' | 'Flooring Fitter' | 'Drainage Engineer' | 'HVAC Engineer' | 'Welder' | 'Joiner' | 'Appliance Repair' | 'Other';
 type Coordinates = { latitude: number; longitude: number };
 type Supplier = {
   id: string;
@@ -34,7 +34,7 @@ const INK = theme.colors.ink;
 const LIGHT = theme.colors.white;
 const ACCENT = theme.colors.coral;
 const LEICESTER: Coordinates = { latitude: 52.6369, longitude: -1.1398 };
-const ALL_TRADES: TradeName[] = ['Plumber', 'Electrician', 'Builder', 'Heating', 'Locksmith', 'Carpenter', 'Roofer'];
+const ALL_TRADES: TradeName[] = ['Plumber', 'Electrician', 'Builder', 'Heating', 'Locksmith', 'Carpenter', 'Roofer', 'Multi-trade', 'Mechanic', 'Engineer', 'Gas Engineer', 'Handyman', 'Painter & Decorator', 'Plasterer', 'Tiler', 'Bricklayer', 'Landscaper', 'Groundworker', 'Glazier', 'Flooring Fitter', 'Drainage Engineer', 'HVAC Engineer', 'Welder', 'Joiner', 'Appliance Repair', 'Other'];
 const PLUMBING: TradeName[] = ['Plumber', 'Heating'];
 const BUILDING: TradeName[] = ['Builder', 'Roofer', 'Carpenter'];
 const STORE_CACHE = new Map<string, { expires: number; stores: Supplier[] }>();

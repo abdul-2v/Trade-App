@@ -112,12 +112,32 @@ type TradeCategory =
   | 'Heating'
   | 'Locksmith'
   | 'Carpenter'
-  | 'Roofer';
+  | 'Roofer'
+  | 'Multi-trade'
+  | 'Mechanic'
+  | 'Engineer'
+  | 'Gas Engineer'
+  | 'Handyman'
+  | 'Painter & Decorator'
+  | 'Plasterer'
+  | 'Tiler'
+  | 'Bricklayer'
+  | 'Landscaper'
+  | 'Groundworker'
+  | 'Glazier'
+  | 'Flooring Fitter'
+  | 'Drainage Engineer'
+  | 'HVAC Engineer'
+  | 'Welder'
+  | 'Joiner'
+  | 'Appliance Repair'
+  | 'Other';
 
 type Trade = {
   id: string;
   name: string;
   role: TradeCategory;
+  secondaryTrades?: TradeCategory[];
   secondaryRole?: string;
   distance: number;
   eta: number;
@@ -457,6 +477,25 @@ const customerCategoryOrder: TradeCategory[] = [
   'Carpenter',
   'Locksmith',
   'Roofer',
+  'Multi-trade',
+  'Mechanic',
+  'Engineer',
+  'Gas Engineer',
+  'Handyman',
+  'Painter & Decorator',
+  'Plasterer',
+  'Tiler',
+  'Bricklayer',
+  'Landscaper',
+  'Groundworker',
+  'Glazier',
+  'Flooring Fitter',
+  'Drainage Engineer',
+  'HVAC Engineer',
+  'Welder',
+  'Joiner',
+  'Appliance Repair',
+  'Other',
 ];
 
 const categoryDescriptions: Record<TradeCategory, string> = {
@@ -467,6 +506,25 @@ const categoryDescriptions: Record<TradeCategory, string> = {
   Locksmith: 'Lockouts, locks & home security',
   Carpenter: 'Doors, joinery & fitted storage',
   Roofer: 'Leaks, tiles, gutters & roof repairs',
+  "Multi-trade": "General repairs, maintenance & multiple trades",
+  "Mechanic": "Vehicle diagnostics, maintenance & repairs",
+  "Engineer": "Engineering, inspection & technical repairs",
+  "Gas Engineer": "Gas appliances, boilers & gas safety",
+  "Handyman": "Small repairs, assembly & maintenance",
+  "Painter & Decorator": "Painting, wallpaper & decorating",
+  "Plasterer": "Skimming, rendering & plaster repairs",
+  "Tiler": "Wall and floor tiling",
+  "Bricklayer": "Brickwork, walls & masonry",
+  "Landscaper": "Gardens, patios & outdoor work",
+  "Groundworker": "Foundations, excavation & drainage",
+  "Glazier": "Windows, glass & glazing repairs",
+  "Flooring Fitter": "Floor fitting, repairs & preparation",
+  "Drainage Engineer": "Blocked drains & drainage inspection",
+  "HVAC Engineer": "Ventilation, air conditioning & heating",
+  "Welder": "Metalwork, fabrication & welding",
+  "Joiner": "Doors, stairs & fitted woodwork",
+  "Appliance Repair": "Domestic appliance fault finding & repair",
+  "Other": "Other specialist trade services",
 };
 
 const serviceCatalog: Record<TradeCategory, string[]> = {
@@ -477,6 +535,25 @@ const serviceCatalog: Record<TradeCategory, string[]> = {
   Locksmith: ['Locked out', 'Replace a lock', 'UPVC lock repair', 'Security upgrade', 'Key or access issue', 'Other locksmith job'],
   Carpenter: ['Door repair', 'Fitted storage', 'Shelving', 'Joinery repair', 'Furniture work', 'Other carpentry job'],
   Roofer: ['Roof leak', 'Broken tiles', 'Guttering', 'Flat roof', 'Roof inspection', 'Other roofing job'],
+  "Multi-trade": ["General repairs","Property maintenance","Multiple trade job"],
+  "Mechanic": ["Vehicle diagnostics","Vehicle repair","Servicing"],
+  "Engineer": ["Inspection","Technical repair","Engineering work"],
+  "Gas Engineer": ["Gas appliance repair","Boiler servicing","Gas safety check"],
+  "Handyman": ["General repair","Furniture assembly","Maintenance"],
+  "Painter & Decorator": ["Interior painting","Exterior painting","Wallpapering"],
+  "Plasterer": ["Skimming","Rendering","Plaster repair"],
+  "Tiler": ["Wall tiling","Floor tiling","Tile repair"],
+  "Bricklayer": ["Brickwork","Wall repair","Repointing"],
+  "Landscaper": ["Garden maintenance","Patio","Landscaping"],
+  "Groundworker": ["Excavation","Foundations","Groundworks"],
+  "Glazier": ["Window repair","Glass replacement","Glazing"],
+  "Flooring Fitter": ["Floor fitting","Floor repair","Floor preparation"],
+  "Drainage Engineer": ["Blocked drain","Drain inspection","Drain repair"],
+  "HVAC Engineer": ["Air conditioning","Ventilation","HVAC maintenance"],
+  "Welder": ["Metal fabrication","Welding repair","Metalwork"],
+  "Joiner": ["Joinery","Door fitting","Fitted furniture"],
+  "Appliance Repair": ["Appliance fault","Appliance repair","Maintenance"],
+  "Other": ["Describe your job"],
 };
 
 function AppIcon({
@@ -2274,7 +2351,7 @@ function HomeScreen({
   openTrade: (trade: Trade) => void;
   navigate: (screen: CustomerScreen) => void;
 }) {
-  const visible = selectedCategory === 'All' ? trades : trades.filter(t => t.role === selectedCategory);
+  const visible = selectedCategory === 'All' ? trades : trades.filter(t => t.role === selectedCategory || t.secondaryTrades?.includes(selectedCategory));
   const nearby = visible.slice(0, 4);
 
   return (
@@ -2551,7 +2628,7 @@ function MapScreen({
   const filtered = useMemo(()=>marketplaceTrades.filter(trade => {
     const query = searchQuery.trim().toLowerCase();
     if (query && !trade.name.toLowerCase().includes(query) && !trade.role.toLowerCase().includes(query)) return false;
-    if (selectedCategory !== 'All' && trade.role !== selectedCategory) return false;
+    if (selectedCategory !== 'All' && trade.role !== selectedCategory && !trade.secondaryTrades?.includes(selectedCategory)) return false;
     if ((trade.coverageDistanceMiles ?? trade.distance) > maxDistance) return false;
     if (trade.rating < minRating) return false;
     if (verifiedOnly && !trade.verified) return false;
@@ -2698,6 +2775,7 @@ function MapScreen({
             id: 'live-' + profile.user_id,
             name: profile.display_name || 'Local tradesperson',
             role,
+            secondaryTrades: Array.isArray(profile.secondary_trades) ? profile.secondary_trades.filter((value: TradeCategory) => customerCategoryOrder.includes(value)) : [],
             distance: Number(distance.toFixed(1)),
             eta: estimatedDispatchEta(distance),
             rating: Number(profile.rating) || 0,
@@ -3132,7 +3210,7 @@ function MapScreen({
               showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
               <Text style={styles.filterSectionLabel}>Trade</Text>
               <View style={styles.filterOptionRow}>
-                {(['All','Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer'] as const)
+                {(['All' as const,...customerCategoryOrder])
                   .map(item=><MotionPressable key={item}
                     accessibilityRole="button" accessibilityState={{selected:selectedCategory===item}}
                     style={[styles.filterOption,selectedCategory===item&&styles.filterOptionActive]}
@@ -4790,7 +4868,7 @@ function UrgentScreen({
         <View style={styles.formCard}>
           <FormStep number="1" title="What trade do you need?">
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {(['Plumber', 'Electrician', 'Builder', 'Heating', 'Locksmith', 'Carpenter', 'Roofer'] as TradeCategory[]).map(item => (
+              {customerCategoryOrder.map(item => (
                 <Chip key={item} label={item} active={trade === item} onPress={() => setTrade(item)} />
               ))}
             </ScrollView>
@@ -6471,7 +6549,7 @@ function TradeHomeScreen({
           .single(),
         supabase
           .from('tradesperson_profiles')
-          .select('display_name, primary_trade, avatar_url, bio, public_phone')
+          .select('display_name, primary_trade, secondary_trades, avatar_url, bio, public_phone')
           .eq('user_id', user.id)
           .single(),
         supabase.from('trade_map_presence')
@@ -8029,6 +8107,7 @@ function TradeSettingsScreen({
 }) {
   const [displayName, setDisplayName] = useState('Your trade profile');
   const [primaryTrade, setPrimaryTrade] = useState('Tradesperson');
+  const [secondaryTrades,setSecondaryTrades]=useState<TradeCategory[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [locationMode, setLocationMode] = useState<'work_area' | 'live'>('work_area');
   const [workAreaSaved, setWorkAreaSaved] = useState(false);
@@ -8098,7 +8177,7 @@ function TradeSettingsScreen({
       const [{ data: profile }, { data: availability }, { data: person }, { data: hours }] = await Promise.all([
         supabase
           .from('tradesperson_profiles')
-          .select('display_name, primary_trade, avatar_url, bio, public_phone')
+          .select('display_name, primary_trade, secondary_trades, avatar_url, bio, public_phone')
           .eq('user_id', user.id)
           .single(),
         supabase
@@ -8117,6 +8196,7 @@ function TradeSettingsScreen({
       if (profile) {
         setDisplayName(profile.display_name || 'Your trade profile');
         setPrimaryTrade(profile.primary_trade || 'Tradesperson');
+        setSecondaryTrades(Array.isArray(profile.secondary_trades)?profile.secondary_trades:[]);
         setAvatarUrl(profile.avatar_url || null);
         setBio(profile.bio || '');
         setPublicPhone(profile.public_phone || '');
@@ -8217,6 +8297,7 @@ function TradeSettingsScreen({
       return;
     }
 
+    if(primaryTrade==='Multi-trade'&&secondaryTrades.length<2){Alert.alert('Choose your trades','Select at least two trades you offer.');return;}
     setSavingProfile(true);
 
     const {
@@ -8241,6 +8322,7 @@ function TradeSettingsScreen({
     const fields={
       display_name:cleanName,
       primary_trade:primaryTrade,
+      secondary_trades:primaryTrade==='Multi-trade'?secondaryTrades:[],
       public_phone:cleanPhone||null,
       bio:bio.trim()||null,
       updated_at:new Date().toISOString(),
@@ -8662,6 +8744,7 @@ function TradeSettingsScreen({
             ))}
           </ScrollView>
 
+          {primaryTrade==='Multi-trade'&&<><Text style={styles.tradeEditLabel}>Trades offered (choose at least two)</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{customerCategoryOrder.filter(item=>item!=='Multi-trade').map(item=><MotionPressable key={item} accessibilityRole="button" accessibilityState={{selected:secondaryTrades.includes(item)}} style={[styles.tradeEditChip,secondaryTrades.includes(item)&&styles.tradeEditChipActive]} onPress={()=>setSecondaryTrades(prev=>prev.includes(item)?prev.filter(value=>value!==item):[...prev,item])}><Text style={[styles.tradeEditChipText,secondaryTrades.includes(item)&&styles.tradeEditChipTextActive]}>{item}</Text></MotionPressable>)}</View></>}
           <Text style={styles.tradeEditLabel}>Public phone (optional)</Text>
           <TextInput
             value={publicPhone}
