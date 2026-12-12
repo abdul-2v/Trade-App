@@ -110,4 +110,4 @@ assert.ok(app.includes('[mapReady,encodedSuppliers]')&&app.includes('type:\'map_
 
 assert.ok(app.includes('ALL_TRADES.map(trade=>')&&app.includes("chooseTrade('specialist')"),'Dropdown must expose every supported trade and specialist');
 assert.ok(app.includes("(['general','all'] as const).map")&&!app.includes("['specialist','Specialist']"),'Only General and All shops should remain standalone filters');
-assert.ok(app.includes('[shops, filter, primaryTrade, referencePosition.latitude, referencePosition.longitude]')&&app.includes('[regional,shops,filter,primaryTrade]'),'Map and nearby list must update together');
+assert.ok(app.includes('[shops, filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude]')&&app.includes('[regional,shops,filter,primaryTrade,secondaryTrades]'),'Map and nearby list must update together');

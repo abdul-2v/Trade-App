@@ -7,6 +7,7 @@ import {usePendingJobQuotes} from './lib/usePendingJobQuotes';
 import {jobQuoteCopy,canShowJobQuote} from './lib/jobQuoteSignals.mjs';
 import {appointmentWindow,postedBrief} from './lib/jobAppointment.mjs';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
+import {MAP_LABEL_LAYOUT_SOURCE} from './lib/mapLabelLayout.mjs';
 import SwipeNavigation from './SwipeNavigation';
 import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflowScreen';
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
@@ -2552,6 +2553,7 @@ function MapScreen({
   intent?: { trade: TradeCategory; service: string; timing: string } | null;
 }) {
   const [listMode, setListMode] = useState(false);
+  const [mapFocused,setMapFocused]=useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [maxDistance, setMaxDistance] = useState(50);
   const [minRating, setMinRating] = useState(0);
@@ -2886,8 +2888,8 @@ function MapScreen({
   };
 
   return (
-    <CustomerShell current="map" navigate={navigate} onTabReselect={()=>{setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false)}}>
-      <View style={[styles.mapTop,styles.customerMapTopReference]}>
+    <CustomerShell current="map" navigate={navigate} onTabReselect={()=>{setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false);setMapFocused(false)}}>
+      <View style={[styles.mapTop,styles.customerMapTopReference,mapFocused&&{display:'none'}]}>
         <View style={styles.mapSearchRow}>
           <View style={styles.mapSearch}>
             <Search size={20} strokeWidth={2} color={theme.colors.muted} />
@@ -3061,6 +3063,7 @@ function MapScreen({
         <View style={styles.customerMapReferenceFrame}>
           <MapMock trades={filtered} onTrade={setSelectedMapTrade}
             focusArea={manualArea} locationRefreshNonce={locationRefreshNonce} />
+          <MotionPressable accessibilityRole="button" accessibilityLabel={mapFocused?'Restore map filters':'Expand map'} style={[styles.mapReferenceLocationButton,{top:12,bottom:undefined,width:42,height:42}]} onPress={()=>{setMapFocused(v=>!v);setShowAreaSearch(false)}}><Text style={{fontSize:23,fontWeight:'800',color:theme.colors.ink}}>{mapFocused?'↙':'↗'}</Text></MotionPressable>
           {!showDemoProfiles ? (
             <View pointerEvents="none" style={{position:'absolute',left:12,top:12,
               borderRadius:14,backgroundColor:'#FFFFFFF2',paddingHorizontal:12,paddingVertical:10,
@@ -3566,9 +3569,10 @@ function MapMock({
     max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     box-shadow:0 2px 8px rgba(7,27,49,.13);
   }
-  body.show-trade-labels .trade-label {
-    display:block;
-  }
+  .trade-name-host{background:transparent;border:0}
+  .trade-map-name{box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px 7px;border:1px solid #cddbd6;border-radius:8px;background:#fffffff5;color:#17383b;box-shadow:0 2px 7px #10272c24;font:700 11px/14px sans-serif;overflow:hidden;overflow-wrap:anywhere;cursor:pointer}
+  .trade-map-name.picked{background:#123c3b;color:white;border-color:white}
+  .trade-map-name span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
   .trade-cluster {
     background:transparent !important;
     border:none !important;
@@ -3664,7 +3668,7 @@ function MapMock({
     border-radius:50%;pointer-events:none;
     animation:tradeFocusHalo .72s cubic-bezier(.15,.75,.28,1) both
   }
-  .trade-pin.is-picked .trade-label{display:block;background:#123C3B;color:#FFFFFF;border:1px solid #D1F1E8}
+  .trade-pin.is-picked .trade-label{display:none;background:#123C3B;color:#FFFFFF;border:1px solid #D1F1E8}
   .trade-ad-tag{position:absolute;top:-10px;right:-11px;font-size:8px;font-weight:900;
     padding:2px 5px;border-radius:7px;background:#F9E5D5;color:#86401E;
     border:1.5px solid #FFFFFF;letter-spacing:.15px;box-shadow:0 2px 5px rgba(12,39,45,.13)}
@@ -3734,6 +3738,8 @@ function MapMock({
   updateUserLocation(user);
 
   const tradeLayer=L.layerGroup().addTo(map);
+  const labelLayer=L.layerGroup().addTo(map);
+  ${MAP_LABEL_LAYOUT_SOURCE}
   const activeLayers=new Map();
   let renderFrame=null;
 
@@ -3878,7 +3884,8 @@ function MapMock({
   const renderTrades = () => {
     const desired=new Set();
     const zoom = map.getZoom();
-    document.body.classList.toggle('show-trade-labels', zoom >= 14.75);
+    labelLayer.clearLayers();
+    const nameCandidates=[],obstacles=[],namePins=new Map();
 
     const visible = visibleMarkers();
     const groups = clusterMarkers(visible, zoom);
@@ -3896,9 +3903,21 @@ function MapMock({
         const layer=showIndividual?addTradeMarker(group.members[0]):addClusterMarker(group);
         activeLayers.set(key,layer);
       }
+      const p=map.latLngToContainerPoint([group.lat,group.lng]);
+      const r=showIndividual?25:38;
+      obstacles.push({x:p.x-r,y:p.y-25,w:r*2,h:50});
+      if(showIndividual){const item=group.members[0];namePins.set(item.id,activeLayers.get(key));nameCandidates.push({id:item.id,name:item.name,x:p.x,y:p.y,radius:r,selected:item.id===selectedMarkerId});}
     });
     activeLayers.forEach((layer,key)=>{
       if(!desired.has(key)){tradeLayer.removeLayer(layer);activeLayers.delete(key);}
+    });
+    const size=map.getSize();
+    if(user.visible){const p=map.latLngToContainerPoint([user.lat,user.lng]);obstacles.push({x:p.x-20,y:p.y-20,w:40,h:40});}
+    obstacles.push({x:0,y:0,w:Math.min(190,size.x*.55),h:106},{x:size.x-62,y:0,w:62,h:58},{x:size.x-65,y:size.y-74,w:65,h:74});
+    layoutMapLabels(nameCandidates,obstacles,size.x,size.y,{limit:30}).forEach(label=>{
+      const pin=namePins.get(label.id);if(!pin)return;
+      const el=document.createElement('div');el.className='trade-map-name'+(label.selected?' picked':'');el.style.width=label.w+'px';el.style.height=label.h+'px';const copy=document.createElement('span');copy.textContent=label.name;el.append(copy);
+      L.marker(pin.getLatLng(),{icon:L.divIcon({className:'trade-name-host',html:el,iconSize:[label.w,label.h],iconAnchor:[label.anchorX,label.anchorY]}),title:label.name,keyboard:false,zIndexOffset:label.selected?1000:100}).on('click',()=>pin.fire('click')).addTo(labelLayer);
     });
   };
 
@@ -9355,7 +9374,7 @@ const styles = StyleSheet.create({
   filterOptionTextActive: { color: C.white },
   filterApplyButton: { minHeight: 56, paddingHorizontal:12,paddingVertical:8, borderRadius: 28, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', marginTop: 22 },
   filterApplyText: { color: C.white, fontSize: 15, fontWeight: '900' },
-  mapMock: { flex: 1, minHeight: 420, backgroundColor: '#E9EEF3', position: 'relative' },
+  mapMock: { flex: 1, minHeight: 0, backgroundColor: '#E9EEF3', position: 'relative' },
   mapCanvas: { ...StyleSheet.absoluteFill, backgroundColor: '#E9EEF3' },
   realMarkerWrap: { alignItems: 'center' },
   mapLocationPill: { position: 'absolute', top: 14, left: 14, minHeight: 40, borderRadius: 20, paddingHorizontal: 12, backgroundColor: '#FFFFFFEE', flexDirection: 'row', alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.09, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },

@@ -31,11 +31,16 @@ jobs:
       - name: Audit interactive controls in every screen
         run: npm run check:ux
 
-      - name: Check Expo-compatible dependency versions
-        run: CI=1 npx expo install --check
+      - name: Verify map name placement and embedded scripts
+        run: |
+          node scripts/test-map-labels.mjs
+          node scripts/test-motion-visuals.cjs
 
       - name: Check TypeScript types
         run: npm run typecheck
+
+      - name: Check Expo-compatible dependency versions
+        run: CI=1 npx expo install --check
 
       - name: Test native account registration and mobile normalisation
         run: node scripts/test-account-registration.cjs
