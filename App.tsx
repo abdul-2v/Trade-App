@@ -8055,7 +8055,7 @@ function TradeJobsScreen({
       </ScrollView>
       <Modal visible={Boolean(selectedJob)} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} onRequestClose={()=>{if(testTool)setTestTool(null);else setDetailKey(null)}}>
         <ModalSafeArea style={[styles.dashboardDetail,{backgroundColor:'#102F38'}]}>
-        <StatusBar barStyle="light-content" backgroundColor="#102F38"/>
+        <StatusBar barStyle="light-content"/>
         {testTool?<TestJobToolPanel key={testTool.job.id+':'+testTool.tool} job={testTool.job} tool={testTool.tool} role="tradesperson" onClose={()=>setTestTool(null)}/>:selectedJob?(()=>{
           const job=selectedJob.job,urgent=selectedJob.source==='urgent',stage=jobStage(job),bucket=jobBucket(job),test=job.request.testJob as InlineJob|undefined;
           const actionLabel=(stage==='booked'||stage==='matched'||stage==='arrange')?'Start journey':stage==='en_route'?"I've arrived":stage==='arrived'?(urgent?'Complete job':'Start job'):stage==='in_progress'?'Complete job':null;
