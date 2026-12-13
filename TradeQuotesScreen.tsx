@@ -590,23 +590,25 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       finally{release();if(mounted.current)setSendingToApp(false);}
     }}],{cancelable:true,onDismiss:dismiss});
  };
- const back=()=>screen==='list'?goBack():screen==='draftPreview'?setScreen('new'):screen==='send'?setScreen('preview'):screen==='new'&&stage!=='overview'?setStage('overview'):setScreen('list');
+ const back=()=>screen==='list'?goBack():screen==='draftPreview'?setScreen('new'):screen==='send'?setScreen('preview'):screen==='new'&&stage!=='overview'?setStage(stage==='terms'?'pricing':stage==='pricing'?'scope':'overview'):setScreen('list');
  const swipeStages=['scope','pricing','terms'] as const;
  useSwipeActions(saving||creatingKit||sendingToApp?{}:{
   back:()=>{if(screen==='new'&&stage==='overview'){Alert.alert('Leave quotation?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:back}]);return;}
    if(screen==='new'&&stage!=='overview'){const i=swipeStages.indexOf(stage);setStage(i>0?swipeStages[i-1]:'overview');return;}back();},
-  forward:screen==='new'?()=>{if(stage==='overview')setStage('scope');else{const i=swipeStages.indexOf(stage);setStage(i<2?swipeStages[i+1]:'overview');}}:undefined
+  forward:screen==='new'?()=>{if(stage==='overview')setStage('scope');else{const i=swipeStages.indexOf(stage);if(i<2)setStage(swipeStages[i+1]);}}:undefined
  },20,screen==='preview'||screen==='draftPreview');
- const sectionFooter=stage!=='overview'&&<FormFlowFooter active={stage==='scope'?0:stage==='pricing'?1:2} total={3}
-    onPrevious={()=>setStage('overview')}
-    onNext={()=>setStage('overview')}
-    primaryLabel="Done · Back to overview" amount={money(total)}
+ const sectionFooter=<FormFlowFooter active={stage==='overview'?0:stage==='scope'?1:stage==='pricing'?2:3} total={4}
+    onPrevious={()=>setStage(stage==='terms'?'pricing':stage==='pricing'?'scope':'overview')}
+    onNext={()=>{if(stage==='terms'){void saveQuote();return;}setStage(stage==='overview'?'scope':stage==='scope'?'pricing':'terms')}}
+    nextDisabled={saving}
+    primaryLabel={stage==='overview'?'Next: Work':stage==='scope'?'Next: Price':stage==='pricing'?'Next: Send':'Save quote'} amount={money(total)}
     preview={()=>setScreen('draftPreview')}
     />;
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text>
-    <Text style={s.title}>{screen==='new'?(editingQuoteId?'Edit quote draft':stage==='overview'?'New quote':stage==='scope'?'Plan the work':stage==='pricing'?'Build your price':'Final details'):screen==='draftPreview'?'Preview quotation':screen==='preview'?'Customer proposal':screen==='send'?'Attach quote to job':'Quotes'}</Text></View>
+    <Text style={s.title}>{screen==='new'?(editingQuoteId?'Edit quote draft':'Plan the work'):screen==='draftPreview'?'Preview quotation':screen==='preview'?'Customer proposal':screen==='send'?'Attach quote to job':'Quotes'}</Text></View>
+   {screen==='new'?<Text style={{fontSize:12,color:C.muted,fontWeight:'700'}}>Step {stage==='overview'?1:stage==='scope'?2:stage==='pricing'?3:4}/4</Text>:null}
    {screen==='list'?<MotionPressable style={s.add} onPress={newQuote}><Plus size={19} color="#FFFFFF"/><Text style={s.addText}>New</Text></MotionPressable>:null}
   </View>
   {loading?<ActivityIndicator style={{marginTop:50}} color={C.teal} size="large"/>:
@@ -730,41 +732,15 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      automaticallyAdjustKeyboardInsets={Platform.OS==='ios'}
      keyboardDismissMode={Platform.OS==='ios'?'interactive':'on-drag'}
      keyboardShouldPersistTaps="handled">
-    {stage==='overview'?<DocumentComposerOverview title={editingQuoteId?'Edit quotation':'Build your quotation'}
-      description="Customer, scope and pricing together. Tap any section, reuse a previous job and edit the result."
-      sections={[
-       {title:'Customer & scope',detail:'Who is this quotation for and what is included?',label:customerName||title||'Add project',done:!!customerName.trim()&&!!title.trim()},
-       {title:'Work & pricing',detail:'Labour, materials and optional extras',label:lines.filter(l=>l.description.trim()).length+' line items',done:subtotal>0},
-       {title:'Terms & VAT',detail:'Validity, deposit, business details and notes',label:validUntil,done:!!businessName&&!!validUntil}
-      ]}
-      amount={money(total)} onEdit={index=>setStage(index===0?'scope':index===1?'pricing':'terms')}
-      onPreview={()=>setScreen('draftPreview')} onSave={()=>{void saveQuote()}} saving={saving}
-      renderWorkLibrary={close=><SavedWorkLibrary initiallyOpen ownerId={uid} history={workHistory}
-       onAdd={line=>{addSuggestedLine(line);close();}} onAddBundle={items=>{addSuggestedBundle(items);close();}}/>}
-      renderSetups={close=><DocumentPresetBar initiallyOpen ownerId={uid} scope="quote"
-       snapshot={quoteSetup} onApply={preset=>{applyQuoteSetup(preset);close();}}/>}
-      note="Tap any section to edit. Saved work is reusable and the quotation is never sent automatically."/>:null}
-    {stage!=='overview'&&<FormFlowSteps labels={['Scope','Pricing','Final details']} active={stage==='scope'?0:stage==='pricing'?1:2}
-      onSelect={index=>setStage(index===0?'scope':index===1?'pricing':'terms')}
-      subtitle={stage==='scope'?'Who is the job for and what are you including?':stage==='pricing'?'Build the price and optional upgrades.':'Set validity, VAT and final customer-facing terms.'}/>}
-    {stage==='overview'?null:stage==='scope'?<>
-      <Text style={s.section}>Who is the job for?</Text>
-      <View style={s.card}>
-        <MotionPressable style={s.picker} onPress={()=>setShowPicker(x=>!x)}
-          accessibilityRole="button" accessibilityLabel="Choose customer from your book">
-          <Users size={18} color={C.teal}/>
-          <Text style={s.pickerText}>{customerId?customers.find(x=>x.id===customerId)?.name:'Use someone from your customer book'}</Text>
-          <ChevronRight size={18} color={C.teal}/>
-        </MotionPressable>
-        {showPicker?<View style={s.options}>
-          <MotionPressable onPress={()=>chooseCustomer(null)} style={s.option}><Text style={s.optionText}>Enter customer manually</Text></MotionPressable>
-          {customers.map(x=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={s.option}><Text style={s.optionText}>{x.name}</Text></MotionPressable>)}
-        </View>:null}
-        <Field name="Customer name *" value={customerName} change={setCustomerName} placeholder="e.g. Sarah Williams"/>
-        <Field name="Job / billing address *" value={customerAddress} change={setCustomerAddress} multi placeholder="Street, town, postcode"/>
-        <Field name="Email (optional)" value={customerEmail} change={setCustomerEmail}/>
-        <Field name="Phone (optional)" value={customerPhone} change={setCustomerPhone}/>
-      </View>
+    <FormFlowSteps labels={['Customer','Work','Price','Send']} active={stage==='overview'?0:stage==='scope'?1:stage==='pricing'?2:3} onSelect={index=>setStage((['overview','scope','pricing','terms'] as const)[index])}/>
+    {stage==='overview'?<View style={[s.card,{padding:13,borderRadius:19}]}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6,marginBottom:12}}><Text style={{fontSize:17,fontWeight:'900',color:C.ink}}>Who's it for?</Text><MotionPressable accessibilityRole="button" onPress={()=>setShowPicker(x=>!x)} style={{flexDirection:'row',alignItems:'center',gap:4}}><Users size={14} color={C.teal}/><Text style={{fontSize:12,fontWeight:'800',color:C.teal}}>Customer book ›</Text></MotionPressable></View>
+     <View style={{flexDirection:'row',justifyContent:'space-between',gap:5,marginBottom:15}}>{customers.slice(0,4).map((x,i)=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,backgroundColor:customerId===x.id?'#C8E9D7':['#F7E1D7','#E4EBEF','#E1EFE6','#F5E6D6'][i],alignItems:'center',justifyContent:'center',borderWidth:customerId===x.id?1:0,borderColor:C.teal}}><Text style={{fontWeight:'900',color:C.teal}}>{x.name.split(' ').slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text></View><Text numberOfLines={1} style={{fontSize:10,color:C.ink}}>{x.name.split(' ')[0]}</Text></MotionPressable>)}<MotionPressable accessibilityRole="button" onPress={()=>{chooseCustomer(null);setCustomerName('');setCustomerAddress('');setCustomerEmail('');setCustomerPhone('')}} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,borderWidth:1,borderStyle:'dashed',borderColor:'#CFDBD5',alignItems:'center',justifyContent:'center'}}><Plus size={19} color={C.teal}/></View><Text style={{fontSize:10,color:C.ink}}>New</Text></MotionPressable></View>
+     {showPicker?<View style={s.options}>{customers.map(x=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={s.option}><Text style={s.optionText}>{x.name}</Text></MotionPressable>)}</View>:null}
+     <Field name="Customer name *" value={customerName} change={setCustomerName} placeholder="e.g. Sarah Williams"/>
+     <Field name="Job address *" value={customerAddress} change={setCustomerAddress} placeholder="Street, town, postcode"/>
+     <View style={s.two}><View style={{flex:1}}><Field name="Email" value={customerEmail} change={setCustomerEmail} placeholder="Optional"/></View><View style={{flex:1}}><Field name="Phone" value={customerPhone} change={setCustomerPhone} placeholder="Optional"/></View></View>
+    </View>:stage==='scope'?<>
+      <SavedWorkLibrary ownerId={uid} history={workHistory} onAdd={addSuggestedLine} onAddBundle={addSuggestedBundle}/>
       <Text style={s.section}>The job at a glance</Text>
       <View style={s.card}>
         <Field name="Project title *" value={title} change={setTitle} placeholder="e.g. Replace and balance 3 radiators"/>
@@ -847,6 +823,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
        <Text style={s.projectSummarySub}>For {customerName||'your customer'} · {money(total)} proposed price</Text>
        <MotionPressable style={s.editScope} onPress={()=>setStage('pricing')}><Text style={s.editScopeText}>Edit pricing</Text><ChevronRight size={16} color={C.teal}/></MotionPressable>
       </View>
+      <DocumentPresetBar ownerId={uid} scope="quote" snapshot={quoteSetup} onApply={applyQuoteSetup}/>
       <Text style={s.section}>Quote validity & terms</Text>
       <View style={s.card}>
         <View style={s.two}><View style={{flex:1}}>
