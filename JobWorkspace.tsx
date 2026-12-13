@@ -130,6 +130,22 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
  const location=test?test.area:exact?.addressLabel||(hasCoords?'Shared job location':isActiveAssignment(job)?'Location not loaded. Refresh Jobs to try again.':jobBucket(job)==='history'?'Location not shown for closed jobs.':'Exact location is private until the job is assigned.');
  const mapQuery=hasCoords?exact.latitude+','+exact.longitude:test?test.area+', UK':null;
  const openMap=()=>{if(mapQuery)void Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)).catch(()=>Alert.alert('Maps unavailable','Please try again.'));};
+ if(stage==='offer'&&role==='tradesperson'){
+ const name=contactName||test?.customer||'Customer';
+ const budget=job.request.standard_price==null?null:Number(job.request.standard_price);
+ const displayedBudget=budget!==null&&Number.isFinite(budget)?'£'+budget.toLocaleString('en-GB',{maximumFractionDigits:2}):'To agree';
+ return <View style={{gap:9}}>
+  <View style={{backgroundColor:'#10272F',padding:14,borderRadius:19,gap:10,overflow:'hidden'}}>
+   <View pointerEvents="none" style={s.referenceWatermark}><DetailIcon size={145} color="#BDD9D5" strokeWidth={1}/></View>
+   <View style={{alignItems:'flex-end'}}><View style={{backgroundColor:'#513B36',borderRadius:14,paddingHorizontal:9,paddingVertical:5}}><Text style={{fontSize:10,fontWeight:'800',color:'#F4C2AD'}}>● Offer received</Text></View></View>
+   <Text style={{fontSize:24,lineHeight:29,fontWeight:'900',color:'white'}}>{title(job)}</Text>
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:5}}>{[job.request.trade||'Trade work',jobMode(job,urgent),'Address private'].map((label,i)=><View key={i} style={{backgroundColor:'#FFFFFF18',borderRadius:12,paddingHorizontal:7,paddingVertical:5}}><Text style={{color:'#E1EFEC',fontSize:10,fontWeight:'700'}}>{label}</Text></View>)}</View>
+   <View style={{flexDirection:'row',backgroundColor:'white',borderRadius:16,padding:11,gap:7}}>{[['Customer budget',displayedBudget],['Visit',arrival],['Distance',Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Unknown']].map(([label,value],i)=><View key={label} style={{flex:1,minWidth:0,borderLeftWidth:i?1:0,borderLeftColor:'#E2E7E4',paddingLeft:i?8:0}}><Text style={{color:'#667875',fontSize:10}}>{label}</Text><Text style={{color:i===0?'#19664F':'#10272F',fontSize:i===0?18:14,fontWeight:'900'}}>{value}</Text></View>)}</View>
+  </View>
+  <View style={[s.detailPanel,{padding:12,gap:8}]}><View style={{flexDirection:'row',alignItems:'center',gap:9}}><View style={{width:38,height:38,borderRadius:19,backgroundColor:'#E2F1E9',alignItems:'center',justifyContent:'center'}}><Text style={{color:'#19664F',fontWeight:'900'}}>{name.split(' ').slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text></View><View style={{flex:1,minWidth:0}}><Text style={{fontSize:14,fontWeight:'900',color:c.ink}}>{name}</Text><Text style={s.sub}>{job.request.created_at?'Requested '+formatUKDateTime(job.request.created_at):'Job request'}</Text></View>{onChat?<Pressable accessibilityRole="button" accessibilityLabel="Open customer chat" onPress={onChat} style={{padding:10,borderRadius:20,backgroundColor:'#EEF2F0'}}><MessageCircle size={18} color={c.teal}/></Pressable>:null}</View><View style={{padding:10,borderRadius:11,backgroundColor:'#F1F4F2'}}><Text style={{fontSize:13,color:c.ink,lineHeight:18}}>{test?.summary||job.request.description||postedBrief(job.request.issue).body||job.request.issue}</Text></View></View>
+  <View style={[s.detailPanel,{padding:12,gap:9}]}><View style={s.between}><Text style={s.section}>Job progress</Text><Text style={s.stepCount}>Step 1 of 5</Text></View><View style={{flexDirection:'row',gap:5}}>{['Request','Booked','On site','Work','Done'].map((label,i)=><View key={label} style={{flex:1,gap:5}}><View style={{height:4,borderRadius:3,backgroundColor:i===0?'#D96B4E':'#E0E5E2'}}/><Text style={{fontSize:10,color:i===0?c.ink:c.muted,fontWeight:i===0?'800':'400'}}>{label}</Text></View>)}</View><View style={{flexDirection:'row',alignItems:'center',gap:7}}><CheckCircle2 size={16} color="#18765F"/><Text style={{fontSize:12,color:'#19664F',fontWeight:'700',flex:1}}>Next: accept, decline or send your price</Text></View></View>
+ </View>;
+ }
  return <View style={{gap:10}}>
   <View style={[s.detailHero,{backgroundColor:palette.bg,borderColor:palette.bg}]}>
    <View pointerEvents="none" style={s.referenceWatermark}><DetailIcon size={126} color={palette.ink} strokeWidth={1.3}/></View>
