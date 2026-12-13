@@ -5,6 +5,7 @@ import {overflowCanScroll} from './lib/phoneLayout.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {usePendingJobQuotes} from './lib/usePendingJobQuotes';
 import {jobQuoteCopy,canShowJobQuote} from './lib/jobQuoteSignals.mjs';
+import {parseJobBudget} from './lib/jobBudget.mjs';
 import {appointmentWindow,postedBrief} from './lib/jobAppointment.mjs';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
 import {MAP_LABEL_LAYOUT_SOURCE} from './lib/mapLabelLayout.mjs';
@@ -1437,6 +1438,7 @@ function TradarrApp() {
               customer_id: user.id,
               trade: selectedCategory!=='All'&&selectedTrade.secondaryTrades?.includes(selectedCategory)?selectedCategory:selectedTrade.role,
               issue: booking.service,
+              standard_price:booking.budget,
               job_mode: 'normal',
               timing,
               requested_start: booking.startsAt,
@@ -2086,6 +2088,7 @@ function RouteSaverScreen({
 }) {
   const [trade, setTrade] = useState<TradeCategory>(initialTrade);
   const [service, setService] = useState(initialService || serviceCatalog[initialTrade][0]);
+  const [budget,setBudget]=useState('');
   const [deadline, setDeadline] = useState<'Today' | '48 hours' | 'This week'>('48 hours');
   const [streetRun, setStreetRun] = useState(false);
   const [reserving, setReserving] = useState(false);
@@ -2165,8 +2168,8 @@ function RouteSaverScreen({
       const point=await getJobPoint();
       const mode=streetRun&&deadline!=='Today'?'street_run':'route';
       const timing='Flexible request · '+deadline;
-      const {data,error}=await supabase.rpc('tradarr_post_flexible_job',{
-        p_trade:trade,p_issue:service,p_mode:mode==='street_run'?'street_run':'on_my_way',
+      const {data,error}=await supabase.rpc('tradarr_post_flexible_job_priced',{
+        p_budget:parseJobBudget(budget),p_trade:trade,p_issue:service,p_mode:mode==='street_run'?'street_run':'on_my_way',
         p_deadline:deadlineISO(),p_latitude:point.latitude,p_longitude:point.longitude,p_area_source:point.source
       });
       if(error||!data?.id)throw error||new Error('Could not create request.');
@@ -2243,6 +2246,9 @@ function RouteSaverScreen({
           ))}
         </ScrollView>
 
+        <Text style={styles.routeSectionLabel}>PROPOSED JOB PRICE (£) · OPTIONAL</Text>
+        <TextInput accessibilityLabel="Proposed job price in pounds" keyboardType="decimal-pad" value={budget} onChangeText={setBudget} placeholder="e.g. 120" placeholderTextColor="#89989A" style={{backgroundColor:'white',borderWidth:1,borderColor:'#DCE7E2',borderRadius:14,minHeight:48,paddingHorizontal:14,color:theme.colors.ink,fontSize:16}}/>
+        <Text style={{color:theme.colors.muted,fontSize:12,marginTop:5}}>Suggested budget only. Agree a final price with the tradesperson.</Text>
         <Text style={styles.routeSectionLabel}>HOW FLEXIBLE ARE YOU?</Text>
         <View style={styles.routeDeadlineRow}>
           {(['Today', '48 hours', 'This week'] as const).map(item => (
@@ -4354,6 +4360,7 @@ function UrgentScreen({
 }) {
   const [trade, setTrade] = useState<TradeCategory>(initialTrade || 'Plumber');
   const [issue, setIssue] = useState(initialIssue || '');
+  const [budget,setBudget]=useState('');
   const [urgency, setUrgency] = useState('ASAP');
   const [jobLocation, setJobLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
@@ -4555,8 +4562,8 @@ function UrgentScreen({
       const coords=jobLocation ?? await resolveCurrentLocation();
       if(!coords||!alive.current)return;
       const searchRadius=urgency==='ASAP'?10:urgency==='Today'?15:20;
-      const {data,error}=await supabase.rpc('tradarr_dispatch_urgent',{
-        p_trade:trade,p_issue:issue.trim(),p_urgency:urgency,p_latitude:coords.latitude,p_longitude:coords.longitude,p_radius:searchRadius
+      const {data,error}=await supabase.rpc('tradarr_dispatch_urgent_priced',{
+        p_budget:parseJobBudget(budget),p_trade:trade,p_issue:issue.trim(),p_urgency:urgency,p_latitude:coords.latitude,p_longitude:coords.longitude,p_radius:searchRadius
       });
       if(error)throw error;
       if(!alive.current)return;
@@ -4903,7 +4910,8 @@ function UrgentScreen({
             />
           </FormStep>
 
-          <FormStep number="3" title="When do you need help?">
+          <FormStep number="3" title="Proposed job price (£) · optional"><TextInput accessibilityLabel="Proposed job price in pounds" value={budget} onChangeText={setBudget} keyboardType="decimal-pad" placeholder="e.g. 120" style={[styles.issueInput,{minHeight:48,height:48}]}/><Text style={{fontSize:12,color:theme.colors.muted}}>Suggested budget only. Final price to agree.</Text></FormStep>
+          <FormStep number="4" title="When do you need help?">
             <View style={styles.urgencyRow}>
               {[
                 ['ASAP', 'Closest available now', 'bolt.fill', 'bolt'],
@@ -4964,7 +4972,7 @@ function BookingScreen({
 }:{
   trade:Trade;
   back:()=>void;
-  complete:(booking:{service:string;date:string;time:string;startsAt:string;endsAt:string;jobPostcode:string})=>Promise<void>|void;
+  complete:(booking:{service:string;date:string;time:string;startsAt:string;endsAt:string;jobPostcode:string;budget:number|null})=>Promise<void>|void;
   initialService?:string|null;
   initialTiming?:string|null;
 }){
@@ -4975,6 +4983,7 @@ function BookingScreen({
  const [duration,setDuration]=useState(90);
  const [submitting,setSubmitting]=useState(false);
  const [jobPostcode,setJobPostcode]=useState('');
+ const [bookingBudget,setBookingBudget]=useState('');
  const [advertised,setAdvertised]=useState<{
   day:string;duration:number;loading:boolean;configured:boolean;times:string[];error:string;
  }>({day:'',duration:0,loading:true,configured:false,times:[],error:''});
@@ -5026,7 +5035,7 @@ function BookingScreen({
   }
   setSubmitting(true);
   try{
-   await complete({service,date,time,startsAt:chosenStart,endsAt:chosenEnd,jobPostcode:normalized});
+   await complete({service,date,time,startsAt:chosenStart,endsAt:chosenEnd,jobPostcode:normalized,budget:parseJobBudget(bookingBudget)});
   }catch(error:any){
    Alert.alert('Could not send booking request',error?.message||'Please try again.');
   }finally{setSubmitting(false);}
@@ -5034,6 +5043,7 @@ function BookingScreen({
  return <CustomerShell>
   <ScrollView contentContainerStyle={styles.plainPage} keyboardShouldPersistTaps="handled">
    <HeaderBack title="Request an appointment" back={back}/>
+   <View style={{backgroundColor:"white",padding:14,borderRadius:16,gap:8}}><Text style={{fontWeight:"800",color:theme.colors.ink}}>Proposed job price (£) · optional</Text><TextInput value={bookingBudget} onChangeText={setBookingBudget} keyboardType="decimal-pad" placeholder="e.g. 120" accessibilityLabel="Proposed job price in pounds" style={{borderWidth:1,borderColor:"#DCE7E2",borderRadius:12,minHeight:48,paddingHorizontal:12,color:theme.colors.ink}}/><Text style={{fontSize:12,color:theme.colors.muted}}>Agree the final price before work starts.</Text></View>
    <View style={styles.bookTradeRow}>
     {trade.image?<Image source={{uri:trade.image}} style={styles.bookAvatar}/>:
      <View style={[styles.bookAvatar,{alignItems:'center',justifyContent:'center',backgroundColor:'#E5EEEC'}]}>
@@ -7408,7 +7418,7 @@ function TradeJobsScreen({
       if(!userId)throw new Error('Sign in to load job offers.');
       setCurrentUserId(userId);
 
-      const columns='id, trade, issue, urgency, latitude, longitude, status, customer_id, created_at, accepted_tradesperson_id, estimated_arrival_minutes';
+      const columns='id, trade, issue, urgency, latitude, longitude, status, customer_id, created_at, accepted_tradesperson_id, estimated_arrival_minutes, standard_price';
       const [{data:offerRows,error:offerError},{data:assignedRows,error:assignedError}]=await Promise.all([
         supabase.from('urgent_request_offers')
           .select('id, request_id, status, distance_miles, eta_minutes, offered_at')
@@ -8035,15 +8045,15 @@ function TradeJobsScreen({
         <View style={styles.compactJobUtilities}><MotionPressable style={styles.compactJobUtility} onPress={()=>setShowJobGuide(true)} accessibilityRole="button"><CircleHelp size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>Job guide</Text></MotionPressable><MotionPressable style={styles.compactJobUtility} onPress={()=>navigate('tradeAssurance')} accessibilityRole="button"><ShieldCheck size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>ScopeGuard & FinishProof</Text></MotionPressable></View>
         <MotionPressable style={styles.compactUtilityRow} accessibilityRole="button" onPress={()=>navigate('tradeRoutes')}><Route size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Publish an On My Way or Street Run journey</Text></MotionPressable>
       </ScrollView>
-      <Modal visible={Boolean(selectedJob)} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{if(testTool)setTestTool(null);else setDetailKey(null)}}>
-        <ModalSafeArea style={styles.dashboardDetail}>
+      <Modal visible={Boolean(selectedJob)} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} onRequestClose={()=>{if(testTool)setTestTool(null);else setDetailKey(null)}}>
+        <ModalSafeArea style={[styles.dashboardDetail,{backgroundColor:'#102F38'}]}>
         {testTool?<TestJobToolPanel key={testTool.job.id+':'+testTool.tool} job={testTool.job} tool={testTool.tool} role="tradesperson" onClose={()=>setTestTool(null)}/>:selectedJob?(()=>{
           const job=selectedJob.job,urgent=selectedJob.source==='urgent',stage=jobStage(job),bucket=jobBucket(job),test=job.request.testJob as InlineJob|undefined;
           const actionLabel=(stage==='booked'||stage==='matched'||stage==='arrange')?'Start journey':stage==='en_route'?"I've arrived":stage==='arrived'?(urgent?'Complete job':'Start job'):stage==='in_progress'?'Complete job':null;
           const bookingWindow=appointmentWindow(job.request);
           const market=job as MarketOfferJob;
           return <><View style={[styles.dashboardDetailHeader,{justifyContent:'flex-start',gap:10,backgroundColor:'#102F38',paddingVertical:7}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" onPress={()=>setDetailKey(null)} style={[styles.dashboardPageButton,{backgroundColor:'#21464D',borderColor:'#426269'}]}><ArrowLeft size={22} color="white"/></MotionPressable><View style={{flex:1}}><Text style={{color:'#B9D5D6',fontSize:10,fontWeight:'800',letterSpacing:.8}}>JOBS / {bucket==='offers'?'OFFER':bucket==='history'?'HISTORY':'ACTIVE'}</Text><Text style={{fontSize:20,fontWeight:'900',color:'white'}}>{bucket==='offers'?'Review offer':'Job details'}</Text></View></View>
-          <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,paddingBottom:24,gap:12}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+          <ScrollView key={job.offerId} style={{flex:1,backgroundColor:theme.colors.proBackground}} contentContainerStyle={{padding:14,paddingBottom:24,gap:12}} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             <JobDetailOverview job={job} urgent={urgent} contactName={!test&&jobContact&&jobContact.jobId===job.request.id?jobContact.name:undefined} onChat={test?()=>{setDetailKey(null);onOpenTestChat?.(job.offerId)}:jobContact&&jobContact.jobId===job.request.id?()=>{setDetailKey(null);onOpenTestChat?.(jobContact.conversationId)}:undefined}/>
             {bucket==='active'&&!urgent&&!test&&['accepted','en_route'].includes(job.request.status)?<BookingReschedulePanel viewerId={currentUserId||''} jobId={job.request.id} currentStart={bookingWindow.confirmed?bookingWindow.requested:null} currentEnd={bookingWindow.confirmed?bookingWindow.end:null} onUpdated={()=>{void loadMarketJobs(currentUserId||undefined)}}/>:null}
             {bucket==='active'&&!urgent&&job.request.status==='en_route'?<MotionPressable accessibilityRole="button" onPress={()=>setMarketEtaPickerJobId(job.request.id)} style={styles.compactUtilityRow}><Clock3 size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Update arrival estimate</Text></MotionPressable>:null}
