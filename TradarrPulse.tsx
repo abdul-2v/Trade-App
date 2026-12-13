@@ -7,7 +7,8 @@ import WorkAreaMapPreview from './WorkAreaMapPreview';
 
 type Zone={lat:number;lng:number;band:string};
 type Opportunity={id:string;summary:string;trade:string;timing:string;distance_miles:number;interest_status:string|null};
-type Snapshot={configured:boolean;trade?:string;radius?:number;origin?:{lat:number;lng:number};searches?:number|string|null;activity?:{label:string;count:number|string}[];zones?:Zone[];opportunities?:Opportunity[];reach?:Record<string,number>;missed?:number;alerts?:boolean;updated_at?:string};
+type DirectOffer={offer_id:string;job_id:string;source:'job'|'urgent';title:string;trade:string;timing:string;price:number|null;distance_miles:number|null};
+type Snapshot={direct_offers?:DirectOffer[];configured:boolean;trade?:string;radius?:number;origin?:{lat:number;lng:number};searches?:number|string|null;activity?:{label:string;count:number|string}[];zones?:Zone[];opportunities?:Opportunity[];reach?:Record<string,number>;missed?:number;alerts?:boolean;updated_at?:string};
 type Mode='compact'|'board'|'map'|'reach';
 const C=theme.colors;
 function Button({label,onPress,secondary=false,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){
@@ -17,19 +18,19 @@ function usePulse(){
  const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const version=useRef(0);
  const refresh=useCallback(async()=>{const v=++version.current;setLoading(true);
-  try{const {data,error}=await supabase.rpc('tradarr_pulse_snapshot');if(error)throw error;if(v===version.current){setData(data as Snapshot);setError('')}}
+  try{const {data,error}=await supabase.rpc('tradarr_pulse_live_snapshot');if(error)throw error;if(v===version.current){setData(data as Snapshot);setError('')}}
   catch(e:any){if(v===version.current)setError(e?.message||'Could not load local activity')}
   finally{if(v===version.current)setLoading(false)}
  },[]);
- useEffect(()=>{void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh()});const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh()},60000);return()=>{version.current++;sub.remove();clearInterval(timer)}},[refresh]);
+ useEffect(()=>{void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh()});const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh()},10000);return()=>{version.current++;sub.remove();clearInterval(timer)}},[refresh]);
  return {data,error,loading,refresh};
 }
 function Metric({label,value}:{label:string;value:number|string|null|undefined}){return <View style={S.metric}><Text style={S.number}>{value??'—'}</Text><Text style={S.small}>{label}</Text></View>}
-export function TradarrPulse({mode='compact',onOpen,onProfile}:{mode?:Mode;onOpen?:()=>void;onProfile?:()=>void}){
+export function TradarrPulse({mode='compact',onOpen,onProfile,onReviewOffer}:{mode?:Mode;onOpen?:()=>void;onProfile?:()=>void;onReviewOffer?:(source:'job'|'urgent',id:string)=>void}){
  const {data,error,loading,refresh}=usePulse();
  const [busy,setBusy]=useState('');
  const action=async(name:string,args:Record<string,unknown>,key:string)=>{if(busy)return;setBusy(key);try{const {error}=await supabase.rpc(name,args);if(error)throw error;await refresh()}catch(e:any){Alert.alert('Could not update',e?.message||'Try again.')}finally{setBusy('')}};
- const jobs=data?.opportunities||[],activity=data?.activity||[],reach=data?.reach||{};
+ const direct=data?.direct_offers||[],jobs=data?.opportunities||[],activity=data?.activity||[],reach=data?.reach||{};
  const heading=mode==='reach'?'Your business reach':mode==='map'?'Demand near you':mode==='board'?'Open opportunities':'Tradarr Pulse';
  const found=(label:string)=>activity.find(a=>a.label===label)?.count;
  return <View style={S.card}>
@@ -38,10 +39,10 @@ export function TradarrPulse({mode='compact',onOpen,onProfile}:{mode?:Mode;onOpe
  {!data&&loading?<ActivityIndicator color={C.teal}/>:null}
  {data&&!data.configured?<><Text style={S.copy}>Set your work area to see relevant local demand and opportunities.</Text>{onProfile&&<Button label="Set work area" onPress={onProfile}/>}</>:null}
  {data?.configured&&<>
- {(mode==='compact'||mode==='board')&&<><View style={S.metrics}><Metric label="Customers searching · 7 days" value={data.searches}/><Metric label="Open opportunities" value={jobs.length===40?'40+':jobs.length}/></View><View style={S.metrics}><Metric label="Urgent requests · 7 days" value={found('Urgent requests')}/><Metric label="Completed · 7 days" value={found('Completed jobs')}/></View><Text style={S.small}>Activity is shown in ranges to protect customer privacy. A dash means insufficient data.</Text></>}
+ {(mode==='compact'||mode==='board')&&<><View style={S.metrics}><Metric label="Customers searching · 7 days" value={data.searches}/><Metric label="Open opportunities" value={jobs.length===40?(direct.length+40)+'+':direct.length+jobs.length}/></View><View style={S.metrics}><Metric label="Urgent requests · 7 days" value={found('Urgent requests')}/><Metric label="Completed · 7 days" value={found('Completed jobs')}/></View><Text style={S.small}>Activity is shown in ranges to protect customer privacy. A dash means insufficient data.</Text></>}
  {mode==='compact'&&<Button label="Explore local opportunities" onPress={()=>onOpen?.()}/>}
  {mode==='board'&&<>
- <View style={S.divider}/><Text style={S.section}>Available to express interest</Text><Text style={S.small}>Customers choose to share these jobs. Interest is not a booking; wait for their invitation.</Text>
+ <View style={S.divider}/><Text style={S.section}>Incoming job offers · {direct.length}</Text>{direct.length?direct.map(j=><View key={j.offer_id} style={S.job}><Text style={S.bold}>{j.title}</Text><Text style={S.small}>{j.trade} · {j.timing}{j.distance_miles==null?'':' · '+Number(j.distance_miles).toFixed(1)+' mi'}</Text><Text style={S.bold}>{j.price==null?'Price to agree':'£'+Number(j.price).toFixed(2)}</Text>{onReviewOffer&&<Button label="Review job offer" onPress={()=>onReviewOffer(j.source,j.offer_id)}/>}</View>):<Text style={S.small}>No direct offers waiting.</Text>}<View style={S.divider}/><Text style={S.section}>Available to express interest</Text><Text style={S.small}>Customers choose to share these jobs. Interest is not a booking; wait for their invitation.</Text>
  {jobs.length===0?<View style={S.empty}><Text style={S.bold}>No open opportunities yet</Text><Text style={S.small}>New customer-shared jobs will appear here when they match your trade and work area.</Text></View>:jobs.map(job=><View key={job.id} style={S.job}><Text style={S.bold}>{job.summary}</Text><Text style={S.small}>{job.trade} · {job.timing} · within {job.distance_miles} mi of work area</Text>{job.interest_status==='pending'?<Button secondary label="Interest sent · withdraw" disabled={!!busy} onPress={()=>void action('tradarr_pulse_interest',{p_job:job.id,p_withdraw:true},job.id)}/>:job.interest_status?<Text style={S.small}>{job.interest_status==='invited'?'Invitation sent — check Jobs':job.interest_status==='withdrawn'?'Interest withdrawn':'Customer declined'}</Text>:<Button label="Interested in this job" disabled={!!busy} onPress={()=>void action('tradarr_pulse_interest',{p_job:job.id},job.id)}/>}</View>)}
  <View style={S.divider}/><Text style={S.section}>Local activity · last 7 days</Text>{activity.length?activity.map(a=><View key={a.label} style={S.line}><Text style={S.copy}>{a.label}</Text><Text style={S.bold}>{a.count}</Text></View>):<Text style={S.small}>Not enough activity yet for a privacy-safe local summary.</Text>}
  <View style={S.divider}/><View style={S.head}><Bell color={C.teal} size={20}/><View style={{flex:1}}><Text style={S.bold}>Local opportunity alerts</Text><Text style={S.small}>Optional notifications for new eligible work.</Text></View></View><Button secondary label={data.alerts?'Turn alerts off':'Turn alerts on'} disabled={!!busy} onPress={()=>void action('tradarr_pulse_alerts',{p_enabled:!data.alerts},'alerts')}/>
