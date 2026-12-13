@@ -2091,6 +2091,7 @@ function RouteSaverScreen({
   const [budget,setBudget]=useState('');
   const [deadline, setDeadline] = useState<'Today' | '48 hours' | 'This week'>('48 hours');
   const [streetRun, setStreetRun] = useState(false);
+  const [nearbyFallback,setNearbyFallback]=useState(true);
   const [reserving, setReserving] = useState(false);
   const [checking, setChecking] = useState(false);
   const [areaPostcode, setAreaPostcode] = useState('');
@@ -2174,15 +2175,20 @@ function RouteSaverScreen({
       });
       if(error||!data?.id)throw error||new Error('Could not create request.');
       const job={id:data.id};
-      const matchCount=Number(data.candidate_count)||0;
+      let matchCount=Number(data.candidate_count)||0;
+      let sentNearby=false;
+      if(!matchCount&&nearbyFallback){
+        const fallback=await supabase.rpc('tradarr_send_nearby_flexible',{p_job:job.id});
+        if(!fallback.error){matchCount=Number(fallback.data?.candidate_count)||0;sentNearby=fallback.data?.mode==='normal'&&matchCount>0;}
+      }
       addRequest({
         id:job.id,trade,issue:service,
-        urgency:(mode==='street_run'?'Street Run':'On My Way')+' · '+timing,
-        status:matchCount?'Sent to published journeys':'Posted · awaiting a matching journey',
+        urgency:sentNearby?'Flexible':(mode==='street_run'?'Street Run':'On My Way')+' · '+timing,
+        status:matchCount?(sentNearby?'Sent to nearby tradespeople':'Sent to published journeys'):'Posted · awaiting a match',
         source:'job'
       });
       Alert.alert('Flexible request posted',
-        matchCount
+        sentNearby?'Sent to '+matchCount+' eligible nearby tradespeople. They can now review your proposed price and accept or decline.':matchCount
           ? 'Found '+matchCount+' relevant published journey'+(matchCount===1?'':'s')+
             '. Professionals must still accept, agree a time and confirm pricing. Route fit uses approximate geography.'
           : 'No eligible published journeys yet. Open this request in Activity to send it to nearby tradespeople instead, or wait for a matching journey. No visit, price or saving is confirmed.');
@@ -2283,6 +2289,7 @@ function RouteSaverScreen({
           </MotionPressable>
         ) : null}
 
+        <MotionPressable accessibilityRole="checkbox" accessibilityState={{checked:nearbyFallback}} onPress={()=>setNearbyFallback(v=>!v)} style={[styles.streetRunCard,nearbyFallback&&styles.streetRunCardActive]}><View style={{flex:1}}><Text style={styles.streetRunTitle}>Send to nearby trades if no journey matches</Text><Text style={styles.streetRunText}>Recommended for normal flexible work. If no suitable journey exists, contact eligible nearby professionals instead. No route discount is promised.</Text></View><View style={[styles.streetRunCheck,nearbyFallback&&styles.streetRunCheckActive]}>{nearbyFallback?<Check size={16} color={theme.colors.teal}/>:null}</View></MotionPressable>
         <View style={{borderRadius:18,backgroundColor:'#FFFFFF',padding:15,marginBottom:13,gap:9}}>
           <Text style={{fontWeight:'900',fontSize:14,color:theme.colors.ink}}>Where is your job?</Text>
           <Text style={{fontSize:12,color:theme.colors.muted,lineHeight:18}}>
@@ -5405,9 +5412,9 @@ function RequestDetailScreen({
     const current=()=>isMounted.current&&detailReads.current===attempt;
     try {
       const query=isMarketJob?supabase.from('jobs')
-        .select('id, customer_id, trade, issue, timing, job_mode, status, accepted_tradesperson_id, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, flexible_deadline, created_at, updated_at')
+        .select('id, customer_id, trade, issue, timing, job_mode, status, accepted_tradesperson_id, requested_start, requested_end, appointment_id, estimated_arrival_minutes, eta_updated_at, flexible_deadline, standard_price, created_at, updated_at')
         :supabase.from('urgent_requests')
-        .select('id, customer_id, trade, issue, urgency, status, accepted_tradesperson_id, estimated_arrival_minutes, created_at, updated_at');
+        .select('id, customer_id, trade, issue, urgency, status, accepted_tradesperson_id, estimated_arrival_minutes, standard_price, created_at, updated_at');
       const {data,error,status}=await withRequestDeadline(()=>query.eq('id',request.id).eq('customer_id',viewerId).maybeSingle(),
         10000,'The job service did not respond.');
       if(!current())return;
@@ -5630,6 +5637,7 @@ function RequestDetailScreen({
           </View>
         ) : isDemo||testJob||details ? (
           <>
+            {details?.standard_price!=null&&<View style={{padding:14,borderRadius:16,backgroundColor:'#E7F2EC',flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:theme.colors.teal,fontWeight:'800'}}>Proposed job price</Text><Text style={{color:theme.colors.ink,fontSize:20,fontWeight:'900'}}>£{Number(details.standard_price).toFixed(2)}</Text></View>}
             <CustomerRequestOverview viewerId={viewerId} id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
               onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} chatBusy={openingChat} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
@@ -8047,6 +8055,7 @@ function TradeJobsScreen({
       </ScrollView>
       <Modal visible={Boolean(selectedJob)} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} onRequestClose={()=>{if(testTool)setTestTool(null);else setDetailKey(null)}}>
         <ModalSafeArea style={[styles.dashboardDetail,{backgroundColor:'#102F38'}]}>
+        <StatusBar barStyle="light-content" backgroundColor="#102F38"/>
         {testTool?<TestJobToolPanel key={testTool.job.id+':'+testTool.tool} job={testTool.job} tool={testTool.tool} role="tradesperson" onClose={()=>setTestTool(null)}/>:selectedJob?(()=>{
           const job=selectedJob.job,urgent=selectedJob.source==='urgent',stage=jobStage(job),bucket=jobBucket(job),test=job.request.testJob as InlineJob|undefined;
           const actionLabel=(stage==='booked'||stage==='matched'||stage==='arrange')?'Start journey':stage==='en_route'?"I've arrived":stage==='arrived'?(urgent?'Complete job':'Start job'):stage==='in_progress'?'Complete job':null;
