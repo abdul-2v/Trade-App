@@ -20,6 +20,15 @@ let authId=trader,delivery,invoiceRow,quoteRow,readFails=false,retired=false,sto
 const supabase={
  auth:{async getUser(){return {data:{user:{id:authId}}};}},
  async rpc(name,input){
+  if(name==='tradarr_quote_job_context'){
+   assert.ok([regular,urgent].includes(input.p_job));assert.equal(input.p_source,input.p_job===regular?'job':'urgent');
+   return {data:retired?null:{...(input.p_job===regular?assignment:urgency),job_kind:input.p_source,customer_name:'Example customer',customer_address:'Job address held in Tradarr — confirm separately'},error:null};
+  }
+  if(name==='tradarr_attach_job_quote'){
+   assert.equal(input.p_quote,quote);assert.ok([regular,urgent].includes(input.p_job));
+   const body={quote_id:quote,tradesperson_id:trader,customer_id:customer,job_id:input.p_source==='job'?input.p_job:null,urgent_request_id:input.p_source==='urgent'?input.p_job:null};
+   mutations.push(body);delivery={id:id(7),...body,decision:'accepted',feedback:'Please proceed'};quoteRow={...draft,status:'accepted'};throw Error('lost delivery acknowledgement');
+  }
   assert.equal(name,'tradarr_convert_quote_to_invoice');
   assert.deepEqual(input,{p_quote_id:quote});
   conversions++;invoiceRow={id:invoice,tradesperson_id:trader,quote_id:quote};quoteRow={...draft,status:'converted',invoice_id:invoice};throw Error('lost invoice acknowledgement');
@@ -137,3 +146,5 @@ for(const flag of ['retired','other quote','read failed','changed account','no l
  await act(async()=>tree.unmount());
 }
 console.log('PASS real native trader quotes: exact normal/urgent recipient, no duplicate confirmations, lost acknowledgements, website approval not downgraded, linked invoice navigation, and no writes on failed preflight.');
+
+assert(src.includes('setCustomerName(data.customer_name)'));assert(src.includes('tradarr_attach_job_quote'));assert(!src.includes('What\'s NOT included?'));assert(fs.readFileSync(new URL('../QuickJobQuote.tsx',import.meta.url),'utf8').includes('tradarr_quick_job_quote'));
