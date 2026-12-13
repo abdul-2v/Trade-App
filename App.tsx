@@ -5641,7 +5641,7 @@ function RequestDetailScreen({
         ) : isDemo||testJob||details ? (
           <>
             {details?.standard_price!=null&&<View style={{padding:14,borderRadius:16,backgroundColor:'#E7F2EC',flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:theme.colors.teal,fontWeight:'800'}}>Proposed job price</Text><Text style={{color:theme.colors.ink,fontSize:20,fontWeight:'900'}}>£{Number(details.standard_price).toFixed(2)}</Text></View>}
-            {!isDemo&&!testJob&&details&&<JobPriceProposals key={request.id} jobId={request.id} source={isMarketJob?'job':'urgent'}/>}
+            {!isDemo&&!testJob&&details&&<JobPriceProposals key={request.id} jobId={request.id} source={isMarketJob?'job':'urgent'} canRespond/>}
             <CustomerRequestOverview viewerId={viewerId} id={request.id} title={displayIssue} trade={details?.trade||request.trade} timing={displayUrgency} status={liveStatus} rawStatus={rawStatus} details={details} test={testJob} demo={isDemo} market={isMarketJob}
               onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}
               onChat={testJob?()=>onOpenTestChat?.(testJob.id):matchedTrade&&!isDemo?()=>void messageTrade():undefined} chatBusy={openingChat} onAssurance={()=>navigate('assurance')} tab={detailTab} onTab={setDetailTab}/>
