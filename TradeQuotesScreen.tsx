@@ -6,7 +6,7 @@ import {quoteMaterialsPence} from './lib/businessSuiteWorkflows.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Platform,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
-import {ArrowLeft,Check,ChevronRight,FileText,Plus,Send,Share2,Trash2,Users} from 'lucide-react-native';
+import {ArrowLeft,ArrowRight,Eye,Check,ChevronRight,FileText,Plus,Send,Share2,Trash2,Users} from 'lucide-react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import {WebView} from 'react-native-webview';
@@ -16,9 +16,8 @@ import {supabase} from './lib/supabase';
 import {watchWorkspace} from './lib/workspaceSync';
 import {theme} from './theme';
 import {formatTradeQuantity,hasInvalidTradeQuantity,unitOptionLabel} from './lib/documentUnits';
-import {FormFlowSteps,FormFlowFooter,useInlineDocumentFooter,DocumentPreviewRegion} from './PremiumFormFlow';
+import {useInlineDocumentFooter,DocumentPreviewRegion} from './PremiumFormFlow';
 import {SavedWorkLibrary,SaveWorkPreset,DocumentPresetBar,type WorkHistory,type WorkLine} from './SavedWorkLibrary';
-import DocumentComposerOverview from './DocumentComposerOverview';
 
 type Kind='labour'|'material'|'other';
 type Line={kind:Kind;description:string;quantity:number;unit_price:number;unit:string};
@@ -597,13 +596,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    if(screen==='new'&&stage!=='overview'){const i=swipeStages.indexOf(stage);setStage(i>0?swipeStages[i-1]:'overview');return;}back();},
   forward:screen==='new'?()=>{if(stage==='overview')setStage('scope');else{const i=swipeStages.indexOf(stage);if(i<2)setStage(swipeStages[i+1]);}}:undefined
  },20,screen==='preview'||screen==='draftPreview');
- const sectionFooter=<FormFlowFooter active={stage==='overview'?0:stage==='scope'?1:stage==='pricing'?2:3} total={4}
-    onPrevious={()=>setStage(stage==='terms'?'pricing':stage==='pricing'?'scope':'overview')}
-    onNext={()=>{if(stage==='terms'){void saveQuote();return;}setStage(stage==='overview'?'scope':stage==='scope'?'pricing':'terms')}}
-    nextDisabled={saving}
-    primaryLabel={stage==='overview'?'Next: Work':stage==='scope'?'Next: Price':stage==='pricing'?'Next: Send':'Save quote'} amount={money(total)}
-    preview={()=>setScreen('draftPreview')}
-    />;
+ const sectionFooter=<View style={{backgroundColor:'#FFFFFF',borderRadius:30,marginHorizontal:12,marginBottom:9,padding:9,flexDirection:'row',alignItems:'center',gap:8}}><View style={{flex:1,minWidth:0,paddingLeft:5}}><Text style={{fontSize:10,fontWeight:'800',color:C.muted,letterSpacing:.6}}>RUNNING TOTAL</Text><Text style={{fontSize:19,fontWeight:'900',color:C.ink}}>{money(total)}</Text></View><MotionPressable accessibilityRole="button" accessibilityLabel="Preview quotation" onPress={()=>setScreen('draftPreview')} style={{width:40,height:40,borderRadius:20,backgroundColor:'#EFF3F1',alignItems:'center',justifyContent:'center'}}><Eye size={18} color={C.teal}/></MotionPressable><MotionPressable accessibilityRole="button" disabled={saving} onPress={()=>{if(stage==='terms'){void saveQuote();return;}setStage(stage==='overview'?'scope':stage==='scope'?'pricing':'terms')}} style={{minHeight:44,borderRadius:25,backgroundColor:C.darkTeal,paddingHorizontal:14,flexDirection:'row',alignItems:'center',gap:6,opacity:saving ? .5 : 1}}><Text style={{color:'white',fontSize:13,fontWeight:'800'}}>{stage==='overview'?'Next: Work':stage==='scope'?'Next: Price':stage==='pricing'?'Next: Send':saving?'Saving…':'Save quote'}</Text><ArrowRight size={16} color="white"/></MotionPressable></View>;
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text>
@@ -732,7 +725,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      automaticallyAdjustKeyboardInsets={Platform.OS==='ios'}
      keyboardDismissMode={Platform.OS==='ios'?'interactive':'on-drag'}
      keyboardShouldPersistTaps="handled">
-    <FormFlowSteps labels={['Customer','Work','Price','Send']} active={stage==='overview'?0:stage==='scope'?1:stage==='pricing'?2:3} onSelect={index=>setStage((['overview','scope','pricing','terms'] as const)[index])}/>
+    <View style={{flexDirection:'row',alignItems:'center',backgroundColor:'white',borderRadius:25,paddingHorizontal:8,paddingVertical:8,marginBottom:12,gap:4}}>{(['overview','scope','pricing','terms'] as const).map((step,i)=><MotionPressable key={step} accessibilityRole="button" accessibilityState={{selected:stage===step}} onPress={()=>setStage(step)} style={{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4,minHeight:32}}><View style={{width:23,height:23,borderRadius:12,backgroundColor:stage===step?C.darkTeal:'#EFF3F1',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:11,fontWeight:'800',color:stage===step?'white':C.muted}}>{i+1}</Text></View><Text style={{fontSize:11,fontWeight:stage===step?'800':'500',color:stage===step?C.ink:C.muted}}>{['Customer','Work','Price','Send'][i]}</Text></MotionPressable>)}</View>
     {stage==='overview'?<View style={[s.card,{padding:13,borderRadius:19}]}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6,marginBottom:12}}><Text style={{fontSize:17,fontWeight:'900',color:C.ink}}>Who's it for?</Text><MotionPressable accessibilityRole="button" onPress={()=>setShowPicker(x=>!x)} style={{flexDirection:'row',alignItems:'center',gap:4}}><Users size={14} color={C.teal}/><Text style={{fontSize:12,fontWeight:'800',color:C.teal}}>Customer book ›</Text></MotionPressable></View>
      <View style={{flexDirection:'row',justifyContent:'space-between',gap:5,marginBottom:15}}>{customers.slice(0,4).map((x,i)=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,backgroundColor:customerId===x.id?'#C8E9D7':['#F7E1D7','#E4EBEF','#E1EFE6','#F5E6D6'][i],alignItems:'center',justifyContent:'center',borderWidth:customerId===x.id?1:0,borderColor:C.teal}}><Text style={{fontWeight:'900',color:C.teal}}>{x.name.split(' ').slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text></View><Text numberOfLines={1} style={{fontSize:10,color:C.ink}}>{x.name.split(' ')[0]}</Text></MotionPressable>)}<MotionPressable accessibilityRole="button" onPress={()=>{chooseCustomer(null);setCustomerName('');setCustomerAddress('');setCustomerEmail('');setCustomerPhone('')}} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,borderWidth:1,borderStyle:'dashed',borderColor:'#CFDBD5',alignItems:'center',justifyContent:'center'}}><Plus size={19} color={C.teal}/></View><Text style={{fontSize:10,color:C.ink}}>New</Text></MotionPressable></View>
      {showPicker?<View style={s.options}>{customers.map(x=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={s.option}><Text style={s.optionText}>{x.name}</Text></MotionPressable>)}</View>:null}
@@ -740,7 +733,6 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      <Field name="Job address *" value={customerAddress} change={setCustomerAddress} placeholder="Street, town, postcode"/>
      <View style={s.two}><View style={{flex:1}}><Field name="Email" value={customerEmail} change={setCustomerEmail} placeholder="Optional"/></View><View style={{flex:1}}><Field name="Phone" value={customerPhone} change={setCustomerPhone} placeholder="Optional"/></View></View>
     </View>:stage==='scope'?<>
-      <SavedWorkLibrary ownerId={uid} history={workHistory} onAdd={addSuggestedLine} onAddBundle={addSuggestedBundle}/>
       <Text style={s.section}>The job at a glance</Text>
       <View style={s.card}>
         <Field name="Project title *" value={title} change={setTitle} placeholder="e.g. Replace and balance 3 radiators"/>
