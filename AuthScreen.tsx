@@ -166,7 +166,13 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
         startResendCooldown();
       }
     } catch (error: any) {
-      Alert.alert('Could not create account', error?.message || 'Check your connection and try again.');
+      if(/TRADARR_PHONE_IN_USE|database error saving new user|database error creating new user|already registered/i.test(error?.message||'')||error?.code==='phone_exists'||error?.code==='user_already_exists'){
+        Alert.alert('Could not create account','Your number or email may already be registered. Sign in to your existing account or reset your password.',[
+          {text:'Try again',style:'cancel'},
+          {text:'Sign in',onPress:()=>{setPassword('');setConfirmPassword('');setEmail('');showMode('signin');}},
+          ...(onForgotPassword?[{text:'Reset password',onPress:()=>onForgotPassword('')}]:[])
+        ]);
+      }else Alert.alert('Could not create account', error?.message || 'Check your connection and try again.');
     } finally {
       finishAuthRequest();
     }

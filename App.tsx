@@ -6061,11 +6061,13 @@ function CustomerProfileScreen({
       const {data,error} = await supabase.from('profiles')
         .update({...changes,updated_at:new Date().toISOString()})
         .eq('id',owner).select(CUSTOMER_PROFILE_FIELDS).single();
+      if(error&&/TRADARR_PHONE_IN_USE/.test(error.message||''))throw new Error('TRADARR_PHONE_IN_USE');
       if (error || data?.id !== owner) throw new Error('Save not confirmed.');
       setProfile(customerProfileValues(data));
       setEditMode(null);
-    } catch {
-      Alert.alert('Could not confirm the save','Your edits are still here. Try saving again.');
+    } catch (error) {
+      if(error instanceof Error&&error.message==='TRADARR_PHONE_IN_USE')Alert.alert('Number already in use','Use a different number or sign in to your existing account.');
+      else Alert.alert('Could not confirm the save','Your edits are still here. Try saving again.');
     } finally {
       profileSaveInFlight.current = false;
       setSaving(false);
@@ -8357,7 +8359,7 @@ function TradeSettingsScreen({
     if(profileWrite.error||!profileWrite.data){
       setSavingProfile(false);
       Alert.alert('Could not save trade profile',
-        profileWrite.error?.message||'The business profile could not be confirmed.');
+        /TRADARR_PHONE_IN_USE/.test(profileWrite.error?.message||'')?'This number is already in use. Use a different number or sign in to your existing account.':profileWrite.error?.message||'The business profile could not be confirmed.');
       return;
     }
     // Once a real business profile exists, include professional access in
