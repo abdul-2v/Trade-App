@@ -21,7 +21,7 @@ type Action={key:StageTool;label:string;hint:string};
 const copy:Record<StageTool,[string,string]> = {
  firstFix:['FirstFix repair brief','Prepare the issue, photos and access notes.'],
  offers:['Job offer','Read the trade, scope and offer details.'],
- quotes:['Quotes','Review scope, pricing and the deposit.'],
+ quotes:['Quotes','Attach a quote with scope and price.'],
  appointment:['Appointment','Check confirmed time and access notes.'],
  scope:['Agreed scope','Review included work and exclusions.'],
  materials:['Materials checklist','Check what is ready and what is still needed.'],

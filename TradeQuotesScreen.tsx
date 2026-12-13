@@ -171,6 +171,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  const [creatingKit,setCreatingKit]=useState(false);
  const [sendingToApp,setSendingToApp]=useState(false);
  const [appJobs,setAppJobs]=useState<AppJobRecipient[]>([]);
+ const [linkedContext,setLinkedContext]=useState<(AppJobRecipient & {customer_name:string;customer_address:string})|null>(null);
  const [deliveries,setDeliveries]=useState<QuoteDelivery[]>([]);
  const [listFilter,setListFilter]=useState<'all'|'awaiting'|'won'>('all');
  const [screen,setScreen]=useState<'list'|'new'|'draftPreview'|'preview'|'send'>('list');
@@ -211,7 +212,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  const [lines,setLines]=useState<DraftLine[]>([{kind:'labour',description:'',quantity:'1',unit_price:'',unit:'job'}]);
  const selected=quotes.find(q=>q.id===selectedId)||null;
  const selectedDelivery=deliveries.find(d=>d.quote_id===selectedId);
- const eligibleRecipients=jobTarget?appJobs.filter(job=>job.id===jobTarget.id&&job.job_kind===jobTarget.kind):appJobs;
+ const eligibleRecipients=jobTarget?(linkedContext?[linkedContext]:[]):appJobs;
  const awaitingQuotes=quotes.filter(q=>q.status==='sent');
  const wonQuotes=quotes.filter(q=>['accepted','converted'].includes(q.status));
  const displayedQuotes=quotes.filter(q=>listFilter==='all'||listFilter==='awaiting'&&q.status==='sent'||listFilter==='won'&&['accepted','converted'].includes(q.status));
@@ -334,7 +335,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   if(!initialCreate||loading||!uid||handledCreate.current)return;
   handledCreate.current=true;
   if(!initialDraft&&screen==='list')newQuote();
-  if(!initialDraft&&screen==='list'&&jobTarget)setTitle(jobTarget.title.slice(0,160));
+  if(!initialDraft&&screen==='list'&&jobTarget){setTitle(jobTarget.title.slice(0,160));void supabase.rpc('tradarr_quote_job_context',{p_job:jobTarget.id,p_source:jobTarget.kind}).then(({data,error})=>{if(error||!data){Alert.alert('Could not load linked job',error?.message||'Return to the offer and retry.');return;}setLinkedContext(data);setCustomerId(null);setCustomerName(data.customer_name);setCustomerAddress(data.customer_address);setDescription(data.issue);setIncluded(data.issue);});}
   onCreateOpened?.();
  },[initialCreate,loading,uid,initialDraft,screen,jobTarget]);
  const reviseQuote=(doc:Quote)=>{
@@ -539,7 +540,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   let open=true;
   const dismiss=()=>{if(!open)return false;open=false;prompt.current=false;return true;};
   Alert.alert('Send quote to this customer?',
-    'Tradarr will send quote '+quoteNo(q.quote_no)+' ('+money(q.total)+') to the customer on the selected accepted job: '+job.issue+
+    'Tradarr will send quote '+quoteNo(q.quote_no)+' ('+money(q.total)+') to the customer on the selected job: '+job.issue+
     '. Check that the name and scope match. This will not take a payment.',
     [{text:'Cancel',style:'cancel',onPress:dismiss},{text:'Send in Tradarr',onPress:async()=>{
       if(!dismiss()||!mounted.current||selectedRef.current!==q.id)return;
@@ -548,12 +549,8 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       try{
        await signedTrade(q);
        if(!mounted.current||selectedRef.current!==q.id)return;
-       const valid=job.job_kind==='job'?['accepted','en_route','arrived','in_progress','completed']:['matched','en_route','arrived','completed'];
-       const {data:recipient,error:recipientError}=await quoteDeadline(()=>supabase
-        .from(job.job_kind==='job'?'jobs':'urgent_requests').select('id,customer_id,accepted_tradesperson_id')
-        .eq('id',job.id).eq('accepted_tradesperson_id',uid).eq('customer_id',job.customer_id).in('status',valid).maybeSingle());
-       if(recipientError||recipient?.id!==job.id||recipient.customer_id!==job.customer_id||recipient.accepted_tradesperson_id!==uid)
-        throw new Error('This job is no longer available for delivering this quote.');
+       const {data:recipient,error:recipientError}=await quoteDeadline(()=>supabase.rpc('tradarr_quote_job_context',{p_job:job.id,p_source:job.job_kind}));
+       if(recipientError||recipient?.id!==job.id||recipient.customer_id!==job.customer_id)throw Error('This job is no longer available for quotation.');
        const payload={quote_id:q.id,tradesperson_id:uid,customer_id:job.customer_id,
         job_id:job.job_kind==='job'?job.id:null,urgent_request_id:job.job_kind==='urgent'?job.id:null};
        const matches=(row:QuoteDelivery|null)=>Boolean(row?.id&&Object.entries(payload).every(([k,v])=>row[k as keyof QuoteDelivery]===v));
@@ -572,9 +569,9 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
          throw new Error('Only an available draft or shared quote can be sent to a job.');
         if(!mounted.current||selectedRef.current!==q.id)return;
         try{
-         const saved=await quoteDeadline(()=>supabase.from('trade_customer_proposals').insert(payload)
-          .select(quoteDeliveryFields).maybeSingle());
-         if(!saved.error&&matches(saved.data as QuoteDelivery|null))row=saved.data as QuoteDelivery;
+         const saved=await quoteDeadline(()=>supabase.rpc('tradarr_attach_job_quote',{p_quote:q.id,p_job:job.id,p_source:job.job_kind}));
+         if(saved.error)throw saved.error;
+         row=await find();
         }catch{ /* Another device or the first attempt may already have delivered it. */ }
         if(!row)row=await find();
        }
@@ -609,7 +606,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text>
-    <Text style={s.title}>{screen==='new'?(editingQuoteId?'Edit quote draft':stage==='overview'?'New quote':stage==='scope'?'Plan the work':stage==='pricing'?'Build your price':'Final details'):screen==='draftPreview'?'Preview quotation':screen==='preview'?'Customer proposal':screen==='send'?'Send to customer':'Quotes'}</Text></View>
+    <Text style={s.title}>{screen==='new'?(editingQuoteId?'Edit quote draft':stage==='overview'?'New quote':stage==='scope'?'Plan the work':stage==='pricing'?'Build your price':'Final details'):screen==='draftPreview'?'Preview quotation':screen==='preview'?'Customer proposal':screen==='send'?'Attach quote to job':'Quotes'}</Text></View>
    {screen==='list'?<MotionPressable style={s.add} onPress={newQuote}><Plus size={19} color="#FFFFFF"/><Text style={s.addText}>New</Text></MotionPressable>:null}
   </View>
   {loading?<ActivityIndicator style={{marginTop:50}} color={C.teal} size="large"/>:
@@ -669,12 +666,12 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  screen==='send'&&selected?<ScrollView contentContainerStyle={s.page}>
     <View style={s.stepBanner}><Text style={s.stepSmall}>SHARE INSIDE TRADARR</Text>
       <Text style={s.stepTitle}>Choose the correct job</Text>
-      <Text style={s.stepDesc}>A quote can be sent directly to a customer only for an app job you have accepted. This protects private quote information.</Text>
+      <Text style={s.stepDesc}>Attach your quote to the job. Live offers can receive a quotation before the job is accepted.</Text>
     </View>
     <View style={s.projectSummary}><Text style={s.projectSummaryTitle}>{selected.title}</Text>
       <Text style={s.projectSummarySub}>{quoteNo(selected.quote_no)} · {money(selected.total)} · Prepared for {selected.customer_name}</Text>
     </View>
-    <Text style={s.section}>Your accepted Tradarr jobs</Text>
+    <Text style={s.section}>Linked Tradarr job</Text>
     {eligibleRecipients.length?eligibleRecipients.map(job=><MotionPressable key={job.job_kind+job.id}
        onPress={()=>{void sendInsideApp(selected,job)}} disabled={sendingToApp}
        style={s.sendJobCard} accessibilityRole="button" accessibilityLabel={'Send to '+job.issue}>
@@ -682,7 +679,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
        <Text style={s.sendJobMeta}>{job.trade} · {job.job_kind==='urgent'?'Urgent call-out':'Scheduled job'} · {job.status}</Text></View>
        {sendingToApp?<ActivityIndicator color={C.teal}/>:<ChevronRight size={20} color={C.teal}/>}
     </MotionPressable>):
-      <View style={s.card}><Text style={s.sectionSub}>{jobTarget?'This job cannot receive an in-app quote until it is accepted. You can keep or export this draft.':'No accepted app jobs are linked to this tradesperson account yet. You can still share this PDF externally.'}</Text></View>}
+      <View style={s.card}><Text style={s.sectionSub}>{jobTarget?'The linked job is unavailable. Return to the offer and retry.':'No accepted app jobs are linked to this tradesperson account yet. You can still share this PDF externally.'}</Text></View>}
     <Text style={s.helper}>Only select a job belonging to the customer this proposal was prepared for. Sending creates a read-only customer-facing snapshot; your estimated costs and margin are not shared.</Text>
    </ScrollView>:
    screen==='preview'&&selected?<View style={s.previewRoot}>
@@ -698,7 +695,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
         {selectedDelivery.job_id||selectedDelivery.urgent_request_id?
          <Text style={s.deliveryStatusText}>Linked to {selectedDelivery.job_id?'scheduled job':'urgent job'} · {appJobs.find(j=>j.id===(selectedDelivery.job_id||selectedDelivery.urgent_request_id))?.issue||'Tradarr work'}</Text>:null}
         {selectedDelivery.feedback?<Text style={s.deliveryStatusText}>Customer message: {selectedDelivery.feedback}</Text>:null}
-      </View>:['draft','sent'].includes(selected.status)?<MotionPressable style={s.sendInApp} onPress={()=>setScreen('send')} accessibilityRole="button">
+      </View>:['draft','sent'].includes(selected.status)?<MotionPressable style={s.sendInApp} onPress={()=>jobTarget&&linkedContext?sendInsideApp(selected,linkedContext):setScreen('send')} accessibilityRole="button">
         <Send color="#FFFFFF" size={18}/><Text style={s.sendInAppText}>Send inside Tradarr</Text><ChevronRight size={19} color="#FFFFFF"/>
       </MotionPressable>:null}
       <MotionPressable style={s.primary} onPress={()=>share(selected)} disabled={sharing}><Share2 size={19} color="#FFFFFF"/>
@@ -777,8 +774,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
           <Text style={s.scopeHelperText}>The customer should know exactly what they're agreeing to. These details appear on the proposal, not just your app.</Text></View>
         <Field name="What's included in the price?" value={included} change={setIncluded} multi
           placeholder="e.g. Isolate heating, replace valves, refill and test the system"/>
-        <Field name="What's NOT included?" value={excluded} change={setExcluded} multi
-          placeholder="e.g. Making good existing damaged plasterwork"/>
+
         <Field name="Estimated time on site" value={duration} change={setDuration} onFocus={bringBottomIntoView}
           placeholder="e.g. 2 days, subject to access"/>
       </View>

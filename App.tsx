@@ -5,6 +5,7 @@ import {overflowCanScroll} from './lib/phoneLayout.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {usePendingJobQuotes} from './lib/usePendingJobQuotes';
 import {jobQuoteCopy,canShowJobQuote} from './lib/jobQuoteSignals.mjs';
+import QuickJobQuote from './QuickJobQuote';
 import JobPriceProposals from './JobPriceProposals';
 import {parseJobBudget} from './lib/jobBudget.mjs';
 import {appointmentWindow,postedBrief} from './lib/jobAppointment.mjs';
@@ -801,6 +802,7 @@ function TradarrApp() {
       rams:'tradeDocuments',handover:'tradeDocuments',
     };
     const route=dest[tool];if(!route)return;
+    if(tool==='quotes')setBusinessQuoteDraft(null);
     navigateTrade(route,tool==='quotes');setTradeJobLink({job,origin});
     if(tool==='rams'||tool==='handover')setToolDocument(tool==='rams'?'risk-assessment':'completion');
   };
@@ -6570,7 +6572,10 @@ function TradeHomeScreen({
   const [homeOffersError,setHomeOffersError]=useState(false);
   const [homeOffersLoading,setHomeOffersLoading]=useState(true);
   const incomingOffers=homeOffers.filter(offer=>offer.source==='urgent');
-  const newestOffer=homeOffers[0];
+  const [homeOfferIndex,setHomeOfferIndex]=useState(0);
+  const swipeStart=useRef<{x:number;y:number}|null>(null);
+  const offerIndex=Math.min(homeOfferIndex,Math.max(0,homeOffers.length-1));
+  const newestOffer=homeOffers[offerIndex];
   const reviewIncoming=(offer:HomeOffer)=>{setShowHomeOffers(false);openJobs('offers',offer.source==='urgent'?'urgent':'flexible',offer.source+':'+offer.offerId);};
 
   useEffect(() => {
@@ -6975,9 +6980,10 @@ function TradeHomeScreen({
           </View>
         </View>
 
-        {newestOffer&&<View style={styles.homeIncomingCard} accessibilityLiveRegion="polite">
-          <View style={styles.homeIncomingTop}><View style={styles.homeIncomingIcon}>{newestOffer.source==='urgent'?<Zap size={23} color="white"/>:<BriefcaseBusiness size={23} color="white"/>}</View><View style={{flex:1,minWidth:0}}><Text style={styles.homeIncomingKicker}>{homeOffersError?'LAST AVAILABLE OFFERS':'INCOMING JOB REQUEST'}</Text><Text style={styles.homeIncomingTitle} numberOfLines={2}>{postedBrief(newestOffer.issue).title||newestOffer.issue}</Text><Text style={styles.homeIncomingMeta}>{newestOffer.trade} · {newestOffer.urgency}{Number.isFinite(newestOffer.distance)?' · '+newestOffer.distance.toFixed(1)+' mi':''}</Text>{newestOffer.price!=null&&<Text style={{fontSize:16,fontWeight:'900',color:'#18774E'}}>£{newestOffer.price.toFixed(2)}</Text>}</View><View style={styles.homeIncomingCount}><Text style={styles.homeIncomingCountText}>{homeOffers.length>=100?'100+':homeOffers.length}</Text></View></View>
+        {newestOffer&&<View style={styles.homeIncomingCard} accessibilityLiveRegion="polite" onTouchStart={e=>{swipeStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}} onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(!start)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)setHomeOfferIndex(Math.max(0,Math.min(homeOffers.length-1,offerIndex+(dx<0?1:-1))))}}>
+          <View style={styles.homeIncomingTop}><View style={styles.homeIncomingIcon}>{newestOffer.source==='urgent'?<Zap size={23} color="white"/>:<BriefcaseBusiness size={23} color="white"/>}</View><View style={{flex:1,minWidth:0}}><Text style={styles.homeIncomingKicker}>{homeOffersError?'LAST AVAILABLE OFFERS':'INCOMING JOB REQUEST'}</Text><Text style={styles.homeIncomingTitle} numberOfLines={2}>{postedBrief(newestOffer.issue).title||newestOffer.issue}</Text><Text style={styles.homeIncomingMeta}>{newestOffer.trade} · {newestOffer.urgency}{Number.isFinite(newestOffer.distance)?' · '+newestOffer.distance.toFixed(1)+' mi':''}</Text>{newestOffer.price!=null&&<Text style={{fontSize:16,fontWeight:'900',color:'#18774E'}}>£{newestOffer.price.toFixed(2)}</Text>}</View><View style={styles.homeIncomingCount}><Text style={styles.homeIncomingCountText}>{offerIndex+1}/{homeOffers.length}</Text></View></View>
           <MotionPressable accessibilityRole="button" accessibilityLabel="Review incoming job request" onPress={()=>reviewIncoming(newestOffer)} style={styles.homeIncomingReview}><Text style={styles.homeIncomingReviewText}>Review request</Text><ArrowRight size={19} color="white"/></MotionPressable>
+          {homeOffers.length>1&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:16}}><MotionPressable accessibilityRole="button" accessibilityLabel="Previous offer" disabled={offerIndex===0} onPress={()=>setHomeOfferIndex(offerIndex-1)} style={{padding:6,opacity:offerIndex===0?.35:1}}><ArrowLeft size={19} color={theme.colors.teal}/></MotionPressable><Text style={styles.homeIncomingMeta}>Swipe · {offerIndex+1} of {homeOffers.length}</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Next offer" disabled={offerIndex===homeOffers.length-1} onPress={()=>setHomeOfferIndex(offerIndex+1)} style={{padding:6,opacity:offerIndex===homeOffers.length-1?.35:1}}><ArrowRight size={19} color={theme.colors.teal}/></MotionPressable></View>}
           {homeOffers.length>1&&<MotionPressable accessibilityRole="button" onPress={()=>setShowHomeOffers(true)} style={{alignSelf:'center',padding:5}}><Text style={styles.homeIncomingMeta}>View all incoming offers</Text></MotionPressable>}
         </View>}
         {homeOffersError&&!newestOffer&&<MotionPressable accessibilityRole="button" onPress={()=>setOffersRefreshKey(v=>v+1)} style={styles.homeIncomingRetry}><RotateCw size={17} color={theme.colors.coralDark}/><Text style={{flex:1,color:theme.colors.coralDark,fontSize:12,fontWeight:'700'}}>Couldn’t check incoming jobs · tap to retry</Text></MotionPressable>}
@@ -8071,6 +8077,7 @@ function TradeJobsScreen({
           return <><View style={[styles.dashboardDetailHeader,{justifyContent:'flex-start',gap:10,backgroundColor:'#102F38',paddingVertical:7}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" onPress={()=>setDetailKey(null)} style={[styles.dashboardPageButton,{backgroundColor:'#21464D',borderColor:'#426269'}]}><ArrowLeft size={22} color="white"/></MotionPressable><View style={{flex:1}}><Text style={{color:'#B9D5D6',fontSize:10,fontWeight:'800',letterSpacing:.8}}>JOBS / {bucket==='offers'?'OFFER':bucket==='history'?'HISTORY':'ACTIVE'}</Text><Text style={{fontSize:20,fontWeight:'900',color:'white'}}>{bucket==='offers'?'Review offer':'Job details'}</Text></View></View>
           <ScrollView key={job.offerId} style={{flex:1,backgroundColor:theme.colors.proBackground}} contentContainerStyle={{padding:14,paddingBottom:24,gap:12}} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             <JobDetailOverview job={job} urgent={urgent} contactName={!test&&jobContact&&jobContact.jobId===job.request.id?jobContact.name:undefined} onChat={test?()=>{setDetailKey(null);onOpenTestChat?.(job.offerId)}:jobContact&&jobContact.jobId===job.request.id?()=>{setDetailKey(null);onOpenTestChat?.(jobContact.conversationId)}:undefined}/>
+            {!test&&(bucket==='offers'||bucket==='active')&&<QuickJobQuote key={job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} brief={postedBrief(job.request.issue).title||job.request.issue} onDetailed={()=>{setDetailKey(null);openJobTool('quotes',{id:String(job.request.id),kind:urgent?'urgent':'job',title:postedBrief(job.request.issue).title||job.request.issue},{view:jobsView,filter:offerFilter,detailKey:(urgent?'urgent:':'market:')+job.offerId})}}/>}
             {!test&&<JobPriceProposals key={job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} canSend={bucket==='offers'||bucket==='active'}/>}
             {bucket==='active'&&!urgent&&!test&&['accepted','en_route'].includes(job.request.status)?<BookingReschedulePanel viewerId={currentUserId||''} jobId={job.request.id} currentStart={bookingWindow.confirmed?bookingWindow.requested:null} currentEnd={bookingWindow.confirmed?bookingWindow.end:null} onUpdated={()=>{void loadMarketJobs(currentUserId||undefined)}}/>:null}
             {bucket==='active'&&!urgent&&job.request.status==='en_route'?<MotionPressable accessibilityRole="button" onPress={()=>setMarketEtaPickerJobId(job.request.id)} style={styles.compactUtilityRow}><Clock3 size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Update arrival estimate</Text></MotionPressable>:null}
