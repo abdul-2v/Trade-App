@@ -151,10 +151,10 @@ function Pill({name,selected,onPress}:{name:string;selected:boolean;onPress:()=>
 const quoteDeliveryFields='id,quote_id,tradesperson_id,decision,feedback,customer_id,job_id,urgent_request_id';
 const documentUuid=(value:unknown)=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const quoteDeadline=<T,>(work:()=>T|PromiseLike<T>)=>withRequestDeadline(work,10000,'The document service did not respond.');
-export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCreated,initialDraft,initialCreate=false,onCreateOpened,jobTarget}:{
+export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCreated,initialDraft,initialCreate=false,onCreateOpened,jobTarget,initialRecordId}:{
  goBack:()=>void;onInvoiceCreated:(invoiceId:string)=>void;onMaterialsCreated:(kitId:string)=>void;
  initialDraft?:QuoteDraftFromSuite|null;
- initialCreate?:boolean;onCreateOpened?:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null;
+ initialCreate?:boolean;onCreateOpened?:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null;initialRecordId?:string|null;
 }){
  const handledCreate=useRef(false);
  const mounted=useRef(false), writes=useRef(createSingleFlight()), prompt=useRef(false), documentEpoch=useRef(0);
@@ -210,6 +210,8 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  const [vatRate,setVatRate]=useState(0);
  const [lines,setLines]=useState<DraftLine[]>([{kind:'labour',description:'',quantity:'1',unit_price:'',unit:'job'}]);
  const selected=quotes.find(q=>q.id===selectedId)||null;
+ const openedRecord=useRef<string|null>(null);
+ useEffect(()=>{if(initialRecordId&&openedRecord.current!==initialRecordId&&quotes.some(q=>q.id===initialRecordId)){openedRecord.current=initialRecordId;setSelectedId(initialRecordId);setScreen('preview');}},[initialRecordId,quotes]);
  const selectedDelivery=deliveries.find(d=>d.quote_id===selectedId);
  const eligibleRecipients=jobTarget?(linkedContext?[linkedContext]:[]):appJobs;
  const awaitingQuotes=quotes.filter(q=>q.status==='sent');
