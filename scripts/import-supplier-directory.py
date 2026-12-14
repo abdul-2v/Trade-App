@@ -21,7 +21,7 @@ SHOPS = set(RULES['shopTypes'])
 TAGS = {'name','brand','operator','shop','trade','wholesale','shop:trade','addr:housenumber','addr:street',
         'addr:city','addr:town','addr:village','addr:suburb','addr:postcode','contact:phone','phone',
         'contact:website','website','opening_hours','disused','abandoned','closed','building','highway',
-        'public_transport','railway','disused:shop'}
+        'public_transport','railway','disused:shop','craft','amenity'}
 CLOSED = {'vacant','closed','disused','abandoned'}
 
 def relevant(tags):
@@ -30,6 +30,7 @@ def relevant(tags):
         return False
     name = tags.get('name') or tags.get('brand')
     if not name or not name.strip(): return False
+    if tags.get('craft') == 'car_repair' or tags.get('amenity') == 'vehicle_inspection': return True
     if not (shop or tags.get('trade') or tags.get('wholesale') or tags.get('building') in ('retail','warehouse','commercial','industrial')): return False
     return shop in SHOPS or bool(shop and (tags.get('trade') or tags.get('wholesale'))) or bool(BRAND.search(' '.join(tags.get(k,'') for k in ('name','brand','operator'))))
 
