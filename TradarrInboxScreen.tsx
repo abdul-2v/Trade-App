@@ -3,6 +3,7 @@ import {AccessibilityInfo,Animated,AppState,Easing,StyleSheet,Text,View} from 'r
 import {Bell,MessageCircle} from 'lucide-react-native';
 import {MotionPressable,NavPill} from './Motion';
 import {supabase} from './lib/supabase';
+import {resolveNotificationTarget} from './lib/notificationDestination';
 import {theme} from './theme';
 import type {InlinePreview} from './lib/inlineTestJobs';
 import UnifiedMessagesScreen from './UnifiedMessagesScreen';
@@ -113,12 +114,12 @@ export default function TradarrInboxScreen({role,onOpenOther,
 
  const openAlert=useCallback((notice:TradarrAlert)=>{
   if(notice.kind==='message'){
-    setTargetConversationId(notice.data?.conversationId||null);
+    setTargetConversationId(resolveNotificationTarget(role,notice.kind,notice.data).conversationId);
     setTab('messages');
     return;
   }
   onOpenOther(notice);
- },[onOpenOther]);
+ },[onOpenOther,role]);
 
  const lastReset=useRef(resetRequest);
  useEffect(()=>{
