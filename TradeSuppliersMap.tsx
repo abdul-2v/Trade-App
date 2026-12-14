@@ -79,7 +79,7 @@ async function lookupUKArea(input: string): Promise<{point: Coordinates; label: 
 // Overpass endpoint is slow or unavailable. Pins are postcode-centre approximations.
 function localDirectorySuppliers(near: Coordinates, radiusMiles: number): Supplier[] {
   const legacy = LEICESTER_SUPPLIER_SEEDS
-    .map(store=>{const category=classifyShop({name:store.name,shop:'trade'});return category?{...store,...category}:store;})
+    .map(store=>{const category=store.general?classifyShop({name:store.name,shop:'trade'}):null;return category?{...store,...category}:store;})
     .map(store => ({
       ...store,
       postcodeApproximate: true,
