@@ -111,7 +111,7 @@ function mergeMerchantSources(directory: Supplier[], live: Supplier[]): Supplier
     if(ids.has(shop.id))continue;
     const b=key(shop);
     const candidates=shop.postcodeApproximate?combined:[...(names.get(b)||[]),...approximate];
-    const duplicate = candidates.some(other => {
+    const duplicate = candidates.find(other => {
       const a=key(other);
       return (a === b || a.includes(b) || b.includes(a))
         && haversine(
@@ -120,6 +120,7 @@ function mergeMerchantSources(directory: Supplier[], live: Supplier[]): Supplier
         ) < (shop.postcodeApproximate||other.postcodeApproximate?0.35:0.09);
     });
     if (!duplicate){combined.push(shop);ids.add(shop.id);index(shop);}
+    else if(shop.postcodeApproximate&&!shop.general&&!duplicate.general&&key(shop)===key(duplicate)){const ix=combined.indexOf(duplicate);combined[ix]={...duplicate,kinds:[...new Set([...duplicate.kinds,...shop.kinds])]};}
   }
   return combined.sort((a, b) => a.distance - b.distance);
 }
