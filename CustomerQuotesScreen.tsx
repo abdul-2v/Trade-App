@@ -33,12 +33,14 @@ const dd=(s:string)=>{const d=new Date(s);return Number.isNaN(d.getTime())?s:d.t
 const stateLabel:Record<Decision,string>={pending:'Awaiting your response',accepted:'Accepted',declined:'Declined',changes_requested:'Changes requested'};
 function Detail({label,value}:{label:string;value?:string|null}){return value?
  <View style={s.detail}><Text style={s.detailLabel}>{label}</Text><Text style={s.detailBody}>{value}</Text></View>:null;}
-export default function CustomerQuotesScreen({goBack,openActivity,jobTarget}:{goBack:()=>void;openActivity:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null}){
+export default function CustomerQuotesScreen({goBack,openActivity,jobTarget,initialRecordId}:{goBack:()=>void;openActivity:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null;initialRecordId?:string|null}){
  const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false);
  const [rows,setRows]=useState<Delivered[]>([]),[selected,setSelected]=useState<string|null>(null);
  const [working,setWorking]=useState(false),[feedback,setFeedback]=useState(''),[editingFeedback,setEditingFeedback]=useState(false);
  const [showCompare,setShowCompare]=useState(false),[error,setError]=useState('');
  const chosen=rows.find(x=>x.id===selected)||null;
+ const openedRecord=useRef<string|null>(null);
+ useEffect(()=>{if(!initialRecordId||openedRecord.current===initialRecordId)return;const row=rows.find(x=>x.id===initialRecordId||x.quote_id===initialRecordId);if(row){openedRecord.current=initialRecordId;setSelected(row.id);}},[initialRecordId,rows]);
  const live=useRef(true),owner=useRef<string|null>(null),selectedRef=useRef(selected);
  selectedRef.current=selected;
  const reads=useRef(createLatestRequest()),writes=useRef(createSingleFlight()),prompt=useRef(false);
