@@ -12,6 +12,7 @@ export type LeicesterSupplierSeed = {
   longitude: number;
   address: string;
   phone?: string;
+  website?: string;
   kinds: Array<'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer' | 'Multi-trade' | 'Mechanic' | 'Engineer' | 'Gas Engineer' | 'Handyman' | 'Painter & Decorator' | 'Plasterer' | 'Tiler' | 'Bricklayer' | 'Landscaper' | 'Groundworker' | 'Glazier' | 'Flooring Fitter' | 'Drainage Engineer' | 'HVAC Engineer' | 'Welder' | 'Joiner' | 'Appliance Repair' | 'Other'>;
   general: boolean;
 };
@@ -21,6 +22,16 @@ const plumbing: LeicesterSupplierSeed['kinds'] = ['Plumber','Heating','Gas Engin
 const building: LeicesterSupplierSeed['kinds'] = ['Builder','Carpenter','Roofer','Joiner','Bricklayer','Plasterer','Groundworker','Handyman','Landscaper','Tiler','Flooring Fitter'];
 
 export const LEICESTER_SUPPLIER_SEEDS: LeicesterSupplierSeed[] = [
+  // Published trade-counter addresses; postcode-centre locations (not shop entrances).
+  {"id":"leicester-boc-wenlock","name":"BOC Gas & Gear","latitude":52.661896,"longitude":-1.081885,"address":"17 Wenlock Way, Leicester LE4 9HU","kinds":["Welder","Engineer","HVAC Engineer"],"general":false,"website":"https://stores.bocgases.co.uk/leicestershire/leicester/boc-gas-%26-gear"},
+  {"id":"leicester-ian-davies-welding","name":"Ian Davies Welding Equipment","latitude":52.662846,"longitude":-1.080386,"address":"82 Cannock Street, Leicester LE4 9HR","kinds":["Welder"],"general":false,"website":"https://iandavieswelding.co.uk/"},
+  {"id":"leicester-leicester-bearings","name":"Leicester Bearings","latitude":52.617969,"longitude":-1.130625,"address":"Tunnel Top, 10 Putney Road, Leicester LE2 7TF","kinds":["Engineer"],"general":false,"website":"https://leicesterbearings.co.uk/trade-counter/"},
+  {"id":"leicester-fsw-leicester","name":"FSW Refrigeration Supplies","latitude":52.6586,"longitude":-1.089317,"address":"Unit 15 Langham Road, Leicester LE4 9WF","kinds":["HVAC Engineer"],"general":false,"website":"https://www.fsw.uk.com/branch/leicester"},
+  {"id":"leicester-wolseley-cooling","name":"Wolseley Leicester Cooling","latitude":52.618428,"longitude":-1.133178,"address":"92 Freemans Common Road, Leicester LE2 7SQ","kinds":["HVAC Engineer"],"general":false,"website":"https://www.wolseley.co.uk/branch/leicester-cooling/"},
+  {"id":"leicester-matsons-drainage","name":"Matsons Builders Merchants","latitude":52.641308,"longitude":-1.111297,"address":"248 Humberstone Road, Leicester LE5 0EG","kinds":["Drainage Engineer","Groundworker","Builder","Bricklayer"],"general":false,"website":"https://www.matsons.co.uk/"},
+  {"id":"leicester-perfect-glass","name":"Perfect Glass","latitude":52.666044,"longitude":-1.172725,"address":"29 Boston Road, Leicester LE4 1AW","kinds":["Glazier"],"general":false,"website":"https://perfectglassleicester.co.uk/"},
+  {"id":"leicester-dr-appliance","name":"D R Appliance Repairs","latitude":52.695306,"longitude":-1.078818,"address":"Station Yard, 1088 Melton Road, Syston LE7 2HA","kinds":["Appliance Repair"],"general":false,"website":"https://www.drelectricals-leicester.co.uk/"},
+  {"id":"leicester-a2z-domestics","name":"A 2 Z Domestics","latitude":52.623028,"longitude":-1.153946,"address":"216 Narborough Road, Leicester LE3 2AN","kinds":["Appliance Repair"],"general":false,"website":"https://www.yell.com/biz/a-2-z-domestics-leicester-9490045/"},
   // Automotive branches verified against business listings; coordinates are postcode centres.
   {"id":"leicester-halfords-abbey","name":"Halfords Abbey Lane","latitude":52.646799,"longitude":-1.1415,"address":"Unit B St Margaret’s Way, Leicester LE4 0BY","kinds":["Mechanic"],"general":false},
   {"id":"leicester-halfords-putney","name":"Halfords Putney Road","latitude":52.617969,"longitude":-1.130625,"address":"35 Putney Road, Leicester LE2 7TF","kinds":["Mechanic"],"general":false},
