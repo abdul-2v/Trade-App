@@ -6,6 +6,7 @@ import { supabase } from './lib/supabase';
 import { LEICESTER_SUPPLIER_SEEDS } from './TradeSuppliersLeicester';
 import type { DirectoryElement } from './data/TradeSupplierDirectory';
 import supplierRules from './data/supplier-query-rules.json';
+import {classifyMerchant,merchantMatches} from './lib/merchantRelevance.mjs';
 import {MAP_LABEL_LAYOUT_SOURCE} from './lib/mapLabelLayout.mjs';
 import { theme } from './theme';
 import { MotionPressable,useReducedMotion } from './Motion';
@@ -46,12 +47,7 @@ let regionalWork:Promise<Supplier[]>|null=null;
 // A trade selection includes general-purpose merchants that serve that trade.
 // Specialist is deliberately across ALL trades, not just the profile trade.
 function supplierMatchesFilter(shop:Pick<Supplier,'general'|'kinds'>, filter:Filter, primaryTrade:TradeName|null, secondaryTrades:TradeName[]=[]):boolean {
-  if(filter==='all')return true;
-  if(filter==='general')return shop.general;
-  if(filter==='specialist')return !shop.general;
-  const trade=filter==='mine'?primaryTrade:filter;
-  if(trade==='Mechanic')return !shop.general&&shop.kinds.includes('Mechanic');
-  return !trade||shop.general||shop.kinds.includes(trade)||(filter==='mine'&&secondaryTrades.some(item=>shop.kinds.includes(item)));
+  return merchantMatches(shop.kinds,shop.general,filter,primaryTrade,secondaryTrades);
 }
 function supplierFilterLabel(filter:Filter, primaryTrade:TradeName|null):string {
   return filter==='mine'?primaryTrade||'Choose trade':filter==='all'?'All shops':filter==='general'?'General':filter==='specialist'?'Specialist':filter;
@@ -83,6 +79,7 @@ async function lookupUKArea(input: string): Promise<{point: Coordinates; label: 
 // Overpass endpoint is slow or unavailable. Pins are postcode-centre approximations.
 function localDirectorySuppliers(near: Coordinates, radiusMiles: number): Supplier[] {
   const legacy = LEICESTER_SUPPLIER_SEEDS
+    .map(store=>{const category=classifyShop({name:store.name,shop:'trade'});return category?{...store,...category}:store;})
     .map(store => ({
       ...store,
       postcodeApproximate: true,
@@ -127,15 +124,7 @@ function mergeMerchantSources(directory: Supplier[], live: Supplier[]): Supplier
   return combined.sort((a, b) => a.distance - b.distance);
 }
 
-const merchantGroups: Array<{ match: RegExp; trades: TradeName[]; general?: boolean }> = [
-  { match: /screwfix|toolstation|b\s*&\s*q|wickes|homebase|home hardware|selco|tradepoint|trade point|fixings and fasteners|tool supplies/i, trades: ALL_TRADES, general: true },
-  { match: /city plumbing|wolseley|plumbase|plumbing trade|plumbing supplies|plumb cent(?:re|er)|graham plumbers|james hargreaves|heat merchant|heating supplies|pts plumbing|\bpts\b|the bathroom showroom|uk plumbing supplies|\bhps\b|williams trade supplies|plumbworld|plumbing merchant|heating merchant|plumbers merchant/i, trades: PLUMBING },
-  { match: /\bcef\b|city electrical factors|yesss|rexel|edmundson|denmans|electrical wholesale|electrical supplies|electric center|electric centre|tlc electrical|\baw electrical\b|electrical distributor|electrical merchant|\bnewey\b|\bwilts electrical\b|\bqvs electrical\b/i, trades: ['Electrician'] },
-  { match: /travis perkins|jewson|\bmkm\b|huws gray|huws grey|buildbase|builders.? merchant|building supplies|building materials|bradfords|eh smith|\bj t atkinson\b|\bjt atkinson\b|\blbs builders\b|\bturnbull\b.*(?:building|merchant)|\bsand and gravel\b|\baggregate supplies\b|\binsulation supplies\b/i, trades: BUILDING },
-  { match: /howdens|benchmarx|timber merchant|timber centre|timber yard|wood supplier|joinery supplies|timber supplies|timber and plywood|\btravis perkins timber\b|\balsford\b|\bkj howells\b|\bchandlers timber\b/i, trades: ['Carpenter', 'Builder', 'Joiner'] },
-  { match: /sig roofing|roofing supplies|roofing merchant|roofing centre|roofing depot|\bburton roofing\b|\broofbase\b|\bmagma roofing\b|roofing materials/i, trades: ['Roofer', 'Builder'] },
-  { match: /ironmong|lock supplies|lock centre|locksmith supplies|security hardware|door hardware|lock wholesal|lock merchant/i, trades: ['Locksmith', 'Carpenter'] },
-];
+const merchantGroups: never[] = []; // Legacy test extraction boundary; shared policy is authoritative.
 
 async function getFreshDeviceLocation(): Promise<Location.LocationObject | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -169,45 +158,8 @@ function haversine(a: Coordinates, b: Coordinates) {
 }
 
 function classifyShop(tags: Record<string, string>): { kinds: TradeName[]; general: boolean } | null {
-  const name = [tags.name, tags.brand, tags.operator].filter(Boolean).join(' ');
-  const specialty = [tags.trade,tags.wholesale,tags['shop:trade']].filter(Boolean).join(' ').toLowerCase();
-  const shop = (tags.shop || '').toLowerCase();
-  const automotive=/halfords|euro car parts|gsf car parts|motor parts direct|napa auto parts|parkers.*parts people|kwik[ -]?fit|ats euromaster|protyre|national tyres|eden tyres|motor factors|motor spares|car spares|auto parts|car parts|vehicle parts|car breakers|vehicle dismantlers|car repair|auto repair|mot centre|mot center/i;
-  // Names also occur on bus stops, roads and other non-merchant features.
-  // A branch must be tagged as a shop/trade or a commercial building.
-  if(tags.highway||tags.public_transport||tags.railway||tags['disused:shop']||['vacant','closed','disused','abandoned'].includes(shop)||tags.disused==='yes'||tags.abandoned==='yes'||tags.closed==='yes')return null;
-  if(['car_parts','tyres','car_repair','car_accessories'].includes(shop)||tags.craft==='car_repair'||tags.amenity==='vehicle_inspection'||/auto_parts|car_parts|vehicle_parts|car_repair/.test(specialty)||(automotive.test(name)&&(!!shop||!!tags.craft||!!tags.trade||!!tags.wholesale||['retail','warehouse','commercial','industrial','garage'].includes(tags.building||''))))return {kinds:['Mechanic'],general:false};
-  if(!shop&&!tags.trade&&!tags.wholesale&&!['retail','warehouse','commercial','industrial'].includes(tags.building||''))return null;
-  for (const group of merchantGroups) {
-    if (group.match.test(name)) return { kinds: group.trades, general: Boolean(group.general) };
-  }
-
-  if (['hardware', 'doityourself', 'power_tools','tool','tools','tool_hire'].includes(shop)) {
-    return { kinds: ALL_TRADES, general: true };
-  }
-  if (shop==='car_parts'||shop==='tyres'||/motor factors|auto parts|car parts|vehicle parts|euro car parts|gsf car parts|motor spares/.test(name.toLowerCase())||/auto_parts|car_parts|vehicle_parts/.test(specialty)) return {kinds:['Mechanic'],general:false};
-  if (shop==='welding_supplies'||/welding supplies|steel stockholder|metal supplies|engineering supplies|bearing supplies|industrial gases/.test(name.toLowerCase())||/welding|metal_supplies|engineering_supplies/.test(specialty)) return {kinds:['Welder','Engineer'],general:false};
-  if (shop==='appliance_parts'||/appliance spares|appliance parts/.test(name.toLowerCase())) return {kinds:['Appliance Repair'],general:false};
-  if (shop === 'electrical' || /electric|lighting/.test(specialty)) {
-    return { kinds: ['Electrician'], general: false };
-  }
-  if (shop==='plumbing'||/plumb|bathroom|heating|gas|hvac/.test(specialty)) return { kinds: PLUMBING, general: false };
-  if (shop==='roofing'||/roof/.test(specialty)) return { kinds: ['Roofer', 'Builder'], general: false };
-  if (shop==='timber'||/timber|joinery|wood/.test(specialty)) return { kinds: ['Carpenter', 'Builder', 'Joiner'], general: false };
-  if (shop==='ironmonger'||shop==='locksmith'||/lock|ironmong|security_hardware/.test(specialty)) return { kinds: ['Locksmith', 'Carpenter'], general: false };
-  if (/building|construction|aggregate|insulation|cement|brick/.test(specialty) || ['building_materials','builders_merchant','building_supplies'].includes(shop)) {
-    return { kinds: BUILDING, general: false };
-  }
-  if (shop === 'tiles' || shop === 'bathroom_furnishing') {
-    return { kinds: ['Plumber', 'Builder','Tiler'], general: false };
-  }
-  if (shop === 'doors' || shop === 'windows' || shop === 'glaziery') return {kinds:['Carpenter','Builder','Joiner','Glazier'],general:false};
-  if (shop === 'flooring') return {kinds:['Flooring Fitter','Carpenter','Builder'],general:false};
-  if (shop==='garden_centre'||/landscape supplies|paving supplies|garden supplies/.test(name.toLowerCase())) return {kinds:['Landscaper','Groundworker'],general:false};
-  if (shop === 'paint'||/paint|decorat/.test(specialty)) return { kinds: ['Painter & Decorator','Builder','Carpenter'], general: false };
-  if (/tool|hardware|fastener|fixing|industrial_supplies/.test(specialty)) return { kinds: ALL_TRADES, general: true };
-  // Unknown wholesale and unrelated trade shops are deliberately excluded.
-  return null;
+  const result=classifyMerchant(tags);
+  return result?{kinds:result.trades as TradeName[],general:result.general}:null;
 }
 
 type OsmElement = {
@@ -865,7 +817,7 @@ export default function TradeSuppliersMap() {
       ...shop,
       distance: haversine(referencePosition, { latitude: shop.latitude, longitude: shop.longitude }),
     }))
-    .sort((a,b) => a.distance - b.distance),
+    .sort((a,b) => ((filter!=='all'&&filter!=='general'&&filter!=='specialist')?Number(a.general)-Number(b.general):0)||a.distance-b.distance),
   [shops, filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude]);
 
   // The wider directory is browsable without changing the radius-limited nearby list.
@@ -1150,12 +1102,12 @@ export default function TradeSuppliersMap() {
           ) : (
             <>
               <MotionPressable style={S.collapsedSheetHeader} onPress={()=>setNearbyExpanded(v=>!v)}
-                accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Hide supplier list':'View closest suppliers'}
+                accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Hide supplier list':'View nearby relevant suppliers'}
                 accessibilityState={{expanded:nearbyExpanded}}>
                 <View style={{flex:1,minWidth:0}}>
                   <Text style={S.panelTitle}>{visible.length} nearby {visible.length===1?'supplier':'suppliers'}</Text>
                   <Text style={S.panelHint} numberOfLines={1}>
-                    {usingGps?'Nearest to you':manualArea?'Near searched postcode':savedWorkArea?'Near your work area':'Around Leicester'} · straight-line miles
+                    {filter==='mine'||(filter!=='all'&&filter!=='general'&&filter!=='specialist')?'Specialists first':usingGps?'Nearest to you':manualArea?'Near searched postcode':savedWorkArea?'Near your work area':'Around Leicester'} · straight-line miles
                   </Text>
                 </View>
                 <View style={S.sheetExpandIcon}>
