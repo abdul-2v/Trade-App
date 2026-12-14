@@ -50,6 +50,7 @@ function supplierMatchesFilter(shop:Pick<Supplier,'general'|'kinds'>, filter:Fil
   if(filter==='general')return shop.general;
   if(filter==='specialist')return !shop.general;
   const trade=filter==='mine'?primaryTrade:filter;
+  if(trade==='Mechanic')return !shop.general&&shop.kinds.includes('Mechanic');
   return !trade||shop.general||shop.kinds.includes(trade)||(filter==='mine'&&secondaryTrades.some(item=>shop.kinds.includes(item)));
 }
 function supplierFilterLabel(filter:Filter, primaryTrade:TradeName|null):string {
@@ -171,9 +172,11 @@ function classifyShop(tags: Record<string, string>): { kinds: TradeName[]; gener
   const name = [tags.name, tags.brand, tags.operator].filter(Boolean).join(' ');
   const specialty = [tags.trade,tags.wholesale,tags['shop:trade']].filter(Boolean).join(' ').toLowerCase();
   const shop = (tags.shop || '').toLowerCase();
+  const automotive=/halfords|euro car parts|gsf car parts|motor parts direct|napa auto parts|parkers.*parts people|kwik[ -]?fit|ats euromaster|protyre|national tyres|eden tyres|motor factors|motor spares|car spares|auto parts|car parts|vehicle parts|car breakers|vehicle dismantlers|car repair|auto repair|mot centre|mot center/i;
   // Names also occur on bus stops, roads and other non-merchant features.
   // A branch must be tagged as a shop/trade or a commercial building.
   if(tags.highway||tags.public_transport||tags.railway||tags['disused:shop']||['vacant','closed','disused','abandoned'].includes(shop)||tags.disused==='yes'||tags.abandoned==='yes'||tags.closed==='yes')return null;
+  if(['car_parts','tyres','car_repair','car_accessories'].includes(shop)||tags.craft==='car_repair'||tags.amenity==='vehicle_inspection'||/auto_parts|car_parts|vehicle_parts|car_repair/.test(specialty)||(automotive.test(name)&&(!!shop||!!tags.craft||!!tags.trade||!!tags.wholesale||['retail','warehouse','commercial','industrial','garage'].includes(tags.building||''))))return {kinds:['Mechanic'],general:false};
   if(!shop&&!tags.trade&&!tags.wholesale&&!['retail','warehouse','commercial','industrial'].includes(tags.building||''))return null;
   for (const group of merchantGroups) {
     if (group.match.test(name)) return { kinds: group.trades, general: Boolean(group.general) };
@@ -202,7 +205,7 @@ function classifyShop(tags: Record<string, string>): { kinds: TradeName[]; gener
   if (shop === 'flooring') return {kinds:['Flooring Fitter','Carpenter','Builder'],general:false};
   if (shop==='garden_centre'||/landscape supplies|paving supplies|garden supplies/.test(name.toLowerCase())) return {kinds:['Landscaper','Groundworker'],general:false};
   if (shop === 'paint'||/paint|decorat/.test(specialty)) return { kinds: ['Painter & Decorator','Builder','Carpenter'], general: false };
-  if (/tool|hardware|fastener|fixing|industrial_supplies/.test(specialty)||(shop==='trade'&&!specialty)) return { kinds: ALL_TRADES, general: true };
+  if (/tool|hardware|fastener|fixing|industrial_supplies/.test(specialty)) return { kinds: ALL_TRADES, general: true };
   // Unknown wholesale and unrelated trade shops are deliberately excluded.
   return null;
 }
@@ -303,7 +306,7 @@ function overpassQuery(centre: Coordinates, radiusMiles: number) {
   const shopPattern='^('+supplierRules.shopTypes.join('|')+')$';
   const brandPattern=supplierRules.brandPattern;
   const selectors=['["shop"~"'+shopPattern+'"]',
-    '["trade"]["shop"]','["wholesale"]["shop"]',
+    '["trade"]["shop"]','["wholesale"]["shop"]','["craft"="car_repair"]','["amenity"="vehicle_inspection"]',
     ...['name','brand','operator'].map(key=>'["'+key+'"~"'+brandPattern+'",i]')];
   return '[out:json][timeout:20];('+selectors.map(selector=>'nwr'+at+selector+';').join('')+');out center tags;';
 }
