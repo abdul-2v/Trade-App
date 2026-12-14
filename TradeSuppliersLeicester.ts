@@ -18,7 +18,7 @@ export type LeicesterSupplierSeed = {
 };
 
 const all: LeicesterSupplierSeed['kinds'] = ['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'];
-const plumbing: LeicesterSupplierSeed['kinds'] = ['Plumber','Heating','Gas Engineer','Drainage Engineer','HVAC Engineer'];
+const plumbing: LeicesterSupplierSeed['kinds'] = ['Plumber','Heating','Gas Engineer'];
 const building: LeicesterSupplierSeed['kinds'] = ['Builder','Carpenter','Roofer','Joiner','Bricklayer','Plasterer','Groundworker','Handyman','Landscaper','Tiler','Flooring Fitter'];
 
 export const LEICESTER_SUPPLIER_SEEDS: LeicesterSupplierSeed[] = [
