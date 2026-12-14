@@ -21,6 +21,15 @@ const plumbing: LeicesterSupplierSeed['kinds'] = ['Plumber','Heating','Gas Engin
 const building: LeicesterSupplierSeed['kinds'] = ['Builder','Carpenter','Roofer','Joiner','Bricklayer','Plasterer','Groundworker','Handyman','Landscaper','Tiler','Flooring Fitter'];
 
 export const LEICESTER_SUPPLIER_SEEDS: LeicesterSupplierSeed[] = [
+  // Automotive branches verified against business listings; coordinates are postcode centres.
+  {"id":"leicester-halfords-abbey","name":"Halfords Abbey Lane","latitude":52.646799,"longitude":-1.1415,"address":"Unit B St Margaret’s Way, Leicester LE4 0BY","kinds":["Mechanic"],"general":false},
+  {"id":"leicester-halfords-putney","name":"Halfords Putney Road","latitude":52.617969,"longitude":-1.130625,"address":"35 Putney Road, Leicester LE2 7TF","kinds":["Mechanic"],"general":false},
+  {"id":"leicester-gsf-north","name":"GSF Car Parts Leicester North","latitude":52.651537,"longitude":-1.144165,"address":"7–9 Parker Drive, Leicester LE4 0JD","kinds":["Mechanic"],"general":false},
+  {"id":"leicester-gsf-south","name":"GSF Car Parts Leicester South","latitude":52.617311,"longitude":-1.134124,"address":"Unit 8, 83 Commercial Square, Leicester LE2 7SR","kinds":["Mechanic"],"general":false},
+  {"id":"leicester-euro-car-parts","name":"Euro Car Parts Leicester","latitude":52.615811,"longitude":-1.13419,"address":"16 Ealing Road, Leicester LE2 7SZ","kinds":["Mechanic"],"general":false},
+  {"id":"leicester-tt-autos","name":"T T Autos Leicester","latitude":52.638607,"longitude":-1.115667,"address":"Unit 1, 76 Nedham Street, Leicester LE2 0HA","kinds":["Mechanic"],"general":false},
+  {"id":"leicester-replacement-motor-components","name":"Replacement Motor Components","latitude":52.641892,"longitude":-1.099425,"address":"45 Uppingham Road, Leicester LE5 3TB","kinds":["Mechanic"],"general":false},
+
   { id:'leicester-pts-cobden',name:'PTS Plumbing Trade Supplies',latitude:52.641097,longitude:-1.116755,address:'117 Cobden Street, Leicester LE1 2LB',phone:'0116 242 7700',kinds:plumbing,general:false },
   { id:'leicester-wolseley-freemans',name:'Wolseley Plumb & Parts',latitude:52.618379,longitude:-1.133770,address:'96 Freemens Common Road, Leicester LE2 7SQ',phone:'0116 285 4055',kinds:plumbing,general:false },
   { id:'leicester-city-plumbing',name:'City Plumbing Freemens Common',latitude:52.617311,longitude:-1.134124,address:'75 Commercial Square, Freemens Common Road, Leicester LE2 7SR',phone:'0116 255 5001',kinds:plumbing,general:false },
