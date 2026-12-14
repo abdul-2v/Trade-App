@@ -43,6 +43,15 @@ if(process.argv.includes('--logic')){
  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.None}}).outputText;
  const f=new Function('theme','supplierRules',js)({colors:{}},rules);
  assert.ok(f.classifyShop({shop:'hardware',name:'Independent Hardware'}).general);
+ assert.deepEqual(f.classifyShop({shop:'hardware',name:'Halfords'}),{kinds:['Mechanic'],general:false});
+ assert.deepEqual(f.classifyShop({craft:'car_repair',name:'Local Garage'}),{kinds:['Mechanic'],general:false});
+ assert.deepEqual(f.classifyShop({amenity:'vehicle_inspection',name:'MOT Centre'}),{kinds:['Mechanic'],general:false});
+ assert.equal(f.supplierMatchesFilter({general:true,kinds:['Mechanic']},'mine','Mechanic'),false);
+ assert.equal(f.supplierMatchesFilter({general:true,kinds:['Mechanic']},'Mechanic','Plumber'),false);
+ assert.equal(f.supplierMatchesFilter({general:false,kinds:['Mechanic']},'mine','Mechanic'),true);
+ assert.equal(f.supplierMatchesFilter({general:true,kinds:['Mechanic']},'general','Mechanic'),true);
+ assert.equal(f.supplierMatchesFilter({general:true,kinds:['Mechanic']},'all','Mechanic'),true);
+ assert.ok(f.overpassQuery({latitude:52.64,longitude:-1.14},10).includes('["craft"="car_repair"]'));
  assert.ok(f.classifyShop({shop:'trade',trade:'plumbing',name:'Independent Plumbing'}).kinds.includes('Plumber'));
  assert.ok(f.classifyShop({shop:'trade',trade:'electrical',name:'Independent Electrics'}).kinds.includes('Electrician'));
  assert.ok(f.classifyShop({shop:'trade',trade:'roofing',name:'Independent Roofing'}).kinds.includes('Roofer'));
