@@ -8,6 +8,7 @@ import {stageName,type SandboxRole} from './lib/adminSandbox';
 import {inlineModeLabel,type InlineJob} from './lib/inlineTestJobs';
 import {stageActions,type StageTool,type JobStage} from './lib/jobStageTools';
 import {jobQuoteCopy} from './lib/jobQuoteSignals.mjs';
+import {budgetRangeFromIssue,customerBudgetLabel} from './lib/jobBudget.mjs';
 import {appointmentWindow,postedBrief} from './lib/jobAppointment.mjs';
 import {formatUKDateTime} from './lib/scheduling';
 export type JobRecord={offerId:string;offerStatus:string;distance:number;eta:number;request:any;quotedPrice?:number|null;routePrice?:number|null;detourMinutes?:number|null};
@@ -57,7 +58,7 @@ export function JobBoardCard({job,urgent,onOpen,quoteCount=0,saved=false,onSave}
  const compact=width<365||fontScale>1.2;
  const palette=activityTrade(job.request.trade),TradeIcon=activityIcons[palette.key as keyof typeof activityIcons]||Wrench;
  const progress=activityStage(stage==='arrange'?'visit to arrange':stage);
- const amount=price(job),arrival=jobArrival(job,urgent)||timing(job);
+ const amount=!test&&stage==='offer'?(urgent?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(job.request.issue),job.request.standard_price)):price(job),arrival=jobArrival(job,urgent)||timing(job);
  const distance=Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Distance unknown';
  const label=jobMode(job,urgent),isUrgent=urgent||label==='Urgent call-out';
  const quote=jobQuoteCopy(quoteCount,'tradesperson');
@@ -72,7 +73,7 @@ export function JobBoardCard({job,urgent,onOpen,quoteCount=0,saved=false,onSave}
      <Text style={s.listJobTitle}>{title(job)}</Text>
      <View style={s.listJobPlace}><MapPin size={12} color={c.muted}/><Text style={s.listJobArea}>{place(job)}</Text>{test&&<Text style={s.activityTest}>TEST</Text>}</View>
     </View>
-    <View style={[s.listJobPriceBox,compact&&{maxWidth:78}]}><Text style={[s.listJobPrice,amount==='Price to agree'&&s.listJobUnpriced]}>{amount}</Text></View>
+    <View style={[s.listJobPriceBox,compact&&{maxWidth:78}]}><Text style={[s.listJobPrice,amount==='Price to agree'&&s.listJobUnpriced]}>{amount}</Text>{!test&&stage==='offer'&&!urgent&&<Text style={s.sub}>Budget · not agreed</Text>}</View>
    </View>
    <View style={[s.listJobBottom,compact&&{flexWrap:'wrap'}]}>
     <View style={[s.listJobProgress,compact&&{flexBasis:'100%'}]}><View style={s.listJobStatusRow}><View style={[s.activityStatusDot,{backgroundColor:progress.tone}]}/><Text style={[s.listJobStatus,{color:progress.tone}]}>{status}</Text></View>{progress.step>=0&&<View style={s.listJobSegments} accessibilityLabel={'Stage '+(progress.step+1)+' of 4'}>{[0,1,2,3].map(n=><View key={n} style={[s.listJobSegment,{backgroundColor:n<=progress.step?progress.tone:'#E0E5E3'}]}/>)}</View>}</View>
@@ -133,14 +134,14 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
  if(stage==='offer'&&role==='tradesperson'){
  const name=contactName||test?.customer||'Customer';
  const budget=job.request.standard_price==null?null:Number(job.request.standard_price);
- const displayedBudget=budget!==null&&Number.isFinite(budget)?'£'+budget.toLocaleString('en-GB',{maximumFractionDigits:2}):'To agree';
+ const displayedBudget=urgent?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(job.request.issue),budget);
  return <View style={{gap:9}}>
   <View style={{backgroundColor:urgent?'#8D2018':'#10272F',padding:14,borderRadius:19,gap:10,overflow:'hidden'}}>
    <View pointerEvents="none" style={s.referenceWatermark}><DetailIcon size={145} color="#BDD9D5" strokeWidth={1}/></View>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:urgent?'space-between':'flex-end',gap:6,flexWrap:'wrap'}}>{urgent&&<View style={{flexDirection:'row',alignItems:'center',gap:5,backgroundColor:'white',borderRadius:12,paddingHorizontal:9,paddingVertical:6}}><Zap size={14} color="#B42318"/><Text style={{color:'#B42318',fontSize:12,fontWeight:'900'}}>URGENT CALL-OUT</Text></View>}<View style={{backgroundColor:urgent?'#B42318':'#513B36',borderRadius:14,paddingHorizontal:9,paddingVertical:5}}><Text style={{fontSize:10,fontWeight:'800',color:'#F4C2AD'}}>● Offer received</Text></View></View>
    <Text style={{fontSize:24,lineHeight:29,fontWeight:'900',color:'white'}}>{title(job)}</Text>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:5}}>{[job.request.trade||'Trade work',jobMode(job,urgent),'Address private'].map((label,i)=><View key={i} style={{backgroundColor:'#FFFFFF18',borderRadius:12,paddingHorizontal:7,paddingVertical:5}}><Text style={{color:'#E1EFEC',fontSize:10,fontWeight:'700'}}>{label}</Text></View>)}</View>
-   <View style={{flexDirection:'row',backgroundColor:'white',borderRadius:16,padding:11,gap:7}}>{[['Customer budget',displayedBudget],['Visit',urgent?'ASAP':arrival],['Distance',Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Unknown']].map(([label,value],i)=><View key={label} style={{flex:1,minWidth:0,borderLeftWidth:i?1:0,borderLeftColor:'#E2E7E4',paddingLeft:i?8:0}}><Text style={{color:'#667875',fontSize:10}}>{label}</Text><Text style={{color:i===0?'#19664F':'#10272F',fontSize:i===0?18:14,fontWeight:'900'}}>{value}</Text></View>)}</View>
+   <View style={{flexDirection:'row',backgroundColor:'white',borderRadius:16,padding:11,gap:7}}>{[[urgent?'Call-out pricing':'Budget · not agreed',displayedBudget],['Visit',urgent?'ASAP':arrival],['Distance',Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Unknown']].map(([label,value],i)=><View key={label} style={{flex:1,minWidth:0,borderLeftWidth:i?1:0,borderLeftColor:'#E2E7E4',paddingLeft:i?8:0}}><Text style={{color:'#667875',fontSize:10}}>{label}</Text><Text style={{color:i===0?'#19664F':'#10272F',fontSize:i===0?18:14,fontWeight:'900'}}>{value}</Text></View>)}</View>
   </View>
   <View style={[s.detailPanel,{padding:12,gap:8}]}><View style={{flexDirection:'row',alignItems:'center',gap:9}}><View style={{width:38,height:38,borderRadius:19,backgroundColor:'#E2F1E9',alignItems:'center',justifyContent:'center'}}><Text style={{color:'#19664F',fontWeight:'900'}}>{name.split(' ').slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text></View><View style={{flex:1,minWidth:0}}><Text style={{fontSize:14,fontWeight:'900',color:c.ink}}>{name}</Text><Text style={s.sub}>{job.request.created_at?'Requested '+formatUKDateTime(job.request.created_at):'Job request'}</Text></View>{onChat?<Pressable accessibilityRole="button" accessibilityLabel="Open customer chat" onPress={onChat} style={{padding:10,borderRadius:20,backgroundColor:'#EEF2F0'}}><MessageCircle size={18} color={c.teal}/></Pressable>:null}</View><View style={{padding:10,borderRadius:11,backgroundColor:'#F1F4F2'}}><Text style={{fontSize:13,color:c.ink,lineHeight:18}}>{test?.summary||job.request.description||postedBrief(job.request.issue).body||job.request.issue}</Text></View></View>
   <View style={[s.detailPanel,{padding:12,gap:9}]}><View style={s.between}><Text style={s.section}>Job progress</Text><Text style={s.stepCount}>Step 1 of 5</Text></View><View style={{flexDirection:'row',gap:5}}>{['Request','Booked','On site','Work','Done'].map((label,i)=><View key={label} style={{flex:1,gap:5}}><View style={{height:4,borderRadius:3,backgroundColor:i===0?'#D96B4E':'#E0E5E2'}}/><Text style={{fontSize:10,color:i===0?c.ink:c.muted,fontWeight:i===0?'800':'400'}}>{label}</Text></View>)}</View><View style={{flexDirection:'row',alignItems:'center',gap:7}}><CheckCircle2 size={16} color="#18765F"/><Text style={{fontSize:12,color:'#19664F',fontWeight:'700',flex:1}}>{urgent?'Immediate response requested · review before accepting':'Next: accept, decline or send your price'}</Text></View></View>
