@@ -41,7 +41,8 @@ if(process.argv.includes('--logic')){
  const merge=app.slice(app.indexOf('function mergeMerchantSources('),app.indexOf('const merchantGroups:'));
  const source=prefix+groups+merge+logic+'\nreturn {classifyShop,convertResults,overpassQuery,mergeMerchantSources,supplierMatchesFilter,supplierFilterLabel};';
  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.None}}).outputText;
- const f=new Function('theme','supplierRules',js)({colors:{}},rules);
+ const policy=new Function(fs.readFileSync('lib/merchantRelevance.mjs','utf8').replaceAll('export ','')+'\nreturn {classifyMerchant,merchantMatches};')();
+ const f=new Function('theme','supplierRules','classifyMerchant','merchantMatches',js)({colors:{}},rules,policy.classifyMerchant,policy.merchantMatches);
  assert.ok(f.classifyShop({shop:'hardware',name:'Independent Hardware'}).general);
  assert.deepEqual(f.classifyShop({shop:'hardware',name:'Halfords'}),{kinds:['Mechanic'],general:false});
  assert.deepEqual(f.classifyShop({craft:'car_repair',name:'Local Garage'}),{kinds:['Mechanic'],general:false});
@@ -70,12 +71,14 @@ if(process.argv.includes('--logic')){
  for(let i=0;i<pts.length;i+=17)f.convertResults(pts.slice(i,i+17),centre,10,work);
  assert.deepEqual(work.deduped.sort((a,b)=>a.distance-b.distance),nearby,'Chunked conversion must preserve all records, ordering and cross-batch dedup');
  assert.ok(f.overpassQuery(centre,10).includes('["brand"~'));
- const general={general:true,kinds:['Builder']};
+ const general={general:true,kinds:['Builder','Electrician','Plumber']};
  const plumber={general:false,kinds:['Plumber','Heating']};
  const electrical={general:false,kinds:['Electrician']};
  const builder={general:false,kinds:['Builder','Roofer']};
  const stock=[general,plumber,electrical,builder];
  assert.deepEqual(stock.filter(x=>f.supplierMatchesFilter(x,'mine','Electrician')),[general,electrical]);
+ assert.equal(f.supplierMatchesFilter(general,'Welder','Electrician'),false);
+ assert.equal(f.supplierMatchesFilter(general,'Glazier','Electrician'),false);
  assert.deepEqual(stock.filter(x=>f.supplierMatchesFilter(x,'Plumber','Electrician')),[general,plumber]);
  assert.deepEqual(stock.filter(x=>f.supplierMatchesFilter(x,'specialist','Plumber')),[plumber,electrical,builder]);
  assert.deepEqual(stock.filter(x=>f.supplierMatchesFilter(x,'general','Plumber')),[general]);
