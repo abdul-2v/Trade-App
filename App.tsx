@@ -203,7 +203,7 @@ type CustomerScreen =
 
 type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
-type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string };
+type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string; notificationJobId?:string };
 
 // Both trade Home and Jobs use the same server-side availability rules.
 // A missing/failed database result must never be interpreted as "offline".
@@ -726,6 +726,8 @@ function TradarrApp() {
   const [nativeNotificationId,setNativeNotificationId]=useState<string|null>(null);
   const [nativeConversationId,setNativeConversationId]=useState<string|null>(null);
   const [nativeActivity,setNativeActivity]=useState(false);
+  const [nativeJobRequest,setNativeJobRequest]=useState<{owner:string;id:string}|null>(null);
+  const [nativeQuoteRecord,setNativeQuoteRecord]=useState<{owner:string;id:string}|null>(null);
   const consumeNativeInbox=()=>{
     setNativeConversationId(null);
     setNativeActivity(false);
@@ -879,6 +881,15 @@ function TradarrApp() {
         if(target.mode==='crew'){setMode('crew');return;}
         setNativeConversationId(target.conversationId);
         setNativeActivity(target.activity);
+        const data=notice.data||{};
+        const safeId=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)?v:null;
+        const jobId=safeId(data.jobId)||safeId(data.requestId)||safeId(data.urgentRequestId);
+        const quoteId=safeId(data.quoteId);
+        setNativeQuoteRecord(quoteId&&notice.kind==='quote_update'?{owner:userId,id:quoteId}:null);
+        if(target.mode==='tradesperson'&&target.screen==='tradeInvoices'){const invoiceId=safeId(data.invoiceId);if(invoiceId)setInvoicePreviewId(invoiceId);}
+        if(target.mode==='tradesperson'&&target.screen==='tradeJobs')setTradeJobsEntry({view:'offers',filter:'all',notificationJobId:jobId||undefined});
+        if(target.mode==='customer'&&target.screen==='requests'&&jobId)setNativeJobRequest({owner:userId,id:jobId});
+        else setNativeJobRequest(null);
         if(target.mode==='tradesperson'){
           setMode('tradesperson');
           setTradeScreen(target.screen as TradeScreen);
@@ -962,8 +973,13 @@ function TradarrApp() {
   const [requestSelection, setRequestSelection] = useState<{owner:string;request:RequestItem} | null>(null);
   const selectedRequest=requestSelection&&requestSelection.owner===session?.user.id?requestSelection.request:null;
   const setSelectedRequest=(request:RequestItem)=>{if(session?.user.id)setRequestSelection({owner:session.user.id,request});};
+  useEffect(()=>{
+    if(!nativeJobRequest||nativeJobRequest.owner!==session?.user.id||requestsOwner!==session?.user.id||mode!=='customer'||customerScreen!=='requests')return;
+    const row=requests.find(r=>r.id===nativeJobRequest.id);
+    if(row){setRequestSelection({owner:nativeJobRequest.owner,request:row});setNativeJobRequest(null);setCustomerScreen('requestDetail');}
+  },[nativeJobRequest,requests,requestsOwner,session?.user.id,mode,customerScreen]);
   const [customerJobLink,setCustomerJobLink]=useState<{route:CustomerScreen;request:RequestItem;job:JobDocumentTarget}|null>(null);
-  const customerBack=()=>{setCustomerJobLink(null);setCustomerScreen(customerJobLink?.route===customerScreen?'requestDetail':'requests');};
+  const customerBack=()=>{setNativeQuoteRecord(null);setCustomerJobLink(null);setCustomerScreen(customerJobLink?.route===customerScreen?'requestDetail':'requests');};
   const customerDocsNavigate=(screen:CustomerScreen)=>{setCustomerJobLink(null);setCustomerScreen(screen);};
   const openCustomerStageTool=(tool:StageTool,request:RequestItem)=>{
     const dest:Partial<Record<StageTool,CustomerScreen>>={firstFix:'firstFix',quotes:'customerQuotes',invoice:'customerInvoices',handover:'customerSnags'};
@@ -1188,8 +1204,8 @@ function TradarrApp() {
     if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:invoiceBack}} swipeEdgeOnly={false}><TradeInvoicesScreen
       jobTarget={tradeJobLink?.job} initialPreviewId={invoicePreviewId} returnFromPreview={!!returnInvoiceToCustomer} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={invoiceBack} /></TradeShell>;
     if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeQuotesScreen
-      goBack={() => {setBusinessQuoteDraft(null);returnToTradeTools();}}
-      jobTarget={tradeJobLink?.job} initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
+      goBack={() => {setNativeQuoteRecord(null);setBusinessQuoteDraft(null);returnToTradeTools();}}
+      jobTarget={tradeJobLink?.job} initialRecordId={nativeQuoteRecord&&nativeQuoteRecord.owner===session?.user.id?nativeQuoteRecord.id:null} initialDraft={businessQuoteDraft} initialCreate={tradeCreateEntry==='tradeQuotes'} onCreateOpened={()=>setTradeCreateEntry(null)}
       onInvoiceCreated={id => { setInvoicePreviewId(id); setTradeScreen('tradeInvoices'); }}
       onMaterialsCreated={id => { setMaterialKitPreviewId(id); setTradeScreen('tradeMaterials'); }} /></TradeShell>;
     if (tradeScreen === 'tradeCustomers') return <TradeShell current="tradeCustomers" navigate={next=>{
@@ -1275,7 +1291,7 @@ function TradarrApp() {
     if (tradeScreen === 'tradeJobs') return <TradeJobsScreen {...tradeProps} inlinePreview={inlinePreview} onOpenTestChat={id=>{setNativeConversationId(id);navigateTrade('tradeMessages')}}/>;
     if (tradeScreen === 'tradeMap') return <TradeMapScreen {...tradeProps} />;
     if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps} inlinePreview={inlinePreview}
-      initialConversationId={nativeConversationId} openActivity={nativeActivity}
+      initialConversationId={nativeConversationId} openActivity={nativeActivity} onNotificationOpen={setNativeNotificationId}
       onNativeIntentConsumed={consumeNativeInbox}/>;
     if (tradeScreen === 'tradeProfile') return <TradeSettingsScreen {...tradeProps}
       staffAccess={session?.user.app_metadata?.tradarr_staff===true}
@@ -1549,7 +1565,7 @@ function TradarrApp() {
   if (customerScreen === 'customerQuotes') {
     const target=customerJobLink?.route==='customerQuotes'?customerJobLink.job:null;
     return <CustomerShell current="requests" navigate={customerDocsNavigate} swipeActions={{back:customerBack}} swipeEdgeOnly={false}>
-      <CustomerQuotesScreen key={target?.id||'all-quotes'} jobTarget={target} goBack={customerBack}
+      <CustomerQuotesScreen key={target?.id||'all-quotes'} jobTarget={target} initialRecordId={nativeQuoteRecord?.owner===session?.user.id?nativeQuoteRecord.id:null} goBack={customerBack}
         openActivity={customerBack}/>
     </CustomerShell>;
   }
@@ -5854,11 +5870,11 @@ function RequestDetailScreen({
   );
 }
 
-function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview}:{
+function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview,onNotificationOpen}:{
  inlinePreview?:InlinePreview;
  navigate:(screen:CustomerScreen)=>void;userId:string;
  initialConversationId?:string|null;openActivity?:boolean;
- onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;
+ onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;onNotificationOpen?:(id:string)=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
  return <CustomerShell current="messages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
@@ -5867,6 +5883,7 @@ function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNa
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
     onOpenOther={notice=>{
+      if(notice.title!=='Open job'&&onNotificationOpen){onNotificationOpen(notice.id);return;}
       const target=resolveNotificationTarget('customer',notice.kind,notice.data);
       if(!target.activity)navigate(target.screen as CustomerScreen);
     }}/>
@@ -7339,6 +7356,7 @@ function TradeJobsScreen({
   const [offerContact,setOfferContact]=useState<{jobId:string;name:string}|null>(null);
   const [detailKey,setDetailKey]=useState<string|null>(null);
   const restoreDetail=useRef(jobsEntry.detailKey);
+  const notificationJobPending=useRef(jobsEntry.notificationJobId);
   const [showJobFilters,setShowJobFilters]=useState(false);
   const [marketEtaPickerJobId,setMarketEtaPickerJobId]=useState<string|null>(null);
   const [isReceivingOffers, setIsReceivingOffers] = useState<boolean | null>(null);
@@ -7943,6 +7961,14 @@ function TradeJobsScreen({
   useEffect(()=>{setJobContact(null);if(!canLoadContact||!contactCustomerId||!contactJobId||!currentUserId)return;let active=true;void(async()=>{try{const {data,error}=await supabase.from('conversations').select('id,customer_display_name').eq('customer_id',contactCustomerId).eq('tradesperson_id',currentUserId).order('updated_at',{ascending:false}).limit(1).maybeSingle();if(active&&!error&&data)setJobContact({jobId:contactJobId,conversationId:data.id,name:data.customer_display_name||'Customer'});}catch{/* contact remains private/unavailable */}})();return()=>{active=false}},[contactJobId,contactCustomerId,currentUserId,canLoadContact]);
   useEffect(()=>{setDetailKey(null);setTestTool(null)},[jobsView,offerFilter,flexibleMode,testPack]);
   useEffect(()=>{if(detailKey&&!selectedJob)setDetailKey(null)},[detailKey,selectedJob]);
+  useEffect(()=>{
+    const id=notificationJobPending.current;if(!id)return;
+    const row=allRows.find(r=>r.job.request.id===id||r.job.offerId===id);if(!row)return;
+    const bucket=jobBucket(row.job);
+    if(jobsView!==bucket){setJobsView(bucket);return;}
+    if(offerFilter!=='all'){setOfferFilter('all');return;}
+    notificationJobPending.current=undefined;setDetailKey(row.key);
+  },[allRows,jobsView,offerFilter]);
   useEffect(()=>{const key=restoreDetail.current;if(key&&allRows.some(row=>row.key===key)){restoreDetail.current=undefined;setDetailKey(key)}},[allRows]);
   const stageLinks=(job:OfferJob|MarketOfferJob,kind:'job'|'urgent',offering=false)=>{
     const test=job.request.testJob as InlineJob|undefined;
@@ -8167,6 +8193,7 @@ function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNati
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}
      onOpenOther={notice=>{
+       if(notice.title!=='Open job'&&onNotificationOpen){onNotificationOpen(notice.id);return;}
        const target=resolveNotificationTarget('tradesperson',notice.kind,notice.data);
        if(!target.activity)navigate(target.screen as TradeScreen);
      }}/>
