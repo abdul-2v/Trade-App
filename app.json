@@ -25,7 +25,8 @@
       "package": "com.tradehub.app",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#071B31"
+        "backgroundColor": "#0B2340",
+        "foregroundImage": "./assets/tradar-icon.png"
       }
     },
     "plugins": [
@@ -37,6 +38,7 @@
         }
       ],
       "expo-font"
-    ]
+    ],
+    "icon": "./assets/tradar-icon.png"
   }
 }
