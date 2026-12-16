@@ -1,3 +1,4 @@
+import TradarMark from './TradarMark';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {PhoneKeyboardFrame,usePhoneViewport} from './PhoneLayout';
 import {authLayout} from './lib/phoneLayout.mjs';
@@ -249,9 +250,9 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
         <ScrollView contentContainerStyle={[styles.page,{paddingHorizontal:layout.padding,maxWidth:layout.maxWidth},
           layout.tight&&{paddingTop:14,paddingBottom:36}]} keyboardShouldPersistTaps="handled">
           <View style={[styles.brandRow,layout.tight&&{marginBottom:24}]}>
-            <View style={styles.logo}><Text style={styles.logoText}>T</Text></View>
+            <TradarMark size={47}/>
             <View style={{flexShrink:1,minWidth:0}}>
-              <Text style={styles.brand}>Trad<Text style={styles.brandBlue}>arr</Text></Text>
+              <Text style={styles.brand}>Tradar</Text>
               <Text style={styles.brandCaption}>LOCAL HELP. MADE SIMPLE.</Text>
             </View>
           </View>
@@ -270,7 +271,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               ? 'Find a tradesperson, run your trade business or join a local Crew.'
               : mode === 'verify'
                 ? `Use the confirmation link for ${pendingEmail}.`
-                : 'Sign in to continue to Tradarr.'}
+                : 'Sign in to continue to Tradar.'}
           </Text>
 
           {mode === 'verify' ? (
@@ -278,7 +279,7 @@ export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (e
               <View style={styles.verifyCard}>
                 <Text style={styles.verifyCardTitle}>Check your email</Text>
                 <Text style={styles.verifyCardText}>
-                  Open the verification email for {pendingEmail}, confirm your address, then return to Tradarr. Check your spam folder if you can’t see it.
+                  Open the verification email for {pendingEmail}, confirm your address, then return to Tradar. Check your spam folder if you can’t see it.
                 </Text>
               </View>
 

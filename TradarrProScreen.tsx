@@ -101,7 +101,7 @@ export default function TradarrProScreen({goBack}:{goBack:()=>void}){
    const result=await purchaseStorePackage(user.id,offer);
    if(result==='cancelled')setStoreMessage('Purchase cancelled. No change to your membership.');
    else{
-    setStoreMessage('Purchase submitted. Your Pro access will update once the secure store confirmation reaches Tradarr.');
+    setStoreMessage('Purchase submitted. Your Pro access will update once the secure store confirmation reaches Tradar.');
     void refresh();
    }
   }catch(e:any){setStoreError(e?.message||'Could not complete the purchase.');}
@@ -116,7 +116,7 @@ export default function TradarrProScreen({goBack}:{goBack:()=>void}){
    const result=await purchaseStoreBoost(user.id,boost);
    if(result==='cancelled')setStoreMessage('Boost purchase cancelled.');
    else{
-    setStoreMessage('Boost purchase submitted. Paid visibility only begins when the store verifies it on the Tradarr server.');
+    setStoreMessage('Boost purchase submitted. Paid visibility only begins when the store verifies it on the Tradar server.');
     void refresh();
    }
   }catch(e:any){setStoreError(e?.message||'Could not purchase the profile boost.');}
@@ -135,14 +135,14 @@ export default function TradarrProScreen({goBack}:{goBack:()=>void}){
   finally{setCheckoutBusy(false);}
  };
  const active=Boolean(status?.pro_access);
- const current=active?(status?.tier==='business'?'Tradarr Business':'Tradarr Pro'):'Free account';
+ const current=active?(status?.tier==='business'?'Tradar Business':'Tradar Pro'):'Free account';
  return <View style={S.root}>
   <View style={S.header}>
    <MotionPressable style={S.back} onPress={goBack} accessibilityRole="button" accessibilityLabel="Back to trade profile">
     <ArrowLeft size={22} color={C.ink}/>
    </MotionPressable>
    <View style={{flex:1}}>
-    <Text style={S.eyebrow}>TRADARR · MEMBERSHIPS</Text>
+    <Text style={S.eyebrow}>TRADAR · MEMBERSHIPS</Text>
     <Text style={S.title}>Grow with Pro</Text>
    </View>
    <MotionPressable style={S.back} onPress={()=>{void refresh()}} disabled={busy}
@@ -152,9 +152,9 @@ export default function TradarrProScreen({goBack}:{goBack:()=>void}){
   </View>
   <ScrollView contentContainerStyle={S.content} showsVerticalScrollIndicator={false}>
    <View style={S.hero}>
-    <View style={S.heroTop}><Crown size={24} color="#EED2A2"/><Text style={S.heroEyebrow}>TRADARR PRO</Text></View>
+    <View style={S.heroTop}><Crown size={24} color="#EED2A2"/><Text style={S.heroEyebrow}>TRADAR PRO</Text></View>
     <Text style={S.heroTitle}>Your business. More opportunities.</Text>
-    <Text style={S.heroText}>A simple subscription for serious tradespeople, with no Tradarr commission on completed jobs.</Text>
+    <Text style={S.heroText}>A simple subscription for serious tradespeople, with no Tradar commission on completed jobs.</Text>
     <View style={S.heroInset}>
      <Text style={S.heroInsetLabel}>YOUR CURRENT ACCESS</Text>
      <Text style={S.heroInsetTitle}>{busy?'Checking…':current}</Text>
@@ -170,7 +170,7 @@ export default function TradarrProScreen({goBack}:{goBack:()=>void}){
    <View style={S.free}>
     <View style={S.cardHeading}><View style={S.freeIcon}><BadgeCheck size={21} color={C.teal}/></View>
      <View style={{flex:1}}><Text style={S.cardTitle}>Free tradesperson</Text>
-       <Text style={S.small}>A basic presence on Tradarr</Text></View>
+       <Text style={S.small}>A basic presence on Tradar</Text></View>
      <Text style={S.price}>£0</Text>
     </View>
     {FREE_ITEMS.map(item=><View key={item} style={S.item}><Check size={16} color={C.teal}/><Text style={S.itemText}>{item}</Text></View>)}
@@ -191,14 +191,14 @@ export default function TradarrProScreen({goBack}:{goBack:()=>void}){
    </View>
    <View style={S.pro}>
     <View style={S.cardHeading}><View style={S.proIcon}><Sparkles size={22} color="#FFFFFF"/></View>
-     <View style={{flex:1}}><Text style={S.cardTitle}>Tradarr Pro</Text>
+     <View style={{flex:1}}><Text style={S.cardTitle}>Tradar Pro</Text>
       <Text style={S.small}>Designed to help your business grow</Text></View>
      <Rocket size={22} color={C.coral}/>
     </View>
     {PRO_ITEMS.map(item=><View key={item} style={S.item}><Check size={16} color={C.teal}/><Text style={S.itemText}>{item}</Text></View>)}
     {status?.checkout_live ? (
       <View style={{gap:10}}>
-       <Text style={S.small}>Subscription products and prices below are loaded directly from your app store. Your account will only be upgraded after Tradarr verifies payment on its server.</Text>
+       <Text style={S.small}>Subscription products and prices below are loaded directly from your app store. Your account will only be upgraded after Tradar verifies payment on its server.</Text>
        {offersBusy?<ActivityIndicator color={C.teal} size="small"/>:null}
        {offers.map(offer=>(
         <MotionPressable key={offer.id} onPress={()=>{void processPurchase(offer)}}
@@ -237,7 +237,7 @@ export default function TradarrProScreen({goBack}:{goBack:()=>void}){
    <View style={S.extras}>
     <View style={S.extrasTitle}><Sparkles color={C.coral} size={20}/>
      <Text style={S.cardTitle}>Profile Boosts</Text></View>
-    <Text style={S.small}>Optional, clearly labelled promoted visibility is planned as a separate purchase. Tradarr will never deduct commission from the money you earn on jobs.</Text>
+    <Text style={S.small}>Optional, clearly labelled promoted visibility is planned as a separate purchase. Tradar will never deduct commission from the money you earn on jobs.</Text>
     <View style={S.allowanceBox}>
       <Text style={S.allowanceHeading}>Your active boosts</Text>
       <Text style={S.allowanceText}>{status?.boosts_live?

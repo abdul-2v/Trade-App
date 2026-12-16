@@ -21,7 +21,7 @@ export default class AppErrorBoundary extends React.Component<Props,State>{
  state:State={failed:false};
  static getDerivedStateFromError():State{return {failed:true};}
  componentDidCatch(error:Error,info:React.ErrorInfo){
-   if(__DEV__)console.error('Tradarr screen render failed:',error,info.componentStack);
+   if(__DEV__)console.error('Tradar screen render failed:',error,info.componentStack);
    else void supabase.rpc('tradarr_report_render_failure',{p_platform:Platform.OS==='ios'||Platform.OS==='android'||Platform.OS==='web'?Platform.OS:'other'}).then(()=>{},()=>{});
  }
  retry=()=>{
@@ -40,9 +40,9 @@ export default class AppErrorBoundary extends React.Component<Props,State>{
          documents stored in your account remain on the server. Restart the view to continue.
        </Text>
        <MotionPressable onPress={this.retry} accessibilityRole="button"
-         accessibilityLabel="Restart Tradarr view" style={s.button}>
+         accessibilityLabel="Restart Tradar view" style={s.button}>
          <RefreshCw size={19} color="#FFFFFF"/>
-         <Text style={s.buttonText}>Restart Tradarr view</Text>
+         <Text style={s.buttonText}>Restart Tradar view</Text>
        </MotionPressable>
        <Text style={s.footnote}>
          If this happens again, please capture this screen and report it using

@@ -1,0 +1,4 @@
+import React from 'react';
+import Svg,{Rect,Path} from 'react-native-svg';
+// Compact vector redraw of the selected Tradar T / route / check identity.
+export default function TradarMark({size=44}:{size?:number}){return <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="Tradar logo"><Rect width="100" height="100" rx="21" fill="#0B2340"/><Path fill="#fff" d="M27 17H75Q84 17 84 24Q83 32 77 32H65L61 49 39 55 44 33 23 34Q19 34 21 29L25 21Q26 18 27 17Z"/><Path fill="#009B82" d="M30 62Q32 55 43 52L70 45Q66 65 58 73L49 85Q46 88 43 84L30 70Z"/><Path fill="#00D2A0" d="M26 40Q8 52 17 65Q23 72 36 75Q31 68 36 61Q39 57 49 54L76 46Q86 42 84 35Q82 29 69 29Q80 34 75 39Q70 43 57 46L29 55Q20 58 20 51Q20 45 26 40Z"/><Path d="M42 67l5 5 10-11" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/></Svg>}

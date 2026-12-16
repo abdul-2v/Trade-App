@@ -1,3 +1,4 @@
+import TradarMark from './TradarMark';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {PhoneKeyboardFrame,usePhoneViewport} from './PhoneLayout';
 import {authLayout} from './lib/phoneLayout.mjs';
@@ -137,7 +138,7 @@ export default function PasswordRecoveryScreen({ initialEmail = '', onCancel, on
              <Text style={styles.backText}>Back to sign in</Text>
           </MotionPressable>
           <View style={[styles.brandRow,layout.tight&&{marginBottom:22}]}>
-            <View style={styles.logo}><Text style={styles.logoText}>T</Text></View>
+            <TradarMark size={47}/>
             <Text style={styles.brand}>Trad<Text style={styles.brandAccent}>arr</Text></Text>
           </View>
           <Text style={styles.eyebrow}>ACCOUNT SECURITY</Text>

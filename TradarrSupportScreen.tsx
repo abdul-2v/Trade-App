@@ -135,7 +135,7 @@ export default function TradarrSupportScreen({goBack,role}:{goBack:()=>void;role
     <ArrowLeft size={21} color={C.ink}/>
    </MotionPressable>
    <View style={{flex:1}}>
-    <Text style={s.overline}>TRADARR SUPPORT</Text>
+    <Text style={s.overline}>TRADAR SUPPORT</Text>
     <Text style={s.heading}>{selected?'Case details':view==='new'?'New support case':'Help & cases'}</Text>
    </View>
   </View>
@@ -154,7 +154,7 @@ export default function TradarrSupportScreen({goBack,role}:{goBack:()=>void;role
      </View>
      <Text style={s.section}>Private evidence</Text>
      <View style={s.card}>
-      <Text style={s.muted}>Photos and PDFs are private to you and authorised Tradarr support staff.</Text>
+      <Text style={s.muted}>Photos and PDFs are private to you and authorised Tradar support staff.</Text>
       {evidence.map(item=><MotionPressable key={item.id}
         onPress={()=>{void viewEvidence(item)}} accessibilityRole="button"
         style={[s.primary,{backgroundColor:'#E9F4EF',justifyContent:'flex-start',minHeight:42}]}>
@@ -171,7 +171,7 @@ export default function TradarrSupportScreen({goBack,role}:{goBack:()=>void;role
      </View>
      <Text style={s.section}>Case conversation</Text>
      {responses.map(item=><View key={item.id} style={[s.card,{gap:6}]}>
-       <Text style={s.overline}>{item.author_id===uid?'YOUR UPDATE':'TRADARR STAFF'}</Text>
+       <Text style={s.overline}>{item.author_id===uid?'YOUR UPDATE':'TRADAR STAFF'}</Text>
        <Text style={s.text}>{item.message}</Text>
        <Text style={s.muted}>{prettyDate(item.created_at)}</Text>
      </View>)}
@@ -207,7 +207,7 @@ export default function TradarrSupportScreen({goBack,role}:{goBack:()=>void;role
      </MotionPressable>
     </View>:<>
      <View style={s.hero}><Headphones size={28} color="#D6EBE7"/>
-      <Text style={s.heroTitle}>Help with Tradarr</Text>
+      <Text style={s.heroTitle}>Help with Tradar</Text>
       <Text style={s.heroSub}>Keep your requests in one place and see their progress. The early-access support queue is not monitored continuously.</Text>
      </View>
      <MotionPressable onPress={()=>setView('new')} style={s.primary}

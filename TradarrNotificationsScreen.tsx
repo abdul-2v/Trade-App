@@ -241,7 +241,7 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
    <View style={{flex:1}}>
     <Text style={s.title}>Notifications</Text>
     <Text style={s.sub}>{unread>0?unread+' unread alert'+(unread===1?'':'s'):
-      'Your latest Tradarr updates'}</Text>
+      'Your latest Tradar updates'}</Text>
    </View>
    <MotionPressable onPress={retryStatus} style={s.back}
      accessibilityRole="button" accessibilityLabel="Refresh notifications">

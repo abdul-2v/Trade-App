@@ -197,7 +197,7 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
     }catch(e){
      if(!committed&&uploaded.length){
       const removed=await supabase.storage.from(B).remove(uploaded);
-      if(removed.error)console.warn('Tradarr handover cleanup:',removed.error.message);
+      if(removed.error)console.warn('Tradar handover cleanup:',removed.error.message);
      }
      throw e;
     }
@@ -237,7 +237,7 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
    <MotionPressable onPress={onBack} style={s.back} accessibilityRole="button" accessibilityLabel="Back to jobs">
     <ArrowLeft size={21} color={C.ink}/>
    </MotionPressable>
-   <View style={{flex:1}}><Text style={s.overline}>TRADARR / JOB ASSURANCE</Text>
+   <View style={{flex:1}}><Text style={s.overline}>TRADAR / JOB ASSURANCE</Text>
     <Text style={s.heading}>ScopeGuard & FinishProof</Text></View>
    <MotionPressable onPress={()=>{void load()}} style={s.back} accessibilityRole="button" accessibilityLabel="Refresh assurance records">
     <RefreshCw size={19} color={C.teal}/>

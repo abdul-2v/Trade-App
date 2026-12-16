@@ -1,3 +1,4 @@
+import TradarMark from './TradarMark';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
 import {ModalSafeArea,PhoneKeyboardFrame,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
@@ -1116,7 +1117,7 @@ function TradarrApp() {
   if (authLoading) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }]}>
-        <Text style={{ color: C.white, fontSize: 18, fontWeight: '800' }}>Loading Tradarr…</Text>
+        <Text style={{ color: C.white, fontSize: 18, fontWeight: '800' }}>Loading Tradar…</Text>
       </SafeAreaView>
     );
   }
@@ -1938,7 +1939,7 @@ function MarketplaceHomeScreen({
       <CompactDashboardFrame backgroundColor={theme.colors.customerBackground} onViewport={setCustomerViewport} contentStyle={[styles.mapHomeContent,tightHome&&styles.mapHomeTight]}>
         <View style={[styles.mapHomeHeader,tightHome&&{marginBottom:7}]}>
           <View style={{flex:1,minWidth:0}}>
-            <Text style={styles.mapHomeGreeting}>{firstName?'Hi '+firstName:'Welcome to Tradarr'}</Text>
+            <Text style={styles.mapHomeGreeting}>{firstName?'Hi '+firstName:'Welcome to Tradar'}</Text>
             <Text style={styles.mapHomeSubtitle}>Find the right help, without the hassle.</Text>
           </View>
           <MotionPressable style={styles.mapHomeAvatar} onPress={()=>navigate('customerProfile')} accessibilityRole="button" accessibilityLabel="Open account">
@@ -2226,7 +2227,7 @@ function RouteSaverScreen({
             <AppIcon icon={{ ios: 'chevron.left', android: 'chevron_left' }} size={18} color={C.text} />
           </MotionPressable>
           <View style={{ flex: 1 }}>
-            <Text style={styles.routeEyebrow}>TRADARR ROUTES</Text>
+            <Text style={styles.routeEyebrow}>TRADAR ROUTES</Text>
             <Text style={styles.routeTitle}>On My Way</Text>
           </View>
           <View style={styles.routeSavePill}><Text style={styles.routeSavePillText}>FLEXIBLE</Text></View>
@@ -2238,7 +2239,7 @@ function RouteSaverScreen({
           </View>
           <Text style={styles.routeExplainTitle}>Find a route that fits your plans.</Text>
           <Text style={styles.routeExplainText}>
-            Tell us what you need and when you're available. Tradarr checks published journeys anchored to real diary appointments. A tradesperson reviews any potential match and confirms timing and pricing directly.
+            Tell us what you need and when you're available. Tradar checks published journeys anchored to real diary appointments. A tradesperson reviews any potential match and confirms timing and pricing directly.
           </Text>
           <View style={styles.routeExplainSteps}>
             <Text style={styles.routeExplainStep}>1  Pick the job</Text>
@@ -2395,11 +2396,9 @@ function HomeScreen({
       >
         <View style={styles.v2TopBar}>
           <View style={styles.v2BrandLockup}>
-            <View style={styles.v2BrandMark}>
-              <AppIcon icon={{ ios: 'hammer.fill', android: 'construction' }} size={18} color={C.navy} />
-            </View>
+            <TradarMark size={44}/>
             <View>
-              <Text style={styles.v2Brand}>Tradarr</Text>
+              <Text style={styles.v2Brand}>Tradar</Text>
               <Text style={styles.v2BrandSub}>Local trades, made simple</Text>
             </View>
           </View>
@@ -2822,7 +2821,7 @@ function MapScreen({
             response: estimatedDispatchEta(distance),
             years: 0,
             phone: profile.public_phone || '',
-            about: profile.bio || 'Local trade professional on Tradarr.',
+            about: profile.bio || 'Local trade professional on Tradar.',
             services: role==='Multi-trade'&&Array.isArray(profile.secondary_trades)&&profile.secondary_trades.length?profile.secondary_trades:serviceCatalog[role].slice(0, 5),
             mapLatitude: mapPoint.latitude,
             mapLongitude: mapPoint.longitude,
@@ -4160,8 +4159,8 @@ function TradeProfileScreen({
   const isDemo = !isLiveProfile;
   const shareProfile = () => Share.share({
     message: isDemo
-      ? trade.name + ' — example tradesperson profile in Tradarr demo.'
-      : trade.name + ' — ' + trade.role + ' on Tradarr.',
+      ? trade.name + ' — example tradesperson profile in Tradar demo.'
+      : trade.name + ' — ' + trade.role + ' on Tradar.',
   });
 
   return (
@@ -4174,7 +4173,7 @@ function TradeProfileScreen({
             </MotionPressable>
             <View style={{ flexDirection: 'row', gap: 9 }}>
               <MotionPressable style={styles.customerPublicIconButton} accessibilityRole="button" accessibilityLabel="Share this tradesperson"
-                onPress={() => Share.share({ message: trade.name + ' — ' + trade.role + ' on Tradarr.' })}>
+                onPress={() => Share.share({ message: trade.name + ' — ' + trade.role + ' on Tradar.' })}>
                 <ArrowUp size={20} color="#FFFFFF" strokeWidth={2} />
               </MotionPressable>
               <MotionPressable style={styles.customerPublicIconButton} accessibilityRole="button"
@@ -4278,7 +4277,7 @@ function TradeProfileScreen({
           <>
             <Text style={styles.customerPublicSectionTitle}>Profile information</Text>
             <View style={styles.customerPublicInformationCard}>
-              {trade.verified ? <View style={styles.customerPublicInformationRow}><ShieldCheck size={21} color={theme.colors.teal} /><Text style={styles.customerPublicInformationText}>Identity or business evidence reviewed by Tradarr</Text><CheckCircle2 size={20} color={theme.colors.success} /></View> : null}
+              {trade.verified ? <View style={styles.customerPublicInformationRow}><ShieldCheck size={21} color={theme.colors.teal} /><Text style={styles.customerPublicInformationText}>Identity or business evidence reviewed by Tradar</Text><CheckCircle2 size={20} color={theme.colors.success} /></View> : null}
               {trade.insured ? <View style={styles.customerPublicInformationRow}><ShieldCheck size={21} color={theme.colors.teal} /><Text style={styles.customerPublicInformationText}>Insurance evidence reviewed · valid at last status update</Text><CheckCircle2 size={20} color={theme.colors.success} /></View> : null}
               {trade.gasSafe ? <View style={styles.customerPublicInformationRow}><ShieldCheck size={21} color={theme.colors.teal} /><Text style={styles.customerPublicInformationText}>Gas Safe listed</Text><CheckCircle2 size={20} color={theme.colors.success} /></View> : null}
             </View>
@@ -4419,7 +4418,7 @@ function UrgentScreen({
       if (permission.status !== 'granted') {
         Alert.alert(
           'Location permission needed',
-          'Instant matching needs your job location so Tradarr can contact nearby available tradespeople.'
+          'Instant matching needs your job location so Tradar can contact nearby available tradespeople.'
         );
         return null;
       }
@@ -4810,7 +4809,7 @@ function UrgentScreen({
             {trackedTrade?<MapMock trades={[trackedTrade]} onTrade={()=>openTrade(matchedTrade)}
               focusArea={jobLocation?{...jobLocation,label:'Job area'}:null} compact />:
               <Text style={[styles.dispatchInfoSub,{paddingHorizontal:14,paddingBottom:14}]}>
-                Tradarr only shows a location the tradesperson is currently sharing for this visit.
+                Tradar only shows a location the tradesperson is currently sharing for this visit.
               </Text>}
           </View>
 
@@ -4879,7 +4878,7 @@ function UrgentScreen({
             </MotionPressable>
           ) : (
             <MotionPressable style={styles.findButton} onPress={back}>
-              <Text style={styles.findButtonText}>Back to Tradarr</Text>
+              <Text style={styles.findButtonText}>Back to Tradar</Text>
             </MotionPressable>
           )}
         </ScrollView>
@@ -5149,7 +5148,7 @@ function BookingScreen({
       {advertised.configured
         ? 'This time currently appears free in the tradesperson’s published schedule. It is only a request until they accept, and availability can change.'
         : 'This is your preferred time, not a confirmed free slot or booking.'}
-      {' '}Tradarr prevents overlapping confirmed appointments. Price and scope of work must be agreed separately.
+      {' '}Tradar prevents overlapping confirmed appointments. Price and scope of work must be agreed separately.
     </Text>
    </View>
    <MotionPressable onPress={submitBooking} disabled={submitting||!valid}
@@ -5754,7 +5753,7 @@ function RequestDetailScreen({
                         ? isRoute
                           ? 'Real nearby tradespeople have been offered this flexible job. Once one accepts, their profile and status will appear here.'
                           : 'Your selected tradesperson has been sent this booking request.'
-                        : 'Tradarr is waiting for one of the nearby available tradespeople to accept.'}
+                        : 'Tradar is waiting for one of the nearby available tradespeople to accept.'}
                   </Text>
                 </View>
               </View>
@@ -5784,7 +5783,7 @@ function RequestDetailScreen({
                   </View>
                 ) : (
                   <>
-                    <Text style={styles.reviewText}>Rate {matchedTrade.name}. Reviews require a completed genuine Tradarr job, and each job can only be reviewed once.</Text>
+                    <Text style={styles.reviewText}>Rate {matchedTrade.name}. Reviews require a completed genuine Tradar job, and each job can only be reviewed once.</Text>
                     <View style={styles.reviewStars}>
                       {[1, 2, 3, 4, 5].map(value => (
                         <MotionPressable
@@ -5824,7 +5823,7 @@ function RequestDetailScreen({
                     <AppIcon icon={{ ios: 'arrow.triangle.branch', android: 'alt_route' }} size={19} color={C.orange} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.relayEyebrow}>TRADARR RELAY</Text>
+                    <Text style={styles.relayEyebrow}>TRADAR RELAY</Text>
                     <Text style={styles.relayTitle}>Does the problem need another trade?</Text>
                   </View>
                 </View>
@@ -6003,7 +6002,7 @@ function CustomerProfileScreen({
           response: 0,
           years: 0,
           phone: prof.public_phone || '',
-          about: prof.bio || 'Tradarr tradesperson profile.',
+          about: prof.bio || 'Tradar tradesperson profile.',
           services: serviceCatalog[role].slice(0, 5),
         }];
       });
@@ -6310,7 +6309,7 @@ function CustomerProfileScreen({
                 <View style={styles.customerAccountEditorNotifyCard}>
                   <View style={styles.customerAccountEditorNotifyIcon}><Bell color={theme.colors.teal} size={20} strokeWidth={2} /></View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.settingsLabel}>Tradarr notifications</Text>
+                    <Text style={styles.settingsLabel}>Tradar notifications</Text>
                     <Text style={styles.settingsSubText}>Messages, booking updates and job responses</Text>
                   </View>
                   <Switch
@@ -6372,7 +6371,7 @@ function CustomerProfileScreen({
             {editMode === 'saved' ? (
               <>
                 <Text style={styles.profileModalTitle}>Saved tradespeople</Text>
-                <Text style={styles.profileModalHint}>Only real Tradarr professionals can be saved.</Text>
+                <Text style={styles.profileModalHint}>Only real Tradar professionals can be saved.</Text>
                 {loadingSaved ? <ActivityIndicator color={C.orange} style={{ marginVertical: 22 }} /> : null}
                 {savedError ? <Text style={[styles.profileModalHint, { color: '#A44D3E' }]}>{savedError}</Text> : null}
                 {!loadingSaved && !savedError && !savedTrades.length ? (
@@ -7102,7 +7101,7 @@ function TradeHomeScreen({
 
         <MotionPressable style={styles.compactUtilityRow} onPress={()=>setShowHomePulse(v=>!v)} accessibilityRole="button" accessibilityState={{expanded:showHomePulse}}>
           <View style={styles.compactUtilityIcon}><TrendingUp size={19} color={theme.colors.teal}/></View>
-          <View style={{flex:1,minWidth:0}}><Text style={styles.compactUtilityTitle}>Tradarr Pulse</Text><Text style={styles.compactUtilitySub}>Local demand & opportunities</Text></View>
+          <View style={{flex:1,minWidth:0}}><Text style={styles.compactUtilityTitle}>Tradar Pulse</Text><Text style={styles.compactUtilitySub}>Local demand & opportunities</Text></View>
           <ChevronRight size={18} color={theme.colors.teal} style={showHomePulse?{transform:[{rotate:'90deg'}]}:undefined}/>
         </MotionPressable>
         {showHomePulse&&<TradarrPulse onOpen={()=>navigate('tradePulse')} onProfile={()=>navigate('tradeProfile')}/>}
@@ -8379,8 +8378,8 @@ function TradeSettingsScreen({
       if(oldPath?.startsWith(user.id+'/')&&oldPath!==path){
         try{
           const {error:cleanupError}=await supabase.storage.from('tradarr-avatars').remove([oldPath]);
-          if(cleanupError)console.warn('Tradarr old avatar cleanup:',cleanupError.message);
-        }catch(cleanupError){console.warn('Tradarr old avatar cleanup delayed:',cleanupError);}
+          if(cleanupError)console.warn('Tradar old avatar cleanup:',cleanupError.message);
+        }catch(cleanupError){console.warn('Tradar old avatar cleanup delayed:',cleanupError);}
       }
       setAvatarUrl(publicAsset.publicUrl);
       Alert.alert('Profile photo updated','Your new photo will appear publicly on your profile and map marker.');
@@ -8388,8 +8387,8 @@ function TradeSettingsScreen({
       if(uploadedPath){
         try{
           const {error:cleanupError}=await supabase.storage.from('tradarr-avatars').remove([uploadedPath]);
-          if(cleanupError)console.warn('Tradarr failed avatar cleanup:',cleanupError.message);
-        }catch(cleanupError){console.warn('Tradarr failed avatar cleanup delayed:',cleanupError);}
+          if(cleanupError)console.warn('Tradar failed avatar cleanup:',cleanupError.message);
+        }catch(cleanupError){console.warn('Tradar failed avatar cleanup delayed:',cleanupError);}
       }
       Alert.alert('Could not update photo',error?.message||'Please check your connection and retry.');
     }finally{setUploadingAvatar(false);}
@@ -8642,7 +8641,7 @@ function TradeSettingsScreen({
 
       setLocationMode(mode);
       if (mode === 'live') Alert.alert('Nearby Now selected',
-        'Your approximate location is shown only while you are online and using Tradarr. Turn it off here any time.');
+        'Your approximate location is shown only while you are online and using Tradar. Turn it off here any time.');
     } catch (error:any) {
       Alert.alert('Could not save location',error?.message || 'Please check your connection and try again.');
     } finally {
@@ -8689,7 +8688,7 @@ function TradeSettingsScreen({
               <ArrowRight size={20} color={theme.colors.teal}/>
             </MotionPressable>
             <MotionPressable onPress={()=>navigate('tradePro')}
-              accessibilityRole="button" accessibilityLabel="View Tradarr Pro plans and membership status"
+              accessibilityRole="button" accessibilityLabel="View Tradar Pro plans and membership status"
               style={{backgroundColor:theme.colors.darkTeal,borderRadius:18,
                 paddingVertical:16,paddingHorizontal:17,marginTop:14,marginBottom:12,
                 flexDirection:'row',gap:12,alignItems:'center'}}>
@@ -8698,7 +8697,7 @@ function TradeSettingsScreen({
                 <Sparkles size={22} color="#F7CCAA"/>
               </View>
               <View style={{flex:1,gap:4}}>
-                <Text style={{color:'#FFFFFF',fontWeight:'900',fontSize:15}}>Tradarr Pro</Text>
+                <Text style={{color:'#FFFFFF',fontWeight:'900',fontSize:15}}>Tradar Pro</Text>
                 <Text style={{fontSize:11,lineHeight:17,color:'#D3E8DF'}}>See membership options and planned benefits</Text>
               </View>
               <ChevronRight size={20} color="#FFFFFF"/>
@@ -8815,7 +8814,7 @@ function TradeSettingsScreen({
               <View style={{ flex: 1 }}>
                 <Text style={styles.premiumChecklistTitle}>Profile photo</Text>
                 <Text style={styles.premiumChecklistSubtitle}>Your current customer-facing photo</Text>
-                <Text style={styles.premiumPhotoFootnote}>Your photo is public on your Tradarr profile. Choose a clear picture customers can recognise.</Text>
+                <Text style={styles.premiumPhotoFootnote}>Your photo is public on your Tradar profile. Choose a clear picture customers can recognise.</Text>
               </View>
             </View>
             <MotionPressable onPress={()=>{void chooseProfilePhoto()}}
@@ -9029,7 +9028,7 @@ function TradeSettingsScreen({
                 <Text style={styles.tradePublicPreviewSectionTitle}>Contact & enquiries</Text>
               </View>
               <Text style={styles.tradePublicPreviewBody}>
-                Customers can contact you through Tradarr after a suitable match.
+                Customers can contact you through Tradar after a suitable match.
               </Text>
               {publicPhone.trim()?
                 <View style={styles.tradePublicPreviewDetailRow}>
@@ -9170,7 +9169,7 @@ function TradeSettingsScreen({
             <View style={{ flex: 1 }}>
               <Text style={styles.locationChoiceTitle}>Live location while available</Text>
               <Text style={styles.locationChoiceText}>
-                Share your approximate nearby area only while available and using Tradarr. Public updates expire after 10 minutes. Turn this off any time.
+                Share your approximate nearby area only while available and using Tradar. Public updates expire after 10 minutes. Turn this off any time.
               </Text>
             </View>
           </MotionPressable>
@@ -9214,10 +9213,10 @@ function TradeSettingsScreen({
                 <ChevronRight size={21} color={theme.colors.muted}/>
               </MotionPressable>
               <MotionPressable style={styles.premiumAccountRow} onPress={() => navigate('tradePro')}
-                accessibilityRole="button" accessibilityLabel="View Tradarr Pro membership">
+                accessibilityRole="button" accessibilityLabel="View Tradar Pro membership">
                 <View style={styles.premiumChecklistIcon}><Sparkles size={20} color={theme.colors.teal}/></View>
                 <View style={{flex:1}}>
-                  <Text style={styles.premiumChecklistTitle}>Tradarr Pro membership</Text>
+                  <Text style={styles.premiumChecklistTitle}>Tradar Pro membership</Text>
                   <Text style={styles.premiumChecklistSubtitle}>View your tier, membership access and benefits</Text>
                 </View>
                 <ChevronRight size={21} color={theme.colors.muted}/>
@@ -9254,7 +9253,7 @@ function TradeSettingsScreen({
                   <Text style={styles.premiumChecklistSubtitle}>Save your preference for job and message alerts</Text>
                 </View>
                 <Switch value={notificationPreference} onValueChange={changeNotificationPreference}
-                  disabled={savingNotifications} accessibilityLabel="Allow Tradarr notification preferences"
+                  disabled={savingNotifications} accessibilityLabel="Allow Tradar notification preferences"
                   trackColor={{false:'#B7C1C0',true:theme.colors.success}}/>
               </View>
               <Text style={{fontSize:11,color:theme.colors.muted,marginHorizontal:15,marginBottom:10,lineHeight:17}}>

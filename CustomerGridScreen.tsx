@@ -173,7 +173,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
  const canSend=!!liveSlot&&slotsReady&&requestsReady&&Date.parse(liveSlot.starts_at)>Date.now();
  return <View style={s.root}>
   <View style={s.head}><MotionPressable style={s.back} accessibilityRole="button" accessibilityLabel="Back" disabled={saving} onPress={()=>{if(write.busy())return;if(selected)selectSlot(null);else goBack();}}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
-   <View style={{flex:1}}><Text style={s.eyebrow}>TRADARR GRID</Text><Text style={s.heading}>{selectedRequest?'Your Grid enquiry':selected?'Request this slot':'Local work slots'}</Text></View></View>
+   <View style={{flex:1}}><Text style={s.eyebrow}>TRADAR GRID</Text><Text style={s.heading}>{selectedRequest?'Your Grid enquiry':selected?'Request this slot':'Local work slots'}</Text></View></View>
   {loading?<ActivityIndicator size="large" color={C.teal} style={{marginTop:60}}/>:
    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{void load(true)}} tintColor={C.teal}/>}>
@@ -227,7 +227,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
         <Text style={s.cardTitle}>No slots match yet</Text>
         <Text style={s.info}>Published appointments will appear when tradespeople make gaps available. This doesn't mean nobody works in your area—use Find a Trade for normal bookings.</Text>
        </View>:null}
-      <View style={s.note}><ShieldCheck size={20} color={C.teal}/><Text style={s.noteText}>Only approximate work areas are shown. Tradarr doesn't share a tradesperson's live position or guarantee a discounted price.</Text></View>
+      <View style={s.note}><ShieldCheck size={20} color={C.teal}/><Text style={s.noteText}>Only approximate work areas are shown. Tradar doesn't share a tradesperson's live position or guarantee a discounted price.</Text></View>
      </>}
    </ScrollView>}
  </View>;
