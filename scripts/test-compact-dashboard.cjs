@@ -45,3 +45,8 @@ require('node:child_process').execFileSync(process.execPath,[require('node:path'
 console.log('Home and Jobs searchable list, history and detail actions passed');
 
 assert(home.includes("from('job_offers')")&&home.includes("from('urgent_request_offers')")&&home.includes('trade-home-all-offers-')&&home.includes('15000')&&home.includes('reviewIncoming(newestOffer)')&&home.includes('INCOMING JOB REQUEST'),'Home visibly reconciles both real offer feeds with direct job review');
+
+assert(home.includes('availableHomeOffers.length===0&&!homeOffersLoading&&!homeOffersError')&&home.includes('<HomeQuietRadar/>'),'Only a confirmed empty feed shows the radar');
+const quietRadar=screen('HomeQuietRadar');
+assert(quietRadar.includes('Animated.loop')&&quietRadar.includes("outputRange:['0deg','360deg']")&&quietRadar.includes('useReducedMotion()')&&quietRadar.includes('useAppForeground()'),'Radar loops only in foreground and respects reduced motion');
+assert(home.includes("openJobs('history','all')")&&home.includes('changeRadius(value)')&&home.includes('While you wait'),'Quiet home actions retain actual job history and radius');
