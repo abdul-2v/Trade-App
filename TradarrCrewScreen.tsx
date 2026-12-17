@@ -212,7 +212,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
   });
   if(e)throw e;
   setReportFor(null);setReportDetails('');
-  Alert.alert('Report submitted','The Tradarr team can review your report.');
+  Alert.alert('Report submitted','The Tradar team can review your report.');
  });
  const blockUser=(otherId:string)=>Alert.alert('Block this user?',
   'Their Crew listings and profile will be hidden from you. New Crew conversations cannot start.',[
@@ -260,7 +260,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
    <View style={s.header}>
     <MotionPressable accessibilityRole="button" accessibilityLabel={viewerRole==='crew'?'Sign out':'Back to Tools'} onPress={goBack} style={s.back}>
      <ArrowLeft color={C.ink} size={22}/></MotionPressable>
-    <View style={{flex:1}}><Text style={s.eyebrow}>TRADARR FOR TRADES</Text><Text style={s.title}>Crew</Text>
+    <View style={{flex:1}}><Text style={s.eyebrow}>TRADAR FOR TRADES</Text><Text style={s.title}>Crew</Text>
      <Text style={s.subtitle}>{viewerRole==='crew'?'Find local work. Grow your skills.':'Find a hand. Build your team.'}</Text></View>
     <MotionPressable accessibilityRole="button" accessibilityLabel="Refresh Crew" onPress={()=>void refresh()} style={s.back}>
      <RefreshCw color={C.teal} size={20}/></MotionPressable>
@@ -290,7 +290,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
    {loading?<ActivityIndicator style={{marginTop:60}} color={C.teal}/>:null}
    {reportFor?<View style={s.card}>
      <Text style={s.sectionTitle}>Report a Crew concern</Text>
-     <Text style={s.muted}>Reports go to Tradarr staff for review.</Text>
+     <Text style={s.muted}>Reports go to Tradar staff for review.</Text>
      <View style={s.wrap}>{([{v:'safety',label:'Unsafe work'},{v:'fraud',label:'Fraud'},{v:'misconduct',label:'Misconduct'},{v:'harassment',label:'Harassment'},{v:'other',label:'Other'}] as const)
       .map(x=><Chip key={x.v} label={x.label} selected={reportReason===x.v} onPress={()=>setReportReason(x.v)}/>)}</View>
      <Field label="What happened?" value={reportDetails} onChange={setReportDetails} multiline
@@ -317,7 +317,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
      {postKind!=='apprentice'?<>
       <Field label="Start (required for daily pay, YYYY-MM-DD HH:mm)" value={postStart} onChange={setPostStart} placeholder="2026-11-21 08:00"/>
       <Field label="End (required for daily pay, YYYY-MM-DD HH:mm)" value={postEnd} onChange={setPostEnd} placeholder="2026-11-21 16:00"/>
-     </>:<Text style={s.notice}>Apprenticeships are paid employment and require an approved training programme, an apprenticeship agreement and a training plan. Tradarr only introduces applicants.</Text>}
+     </>:<Text style={s.notice}>Apprenticeships are paid employment and require an approved training programme, an apprenticeship agreement and a training plan. Tradar only introduces applicants.</Text>}
      <Field label="Pay offered (£)" value={postPay} onChange={setPostPay} keyboardType="numeric" placeholder="120"/>
      <Text style={s.fieldLabel}>Pay per</Text>
      <View style={s.wrap}>{(['hour','day'] as const).filter(x=>postKind!=='apprentice'||x!=='day').map(x=>
@@ -469,7 +469,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
      <MotionPressable style={s.switchRow} onPress={()=>setVisible(v=>!v)}>
       <View style={[s.square,visible&&s.squareChecked]}>{visible?<Check size={14} color="#FFFFFF"/>:null}</View>
       <Text style={s.switchText}>Show my profile to tradespeople looking for Crew members.</Text></MotionPressable>
-     <Text style={s.notice}>Please do not share your full address, date of birth, right-to-work documents or identity numbers in this public profile. Tradarr has not verified the experience entered here.</Text>
+     <Text style={s.notice}>Please do not share your full address, date of birth, right-to-work documents or identity numbers in this public profile. Tradar has not verified the experience entered here.</Text>
      <MainButton label={busy?'Saving…':'Save Crew profile'} onPress={saveProfile} disabled={busy}/>
     </View>
    </>:null}

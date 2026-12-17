@@ -83,7 +83,7 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
  };
  return <View style={s.root}><View style={s.header}>
    <MotionPressable style={s.back} accessibilityLabel="Back" accessibilityRole="button" disabled={checking} onPress={()=>{if(action.busy())return;if(selected)setSelected(null);else goBack();}}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
-   <View style={{flex:1}}><Text style={s.eyebrow}>TRADARR RESCUE</Text><Text style={s.heading}>{picked?'Rescue a booking':'When plans fall through'}</Text></View>
+   <View style={{flex:1}}><Text style={s.eyebrow}>TRADAR RESCUE</Text><Text style={s.heading}>{picked?'Rescue a booking':'When plans fall through'}</Text></View>
   </View>
   {loading?<ActivityIndicator color={C.teal} size="large" style={{marginTop:60}}/>:
   <ScrollView contentContainerStyle={s.page}
@@ -102,7 +102,7 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
      <Text style={s.heroTitle}>{picked.issue}</Text>
      <Text style={s.heroSub}>{picked.trade} · Original request {picked.status} · {dateText(picked.created_at)}</Text></View>
      <View style={s.card}><Text style={s.cardTitle}>Recover without starting from scratch</Text>
-      <Text style={s.body}>We can carry forward the job description and trade. You'll review the details and submit a new request through Tradarr.</Text>
+      <Text style={s.body}>We can carry forward the job description and trade. You'll review the details and submit a new request through Tradar.</Text>
       <MotionPressable style={s.primary} disabled={checking||refreshing} onPress={()=>retry(false)}><RefreshCcw color="#FFFFFF" size={18}/><Text style={s.primaryText}>Find a replacement</Text></MotionPressable>
       <MotionPressable style={s.outline} disabled={checking||refreshing} onPress={()=>retry(true)}><Zap color={C.teal} size={18}/><Text style={s.outlineText}>Request urgent help</Text></MotionPressable>
       <Text style={s.fine}>This doesn't guarantee someone will accept. Your original cancelled request remains in your history, and no booking or payment is made automatically.</Text>

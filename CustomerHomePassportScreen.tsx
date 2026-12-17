@@ -152,7 +152,7 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
        <Text style={s.meta}>Add an address to start keeping a secure history of work and reminders.</Text>
        <MotionPressable style={s.primary} onPress={()=>setScreen('newProperty')}><Plus size={18} color="#FFFFFF"/><Text style={s.primaryText}>Add a property</Text></MotionPressable>
     </View>}
-    {jobs.length?<><Text style={s.section}>Completed Tradarr jobs</Text><Text style={s.intro}>Recent completed requests from this account. They are not automatically assigned to a property.</Text>
+    {jobs.length?<><Text style={s.section}>Completed Tradar jobs</Text><Text style={s.intro}>Recent completed requests from this account. They are not automatically assigned to a property.</Text>
      {jobs.slice(0,8).map(j=><View key={j.id} style={s.record}><View style={s.recordIcon}><Check size={19} color={C.teal}/></View>
        <View style={{flex:1}}><Text style={s.recordTitle}>{j.issue}</Text><Text style={s.meta}>{j.trade}{j.completed_at?' · '+new Date(j.completed_at).toLocaleDateString('en-GB'):''}</Text></View>
      </View>)}

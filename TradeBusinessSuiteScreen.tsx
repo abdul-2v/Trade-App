@@ -663,7 +663,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   <View style={sx.header}>
    <MotionPressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back to Tools" style={sx.back}>
     <ArrowLeft color={C.ink} size={22}/></MotionPressable>
-   <View style={{flex:1}}><Text style={sx.eyebrow}>TRADARR BUSINESS TOOLS</Text>
+   <View style={{flex:1}}><Text style={sx.eyebrow}>TRADAR BUSINESS TOOLS</Text>
     <Text style={sx.title}>{titles[feature]}</Text>
     </View>
    <MotionPressable onPress={()=>void refresh()} accessibilityRole="button" accessibilityLabel="Refresh" style={sx.back}>
@@ -783,7 +783,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Btn label="Edit working hours" secondary onPress={()=>openTool('tradeHours')}/>
     </Card>
     {diaryIncomplete?<Empty>Your schedule has too many records to safely calculate openings here. Review the full diary instead.</Empty>:
-     !workingHours.some(x=>x.enabled)?<Empty>Set working hours before looking for spare time. Tradarr won’t guess when you’re open.</Empty>:
+     !workingHours.some(x=>x.enabled)?<Empty>Set working hours before looking for spare time. Tradar won’t guess when you’re open.</Empty>:
      !gaps.length?<Empty>No opening matches these settings. Try a shorter job or review your saved diary.</Empty>:null}
     {gaps.slice(0,14).map(g=><Card key={g.startsAt}>
      <Text style={sx.cardTitle}>{formatUKDateTime(g.startsAt)}–{londonClock(g.endsAt)}</Text>
@@ -893,7 +893,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Input label="Internal note (optional)" value={hoursNote} onChange={setHoursNote} multiline/>
      {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
      <Btn label="Save work hours" onPress={logHours} disabled={busy||!selectedCrew}/>
-     <Btn label="Open Tradarr Crew" secondary onPress={()=>openTool('tradeCrew')}/>
+     <Btn label="Open Tradar Crew" secondary onPress={()=>openTool('tradeCrew')}/>
     </Card>
     <View style={sx.wrap}><Pill label="Last 7 days" active={crewPeriod==='week'} onPress={()=>setCrewPeriod('week')}/>
      <Pill label="All loaded logs" active={crewPeriod==='all'} onPress={()=>setCrewPeriod('all')}/></View>
@@ -1098,7 +1098,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
       active={growthPermission} onPress={()=>setGrowthPermission(v=>!v)}/>
      {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
      <Btn label="Copy or share finished message" disabled={!growthPreview.ready||!growthPermission} onPress={()=>void shareGrowth()}/>
-     <Text style={sx.muted}>Customer and job details entered here are not saved into the reusable template. Tradarr doesn’t send or schedule messages from this screen.</Text>
+     <Text style={sx.muted}>Customer and job details entered here are not saved into the reusable template. Tradar doesn’t send or schedule messages from this screen.</Text>
     </Card>:null}
     <Text style={sx.warning}>Review invitations and promotional follow-ups may count as marketing. Check permission and honour opt-outs.</Text>
    </>:null}

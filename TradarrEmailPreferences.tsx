@@ -53,7 +53,7 @@ export default function TradarrEmailPreferences(){
      {error?<Text accessibilityRole="alert" style={s.note}>{error}</Text>:null}
      {!prefs&&error?<MotionPressable onPress={()=>void load()} style={s.entry} accessibilityRole="button"><Text style={s.title}>Try again</Text></MotionPressable>:null}
      {prefs?fields.map(([key,label,detail])=><View key={key} style={s.row}><View style={{flex:1,gap:4}}><Text style={s.title}>{label}</Text><Text style={s.note}>{detail}</Text></View><Switch accessibilityLabel={label} value={prefs[key]} disabled={busy} onValueChange={value=>void save(key,value)} trackColor={{true:theme.colors.teal}}/></View>):null}
-     <Text style={s.note}>Email delivery depends on service availability. Activity remains available inside Tradarr.</Text>
+     <Text style={s.note}>Email delivery depends on service availability. Activity remains available inside Tradar.</Text>
     </ScrollView>
    </ModalSafeArea>
   </Modal>

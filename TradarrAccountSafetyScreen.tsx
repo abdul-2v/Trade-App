@@ -82,7 +82,7 @@ export default function TradarrAccountSafetyScreen({goBack}:{goBack:()=>void}){
    }catch(e:any){Alert.alert('Could not submit report',e?.message||'Please retry.');}
    finally{setSaving(false);}
   };
-  Alert.alert('Submit safety report?','This report goes to the Tradarr moderation team, not to the reported person.',
+  Alert.alert('Submit safety report?','This report goes to the Tradar moderation team, not to the reported person.',
    [{text:'Cancel',style:'cancel'},{text:'Submit report',onPress:()=>{void perform()}}]);
  };
  const sendAppeal=async()=>{
@@ -119,7 +119,7 @@ export default function TradarrAccountSafetyScreen({goBack}:{goBack:()=>void}){
   };
   if(shouldBlock){
    Alert.alert('Block this account?',
-    'Neither account will be able to send new Tradarr chat messages to the other. Existing job and invoice records remain available.',
+    'Neither account will be able to send new Tradar chat messages to the other. Existing job and invoice records remain available.',
     [{text:'Cancel',style:'cancel'},{text:'Block',onPress:()=>{void perform()}}]);
   }else await perform();
  };
@@ -131,7 +131,7 @@ export default function TradarrAccountSafetyScreen({goBack}:{goBack:()=>void}){
   if(deletions.some(x=>['requested','reviewing','ready_for_deletion'].includes(x.status))){
    Alert.alert('Request already submitted','An account deletion request is already being processed.');return;
   }
-  Alert.alert('Request deletion of your Tradarr account?',
+  Alert.alert('Request deletion of your Tradar account?',
    'This creates a formal deletion request for review. It does not immediately erase Auth login, invoices, active bookings, messages or legally retained information.',
    [{text:'Cancel',style:'cancel'},{text:'Submit deletion request',style:'destructive',onPress:()=>{
     void (async()=>{
@@ -141,7 +141,7 @@ export default function TradarrAccountSafetyScreen({goBack}:{goBack:()=>void}){
        .insert({user_id:uid,reason:deleteText.trim()||null});
       if(e)throw e;
       setDeleteConfirmation('');setDeleteText('');await load(true);
-      Alert.alert('Deletion request recorded','Your request is in the admin queue. You can continue using Tradarr unless your account is restricted.');
+      Alert.alert('Deletion request recorded','Your request is in the admin queue. You can continue using Tradar unless your account is restricted.');
      }catch(e:any){Alert.alert('Unable to request deletion',e?.message||'Try again.');}
      finally{setSaving(false);}
     })();
@@ -180,7 +180,7 @@ export default function TradarrAccountSafetyScreen({goBack}:{goBack:()=>void}){
      <Text style={s.muted}>Blocking stops new direct chat messages in both directions. It does not cancel jobs, appointments or legal payment obligations.</Text>
      {!peers.length?<Text style={s.muted}>No conversations to manage yet.</Text>:
       peers.map(peer=><View key={peer.id} style={s.peer}>
-       <View style={{flex:1}}><Text style={s.title}>{peer.name||'Tradarr member'}</Text>
+       <View style={{flex:1}}><Text style={s.title}>{peer.name||'Tradar member'}</Text>
         <Text style={s.muted}>Account {peer.id.slice(0,8).toUpperCase()}</Text></View>
        <MotionPressable disabled={saving} onPress={()=>{void changeBlock(peer.id,!blocked.includes(peer.id))}}
         style={[s.chip,blocked.includes(peer.id)&&s.chipBlocked]}>

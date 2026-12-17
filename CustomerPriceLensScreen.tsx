@@ -211,9 +211,9 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
    {checkError?<View style={s.card}><Text style={s.status} accessibilityLiveRegion="polite">{checkError}</Text><MotionPressable onPress={()=>void load(true)} disabled={refreshing} style={s.primary} accessibilityLabel="Retry saved comparisons"><Text style={s.primaryText}>Refresh saved comparisons</Text></MotionPressable></View>:null}
    {screen==='list'?<>
     <WorkspaceSummary kind="compare" kicker="Price intelligence" title="Compare the actual work, not just the total." description="Review scope, exclusions, VAT and deposits side by side." metrics={[...(!proposalsError?[{value:received.length,label:'Received proposals'}]:[]),...(!checkError?[{value:checks.length,label:'Saved comparisons'}]:[])]}/>
-    <Text style={s.section}>Quotes received in Tradarr</Text>
+    <Text style={s.section}>Quotes received in Tradar</Text>
     {proposalsError?<View style={s.card}><Text style={s.status} accessibilityLiveRegion="polite">{proposalsError}</Text><MotionPressable onPress={()=>void load(true)} disabled={refreshing} style={s.textAction} accessibilityLabel="Retry proposals"><Text style={s.textActionText}>Retry proposals</Text></MotionPressable></View>:null}
-    {groups.length?groups.map(([key,g])=><View key={key} style={s.card}><Text style={s.cardTitle}>{g[0].document?.title||'Tradarr job'}</Text>
+    {groups.length?groups.map(([key,g])=><View key={key} style={s.card}><Text style={s.cardTitle}>{g[0].document?.title||'Tradar job'}</Text>
       <Text style={s.meta}>Original proposals · same job does not guarantee the same scope</Text>
       {g.map(q=><View key={q.id} style={s.quoteDetail}><View style={s.row}><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.document?.business_name||'Tradesperson'}</Text>
         <Text style={s.meta}>{q.document?.quote_no?'Quote '+q.document.quote_no+' · ':''}{q.decision||'No decision'}</Text></View><Text style={s.price}>{poundText(q.document?.total)}</Text></View>
@@ -223,7 +223,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
        {!!q.document?.optional_extras?.length?<Text style={s.warning}>Optional extras listed. Review the original proposal to see their terms.</Text>:null}
       </View>)}
       <MotionPressable accessibilityLabel="Review original proposals" onPress={openQuoteCentre} style={s.textAction}><Text style={s.textActionText}>Review original proposals</Text><ChevronRight size={17} color={C.teal}/></MotionPressable>
-     </View>):!proposalsError?<View style={s.empty}><FileText size={29} color={C.teal}/><Text style={s.meta}>No proposals delivered inside Tradarr yet. You can still compare quotes received elsewhere.</Text></View>:null}
+     </View>):!proposalsError?<View style={s.empty}><FileText size={29} color={C.teal}/><Text style={s.meta}>No proposals delivered inside Tradar yet. You can still compare quotes received elsewhere.</Text></View>:null}
     <Text style={s.section}>My saved comparisons</Text>
     {checks.length?checks.map(q=><MotionPressable key={q.id} accessibilityLabel={'Open comparison '+q.title} onPress={()=>{setSelectedId(q.id);setScreen('edit');}} style={s.listCard}>
       <View style={s.iconBox}><BarChart3 color={C.teal} size={22}/></View><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.title}</Text><Text style={s.meta}>{q.trade} · {q.quotes.length} quotes entered</Text></View><ChevronRight color={C.teal} size={20}/></MotionPressable>):

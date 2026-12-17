@@ -247,11 +247,11 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
     });
     if(e)throw e;
     setNoticeTitle('');setNoticeBody('');
-    Alert.alert('Notice sent','The user has an in-app Tradarr notification. This is not an email or Apple push notification.');
+    Alert.alert('Notice sent','The user has an in-app Tradar notification. This is not an email or Apple push notification.');
    }catch(e:any){Alert.alert('Could not send notice',e?.message||'Please try again.');}
    finally{setSaving(false);}
   };
-  Alert.alert('Send a Tradarr notice?', 'Send this message to '+(selected.email||'the selected account')+
+  Alert.alert('Send a Tradar notice?', 'Send this message to '+(selected.email||'the selected account')+
    '. The action will be audited.',
    [{text:'Cancel',style:'cancel'},{text:'Send notice',onPress:()=>{void send()}}]);
  };
@@ -305,7 +305,7 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
     <ArrowLeft size={21} color={C.ink}/>
    </MotionPressable>
    <View style={{flex:1,gap:3}}>
-    <Text style={s.overline}>TRADARR / SECURE CONTROL CENTRE</Text>
+    <Text style={s.overline}>TRADAR / SECURE CONTROL CENTRE</Text>
     <Text style={s.heading}>{selected?'Record details':section==='overview'?'Admin Gateway':headerTitle}</Text>
    </View>
    <MotionPressable style={s.refresh} onPress={()=>{void load(true)}}

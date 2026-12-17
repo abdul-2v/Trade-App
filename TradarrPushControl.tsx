@@ -40,7 +40,7 @@ export default function TradarrPushControl(){
       <Text style={S.title}>Phone alerts</Text>
       <Text style={S.note}>{status==='enabled'?
        'Registered on this phone. Delivery requires configured Apple/Google push credentials.':
-       !supported?'Available in a Tradarr development or App Store build. Expo Go still supports Activity updates.':
+       !supported?'Available in a Tradar development or App Store build. Expo Go still supports Activity updates.':
        status==='permission_denied'?'Notifications are blocked in your phone settings.':
        'Choose to enable alerts for new messages, requests and appointments.'}</Text>
     </View>
