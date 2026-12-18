@@ -3,11 +3,12 @@ import {Alert,Share,ScrollView,StyleSheet,Text,TextInput,View} from 'react-nativ
 import {ArrowLeft,ChevronRight,Search,Wrench,Share2,Calculator,ClipboardList} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
+import AutomotiveScreen from './AutomotiveScreen';
 import {specialistCategories,specialistTools,calculateSpecialist,hasSpecialistCalculation,specialistReport,searchSpecialistTools} from './lib/specialistTools.mjs';
 const C=theme.colors;
-export type SpecialistView={group?:string;tool?:string;query?:string};
-export default function SpecialistToolsScreen({view,onChange,onBack}:{
- view:SpecialistView;onChange:(next:SpecialistView)=>void;onBack:()=>void
+export type SpecialistView={group?:string;tool?:string;query?:string;automotiveTool?:string};
+export default function SpecialistToolsScreen({view,onChange,onBack,onAutomotiveAction}:{
+ view:SpecialistView;onChange:(next:SpecialistView)=>void;onBack:()=>void;onAutomotiveAction?:(action:string)=>void
 }){
  const category=specialistCategories.find(c=>c.id===view.group);
  const tool=specialistTools.find(t=>t.id===view.tool);
@@ -23,15 +24,16 @@ export default function SpecialistToolsScreen({view,onChange,onBack}:{
  const hasCalc=!!tool&&hasSpecialistCalculation(tool.id);
  const share=async()=>{if(!tool||sharing)return;setSharing(true);try{await Share.share({title:tool.name,message:specialistReport(tool,draft.values,draft.notes)});}catch{Alert.alert('Could not share','Your entries are still on this screen. Please try again.');}finally{setSharing(false);}};
  const open=(id:string,group:string)=>onChange({group,tool:id});
+ if(category?.id==='mechanic'&&!tool)return <AutomotiveScreen role="mechanic" onBack={()=>onChange({})} onAction={onAutomotiveAction} onLegacy={id=>onChange({group:'mechanic',tool:id})} initialTool={view.automotiveTool}/>;
  return <ScrollView style={s.base} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
   <MotionPressable onPress={back} style={s.back} accessibilityLabel={tool?'Back to '+tool.categoryName+' tools':category?'Back to specialist categories':'Back to all tools'}><ArrowLeft size={19} color={C.teal}/><Text style={s.link}>{tool?tool.categoryName:category?'All trades':'All tools'}</Text></MotionPressable>
   <Text style={s.eyebrow}>{tool?tool.categoryName:category?'Specialist tools':'Your trade toolkit'}</Text>
   <Text accessibilityRole="header" style={s.title}>{tool?.name??category?.name??'Specialist tools'}</Text>
   {!tool&&!category&&<>
-   <Text style={s.muted}>Choose your trade. Each category has five dedicated tools.</Text>
+   <Text style={s.muted}>Choose your trade. Choose from dedicated trade tools. Mechanics have an expanded toolkit.</Text>
    <View style={s.search}><Search color={C.teal} size={19}/><TextInput accessibilityLabel="Search specialist tools" value={query} onChangeText={setQuery} placeholder="Search a trade or tool" placeholderTextColor={C.muted} style={s.searchInput}/></View>
    <View style={s.grid}>{categories.map(c=><MotionPressable key={c.id} onPress={()=>onChange({group:c.id})} accessibilityLabel={'Open '+c.name+' tools'} style={s.tile} pressScale={.98}>
-    <View style={s.icon}><Wrench color={C.teal} size={20}/></View><Text style={s.label}>{c.name}</Text><Text style={s.small}>5 tools</Text><View style={s.arrow}><ChevronRight color={C.teal} size={16}/></View>
+    <View style={s.icon}><Wrench color={C.teal} size={20}/></View><Text style={s.label}>{c.name}</Text><Text style={s.small}>{c.id==='mechanic'?'20 tools':'5 tools'}</Text><View style={s.arrow}><ChevronRight color={C.teal} size={16}/></View>
    </MotionPressable>)}</View>
    {query.trim()!==''&&matched.length>0&&<><Text style={s.section}>Matching tools</Text>{matched.map(t=><MotionPressable key={t.id} style={s.row} onPress={()=>open(t.id,t.categoryId)} accessibilityLabel={'Open '+t.name}><View style={s.flex}><Text style={s.label}>{t.name}</Text><Text style={s.small}>{t.categoryName}</Text></View><ChevronRight color={C.teal} size={18}/></MotionPressable>)}</>}
    {!categories.length&&!matched.length&&<Text style={s.muted}>No matching specialist tools.</Text>}

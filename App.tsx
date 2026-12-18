@@ -64,6 +64,7 @@ import TradeCollectiveScreen from './TradeCollectiveScreen';
 import TradarrCrewScreen from './TradarrCrewScreen';
 import TradeBusinessSuiteScreen from './TradeBusinessSuiteScreen';
 import TradeToolsHub,{overviewHub,type HubView} from './TradeToolsHub';
+import AutomotiveScreen from './AutomotiveScreen';
 import type {ToolDestination} from './lib/tradeToolsCatalog';
 import type {BusinessFeature,QuoteDraftFromSuite,SmartGridDraft} from './TradeBusinessSuiteScreen';
 import WorkAreaMapPreview from './WorkAreaMapPreview';
@@ -188,6 +189,7 @@ type CustomerScreen =
   | 'customerSafety'
   | 'staffConsole'
   | 'myHome'
+  | 'myGarage'
   | 'grid'
   | 'oneJob'
   | 'firstFix'
@@ -1289,7 +1291,7 @@ function TradarrApp() {
       </TradeShell>;
     if (tradeScreen === 'tradeTools') return <TradeShell current="tradeTools" navigate={navigateTrade}
       onTabReselect={()=>setTradeHub(overviewHub)} swipeActions={tradeHub.section!=='overview'?{back:()=>setTradeHub(overviewHub)}:undefined}>
-      <TradeToolsHub key={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool} headerArt={<TradeToolsOrbit/>}/>
+      <TradeToolsHub key={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool} headerArt={<TradeToolsOrbit/>} onAutomotiveAction={action=>{if(action==='approval')navigateTrade('tradeQuotes');else if(action==='jobs')navigateTrade('tradeJobs');}}/>
     </TradeShell>;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
@@ -1670,6 +1672,7 @@ function TradarrApp() {
         leaveGuard={planningLeaveGuard} goBack={sectionBack}/>
     </CustomerShell>;
   }
+  if(customerScreen==='myGarage') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><AutomotiveScreen key={session.user.id} role="customer" onBack={()=>setCustomerScreen('discover')} onAction={action=>{if(action==='mechanics'){setSelectedCategory('Mechanic');setCustomerScreen('map');}else if(action==='jobs')setCustomerScreen('requests');else if(action==='quotes')setCustomerScreen('priceLens');else if(action==='approvals')setCustomerScreen('customerQuotes');}}/></CustomerShell>;
   if (customerScreen === 'discover') {
     return <CustomerDiscoverScreen navigate={screen=>{if(screen==='myHome')setHomeBackScreen('discover');setCustomerScreen(screen);}} />;
   }
@@ -1829,7 +1832,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
      </MotionPressable>)}
     </View>
     <View style={styles.tradeToolsIndexRow}><Text style={styles.tradeToolsSectionTitleNew}>All tools</Text>
-     <Text style={styles.tradeToolsIndexMeta}>{features.length} tools · {groups.length} categories</Text></View>
+     <Text style={styles.tradeToolsIndexMeta}>{features.length+15} tools · {groups.length+1} categories</Text></View>
     <View style={styles.tradeToolsTileGrid}>
      {groups.map(group=><MotionPressable key={group.id} onPress={()=>setCategory(group.id)}
       accessibilityRole="button" accessibilityLabel={'Open '+group.title+', '+group.ids.length+' tools'}
@@ -1842,6 +1845,11 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
       </View>
       <View style={compact?styles.tradeToolsTileArrowWide:styles.tradeToolsTileArrow}><ChevronRight size={17} color={theme.colors.teal}/></View>
      </MotionPressable>)}
+     <MotionPressable key="myGarage" onPress={()=>navigate('myGarage')} accessibilityRole="button" accessibilityLabel="Open My Garage, 15 tools" style={[styles.tradeToolsTile,compact&&styles.tradeToolsTileWide,tight&&{minHeight:138,padding:11}]} pressScale={.975}>
+      <View pointerEvents="none" style={styles.tradeToolsTileAccent}/><View style={[styles.tradeToolsTileGlyph,compact&&{marginBottom:0}]}><Wrench size={25} color={theme.colors.teal}/></View>
+      <View style={styles.tradeToolsTileBody}><View><Text style={styles.tradeToolsTileTitle}>My Garage</Text><Text style={styles.tradeToolsTileDetail}>Vehicle health, servicing and repair records</Text></View><View style={styles.tradeToolsTileCount}><Text style={styles.tradeToolsTileCountText}>15 tools</Text></View></View>
+      <View style={compact?styles.tradeToolsTileArrowWide:styles.tradeToolsTileArrow}><ChevronRight size={17} color={theme.colors.teal}/></View>
+     </MotionPressable>
     </View>
    </FadeSlideIn>:<FadeSlideIn><View style={styles.tradeToolsUnifiedList}>
     {features.filter(feature=>selected.ids.includes(feature.route)).map(({route,Icon,title,subtitle,detail})=>
