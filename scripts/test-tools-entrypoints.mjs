@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
+import * as specialistTools from '../lib/specialistTools.mjs';
 import {overflowCanScroll,phoneViewport} from '../lib/phoneLayout.mjs';
 
 const root=process.env.TRADARR_NATIVE_QA_ROOT||fileURLToPath(new URL('../',import.meta.url));
@@ -75,7 +76,7 @@ function mountHub(screen,props){
  const Hub=compile(read('TradeToolsHub.tsx'),{react:{__esModule:true,default:runtime,...runtime},
   'react-native':hosts,'lucide-react-native':icons,'./Motion':{FadeSlideIn:'FadeSlideIn',MotionPressable:'MotionPressable'},
   './PhoneLayout':{usePhoneViewport:()=>screen},'./lib/phoneLayout.mjs':{overflowCanScroll},
-  './lib/tradeToolsCatalog':catalog,'./theme':{theme:{colors:icons,font:icons}}
+  './lib/tradeToolsCatalog':catalog,'./lib/specialistTools.mjs':specialistTools,'./SpecialistToolsScreen':{__esModule:true,default:'SpecialistToolsScreen'},'./theme':{theme:{colors:icons,font:icons}}
  }).default;
  return ()=>{cursor=0;return Hub(props);};
 }
@@ -105,6 +106,10 @@ for(const profile of profiles){
  const hits=[];
  const hub={view:{section:'overview'},onChange:next=>{hub.view=next;},onOpen:next=>hits.push(next)};
  const trade=mountHub(view,hub);
+ control(trade(),'Open Specialist tools, 130 tools').props.onPress();
+ assert.equal(hub.view.section,'specialist');
+ trade().props.onBack();
+ assert.equal(hub.view.section,'overview');
  const customerRender=mount('CustomerDiscoverScreen',view,{navigate:s=>hits.push(s)});
  catalog.toolGroups.forEach(({title,label,tools},i)=>{
   label='Open '+title+', '+tools.length+' tools';

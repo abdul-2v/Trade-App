@@ -1,0 +1,11 @@
+export type SpecialistField={label:string;numeric:boolean};
+export type SpecialistTool={id:string;name:string;description:string;fields:SpecialistField[]};
+export type SpecialistCategory={id:string;name:string;trade:string;tools:SpecialistTool[]};
+export type SpecialistEntry=SpecialistTool&{categoryId:string;categoryName:string};
+export const specialistCategories:SpecialistCategory[];
+export const specialistTools:SpecialistEntry[];
+export const specialistCount:number;
+export function searchSpecialistTools(query:string):SpecialistEntry[];
+export function hasSpecialistCalculation(id:string):boolean;
+export function calculateSpecialist(tool:SpecialistTool,values:Record<number,string>):{results:{label:string;value:string}[];error:string};
+export function specialistReport(tool:SpecialistEntry,values:Record<number,string>,notes?:string):string;

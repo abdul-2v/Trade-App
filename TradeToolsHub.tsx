@@ -10,6 +10,8 @@ import {usePhoneViewport} from './PhoneLayout';
 import {overflowCanScroll} from './lib/phoneLayout.mjs';
 import {allTools,playbooks,quickTools,searchDocumentTemplates,searchTradeTools,toolById,toolGroups,type Tool,type ToolDestination} from './lib/tradeToolsCatalog';
 import {theme} from './theme';
+import SpecialistToolsScreen,{type SpecialistView} from './SpecialistToolsScreen';
+import {specialistCount,searchSpecialistTools} from './lib/specialistTools.mjs';
 
 const C=theme.colors;
 const groupPalettes=[{bg:'#FBE7DF',ink:'#AC4E32'},{bg:'#DCEEE6',ink:'#176B56'},{bg:'#F5E6D4',ink:'#AE5E26'},{bg:'#E2E8ED',ink:'#31545F'},{bg:'#FBF0DC',ink:'#926314'}];
@@ -19,7 +21,7 @@ const icons={
  messages:MessageCircle,search:Search,box:Package,assistant:Bot,spark:Sparkles,people:Users,repeat:Repeat,
  bell:Bell,profile:Globe,crew:BriefcaseBusiness,ruler:Ruler,
 };
-export type HubView={section:'overview'|'category'|'search'|'playbooks';group?:string;page?:number;query?:string;playbook?:string};
+export type HubView={section:'overview'|'category'|'search'|'playbooks'|'specialist';group?:string;page?:number;query?:string;playbook?:string;specialist?:SpecialistView};
 export const overviewHub:HubView={section:'overview'};
 
 export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
@@ -43,6 +45,7 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
  const playbook=playbooks.find(p=>p.id===view.playbook);
  const query=view.query??'';
  const hits=useMemo(()=>[...searchDocumentTemplates(query),...searchTradeTools(query)],[query]);
+ const specialistHits=useMemo(()=>searchSpecialistTools(query),[query]);
  const heightForPage=viewport>0?viewport:Math.max(0,height-78);
  const pageSize=Math.max(2,Math.min(7,Math.floor((heightForPage-206)/(fontScale>1.2?92:72))));
  const pageCount=Math.max(1,Math.ceil((group?.tools.length??0)/pageSize));
@@ -67,6 +70,7 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
    <ChevronRight size={18} color={C.teal} />
   </MotionPressable>;
  };
+ if(view.section==='specialist')return <SpecialistToolsScreen view={view.specialist??{}} onChange={specialist=>onChange({section:'specialist',specialist})} onBack={returnToOverview}/>;
  return <ScrollView style={s.base} contentContainerStyle={[s.content,(height<700||compact)&&s.tight,pocket&&{paddingBottom:7},overview&&s.restoredPage]}
    onLayout={e=>setViewport(e.nativeEvent.layout.height)} onContentSizeChange={(_,h)=>setContent(h)}
    scrollEnabled={searchMode||dynamicScroll} showsVerticalScrollIndicator={searchMode||dynamicScroll}
@@ -104,17 +108,17 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
     <View style={s.restoredIndex}>
      <Text accessibilityRole="header" style={s.restoredIndexTitle}>All tools</Text>
      <View style={s.indexActions}>
-      <Text style={s.restoredIndexMeta}>{allTools.length} tools · {toolGroups.length} categories</Text>
+      <Text style={s.restoredIndexMeta}>{allTools.length+specialistCount} tools · {toolGroups.length+1} categories</Text>
       <MotionPressable style={s.indexSearch} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}><Search size={18} color={C.teal}/></MotionPressable>
      </View>
     </View>
     <View style={s.restoredGrid}>
      {toolGroups.map((g,i)=>{
       const Icon=icons[g.icon],palette=groupPalettes[i%groupPalettes.length];
-      const wide=oldCompact||i===toolGroups.length-1;
+      const wide=oldCompact;
       return <MotionPressable key={g.id} onPress={()=>onChange({section:'category',group:g.id,page:0})}
        accessibilityRole="button" accessibilityLabel={'Open '+g.title+', '+g.tools.length+' tools'} accessibilityHint={g.detail} pressScale={.975}
-       style={[s.restoredTile,{minHeight:tileHeight},wide&&s.restoredTileWide,wide&&{minHeight:wideHeight}]}>
+       style={[s.restoredTile,{minHeight:Math.max(116,tileHeight-14)},wide&&s.restoredTileWide,wide&&{minHeight:wideHeight}]}>
        <View pointerEvents="none" style={[s.restoredAccent,{backgroundColor:palette.bg}]}/>
        <View style={[s.restoredGlyph,{backgroundColor:palette.bg},wide&&{marginBottom:0}]}><Icon size={24} color={palette.ink} strokeWidth={1.9}/></View>
        <View style={s.restoredBody}>
@@ -124,6 +128,12 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
        <View style={wide?s.restoredArrowWide:s.restoredArrow}><ChevronRight size={17} color={C.teal}/></View>
       </MotionPressable>;
      })}
+     <MotionPressable onPress={()=>onChange({section:'specialist'})} accessibilityRole="button" accessibilityLabel={'Open Specialist tools, '+specialistCount+' tools'} accessibilityHint="Choose one of 26 trades" pressScale={.975} style={[s.restoredTile,{minHeight:Math.max(116,tileHeight-14)},oldCompact&&s.restoredTileWide,oldCompact&&{minHeight:wideHeight}]}>
+      <View pointerEvents="none" style={[s.restoredAccent,{backgroundColor:'#DCEEE6'}]}/>
+      <View style={[s.restoredGlyph,{backgroundColor:'#DCEEE6'},oldCompact&&{marginBottom:0}]}><BriefcaseBusiness size={24} color="#176B56"/></View>
+      <View style={s.restoredBody}><View><Text style={s.restoredTileTitle}>Specialist tools</Text><Text style={s.restoredDetail}>Tools for your trade.</Text></View><View style={[s.restoredCount,{backgroundColor:'#DCEEE6'}]}><Text style={[s.restoredCountText,{color:'#176B56'}]}>{specialistCount} tools</Text></View></View>
+      <View style={oldCompact?s.restoredArrowWide:s.restoredArrow}><ChevronRight size={17} color={C.teal}/></View>
+     </MotionPressable>
     </View>
    </FadeSlideIn>}
    {view.section==='category'&&group&&<FadeSlideIn key={group.id}>
@@ -141,12 +151,13 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt}:{
      <TextInput autoFocus placeholder="e.g. risk assessment" placeholderTextColor={C.muted} style={s.input}
       accessibilityLabel="Search tools" autoCapitalize="none" autoCorrect={false} returnKeyType="search"
       value={query} onChangeText={value=>onChange({section:'search',query:value})}
-      onSubmitEditing={()=>{if(hits.length===1)open(hits[0].destination);else Keyboard.dismiss();}}/>
+      onSubmitEditing={()=>{if(hits.length===1&&!specialistHits.length)open(hits[0].destination);else if(!hits.length&&specialistHits.length===1){Keyboard.dismiss();onChange({section:'specialist',specialist:{group:specialistHits[0].categoryId,tool:specialistHits[0].id}});}else Keyboard.dismiss();}}/>
      {!!query&&<MotionPressable style={s.clear} accessibilityLabel="Clear tool search" onPress={()=>onChange({section:'search',query:''})}><X size={17} color={C.teal}/></MotionPressable>}
     </View>
     {query.trim()?<>
-     <View style={s.sectionHead}><Text accessibilityRole="header" style={s.sectionHeading}>Results</Text><Text style={s.meta} accessibilityLiveRegion="polite">{hits.length} found</Text></View>
-     {hits.length?<View style={s.list}>{hits.map((item,i)=>row(item,i))}</View>:<View style={s.empty}><Text style={s.rowTitle}>No matching tools</Text><Text style={s.detail}>Try a shorter phrase, such as “quote”, “expenses” or “crew”. This searches tool names, not your records.</Text></View>}
+     <View style={s.sectionHead}><Text accessibilityRole="header" style={s.sectionHeading}>Results</Text><Text style={s.meta} accessibilityLiveRegion="polite">{hits.length+specialistHits.length} found</Text></View>
+     {hits.length?<View style={s.list}>{hits.map((item,i)=>row(item,i))}</View>:!specialistHits.length?<View style={s.empty}><Text style={s.rowTitle}>No matching tools</Text><Text style={s.detail}>Try a shorter phrase, such as “quote”, “expenses” or “crew”. This searches tool names, not your records.</Text></View>:null}
+     {!!specialistHits.length&&<View style={s.list}>{specialistHits.map((t,i)=><MotionPressable key={t.id} onPress={()=>{Keyboard.dismiss();onChange({section:'specialist',specialist:{group:t.categoryId,tool:t.id}});}} accessibilityLabel={'Open '+t.name} style={[s.toolRow,i>0&&s.rowBorder]}><View style={s.glyph}><BriefcaseBusiness color={C.teal} size={20}/></View><View style={s.rowText}><Text style={s.rowTitle}>{t.name}</Text><Text style={s.detail}>{t.categoryName} · Specialist tools</Text></View><ChevronRight size={18} color={C.teal}/></MotionPressable>)}</View>}
     </>:<View style={s.empty}>
      <Text accessibilityRole="header" style={s.sectionHeading}>Try a common task</Text>
      <View style={s.chips}>{['Risk assessment','Overdue invoices','Timesheets','Supplier prices','Appointment'].map(term=><MotionPressable key={term}
