@@ -31,6 +31,7 @@ const requireMock = name => {
   if(name==='./PhoneLayout') return {PhoneKeyboardFrame:'PhoneKeyboardFrame',usePhoneViewport:()=>({width:320,height:568,fontScale:1.4})};
   if(name==='./lib/phoneLayout.mjs') return {authLayout:()=>viewport};
   if(name==='./lib/supabase') return {supabase:{auth}};
+  if(name==='./TradarMark') return {__esModule:true,default:'TradarMark'};
   if(name==='./Motion') return {MotionPressable:'MotionPressable',FadeSlideIn:'FadeSlideIn'};
   if(name==='lucide-react-native') return {Eye:'Eye',EyeOff:'EyeOff',ArrowRight:'ArrowRight'};
   if(name==='./theme') return {theme:{colors:{},font:{},shadow:{}}};
@@ -95,7 +96,7 @@ const fail = async (request,error) => act(async()=>{request.reject(error);await 
   });
   assert.deepEqual(calls,[['signup',{
     email:'test@example.invalid',password:'ExamplePassword12',options:{data:{
-      first_name:'Example',last_name:'Trader',phone:'07911123456',account_type:'tradesperson',primary_trade:'Electrician',
+      first_name:'Example',last_name:'Trader',phone:'07911123456',account_type:'tradesperson',primary_trade:'Electrician',secondary_trades:[],
     }},
   }]]);
   assert.equal(finder(tree,'Already have an account? Sign in').props.disabled,true);
