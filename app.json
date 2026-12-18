@@ -37,7 +37,16 @@
           "color": "#176F69"
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "@reactvision/react-viro",
+        {
+          "provider": "none",
+          "telemetry": false,
+          "android": {"xRMode": ["AR"]},
+          "ios": {"cameraUsagePermission": "Allow Tradar to use the camera to measure a distance."}
+        }
+      ]
     ],
     "icon": "./assets/tradar-icon.png"
   }

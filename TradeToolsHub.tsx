@@ -3,7 +3,7 @@ import {Keyboard,ScrollView,StyleSheet,Text,TextInput,View,type StyleProp,type V
 import {
  ArrowLeft,ArrowRight,BarChart3,Bell,Bot,BriefcaseBusiness,CalendarClock,CalendarDays,Check,ChevronRight,
  ClipboardCheck,ClipboardList,Clock3,Compass,FileText,FolderLock,Globe,HandCoins,MessageCircle,Package,
- Radar,Repeat,Route,Search,Sparkles,TrendingUp,Users,X,
+ Radar,Repeat,Route,Ruler,Search,Sparkles,TrendingUp,Users,X,
 } from 'lucide-react-native';
 import {FadeSlideIn,MotionPressable} from './Motion';
 import {usePhoneViewport} from './PhoneLayout';
@@ -17,7 +17,7 @@ const icons={
  invoice:ClipboardList,quote:FileText,money:HandCoins,profit:TrendingUp,insights:BarChart3,voice:MessageCircle,
  diary:CalendarDays,radar:Radar,tasks:ClipboardCheck,clock:Clock3,route:Route,compass:Compass,folder:FolderLock,
  messages:MessageCircle,search:Search,box:Package,assistant:Bot,spark:Sparkles,people:Users,repeat:Repeat,
- bell:Bell,profile:Globe,crew:BriefcaseBusiness,
+ bell:Bell,profile:Globe,crew:BriefcaseBusiness,ruler:Ruler,
 };
 export type HubView={section:'overview'|'category'|'search'|'playbooks';group?:string;page?:number;query?:string;playbook?:string};
 export const overviewHub:HubView={section:'overview'};

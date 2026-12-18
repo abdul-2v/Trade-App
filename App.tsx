@@ -25,6 +25,7 @@ import TradeQuotesScreen from './TradeQuotesScreen';
 import TradeCustomersScreen from './TradeCustomersScreen';
 import TradeDiaryScreen from './TradeDiaryScreen';
 import TradeProfitScreen from './TradeProfitScreen';
+import CameraMeasureScreen from './CameraMeasureScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
 import JobStageActions from './JobStageActions';
@@ -192,6 +193,7 @@ type CustomerScreen =
   | 'firstFix'
   | 'rescue'
   | 'priceLens'
+  | 'cameraMeasure'
   | 'customerBudget'
   | 'customerHireCheck'
   | 'customerSnags'
@@ -204,7 +206,7 @@ type CustomerScreen =
   | 'assurance'
   | 'homeHealth' | 'warranties' | 'timeline' | 'quoteIntelligence';
 
-type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
+type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
 type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string; notificationJobId?:string };
 
@@ -1226,6 +1228,7 @@ function TradarrApp() {
     if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeProfitScreen goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" key={toolDocument??'document-catalog'} initialKind={toolDocument} jobTitle={tradeJobLink?.job.title} goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeCameraMeasure') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly><CameraMeasureScreen goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeMaterials') return <TradeShell current="tradeMaterials" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeMaterialsScreen jobTitle={tradeJobLink?.job.title} initialKitId={materialKitPreviewId} goBack={returnToTradeTools}
         openMerchants={() => navigateTrade('tradeMap')}
@@ -1598,6 +1601,7 @@ function TradarrApp() {
     </CustomerShell>;
   }
   if (customerScreen==='homeHealth'||customerScreen==='warranties'||customerScreen==='timeline'||customerScreen==='quoteIntelligence') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><NextWorkflowScreen key={customerScreen} feature={customerScreen} role="customer" goBack={()=>setCustomerScreen('discover')} openTool={route=>{if(route==='properties'){setHomeBackScreen('discover');setCustomerScreen('myHome');}else if(route==='jobs')setCustomerScreen('requests');else if(route==='proposals')setCustomerScreen('customerQuotes');}}/></CustomerShell>;
+  if (customerScreen === 'cameraMeasure') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly><CameraMeasureScreen goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'customerDocuments') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="customer" goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'myHome') {
     return <CustomerShell current={homeBackScreen} navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen(homeBackScreen)}} swipeEdgeOnly={false}>
@@ -1777,6 +1781,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const tight=!compact&&(viewport||650)<700;
  const features=[
   {route:'grid' as CustomerScreen,Icon:Route,title:'Grid',subtitle:'Nearby appointment gaps',detail:'Request available appointments from local tradespeople.'},
+  {route:'cameraMeasure' as CustomerScreen,Icon:Camera,title:'Camera Measure',subtitle:'Measure between two points',detail:'Use live camera tracking on supported phones or estimate from a photo.'},
   {route:'oneJob' as CustomerScreen,Icon:Users,title:'OneJob',subtitle:'One project, multiple trades',detail:'Plan a kitchen, bathroom or renovation by stage.'},
   {route:'firstFix' as CustomerScreen,Icon:Camera,title:'FirstFix',subtitle:'Prepare before the visit',detail:'Create a repair brief with model details and photos.'},
   {route:'rescue' as CustomerScreen,Icon:RotateCw,title:'Rescue',subtitle:'When a booking falls through',detail:'Restart a cancelled request without retyping it.'},
@@ -1793,7 +1798,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
   {route:'quoteIntelligence' as CustomerScreen,Icon:BarChart3,title:'Quote Intelligence',subtitle:'Compare same-job proposals',detail:'Compare scope, materials, payment terms and warranties.'}
  ];
  const groups=[
-  {id:'planning',title:'Plan & price work',detail:'Projects, repair briefs, quotes and budgets',Icon:ClipboardList,ids:['oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
+  {id:'planning',title:'Plan & price work',detail:'Projects, repair briefs, quotes and budgets',Icon:ClipboardList,ids:['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
   {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective','timeline']},
   {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerDocuments','myHome','homeHealth','warranties']},
   {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['customerHireCheck','customerSnags']}

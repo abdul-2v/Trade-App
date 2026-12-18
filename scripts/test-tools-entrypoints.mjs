@@ -83,12 +83,12 @@ const knownTraderDestinations=[
  ['tradeInvoices','tradeQuotes','moneyHub','tradeProfit','insights','voice','accounting'],
  ['tradeDiary','radar','commandCentre','smartDiary','tradeHours','tradeRoutes','tradeGrid','smartDay'],
  ['tradeDocuments','documentVault','quoteStudio','growthKit','search'],
- ['tradeMaterials','assistant','supply','memory'],
+ ['tradeCameraMeasure','tradeMaterials','assistant','supply','memory'],
  ['tradeCustomers','repeatEngine','followUps','bookingProfile','tradeCollective','tradeCrew','crewOps','tradePro']
 ];
 const destinationId=v=>v.route??v.suite??v.next??v.document;
 const customer={
- 'Plan & price work':['oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
+ 'Plan & price work':['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
  'Booking & opportunities':['grid','rescue','collective','timeline'],
  'Documents & home':['customerDocuments','myHome','homeHealth','warranties'],
  'Hire & finish well':['customerHireCheck','customerSnags']
