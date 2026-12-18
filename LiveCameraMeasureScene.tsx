@@ -1,8 +1,8 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
-import {AppState,Modal,PixelRatio,Pressable,StyleSheet,Text,View} from 'react-native';
+import {AppState,Modal,PixelRatio,Pressable,StyleSheet,Text,View,ScrollView,Share} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {ViroARScene,ViroARSceneNavigator,ViroMaterials,ViroPolyline,ViroSphere,ViroTelemetry,ViroTrackingStateConstants,isARSupportedOnDevice} from '@reactvision/react-viro';
-import {Crosshair,RotateCw,X} from 'lucide-react-native';
+import {ViroARScene,ViroARSceneNavigator,ViroMaterials,ViroPolyline,ViroSphere,ViroText,type ViroAnchor,ViroTelemetry,ViroTrackingStateConstants,isARSupportedOnDevice} from '@reactvision/react-viro';
+import {Crosshair,Undo2,X,Plus,Check} from 'lucide-react-native';
 import type {LiveMeasureProps} from './LiveCameraMeasure';
 import {measuredPlanePoint,distanceMetres} from './lib/liveCameraMeasure.mjs';
 
@@ -10,7 +10,7 @@ type Point=[number,number,number];
 const normal=ViroTrackingStateConstants.TRACKING_NORMAL;
 const stateCopy='Move the phone slowly over a well-lit, textured surface.';
 ViroTelemetry.setEnabled(false);
-ViroMaterials.createMaterials({tradarMeasurePoint:{diffuseColor:'#6FFED7',lightingModel:'Constant'}});
+ViroMaterials.createMaterials({tradarMeasurePoint:{diffuseColor:'#FFFFFF',lightingModel:'Constant'},tradarMeasureOrange:{diffuseColor:'#E9633D',lightingModel:'Constant'},tradarMeasureGreen:{diffuseColor:'#287E69',lightingModel:'Constant'}});
 function timed<T>(work:Promise<T>,ms:number):Promise<T>{
  return new Promise((done,fail)=>{
   const timer=setTimeout(()=>fail(new Error('AR timed out')),ms);
@@ -21,14 +21,22 @@ export async function checkLiveMeasure(){
  try{return (await timed(isARSupportedOnDevice(),6000)).isARSupported;}
  catch{return false;}
 }
-const SceneContext=createContext<{points:Point[];sceneRef:React.RefObject<ViroARScene|null>}|null>(null);
+const SceneContext=createContext<{points:Point[];sceneRef:React.RefObject<ViroARScene|null>;formatted:(m:number|null)=>string;onPlane:(anchor?:ViroAnchor)=>void;onPlaneRemoved:(anchor?:ViroAnchor)=>void}|null>(null);
 function MeasurementScene(){
  const session=useContext(SceneContext);
  if(!session)return <ViroARScene/>;
- const {points,sceneRef}=session;
- return <ViroARScene ref={sceneRef} anchorDetectionTypes={['PlanesHorizontal','PlanesVertical']}>
+ const {points,sceneRef,formatted,onPlane,onPlaneRemoved}=session;
+ return <ViroARScene ref={sceneRef} anchorDetectionTypes={['PlanesHorizontal','PlanesVertical']} onAnchorFound={onPlane} onAnchorRemoved={onPlaneRemoved}>
   {points.map((p,i)=><ViroSphere key={i} position={p} radius={.013} widthSegmentCount={12} heightSegmentCount={8} materials={['tradarMeasurePoint']}/>)}
-  {points.length===2&&<ViroPolyline points={points} thickness={.005} materials={['tradarMeasurePoint']}/>}
+  {points.filter((_,i)=>i%2===1).map((p,i)=>{
+   const a=points[i*2];
+   const labelPosition:Point=[(a[0]+p[0])/2,(a[1]+p[1])/2+.045,(a[2]+p[2])/2];
+   return <React.Fragment key={'line'+i}>
+    <ViroPolyline points={[a,p]} thickness={.005} materials={[i%2?'tradarMeasureGreen':'tradarMeasureOrange']}/>
+    <ViroText position={labelPosition} transformBehaviors={['billboard']} width={.38} height={.12} text={formatted(distanceMetres(a,p))}
+     color="#FFFFFF" style={{fontSize:20,fontWeight:'800',textAlign:'center',textAlignVertical:'center'}} outerStroke={{type:'Outline',width:3,color:'#102520'}} maxLines={1}/>
+   </React.Fragment>;
+  })}
  </ViroARScene>;
 }
 const initialScene={scene:MeasurementScene};
@@ -36,7 +44,11 @@ const initialScene={scene:MeasurementScene};
 export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasureProps){
  const [points,setPoints]=useState<Point[]>([]);
  const marks=useRef<Point[]>([]);
+ const [unit,setUnit]=useState<'cm'|'in'>('cm');
+ const [review,setReview]=useState(false);
  const [tracking,setTracking]=useState(false);
+ const [hasPlane,setHasPlane]=useState(false);
+ const planes=useRef(new Set<string>());
  const ready=useRef(false);
  const [active,setActive]=useState(AppState.currentState==='active'||AppState.currentState==null);
  const [message,setMessage]=useState('');
@@ -46,12 +58,12 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasu
  const sceneRef=useRef<ViroARScene|null>(null);
  const layout=useRef({width:0,height:0});
  const reset=useCallback(()=>{
-  generation.current++;pending.current=false;setMeasuring(false);marks.current=[];setPoints([]);setMessage('');
+  generation.current++;pending.current=false;setMeasuring(false);marks.current=[];setPoints([]);setMessage('');setReview(false);
  },[]);
  useEffect(()=>{
   const sub=AppState.addEventListener('change',state=>{
    if(state==='active'){setActive(true);return;}
-   ready.current=false;setTracking(false);reset();setActive(false);
+   ready.current=false;setTracking(false);planes.current.clear();setHasPlane(false);reset();setActive(false);
   });
   return ()=>{sub.remove();generation.current++;ready.current=false;};
  },[reset]);
@@ -60,11 +72,17 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasu
   if(ready.current&&!next)reset();
   ready.current=next;setTracking(next);
  };
+ const onPlane=useCallback((anchor?:ViroAnchor)=>{
+  if(anchor?.type==='plane'&&anchor.anchorId){planes.current.add(anchor.anchorId);setHasPlane(true);}
+ },[]);
+ const onPlaneRemoved=useCallback((anchor?:ViroAnchor)=>{
+  if(anchor?.anchorId&&planes.current.delete(anchor.anchorId)&&!planes.current.size)setHasPlane(false);
+ },[]);
  const close=()=>{generation.current++;ready.current=false;onClose();};
  const unavailable=()=>{generation.current++;ready.current=false;onUnavailable('Live tracking couldn’t start. Try again, check Google Play Services for AR on Android, or use Photo Estimate.');};
  const mark=async(x:number,y:number)=>{
   const scene=sceneRef.current;
-  if(!ready.current||!scene||pending.current||marks.current.length>=2)return;
+  if(!ready.current||!scene||pending.current||marks.current.length>=16)return;
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=layout.current.width||y>=layout.current.height)return;
   const ticket=generation.current;
   pending.current=true;setMeasuring(true);setMessage('');
@@ -73,7 +91,7 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasu
    if(ticket!==generation.current||!ready.current)return;
    const point=measuredPlanePoint(hits) as Point|null;
    if(!point){setMessage('No surface at that point. Move the phone slowly and aim at a flat surface.');return;}
-   if(marks.current.length===1&&distanceMetres(marks.current[0],point)==null){setMessage('Choose a second point a little farther away.');return;}
+   if(marks.current.length%2===1&&distanceMetres(marks.current[marks.current.length-1],point)==null){setMessage('Choose a second point a little farther away.');return;}
    marks.current=[...marks.current,point];setPoints(marks.current);
   }catch{
    if(ticket===generation.current)setMessage('Couldn’t place that point. Hold steady and try again.');
@@ -81,45 +99,72 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasu
    if(ticket===generation.current){pending.current=false;setMeasuring(false);}
   }
  };
- const metres=tracking&&points.length===2?distanceMetres(points[0],points[1]):null;
- const reading=metres==null?null:metres>=1?'≈ '+metres.toFixed(2)+' m':'≈ '+Math.round(metres*100)+' cm';
- return <Modal visible animationType="fade" onRequestClose={close} presentationStyle="fullScreen" statusBarTranslucent>
-  <SafeAreaView style={s.screen}>
-   <View style={s.header}><View style={s.grow}><Text style={s.kicker}>TRADAR · LIVE CAMERA</Text><Text accessibilityRole="header" style={s.heading}>Camera Measure</Text></View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Close live camera" onPress={close} style={s.ghost}><X size={23} color="#fff"/></Pressable>
-   </View>
-   <View style={s.viewport} onLayout={e=>{layout.current=e.nativeEvent.layout;}}>
-    {active&&<SceneContext.Provider value={{points,sceneRef}}>
+ const measurements=points.filter((_,i)=>i%2===1).map((p,i)=>distanceMetres(points[i*2],p));
+ const formatted=(m:number|null)=>m==null?'—':unit==='in'?'≈ '+(m/.0254).toFixed(1)+' in':'≈ '+Math.round(m*100)+' cm';
+ const undo=()=>{generation.current++;pending.current=false;setMeasuring(false);marks.current=marks.current.slice(0,-1);setPoints(marks.current);setMessage('');};
+ const prompt=message||(!tracking?stateCopy:points.length>=16?'Review your measurements or undo a point.':points.length%2?'Line up the end and tap +':points.length?'Tap + to add another':'Line up the start and tap +');
+ const share=()=>void Share.share({message:'Tradar camera estimates\n'+measurements.map((m,i)=>'Line '+(i+1)+': '+formatted(m)).join('\n')+'\nCheck with a tape or laser before cutting or fitting.'}).catch(()=>setMessage('Could not share. Please try again.'));
+ return <Modal visible animationType="fade" onRequestClose={review?()=>setReview(false):close} presentationStyle="fullScreen" statusBarTranslucent>
+  <View style={s.screen}>
+   <View style={StyleSheet.absoluteFill} onLayout={e=>{layout.current=e.nativeEvent.layout;}}>
+    {active&&<SceneContext.Provider value={{points,sceneRef,formatted,onPlane,onPlaneRemoved}}>
      <ViroARSceneNavigator initialScene={initialScene} style={StyleSheet.absoluteFill}
       provider="none" autofocus onTrackingUpdated={track} onARSessionError={unavailable} />
     </SceneContext.Provider>}
-    <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={e=>void mark(e.nativeEvent.locationX,e.nativeEvent.locationY)}>
-     <View pointerEvents="none" style={s.reticle}><Crosshair size={38} color={tracking?'#6FFED7':'#fff'}/></View>
-    </Pressable>
+    {!review&&<Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={e=>void mark(e.nativeEvent.locationX,e.nativeEvent.locationY)}>
+     <View pointerEvents="none" style={s.reticle}><Crosshair size={32} color="#fff"/></View>
+    </Pressable>}
    </View>
-   <View style={s.footer}>
-    <Text accessibilityLiveRegion="polite" style={s.reading}>{reading??(!tracking?'Finding a surface…':points.length?'Mark the second point':'Mark the first point')}</Text>
-    <Text style={s.copy}>{message||(!tracking?stateCopy:reading?'Estimate only. Check critical dimensions with a tape or laser.':'Tap the surface, or line up the crosshair and tap Mark point.')}</Text>
-    <View style={s.row}>
-     <Pressable accessibilityRole="button" disabled={!tracking||measuring||points.length>=2}
-      style={[s.action,(!tracking||measuring||points.length>=2)&&s.disabled]} onPress={()=>void mark(layout.current.width/2,layout.current.height/2)}>
-      <Crosshair size={18} color="#102B26"/><Text style={s.actionText}>{measuring?'Checking…':'Mark point'}</Text>
-     </Pressable>
-     <Pressable accessibilityRole="button" disabled={!points.length&&!measuring} style={[s.reset,!points.length&&!measuring&&s.disabled]} onPress={reset}>
-      <RotateCw size={17} color="white"/><Text style={s.resetText}>Reset</Text>
-     </Pressable>
-     <Pressable accessibilityRole="button" style={s.reset} onPress={close}><Text style={s.resetText}>Use photo instead</Text></Pressable>
+   <SafeAreaView pointerEvents="box-none" style={s.overlays}>
+    <View pointerEvents="box-none" style={s.header}>
+     <Pressable accessibilityRole="button" accessibilityLabel="Close live camera" onPress={close} style={s.ghost}><X size={21} color="#fff"/></Pressable>
+     <View pointerEvents="none" style={s.headingBox}><Text accessibilityRole="header" style={s.heading}>Measure</Text><Text style={s.copy}>{measurements.length?measurements.length+' measurement'+(measurements.length===1?'':'s'):'Camera measure'}</Text></View>
+     <View style={s.units}>{(['cm','in'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:v===unit}} accessibilityLabel={v==='cm'?'Centimetres':'Inches'} onPress={()=>setUnit(v)} style={[s.unit,unit===v&&s.selected]}><Text style={unit===v?s.dark:s.white}>{v}</Text></Pressable>)}</View>
     </View>
-   </View>
-  </SafeAreaView>
+    <View pointerEvents="none" style={[s.surface,tracking&&(hasPlane||!!points.length)&&s.surfaceFound]}><Text style={s.white}>{tracking&&(hasPlane||!!points.length)?'✓  Surface found':'Finding a surface…'}</Text></View>
+    <View pointerEvents="none" style={s.spacer}/>
+    {!review&&<View style={s.footer} pointerEvents="box-none">
+     {!!measurements.length&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{measurements.map((m,i)=><View key={i} style={s.chip}><View style={[s.dot,{backgroundColor:i%2?'#287E69':'#E9633D'}]}/><Text style={s.dark}>Line {i+1}   {formatted(m)}</Text></View>)}</ScrollView>}
+     <View style={s.hint}><Text accessibilityLiveRegion="polite" style={s.copy}>{prompt}</Text></View>
+     <View style={s.dock}>
+      <View style={s.modes}><Text style={s.mode}>LINE</Text><Pressable accessibilityRole="button" style={s.modeButton} onPress={close}><Text style={s.copy}>PHOTO</Text></Pressable></View>
+      <View style={s.row}>
+       <View style={s.side}><Pressable accessibilityLabel="Undo point" accessibilityRole="button" disabled={!points.length&&!measuring} style={[s.ghost,!points.length&&!measuring&&s.disabled]} onPress={undo}><Undo2 size={21} color="#fff"/></Pressable></View>
+       <Pressable accessibilityLabel="Mark point" accessibilityRole="button" disabled={!tracking||measuring||points.length>=16} style={[s.ring,(!tracking||measuring||points.length>=16)&&s.disabled]} onPress={()=>void mark(layout.current.width/2,layout.current.height/2)}><View style={s.action}><Plus size={29} color="#fff"/></View></Pressable>
+       <View style={[s.side,s.end]}>{!!measurements.length&&<Pressable accessibilityRole="button" style={s.done} onPress={()=>setReview(true)}><Check size={15} color="#102B26"/><Text style={s.dark}>Done</Text></Pressable>}</View>
+      </View>
+     </View>
+    </View>}
+   </SafeAreaView>
+   {review&&<View style={s.scrim}>
+    <SafeAreaView accessibilityViewIsModal style={s.sheet} edges={['bottom']}>
+     <View style={s.grabber}/><Text accessibilityRole="header" style={s.sheetTitle}>Review measurements</Text>
+     <Text style={s.sheetCopy}>{measurements.length} camera estimate{measurements.length===1?'':'s'}</Text>
+     <ScrollView style={s.sheetList}>{measurements.map((m,i)=><View key={i} style={s.line}><View style={[s.dot,{backgroundColor:i%2?'#287E69':'#E9633D'}]}/><Text style={[s.dark,s.spacer]}>Line {i+1}</Text><Text style={s.dark}>{formatted(m)}</Text></View>)}</ScrollView>
+     <View style={s.sheetActions}><Pressable accessibilityRole="button" style={s.done} onPress={()=>setReview(false)}><Text style={s.dark}>Measure more</Text></Pressable><Pressable accessibilityRole="button" style={s.share} onPress={share}><Text style={s.white}>Share estimates</Text></Pressable></View>
+     {!!message&&<Text accessibilityLiveRegion="polite" style={s.sheetCopy}>{message}</Text>}
+     <Text style={s.sheetCopy}>Check with a tape or laser before ordering, cutting or fitting.</Text>
+    </SafeAreaView>
+   </View>}
+  </View>
  </Modal>;
 }
 const s=StyleSheet.create({
- screen:{flex:1,backgroundColor:'#0B211F'},header:{padding:14,flexDirection:'row',alignItems:'center',gap:10},grow:{flex:1,minWidth:0},
- kicker:{color:'#6FFED7',fontSize:11,fontWeight:'800',letterSpacing:1},heading:{color:'#fff',fontSize:23,fontWeight:'800'},
- ghost:{height:48,width:48,alignItems:'center',justifyContent:'center',borderRadius:14,backgroundColor:'#203A36'},
- viewport:{flex:1,overflow:'hidden',backgroundColor:'#0A1414'},reticle:{...StyleSheet.absoluteFill,alignItems:'center',justifyContent:'center'},
- footer:{padding:14,gap:8},reading:{color:'#fff',fontSize:22,fontWeight:'800'},copy:{color:'#D8E7E3',fontSize:13,lineHeight:18},
- row:{flexDirection:'row',flexWrap:'wrap',gap:7},action:{backgroundColor:'#6FFED7',minHeight:48,padding:10,borderRadius:12,flexDirection:'row',alignItems:'center',gap:5},
- actionText:{color:'#102B26',fontWeight:'800'},disabled:{opacity:.45},reset:{minHeight:48,padding:10,borderRadius:12,backgroundColor:'#203A36',flexDirection:'row',alignItems:'center',gap:5},resetText:{color:'#fff',fontWeight:'800'},
+ screen:{flex:1,backgroundColor:'#14211F'},overlays:{flex:1},header:{padding:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+ headingBox:{flex:1,alignItems:'center'},heading:{color:'#fff',fontSize:20,fontWeight:'800',textShadowColor:'#111',textShadowRadius:4},white:{color:'#fff',fontWeight:'700'},dark:{color:'#102520',fontWeight:'800'},
+ units:{flexDirection:'row',backgroundColor:'#263936DD',borderRadius:26,padding:2},unit:{minWidth:44,minHeight:44,borderRadius:24,alignItems:'center',justifyContent:'center'},selected:{backgroundColor:'#fff'},
+ ghost:{height:48,width:48,alignItems:'center',justifyContent:'center',borderRadius:24,backgroundColor:'#33443FE8'},
+ surface:{alignSelf:'flex-start',marginHorizontal:16,paddingHorizontal:12,paddingVertical:7,borderRadius:20,backgroundColor:'#263936EE'},surfaceFound:{backgroundColor:'#287E69'},
+ reticle:{...StyleSheet.absoluteFill,alignItems:'center',justifyContent:'center'},spacer:{flex:1},footer:{gap:9},
+ copy:{color:'#F5F5F2',fontSize:13,textAlign:'center',fontWeight:'600',textShadowColor:'#192722',textShadowRadius:3},
+ hint:{alignSelf:'center',backgroundColor:'#263936DD',paddingHorizontal:13,paddingVertical:7,marginHorizontal:12,borderRadius:25},
+ dock:{backgroundColor:'#0B1A18EF',paddingHorizontal:15,paddingBottom:12,gap:4},modes:{alignItems:'center',flexDirection:'row',justifyContent:'center',gap:22},mode:{color:'#FF9A76',fontWeight:'800',fontSize:13},modeButton:{minHeight:44,justifyContent:'center'},
+ row:{flexDirection:'row',alignItems:'center',justifyContent:'center'},side:{flex:1,alignItems:'flex-start'},end:{alignItems:'flex-end'},
+ ring:{width:76,height:76,borderRadius:38,borderColor:'#fff',borderWidth:3,padding:4},action:{flex:1,backgroundColor:'#DC502B',borderRadius:34,alignItems:'center',justifyContent:'center'},disabled:{opacity:.45},
+ done:{minHeight:48,paddingHorizontal:12,borderRadius:25,alignItems:'center',justifyContent:'center',backgroundColor:'#F4F6F4',flexDirection:'row',gap:4},
+ chips:{paddingHorizontal:12,gap:7},chip:{backgroundColor:'#FFF',paddingHorizontal:11,paddingVertical:7,borderRadius:20,flexDirection:'row',alignItems:'center',gap:6},dot:{width:9,height:9,borderRadius:5},
+ scrim:{...StyleSheet.absoluteFill,justifyContent:'flex-end',backgroundColor:'#0C181855'},sheet:{backgroundColor:'#fff',borderTopLeftRadius:30,borderTopRightRadius:30,paddingHorizontal:19,paddingTop:10,paddingBottom:16,gap:10,maxHeight:'83%'},
+ grabber:{alignSelf:'center',height:5,width:40,borderRadius:3,backgroundColor:'#CAD2CE'},sheetTitle:{color:'#102520',fontSize:22,fontWeight:'800'},sheetCopy:{color:'#51635D',fontSize:13},
+ sheetList:{flexGrow:0},line:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:13,borderBottomColor:'#E3E9E6',borderBottomWidth:1},
+ sheetActions:{flexDirection:'row',gap:8,flexWrap:'wrap'},share:{backgroundColor:'#102520',borderRadius:24,paddingHorizontal:14,minHeight:48,justifyContent:'center',alignItems:'center'},
 });
