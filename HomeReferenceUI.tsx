@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Animated,PanResponder,Pressable,StyleSheet,Text,View} from 'react-native';
 import {ArrowRight,ChevronRight,Clock3,Droplet,MapPin,Power,Wrench,X,Zap} from 'lucide-react-native';
-import {MotionPressable} from './Motion';
+import {MotionPressable,useReducedMotion} from './Motion';
 
 const ink='#10272C',green='#206D58',orange='#E6633E',muted='#637476';
 
@@ -28,11 +28,12 @@ export function homeRequestDetail(value:string){return (value||'').split("Custom
 type AvailabilityProps={online:boolean|null;busy:boolean;failed:boolean;remaining:string;area:string;onToggle:()=>void};
 export function HomeAvailabilitySlider({online,busy,failed,remaining,area,onToggle}:AvailabilityProps){
  const [width,setWidth]=useState(0);
+ const reduced=useReducedMotion();
  const offset=useRef(new Animated.Value(0)).current;
  const travel=Math.max(0,width-56);
- const latest=useRef({online,busy,failed,travel,onToggle});
- latest.current={online,busy,failed,travel,onToggle};
- const reset=()=>Animated.timing(offset,{toValue:0,duration:180,useNativeDriver:true}).start();
+ const latest=useRef({online,busy,failed,travel,onToggle,reduced});
+ latest.current={online,busy,failed,travel,onToggle,reduced};
+ const reset=()=>{if(latest.current.reduced){offset.setValue(0);return;}Animated.timing(offset,{toValue:0,duration:180,useNativeDriver:true}).start();};
  useEffect(()=>{offset.stopAnimation();offset.setValue(0);},[online,busy,offset]);
  const drag=useMemo(()=>PanResponder.create({
   onStartShouldSetPanResponder:()=>false,

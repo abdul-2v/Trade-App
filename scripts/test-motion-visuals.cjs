@@ -57,8 +57,11 @@ assert.ok(app.includes('<ChoiceIndicator active={flowTiming === timing}'));
 assert.ok(app.includes('setFlowDirection(-1);setFlowStep(1)'));
 assert.ok(app.includes('setFlowDirection(-1);setFlowStep(2)'));
 assert.ok(app.includes('setFlowDirection(1);'));
-assert.ok(app.includes('<StatusSwap value={available}>'),
+const tradeHome=app.slice(app.indexOf('function TradeHomeScreen('),app.indexOf('\nfunction ',app.indexOf('function TradeHomeScreen(')+20));
+assert.ok(tradeHome.includes('<StatusSwap value={homeOnline}>')&&tradeHome.includes('setAvailable(confirmed)')&&tradeHome.includes('const confirmed=tradeAvailabilityActive(saved)')&&tradeHome.includes('if(error||!saved)throw'),
  'Availability status must animate only after persisted state updates');
+assert.ok(file('HomeReferenceUI.tsx').includes('g.dx>=current.travel*.70')&&file('HomeReferenceUI.tsx').includes('current.onToggle()'),
+ 'Offline slider must require an intentional swipe before saving availability');
 assert.ok(motion.includes('previous.current===value'),
  'Status should not animate on every re-render');
 assert.ok(motion.includes('if(reduced){motion.stopAnimation();motion.setValue(1)'),

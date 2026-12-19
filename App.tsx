@@ -7043,9 +7043,11 @@ function TradeHomeScreen({
             </View>
             <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
-            <View pointerEvents="none" style={styles.referenceMapStatus}>
-              <LiveStatusDot online={homeOnline===true} style={{width:8,height:8}}/>
-              <Text style={styles.referenceMapStatusText}>{homeOnline===null?'Checking status':homeOnline?'Online':'Offline'}</Text>
+            <View pointerEvents="none" style={[styles.referenceMapStatus,{width:homeOnline===null?132:91}]}>
+              <StatusSwap value={homeOnline}>
+                <LiveStatusDot online={homeOnline===true} style={{width:8,height:8}}/>
+                <Text style={styles.referenceMapStatusText} numberOfLines={1}>{homeOnline===null?'Checking status':homeOnline?'Online':'Offline'}</Text>
+              </StatusSwap>
             </View>
             <MotionPressable style={styles.referenceMapLocate} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Find your location on the map">
