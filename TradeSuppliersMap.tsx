@@ -605,20 +605,14 @@ export default function TradeSuppliersMap() {
   const [filter, setFilter] = useState<Filter>('mine');
   const [tradeChoice,setTradeChoice]=useState<TradeName|'mine'|'specialist'>('mine');
   const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
-  const [tradeMenuAnchor,setTradeMenuAnchor]=useState({x:14,y:150,width:100,height:35});
   const viewport=usePhoneViewport();
   const stackSupplierActions=viewport.fontScale>1.4||(viewport.width<350&&viewport.fontScale>1.15);
-  const tradeAnchorRef=useRef<React.ComponentRef<typeof View>>(null);
+  // Centre the modal in the visible window from its first frame. Measuring an
+  // anchor after opening caused the picker to jump from the status bar.
   const {width:windowWidth,height:windowHeight}=useWindowDimensions();
-  const menuWidth=Math.min(272,Math.max(0,windowWidth-28));
-  const menuLeft=Math.max(14,Math.min(tradeMenuAnchor.x,windowWidth-menuWidth-14));
-  const menuTop=Math.max(12,Math.min(tradeMenuAnchor.y+tradeMenuAnchor.height+6,windowHeight-220));
-  const openTradeMenu=()=>{
-    tradeAnchorRef.current?.measureInWindow((x:number,y:number,width:number,height:number)=>{
-      if(width>0&&height>0)setTradeMenuAnchor({x,y,width,height});
-    });
-    setTradeMenuOpen(true);
-  };
+  const menuWidth=Math.min(420,Math.max(0,windowWidth-32));
+  const menuHeight=Math.min(600,Math.floor(windowHeight*.74));
+  const openTradeMenu=()=>setTradeMenuOpen(true);
   const chooseTrade=(choice:TradeName|'mine'|'specialist')=>{
     setTradeChoice(choice);
     setFilter(choice);
@@ -960,7 +954,7 @@ export default function TradeSuppliersMap() {
           </MotionPressable>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={S.filters}>
-          <View ref={tradeAnchorRef} collapsable={false}>
+          <View>
             <MotionPressable style={[S.chip,S.tradeChip,tradeMenuActive&&S.chipActive]}
               onPress={openTradeMenu} accessibilityRole="button"
               accessibilityLabel={'Choose trade filter. '+chosenTradeLabel}
@@ -982,7 +976,7 @@ export default function TradeSuppliersMap() {
           <View style={S.tradeMenuOverlay}>
             <Pressable style={StyleSheet.absoluteFill} onPress={()=>setTradeMenuOpen(false)}
               accessibilityRole="button" accessibilityLabel="Dismiss trade filters"/>
-            <View accessibilityViewIsModal style={[S.tradeMenu,{top:menuTop,left:menuLeft,width:menuWidth,maxHeight:Math.max(160,windowHeight-menuTop-32)}]}>
+            <View accessibilityViewIsModal style={[S.tradeMenu,{width:menuWidth,maxHeight:menuHeight}]}>
               <View style={S.tradeMenuHeading}>
                 <Text style={S.tradeMenuTitle}>Choose trade</Text>
                 <MotionPressable onPress={()=>setTradeMenuOpen(false)} style={S.tradeMenuClose}
@@ -990,8 +984,8 @@ export default function TradeSuppliersMap() {
                   <X size={18} color={INK}/>
                 </MotionPressable>
               </View>
-              <ScrollView bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
-                <MotionPressable onPress={()=>{setTradeChoice('mine');setFilter('mine');setTradeMenuOpen(false)}} style={[S.tradeMenuOption,tradeChoice==='mine'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:tradeChoice==='mine'}}><View style={{flex:1}}><Text style={S.tradeMenuOptionText}>My trades</Text><Text style={S.tradeMenuHint}>{[primaryTrade,...secondaryTrades].filter(Boolean).join(', ')||'Registered professions'}</Text></View>{tradeChoice==='mine'&&<Check size={17} color={theme.colors.teal}/>}</MotionPressable>
+              <ScrollView style={{flexShrink:1}} bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+                <MotionPressable onPress={()=>chooseTrade('mine')} style={[S.tradeMenuOption,tradeChoice==='mine'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:tradeChoice==='mine'}}><View style={{flex:1}}><Text style={S.tradeMenuOptionText}>My trades</Text><Text style={S.tradeMenuHint}>{[primaryTrade,...secondaryTrades].filter(Boolean).join(', ')||'Registered professions'}</Text></View>{tradeChoice==='mine'&&<Check size={17} color={theme.colors.teal}/>}</MotionPressable>
                 {ALL_TRADES.map(trade=>{
                   const isMine=trade===primaryTrade||secondaryTrades.includes(trade);
                   const checked=tradeChoice===trade;
@@ -1183,8 +1177,8 @@ const S = StyleSheet.create({
   chip:{backgroundColor:theme.colors.white,borderRadius:24,minHeight:36,paddingHorizontal:13,paddingVertical:6,marginRight:6,justifyContent:'center'},
   chipActive:{backgroundColor:theme.colors.darkTeal},
   tradeChip:{flexDirection:'row',alignItems:'center',gap:5},
-  tradeMenuOverlay:{flex:1,backgroundColor:'#0C1F2426'},
-  tradeMenu:{position:'absolute',backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,borderRadius:19,padding:6,...theme.shadow},
+  tradeMenuOverlay:{flex:1,backgroundColor:'#0C1F2440',alignItems:'center',justifyContent:'center',paddingHorizontal:16,paddingVertical:24},
+  tradeMenu:{flexShrink:1,backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,borderRadius:19,padding:6,...theme.shadow},
   tradeMenuHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:11,paddingBottom:3},
   tradeMenuTitle:{fontFamily:theme.font.heading,fontSize:15,fontWeight:'800',color:INK},
   tradeMenuClose:{width:44,height:44,alignItems:'center',justifyContent:'center'},

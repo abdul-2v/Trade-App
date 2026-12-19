@@ -8237,7 +8237,7 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
       <View style={styles.referenceMapSegment}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
-      {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')}/><MotionPressable style={styles.tradeDiscoverMain} onPress={()=>navigate('tradePulse')}><Text style={styles.tradeDiscoverMainTitle}>View local opportunities</Text><ArrowRight color={theme.colors.white} size={19}/></MotionPressable></ScrollView>}
+      {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView>}
     </TradeShell>
   );
 }

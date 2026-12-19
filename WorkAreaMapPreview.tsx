@@ -85,7 +85,23 @@ try {
         easing:function(t){return 1-Math.pow(1-t,3)}});
     }else if(!${Boolean(demandZones)}){map.jumpTo({zoom:11.9});}
     var zones = ${JSON.stringify((demandZones||[]).filter(z=>Number.isFinite(z.lat)&&Number.isFinite(z.lng)&&['5–9','10–19','20+'].includes(z.band)))};
-    if(zones.length){map.addSource('pulse-zones',{type:'geojson',data:{type:'FeatureCollection',features:zones.map(z=>({type:'Feature',geometry:{type:'Point',coordinates:[z.lng,z.lat]},properties:{band:z.band}}))}});map.addLayer({id:'pulse-zones',type:'circle',source:'pulse-zones',paint:{'circle-radius':['interpolate',['linear'],['zoom'],8,13,12,47],'circle-color':'#E0704C','circle-opacity':0.28,'circle-stroke-width':1,'circle-stroke-color':'#C4502B'}});zones.forEach(z=>{var label=document.createElement('div');label.style.cssText='background:#0F2A30;color:white;border-radius:12px;padding:4px 8px;font-weight:700;font-size:12px';label.textContent=z.band;new maplibregl.Marker({element:label}).setLngLat([z.lng,z.lat]).addTo(map)});}
+    if(${Boolean(demandZones)}){
+      var radiusKm=${Math.max(1,Math.min(50,Number(demandRadius)||20))*1.609344};
+      var centre=[${lon},${lat}], rad=Math.PI/180, radius=radiusKm/6371, phi=centre[1]*rad, lambda=centre[0]*rad;
+      var ring=Array.from({length:65},(_,i)=>{var a=i/64*2*Math.PI, p=Math.asin(Math.sin(phi)*Math.cos(radius)+Math.cos(phi)*Math.sin(radius)*Math.cos(a)), l=lambda+Math.atan2(Math.sin(a)*Math.sin(radius)*Math.cos(phi),Math.cos(radius)-Math.sin(phi)*Math.sin(p));return [l/rad,p/rad]});
+      var bounds=new maplibregl.LngLatBounds();ring.forEach(c=>bounds.extend(c));
+      map.addSource('work-area',{type:'geojson',data:{type:'Feature',geometry:{type:'Polygon',coordinates:[ring]}}});
+      map.addLayer({id:'work-area-fill',type:'fill',source:'work-area',paint:{'fill-color':'#245758','fill-opacity':.045}});
+      map.addLayer({id:'work-area-line',type:'line',source:'work-area',paint:{'line-color':'#245758','line-width':2,'line-dasharray':[3,2]}});
+      if(zones.length){
+       var features=zones.map(z=>{var x=z.lng,y=z.lat,d=.05;var cell=[[x-d,y-d],[x+d,y-d],[x+d,y+d],[x-d,y+d],[x-d,y-d]];cell.forEach(c=>bounds.extend(c));return {type:'Feature',geometry:{type:'Polygon',coordinates:[cell]},properties:{band:z.band}}});
+       var colors=['match',['get','band'],'5–9','#E6AD67','10–19','#E0704C','20+','#9C3826','#E6AD67'];
+       map.addSource('pulse-zones',{type:'geojson',data:{type:'FeatureCollection',features:features}});
+       map.addLayer({id:'pulse-zones',type:'fill',source:'pulse-zones',paint:{'fill-color':colors,'fill-opacity':.44,'fill-outline-color':'#9C3826'}});
+       zones.forEach(z=>{var label=document.createElement('div');label.style.cssText='background:#0F2A30;color:white;border-radius:12px;padding:4px 8px;font-weight:700;font-size:12px';label.textContent=z.band;new maplibregl.Marker({element:label}).setLngLat([z.lng,z.lat]).addTo(map)});
+      }
+      map.fitBounds(bounds,{padding:22,duration:0,maxZoom:13});
+    }
     var shops = ${JSON.stringify(nearby)};
     shops.forEach(function(shop,index){
       var pin=document.createElement('div');pin.className='shop-pin';pin.style.setProperty('--delay',(index*95)+'ms');
