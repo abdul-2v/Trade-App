@@ -79,15 +79,15 @@ export default function ConversationJobCards({conversationId,viewerId,role,onOpe
  </ScrollView>;
 }
 const s=StyleSheet.create({
- root:{paddingHorizontal:12,backgroundColor:'#EDF4F0',maxHeight:275},
- content:{paddingVertical:7,gap:7},
- card:{backgroundColor:'#FFFFFF',borderColor:'#DDE9E4',borderWidth:1,borderRadius:13},
- line:{padding:11,minHeight:54,flexDirection:'row',alignItems:'center',gap:9},
- title:{fontSize:12,fontWeight:'800',color:theme.colors.ink},
- sub:{fontSize:10,color:theme.colors.muted,marginTop:3},
+ root:{paddingHorizontal:16,backgroundColor:'#F3F6F4',maxHeight:220,flexGrow:0,borderBottomWidth:1,borderBottomColor:'#E3E9E6'},
+ content:{paddingVertical:2},
+ card:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#DCE5E1'},
+ line:{paddingVertical:9,minHeight:54,flexDirection:'row',alignItems:'center',gap:9},
+ title:{fontSize:13,fontWeight:'600',color:theme.colors.ink},
+ sub:{fontSize:11,color:theme.colors.muted,marginTop:3},
  detail:{paddingHorizontal:10,paddingBottom:11},
  note:{color:theme.colors.muted,fontSize:11,lineHeight:17},
- action:{backgroundColor:theme.colors.darkTeal,minHeight:39,borderRadius:11,
+ action:{backgroundColor:theme.colors.darkTeal,minHeight:39,borderRadius:8,
  justifyContent:'center',alignItems:'center',flexDirection:'row',gap:7,marginTop:6},
  actionText:{fontSize:11,fontWeight:'800',color:'#FFFFFF'}
 });

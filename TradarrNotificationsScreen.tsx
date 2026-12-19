@@ -136,6 +136,7 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
   return()=>{void supabase.removeChannel(channel).catch(()=>{});};
  },[uid,refresh]);
 
+ const [preferencesOpen,setPreferencesOpen]=useState(false);
  const unread=totalUnread;
  useEffect(()=>{onUnreadCountChange?.(unread);},[unread,onUnreadCountChange]);
  const loadOlder=async()=>{
@@ -248,8 +249,10 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
     <RefreshCw size={19} color={theme.colors.teal}/>
    </MotionPressable>
   </View>:null}
-  <TradarrPushControl/>
-  <TradarrEmailPreferences/>
+  {embedded?<MotionPressable accessibilityRole="button" accessibilityState={{expanded:preferencesOpen}} style={s.preferencesToggle} onPress={()=>setPreferencesOpen(v=>!v)}>
+   <Text style={s.preferenceText}>Notification settings</Text><ChevronRight size={16} color={theme.colors.teal} style={{transform:[{rotate:preferencesOpen?'90deg':'0deg'}]}}/>
+  </MotionPressable>:null}
+  {!embedded?<><TradarrPushControl/><TradarrEmailPreferences/></>:preferencesOpen?<ScrollView style={{maxHeight:280,flexGrow:0}}><TradarrPushControl/><TradarrEmailPreferences/></ScrollView>:null}
   <View style={[s.tools,embedded&&{paddingTop:9}]}>
    <View style={s.tabs}>
     {([{key:'all',label:'All'},{key:'unread',label:'Unread'}] as const).map(tab=>{
@@ -285,7 +288,7 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
     </MotionPressable>
    </View>:null}
   {loading?<ActivityIndicator style={{marginTop:45}} color={theme.colors.teal}/>:
-   error&&!items.length?null:<ScrollView contentContainerStyle={{paddingHorizontal:16,paddingBottom:55}}>
+   error&&!items.length?null:<ScrollView contentContainerStyle={{paddingHorizontal:18,paddingBottom:24}}>
     {error?<MotionPressable style={s.inlineWarning} onPress={retryStatus} accessibilityRole="button">
        <Text style={s.error}>Connection issue. Showing your last loaded updates. Tap to retry.</Text>
       </MotionPressable>:null}
@@ -295,7 +298,7 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
         style={[s.row,!item.read_at&&s.unreadRow]} accessibilityRole="button"
         accessibilityLabel={item.title}>
        <View style={s.roundIcon}><Icon size={22} color={theme.colors.teal}/></View>
-       <View style={{flex:1,gap:6}}>
+       <View style={{flex:1,minWidth:0,gap:4}}>
         <View style={{flexDirection:'row',gap:5,alignItems:'center'}}>
          <Text style={s.notificationTitle} numberOfLines={2}>{item.title}</Text>
          {!item.read_at?<View style={s.unreadDot}/>:null}
@@ -327,31 +330,32 @@ export default function TradarrNotificationsScreen({onBack,onOpen,embedded=false
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:theme.colors.customerBackground},
+ root:{flex:1,backgroundColor:'#FFFFFF'},
  heading:{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:16,paddingTop:18,paddingBottom:17},
  back:{height:42,width:42,borderRadius:21,backgroundColor:'#FFFFFF',
   alignItems:'center',justifyContent:'center'},
- title:{fontSize:25,color:theme.colors.ink,fontWeight:'900'},
+ title:{fontSize:26,color:theme.colors.ink,fontWeight:'700'},
  sub:{fontSize:12,color:theme.colors.muted,marginTop:5,lineHeight:18},
- tools:{paddingHorizontal:16,paddingBottom:16,flexDirection:'row',alignItems:'center',
+ preferencesToggle:{minHeight:40,paddingHorizontal:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+ preferenceText:{fontSize:13,fontWeight:'600',color:theme.colors.teal},
+ tools:{paddingHorizontal:18,paddingBottom:5,flexDirection:'row',alignItems:'center',
   justifyContent:'space-between',gap:8,flexWrap:'wrap'},
  markAll:{flexDirection:'row',alignItems:'center',gap:6,minHeight:48,paddingHorizontal:5},
  actionWarning:{marginHorizontal:16,marginBottom:8,borderRadius:13,backgroundColor:'#FFF2E9',padding:10,alignItems:'center'},
  statusRetry:{minHeight:48,justifyContent:'center',paddingHorizontal:10},
- tabs:{flexDirection:'row',padding:4,backgroundColor:'#E8EFEB',borderRadius:16},
- tab:{paddingVertical:9,paddingHorizontal:15,borderRadius:12},
- selected:{backgroundColor:'#FFFFFF'},
- tabText:{color:theme.colors.muted,fontSize:12,fontWeight:'800'},
+ tabs:{flexDirection:'row',gap:5},
+ tab:{minHeight:38,justifyContent:'center',paddingHorizontal:12,borderRadius:8},
+ selected:{backgroundColor:'#E8F0ED'},
+ tabText:{color:theme.colors.muted,fontSize:13,fontWeight:'500'},
  selectedText:{color:theme.colors.teal},
- row:{flexDirection:'row',padding:14,borderRadius:18,backgroundColor:'#FFFFFF',
-  borderWidth:1,borderColor:'#E9EBE7',marginBottom:9,gap:12,alignItems:'center'},
- unreadRow:{borderColor:'#B7DCD1',backgroundColor:'#F5FAF7'},
- roundIcon:{height:42,width:42,borderRadius:22,backgroundColor:theme.colors.tealTint,
+ row:{flexDirection:'row',paddingVertical:15,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#DCE5E1',gap:12,alignItems:'flex-start'},
+ unreadRow:{backgroundColor:'#FFFFFF'},
+ roundIcon:{height:40,width:40,borderRadius:20,backgroundColor:'#E8F0ED',
   alignItems:'center',justifyContent:'center'},
  unreadDot:{height:7,width:7,borderRadius:5,backgroundColor:theme.colors.teal},
- notificationTitle:{flex:1,color:theme.colors.ink,fontWeight:'900',fontSize:14},
- notificationBody:{fontSize:12,color:theme.colors.muted,lineHeight:19},
- time:{color:theme.colors.muted,fontSize:10},
+ notificationTitle:{flex:1,color:theme.colors.ink,fontWeight:'600',fontSize:15},
+ notificationBody:{fontSize:13,color:theme.colors.muted,lineHeight:19},
+ time:{color:theme.colors.muted,fontSize:11},
  error:{color:theme.colors.coralDark,fontSize:12,lineHeight:19,textAlign:'center'},
  inlineWarning:{marginBottom:10,padding:13,borderRadius:13,backgroundColor:'#FFF2E9'},
  loadMore:{minHeight:46,paddingHorizontal:20,backgroundColor:'#EAF2EF',borderRadius:15,
@@ -362,5 +366,5 @@ const s=StyleSheet.create({
  retry:{minHeight:47,borderRadius:25,paddingHorizontal:23,backgroundColor:theme.colors.darkTeal,
    flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
  empty:{paddingHorizontal:25,paddingVertical:75,gap:11,alignItems:'center'},
- emptyTitle:{fontSize:18,fontWeight:'900',color:theme.colors.ink}
+ emptyTitle:{fontSize:17,fontWeight:'600',color:theme.colors.ink}
 });
