@@ -9,6 +9,7 @@ new Function('module','exports','require',js)(mod,mod.exports,require);
 const {lookupUkPostcode}=mod.exports;
 
 async function test(){
+ const {withBudgetRange}=await import('../lib/jobBudget.mjs');
  const previous=global.fetch,urls=[];
  try{
   global.fetch=async(url)=>{urls.push(String(url));return {ok:true,
@@ -48,10 +49,12 @@ async function test(){
   assert(lookups[1].endsWith('/outcodes/LE5'));
   const auth={auth:{getUser:async()=>({data:{user:{id:'test-customer'}}})},rpc:async(name,payload)=>{writes.push({name,payload});return {data:{id:'test-job',candidate_count:0},error:null}}};
   const lock={current:false},noop=()=>{};
-  const reserve=new Function('reserveLock','service','previewVersion','setChecking','setPreviewError','setReserving','supabase','getJobPoint','streetRun','deadline','deadlineISO','trade','addRequest','Alert','navigate',compile(reserveSource)+'\nreturn reserve;')(lock,'Emergency leak',{current:0},noop,noop,noop,auth,point,false,'48 hours',()=> '2026-12-08T19:00:00Z','Plumber',r=>added.push(r),{alert:(...args)=>alerts.push(args)},v=>navigation.push(v));
+  const reserve=new Function('reserveLock','service','previewVersion','setChecking','setPreviewError','setReserving','supabase','getJobPoint','streetRun','deadline','deadlineISO','trade','withBudgetRange','budget','nearbyFallback','addRequest','Alert','navigate',compile(reserveSource)+'\nreturn reserve;')(lock,'Emergency leak',{current:0},noop,noop,noop,auth,point,false,'48 hours',()=> '2026-12-08T19:00:00Z','Plumber',withBudgetRange,'£100–£250',false,r=>added.push(r),{alert:(...args)=>alerts.push(args)},v=>navigation.push(v));
   await Promise.all([reserve(),reserve()]);
   assert.equal(writes.length,1,'Rapid repeated taps must not create duplicate requests');
-  assert.equal(writes[0].name,'tradarr_post_flexible_job');
+  assert.equal(writes[0].name,'tradarr_post_flexible_job_priced');
+  assert.equal(writes[0].payload.p_budget,null,'A budget range is not an agreed price');
+  assert.equal(writes[0].payload.p_issue,"Emergency leak — Customer's budget, not an agreed price: £100–£250");
   assert.equal(writes[0].payload.p_area_source,'postcode');
   assert.equal(added[0].id,'test-job');
   assert.match(added[0].status,/Posted/);
