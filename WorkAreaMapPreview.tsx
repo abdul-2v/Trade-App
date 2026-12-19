@@ -40,7 +40,7 @@ export default function WorkAreaMapPreview({ latitude, longitude, showPin, trade
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
 <style>
 html,body,#map{width:100%;height:100%;margin:0;overflow:hidden;background:#738E90;}
-.maplibregl-canvas{filter:brightness(.94) contrast(.98) saturate(.80) sepia(.06) hue-rotate(125deg)}
+.maplibregl-canvas{filter:${demandZones?'none':'brightness(.94) contrast(.98) saturate(.80) sepia(.06) hue-rotate(125deg)'}}
 body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;}
 #fallback{position:absolute;inset:0;z-index:2;display:flex;justify-content:center;align-items:center;color:#B9D2CF;
 background:repeating-linear-gradient(35deg,#102B31 0px,#102B31 29px,#174047 31px,#174047 50px);font-size:12px;}
@@ -89,7 +89,7 @@ try {
       var radiusKm=${Math.max(1,Math.min(50,Number(demandRadius)||20))*1.609344};
       var centre=[${lon},${lat}], rad=Math.PI/180, radius=radiusKm/6371, phi=centre[1]*rad, lambda=centre[0]*rad;
       var ring=Array.from({length:65},(_,i)=>{var a=i/64*2*Math.PI, p=Math.asin(Math.sin(phi)*Math.cos(radius)+Math.cos(phi)*Math.sin(radius)*Math.cos(a)), l=lambda+Math.atan2(Math.sin(a)*Math.sin(radius)*Math.cos(phi),Math.cos(radius)-Math.sin(phi)*Math.sin(p));return [l/rad,p/rad]});
-      var bounds=new maplibregl.LngLatBounds();ring.forEach(c=>bounds.extend(c));
+      ring[ring.length-1]=ring[0];var bounds=new maplibregl.LngLatBounds();ring.forEach(c=>bounds.extend(c));
       map.addSource('work-area',{type:'geojson',data:{type:'Feature',geometry:{type:'Polygon',coordinates:[ring]}}});
       map.addLayer({id:'work-area-fill',type:'fill',source:'work-area',paint:{'fill-color':'#245758','fill-opacity':.045}});
       map.addLayer({id:'work-area-line',type:'line',source:'work-area',paint:{'line-color':'#245758','line-width':2,'line-dasharray':[3,2]}});
