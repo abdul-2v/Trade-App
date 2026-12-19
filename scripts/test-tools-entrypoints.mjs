@@ -112,7 +112,7 @@ for(const profile of profiles){
  trade().props.onBack();
  assert.equal(hub.view.section,'overview');
  const customerRender=mount('CustomerDiscoverScreen',view,{navigate:s=>hits.push(s)});
- control(customerRender(),'Open My Garage, 15 tools').props.onPress();assert.equal(hits.at(-1),'myGarage');
+ control(customerRender(),'Open My Garage, 17 tools').props.onPress();assert.equal(hits.at(-1),'myGarage');
  catalog.toolGroups.forEach(({title,label,tools},i)=>{
   label='Open '+title+', '+tools.length+' tools';
   control(trade(),label).props.onPress();

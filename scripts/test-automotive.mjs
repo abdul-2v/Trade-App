@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {mechanicTools,customerTools,groups,automotiveCalculate as calc,validateVehicle,validateRecord,dueItems,calendarReminder,recordText,sumRunning} from '../lib/automotive.mjs';
-assert.equal(mechanicTools.length,15);assert.equal(customerTools.length,15);
+import {mechanicTools,customerTools,groups,automotiveExamples,automotiveCalculate as calc,validateVehicle,validateRecord,dueItems,calendarReminder,recordText,sumRunning} from '../lib/automotive.mjs';
+assert.equal(mechanicTools.length,15);assert.equal(customerTools.length,17);
 for(const [role,tools] of [['mechanic',mechanicTools],['customer',customerTools]]){
  assert.equal(groups[role].length,8);
  const ids=groups[role].flatMap(x=>x.slice(1));
  for(const t of tools)assert.ok(ids.includes(t.id),role+' '+t.id);
- assert.equal(new Set(tools.map(t=>t.id)).size,15);
+ assert.equal(new Set(tools.map(t=>t.id)).size,tools.length);
 }
 const test=(id,input,value)=>{const r=calc(id,input);assert.equal(r.error,'',id);assert.ok(r.results.some(x=>x.value===value),id+' '+JSON.stringify(r));};
 test('fuel',{distance:'100',litres:'10',cost:'15'},'45.46 mpg');
@@ -27,4 +27,8 @@ assert.equal(sumRunning([{kind:'running',data:{cost:'20'}},{kind:'running',data:
 assert.equal(dueItems({mot_due:'2026-01-01'},[],'2026-12-18')[0].status,'Overdue');
 assert.ok(calendarReminder('MOT','2027-01-01').includes('TRIGGER:-P2D'));
 assert.match(recordText(mechanicTools[0],{make:'Ford',model:'Focus'},{check0:'Attention',notes:'Check with owner'}),/Tyres & wheels: Attention/);
-console.log('Automotive toolkit: 15 mechanic and 15 customer tools, eight groups per role, ten calculation paths, dates, reports and reminders passed.');
+test('fault',{previous:'P0300, P0100',codes:'P0300, P0420'},'P0420');
+test('journey',{distance:'100',mpg:'45.4609',price:'1.5'},'15 GBP');
+test('annual-cost',{miles:'10000',mpg:'45.4609',price:'1.5',insurance:'500',tax:'200',maintenance:'300'},'2500 GBP');
+for(const t of [...mechanicTools,...customerTools].filter(t=>t.calc)){const r=calc(t.calc,automotiveExamples[t.calc]);assert.equal(r.error,'',t.id);assert.ok(r.results.length);}
+console.log('Automotive toolkit: 15 mechanic and 17 customer tools, all live calculation examples, dates, reports and reminders passed.');

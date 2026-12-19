@@ -1832,7 +1832,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
      </MotionPressable>)}
     </View>
     <View style={styles.tradeToolsIndexRow}><Text style={styles.tradeToolsSectionTitleNew}>All tools</Text>
-     <Text style={styles.tradeToolsIndexMeta}>{features.length+15} tools · {groups.length+1} categories</Text></View>
+     <Text style={styles.tradeToolsIndexMeta}>{features.length+17} tools · {groups.length+1} categories</Text></View>
     <View style={styles.tradeToolsTileGrid}>
      {groups.map(group=><MotionPressable key={group.id} onPress={()=>setCategory(group.id)}
       accessibilityRole="button" accessibilityLabel={'Open '+group.title+', '+group.ids.length+' tools'}
@@ -1845,9 +1845,9 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
       </View>
       <View style={compact?styles.tradeToolsTileArrowWide:styles.tradeToolsTileArrow}><ChevronRight size={17} color={theme.colors.teal}/></View>
      </MotionPressable>)}
-     <MotionPressable key="myGarage" onPress={()=>navigate('myGarage')} accessibilityRole="button" accessibilityLabel="Open My Garage, 15 tools" style={[styles.tradeToolsTile,compact&&styles.tradeToolsTileWide,tight&&{minHeight:138,padding:11}]} pressScale={.975}>
+     <MotionPressable key="myGarage" onPress={()=>navigate('myGarage')} accessibilityRole="button" accessibilityLabel="Open My Garage, 17 tools" style={[styles.tradeToolsTile,compact&&styles.tradeToolsTileWide,tight&&{minHeight:138,padding:11}]} pressScale={.975}>
       <View pointerEvents="none" style={styles.tradeToolsTileAccent}/><View style={[styles.tradeToolsTileGlyph,compact&&{marginBottom:0}]}><Wrench size={25} color={theme.colors.teal}/></View>
-      <View style={styles.tradeToolsTileBody}><View><Text style={styles.tradeToolsTileTitle}>My Garage</Text><Text style={styles.tradeToolsTileDetail}>Vehicle health, servicing and repair records</Text></View><View style={styles.tradeToolsTileCount}><Text style={styles.tradeToolsTileCountText}>15 tools</Text></View></View>
+      <View style={styles.tradeToolsTileBody}><View><Text style={styles.tradeToolsTileTitle}>My Garage</Text><Text style={styles.tradeToolsTileDetail}>Vehicle calculators, maintenance and repairs</Text></View><View style={styles.tradeToolsTileCount}><Text style={styles.tradeToolsTileCountText}>17 tools</Text></View></View>
       <View style={compact?styles.tradeToolsTileArrowWide:styles.tradeToolsTileArrow}><ChevronRight size={17} color={theme.colors.teal}/></View>
      </MotionPressable>
     </View>

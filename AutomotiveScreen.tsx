@@ -7,14 +7,18 @@ import * as Sharing from 'expo-sharing';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
 import {supabase} from './lib/supabase';
-import {groups,getTools,vehicleFields,damageAreas,titleForVehicle,warningGuide,WARNING_SOURCE,calendarReminder,type AutoField} from './lib/automotive.mjs';
+import {groups,getTools,vehicleFields,damageAreas,titleForVehicle,warningGuide,WARNING_SOURCE,calendarReminder,automotiveExamples,type AutoField} from './lib/automotive.mjs';
 import {useAutomotive} from './lib/useAutomotive.mjs';
+import {specialistTools} from './lib/specialistTools.mjs';
 type Role='mechanic'|'customer';
 const C=theme.colors;
 const groupIcons={mechanic:[ClipboardCheck,Activity,Calculator,Package,Wrench,CarFront,CalendarDays,KeyRound],customer:[Activity,ClipboardCheck,Wrench,Package,Wallet,CalendarDays,Folder,CarFront]};
 export default function AutomotiveScreen({role,onBack,onAction,onLegacy,initialTool}:{role:Role;onBack:()=>void;onAction?:(action:string)=>void;onLegacy?:(id:string)=>void;initialTool?:string}){
  const a=useAutomotive(supabase,role,initialTool),tools=getTools(role),dashboard=role==='mechanic'?'Mechanic Toolkit':'My Garage';
  const selectedGroup=groups[role].find(g=>g[0]===a.group);
+ const sample=a.tool?.calc?automotiveExamples[a.tool.calc]:null;
+ const quickIds=role==='mechanic'?['tyre','wheel','battery','compression','repair-cost','fault']:['journey','annual-cost','fuel','compare','tyres'];
+ const quick=quickIds.map(id=>tools.find(t=>t.id===id)).filter(Boolean);
  const back=()=>{if(!a.back())onBack();};
  const button=(label:string,onPress:()=>void,primary=false,disabled=false)=><MotionPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={[primary?s.primary:s.button,disabled&&{opacity:.45}]}><Text style={primary?s.primaryText:s.link}>{label}</Text></MotionPressable>;
  const field=(f:AutoField,value:string,change:(value:string)=>void)=><View key={f.key} style={s.field}><Text style={s.label}>{f.label}</Text>{f.type==='choice'?<View style={s.chips}>{f.options?.map(opt=><MotionPressable key={opt} onPress={()=>change(opt)} accessibilityRole="button" accessibilityState={{selected:value===opt}} style={[s.chip,value===opt&&s.selected]}><Text style={[s.small,value===opt&&s.selectedText]}>{opt}</Text></MotionPressable>)}</View>:<TextInput accessibilityLabel={f.label} value={String(value??'')} onChangeText={change} style={s.input} maxLength={f.type==='text'?2000:40} keyboardType={f.type==='number'||f.type==='signed'?'numbers-and-punctuation':'default'} placeholder={f.type==='date'?'YYYY-MM-DD':'Enter '+f.label.toLowerCase()} placeholderTextColor={C.muted} multiline={f.type==='text'}/>}</View>;
@@ -33,13 +37,18 @@ export default function AutomotiveScreen({role,onBack,onAction,onLegacy,initialT
   <View style={s.row}><View style={s.flex}><Text style={s.eyebrow}>{role==='mechanic'?'AUTOMOTIVE WORKSPACE':'YOUR VEHICLE TOOLKIT'}</Text><Text accessibilityRole="header" style={s.title}>{a.vehicleDraft?(a.vehicleDraft.id?'Edit vehicle':'Add vehicle'):a.tool?.title||a.group||dashboard}</Text></View><MotionPressable onPress={()=>void a.reload()} accessibilityLabel="Refresh vehicle records" disabled={a.busy} style={s.icon}><RefreshCw size={21} color={C.teal}/></MotionPressable></View>
   {a.loading&&<Text style={s.small}>Loading your account records…</Text>}{!!a.error&&<Text accessibilityRole="alert" style={s.error}>{a.error}</Text>}{!!a.notice&&<Text style={s.success}>{a.notice}</Text>}
   {a.vehicleDraft?<View style={s.panel}>{vehicleFields.map(f=>field(f,a.vehicleDraft[f.key]||'',v=>a.changeVehicle(f.key,v)))}{button('Save vehicle',()=>void a.saveVehicle(),true,a.busy||a.loading)}{a.vehicleDraft.id&&a.vehicle?.id===a.vehicleDraft.id&&button('Remove vehicle',()=>Alert.alert('Remove vehicle?','Remove its saved records first.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>void a.removeVehicle()}]),false,a.busy)}</View>:<>
-  {!a.toolId&&vehiclePicker}
+  {!a.toolId&&a.group&&vehiclePicker}
   {!a.group&&!a.toolId&&<>
+   <Text style={s.heading}>{role==='mechanic'?'Workshop calculators':'Vehicle calculators'}</Text>
+   <View style={s.grid}>{quick.map(t=>t?<MotionPressable key={t.id} onPress={()=>a.openTool(t.id)} style={s.tile} accessibilityLabel={'Open '+t.title}><View style={s.icon}><Calculator size={23} color={C.teal}/></View><Text style={s.label}>{t.title}</Text><Text style={s.small}>Live calculation</Text><ChevronRight size={16} color={C.teal} style={s.arrow}/></MotionPressable>:null)}
+    {onLegacy&&specialistTools.filter(t=>t.categoryId==='mechanic').map(t=><MotionPressable key={t.id} onPress={()=>onLegacy(t.id)} style={s.tile} accessibilityLabel={'Open '+t.name}><View style={s.icon}><Calculator size={23} color={C.teal}/></View><Text style={s.label}>{t.name}</Text><Text style={s.small}>{t.type}</Text><ChevronRight size={16} color={C.teal} style={s.arrow}/></MotionPressable>)}
+   </View>
+   <Text style={s.heading}>{role==='mechanic'?'Vehicle management & records':'Garage management & records'}</Text>{vehiclePicker}
    <View style={s.grid}>{groups[role].map((g,i)=>{const Icon=groupIcons[role][i];return <MotionPressable key={g[0]} onPress={()=>openGroup(g)} accessibilityLabel={'Open '+g[0]} style={s.tile}><View style={s.icon}><Icon color={C.teal} size={24}/></View><Text style={s.label}>{g[0]}</Text><Text style={s.small}>{g[0]==='My vehicles'?'Vehicle records':(g.length-1)+' tools'}</Text><ChevronRight size={16} color={C.teal} style={s.arrow}/></MotionPressable>})}</View>
    {role==='customer'&&button('Find a mechanic',()=>onAction?.('mechanics'),true)}
    {role==='customer'&&a.due.length>0&&<View style={s.panel}><Text style={s.heading}>Upcoming maintenance</Text>{a.due.slice(0,5).map((d,i)=><View key={i} style={s.record}><Text style={s.label}>{d.title}</Text><Text style={s.small}>{d.due} · {d.status}</Text>{button('Add calendar reminder',()=>void calendar(d.title,d.due))}</View>)}</View>}
    {inbox}
-   {onLegacy&&<View style={s.panel}><Text style={s.heading}>Existing mechanic worksheets</Text>{['Vehicle inspection & repair approvals','OBD fault comparison','VIN parts fitment check','MOT advisory tracker','Service interval forecaster'].map((name,i)=>button(name,()=>onLegacy('mechanic-'+(i+1))))}</View>}
+
   </>}
   {a.group&&!a.toolId&&a.group!=='My vehicles'&&selectedGroup?.slice(1).map(id=>{const t=tools.find(x=>x.id===id);return t?<MotionPressable key={id} onPress={()=>a.openTool(id)} accessibilityLabel={'Open '+t.title} style={s.record}><View style={s.row}><View style={s.flex}><Text style={s.label}>{t.title}</Text><Text style={s.small}>{t.description}</Text></View><ChevronRight color={C.teal} size={18}/></View></MotionPressable>:null;})}
   {a.group==='My vehicles'&&!a.toolId&&<Text style={s.small}>Choose a vehicle above, edit its details or add another vehicle.</Text>}
@@ -49,13 +58,14 @@ export default function AutomotiveScreen({role,onBack,onAction,onLegacy,initialT
     <View style={s.panel}><Text style={s.small}>Working on</Text><Text style={s.label}>{titleForVehicle(a.vehicleData)}</Text>{!a.vehicle&&button('Add vehicle to save records',()=>a.editVehicle())}
      {a.tool.id==='warning'&&<View style={s.result}><Text style={s.heading}>Common warning lights</Text><Text style={s.small}>Symbols vary by vehicle. Check the handbook; this is not a diagnosis or permission to drive.</Text>{warningGuide.map(w=><MotionPressable key={w.symbol} style={s.record} onPress={()=>{a.update('symbol',w.symbol);a.update('colour',w.colour);}}><Text style={[s.label,{color:w.colour==='Red'?C.coralDark:'#94621c'}]}>{w.colour} · {w.symbol}</Text><Text style={s.small}>{w.detail}</Text></MotionPressable>)}{button('Read AA warning light guide',()=>void Linking.openURL(WARNING_SOURCE))}</View>}
      {a.tool.map&&<View style={s.damage}><Text style={s.small}>Select affected vehicle panels · front at top</Text><View style={s.carBody}>{damageAreas.map(area=><MotionPressable key={area} onPress={()=>a.toggleArea(area)} accessibilityLabel={area} accessibilityState={{selected:(a.draft.areas||[]).includes(area)}} style={[s.damagePanel,['Front bumper','Bonnet','Roof','Boot / tailgate','Rear bumper'].includes(area)&&{flexBasis:'100%'},(a.draft.areas||[]).includes(area)&&s.damageSelected]}><Text style={s.damageText}>{area}</Text></MotionPressable>)}</View></View>}
+     {sample&&!a.entry&&button('Try example values',()=>{for(const [key,value] of Object.entries(sample))a.update(key,value);})}
      {a.tool.fields.map(f=>field(f,a.draft[f.key]||'',v=>a.update(f.key,v)))}
-     {field({key:'notes',label:'Notes / next action',type:'text'},a.draft.notes||'',v=>a.update('notes',v))}
+     {!a.tool.calc&&field({key:'notes',label:'Notes / next action',type:'text'},a.draft.notes||'',v=>a.update('notes',v))}
      {a.result&&<View style={s.result}><Text style={s.heading}>Results</Text>{a.result.error?<Text style={s.small}>{a.result.error}</Text>:a.result.results.map(r=><View key={r.label} style={s.row}><Text style={[s.small,s.flex]}>{r.label}</Text><Text style={s.label}>{r.value}</Text></View>)}</View>}
      {a.tool.id==='running'&&<Text style={s.label}>Total saved costs: £{a.spending.toFixed(2)}</Text>}
      {a.tool.due&&a.due.map((d,i)=><View key={i} style={s.record}><Text style={s.small}>{d.title} · {d.due} · {d.status}</Text>{button('Add calendar reminder',()=>void calendar(d.title,d.due))}</View>)}
-     {button(a.entry?'Update record':'Save record',()=>void a.save(),true,a.busy||a.loading||!a.vehicle)}
-     {button('Export working record',()=>void Share.share({message:a.reportText()}),false,a.busy)}
+     {button(a.entry?'Update record':a.tool.calc?'Save result to vehicle':'Save record',()=>void a.save(),true,a.busy||a.loading||!a.vehicle)}
+     {button(a.tool.calc?'Share calculated results':'Export record',()=>void Share.share({message:a.reportText()}),false,a.busy||!!a.result?.error)}
      {a.entry&&button('New record',a.reset)}
     </View>
     {a.tool.attachment&&<View style={s.panel}><Text style={s.heading}>Private evidence & documents</Text><Text style={s.small}>{a.entry?'PDF or photo, up to 10 MB per file.':'Save the record before attaching a file.'}</Text>{a.entry?.attachments?.map((f:any)=><MotionPressable key={f.path} onPress={()=>void openFile(f.path)} style={s.row}><Paperclip size={18} color={C.teal}/><Text style={[s.link,s.flex]}>{f.name}</Text></MotionPressable>)}{button('Attach photo or PDF',()=>void pick(),false,!a.entry||a.busy)}</View>}
