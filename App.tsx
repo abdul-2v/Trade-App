@@ -68,6 +68,7 @@ import AutomotiveScreen from './AutomotiveScreen';
 import type {ToolDestination} from './lib/tradeToolsCatalog';
 import type {BusinessFeature,QuoteDraftFromSuite,SmartGridDraft} from './TradeBusinessSuiteScreen';
 import WorkAreaMapPreview from './WorkAreaMapPreview';
+import {HomeAvailabilitySlider,HomeReferenceRequestCard,homeOfferAge,homeAvailabilityTime,homePublicArea,homeRequestTitle,homeRequestDetail} from './HomeReferenceUI';
 import {TradarrPulse,CustomerOpportunity,recordPulseSearch,recordPulseProfile} from './TradarrPulse';
 import CustomerHomeMapHero from './CustomerHomeMapHero';
 import BookingReschedulePanel from './BookingReschedulePanel';
@@ -6579,6 +6580,7 @@ function TradeHomeScreen({
   openActivity:()=>void;
 }) {
   const [available, setAvailable] = useState<boolean | null>(null);
+  const [availableUntil,setAvailableUntil]=useState<string|null>(null);
   const [availabilityReadFailed,setAvailabilityReadFailed]=useState(false);
   const homeAvailabilityRequest=useRef(0);
   const homeAvailabilityWrite=useRef(false);
@@ -6597,7 +6599,7 @@ function TradeHomeScreen({
   const [homeViewport,setHomeViewport]=useState(0);
   const [showHomeExtras,setShowHomeExtras]=useState(false);
   const shortHome=homeViewport>0&&homeViewport<630;
-  const homeMapHeight=Math.min(310,Math.max(160,Math.round((homeViewport||680)*(shortHome ? .31 : .37))));
+  const homeMapHeight=Math.min(shortHome?246:286,Math.max(196,Math.round(homeWidth*.70)));
   const stackHomeChoices=homeWidth<345||homeFontScale>1.25;
   const [offersRefreshKey, setOffersRefreshKey] = useState(0);
   const [activeJobCount, setActiveJobCount] = useState<number | null>(null);
@@ -6613,7 +6615,7 @@ function TradeHomeScreen({
     label: string;
   } | null>(null);
   const [radarBusy, setRadarBusy] = useState<string | null>(null);
-  type HomeOffer={offerId:string;requestId:string;source:'urgent'|'market';trade:string;issue:string;urgency:string;jobMode?:string;distance:number;eta:number;offeredAt:string;requestCreatedAt?:string|null;price?:number|null};
+  type HomeOffer={offerId:string;requestId:string;source:'urgent'|'market';trade:string;issue:string;urgency:string;jobMode?:string;distance:number;eta:number;offeredAt:string;requestCreatedAt?:string|null;price?:number|null;locationLabel?:string|null};
   const [allHomeOffers,setIncomingOffers]=useState<HomeOffer[]>([]);
   const [hiddenHomeOfferIds,setHiddenHomeOfferIds]=useState<string[]>([]);
   const [homeRequestFilter,setHomeRequestFilter]=useState<'all'|'urgent'|'flexible'|'route'|'street_run'>('all');
@@ -6627,6 +6629,7 @@ function TradeHomeScreen({
   const [homeOffersLoading,setHomeOffersLoading]=useState(true);
   const emptyHomeRadar=availableHomeOffers.length===0&&!homeOffersLoading&&!homeOffersError;
   const quietDistrict=previewArea?.label?.toUpperCase().match(/\b[A-Z]{1,2}\d[A-Z\d]?\b/)?.[0];
+  const homeOnline=available===true&&availableUntil&&Date.parse(availableUntil)<=homeClock?false:available;
   const incomingOffers=currentHomeOffers.filter(offer=>offer.source==='urgent');
   const [homeOfferIndex,setHomeOfferIndex]=useState(0);
   const swipeStart=useRef<{x:number;y:number}|null>(null);
@@ -6772,6 +6775,7 @@ function TradeHomeScreen({
         // This is a confirmed absence, not an error; Home can create the row
         // for an eligible trader when they explicitly choose to go online.
         setAvailable(data?tradeAvailabilityActive(data):false);
+        setAvailableUntil(data?.available_until||null);
         setRadius(Number(data?.radius_miles)||10);
         setAvailabilityReadFailed(false);
       }
@@ -6837,14 +6841,14 @@ function TradeHomeScreen({
         const u=urgent.data||[],m=market.data||[];
         const [urgentJobs,marketJobs]=await Promise.all([
           u.length?readJobIdPages(u.map(v=>v.request_id),ids=>supabase.from('urgent_requests').select('id,customer_id,trade,issue,urgency,status,accepted_tradesperson_id,standard_price,created_at').in('id',ids)):Promise.resolve({data:[],error:null}),
-          m.length?readJobIdPages(m.map(v=>v.job_id),ids=>supabase.from('jobs').select('id,customer_id,trade,issue,job_mode,timing,status,accepted_tradesperson_id,flexible_deadline,standard_price').in('id',ids)):Promise.resolve({data:[],error:null})
+          m.length?readJobIdPages(m.map(v=>v.job_id),ids=>supabase.from('jobs').select('id,customer_id,trade,issue,job_mode,timing,status,accepted_tradesperson_id,flexible_deadline,standard_price,location_label').in('id',ids)):Promise.resolve({data:[],error:null})
         ]);
         if(urgentJobs.error||marketJobs.error)throw urgentJobs.error||marketJobs.error;
         const um=new Map((urgentJobs.data||[]).map(v=>[v.id,v]));
         const mm=new Map((marketJobs.data||[]).map(v=>[v.id,v]));
         const result:HomeOffer[]=[];
         for(const o of u){const j=um.get(o.request_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&j.status==='searching')result.push({offerId:o.id,requestId:j.id,source:'urgent',requestCreatedAt:j.created_at,trade:j.trade,issue:j.issue,urgency:j.urgency,distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
-        for(const o of m){const j=mm.get(o.job_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&['posted','offered'].includes(j.status)&&(!j.flexible_deadline||Date.parse(j.flexible_deadline)>Date.now()))result.push({offerId:o.id,requestId:j.id,source:'market',trade:j.trade,issue:j.issue,jobMode:j.job_mode||'normal',urgency:j.job_mode==='route'?'On My Way':j.job_mode==='street_run'?'Street Run':j.timing||'Flexible request',distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
+        for(const o of m){const j=mm.get(o.job_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&['posted','offered'].includes(j.status)&&(!j.flexible_deadline||Date.parse(j.flexible_deadline)>Date.now()))result.push({offerId:o.id,requestId:j.id,source:'market',locationLabel:j.location_label,trade:j.trade,issue:j.issue,jobMode:j.job_mode||'normal',urgency:j.job_mode==='route'?'On My Way':j.job_mode==='street_run'?'Street Run':j.timing||'Flexible request',distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
         result.sort((a,b)=>Number(b.source==='urgent')-Number(a.source==='urgent')||Date.parse(b.offeredAt)-Date.parse(a.offeredAt));
         if(active&&seq===revision){setIncomingOffers(result);setHomeOffersError(false);}
       }catch{if(active&&seq===revision)setHomeOffersError(true);}
@@ -6937,6 +6941,7 @@ function TradeHomeScreen({
         throw new Error('The requested availability was not confirmed.');
       }
       setAvailable(confirmed);
+      setAvailableUntil(saved.available_until||null);
       setRadius(Number(saved.radius_miles)||10);
       setAvailabilityReadFailed(false);
       if(operation.duration)setDuration(operation.duration);
@@ -7013,8 +7018,8 @@ function TradeHomeScreen({
           <MotionPressable style={[styles.premiumHeaderAvatar,styles.referenceHomeAvatar]} onPress={() => navigate('tradeProfile')}
             accessibilityRole="button" accessibilityLabel="Open your profile">
             {profileAvatar
-              ? <Image source={{ uri: profileAvatar }} style={styles.premiumHeaderAvatarImage} />
-              : <Text style={styles.premiumHeaderAvatarText}>{(profileName || firstName || 'T').charAt(0).toUpperCase()}</Text>}
+              ? <Image source={{ uri: profileAvatar }} style={[styles.premiumHeaderAvatarImage,{width:45,height:45,borderRadius:24}]} />
+              : <Text style={[styles.premiumHeaderAvatarText, { fontSize: 18, fontWeight: '600' }]}>{(profileName || firstName || 'T').charAt(0).toUpperCase()}</Text>}
           </MotionPressable>
           <View style={{flex:1,minWidth:0}}>
             <Text style={styles.referenceGreeting}>Good {greetingSecond.toLowerCase()}</Text>
@@ -7038,40 +7043,52 @@ function TradeHomeScreen({
             </View>
             <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
-            <View pointerEvents="none" style={[styles.referenceMapStatus,available&&styles.referenceMapStatusOnline]}>
-              <LiveStatusDot online={available===true} style={styles.premiumOnlineDot}/>
-              <Text style={[styles.referenceMapStatusText,available&&{color:theme.colors.ink}]}>{available===null?'Status unconfirmed':available?'Online · receiving offers':'Offline'}</Text>
+            <View pointerEvents="none" style={styles.referenceMapStatus}>
+              <LiveStatusDot online={homeOnline===true} style={{width:8,height:8}}/>
+              <Text style={styles.referenceMapStatusText}>{homeOnline===null?'Checking status':homeOnline?'Online':'Offline'}</Text>
             </View>
             <MotionPressable style={styles.referenceMapLocate} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Find your location on the map">
               <Crosshair size={21} color={theme.colors.ink} strokeWidth={2}/>
             </MotionPressable>
-          </View>
-          <View style={[styles.referenceAvailabilityStrip,stackHomeChoices&&{flexWrap:'wrap'}]}>
-            <View style={{flex:1,minWidth:stackHomeChoices?145:0}}>
-              <Text style={styles.referenceAvailabilityTitle}>{available===null?(availabilityReadFailed?'Availability not confirmed':'Checking availability'):available?"You're online":"You're offline"}</Text>
-              <Text style={styles.referenceAvailabilityHint}>{available===null?(availabilityReadFailed?'Tap to check again':'Getting your saved status'):available?(homeOffersError?'Job feed could not refresh':homeOffersLoading?'Checking job offers…':homeOffers.length?'Job offers ready to review':'Waiting for matching jobs'):'Go online to get urgent job offers'}</Text>
-            </View>
-            <MotionPressable style={[styles.premiumAvailabilityButton,styles.referenceAvailabilityButton,{backgroundColor:available===null?'#6A8082':available?'#18774E':'#B83D45'},stackHomeChoices&&{width:'100%'}]}
-              onPress={() => changeAvailable(!available)}
-              disabled={savingAvailability||(available===null&&!availabilityReadFailed)}
-              accessibilityRole="button" accessibilityLabel={available===null?'Check availability':available?'Go offline':'Go online'}>
-              <StatusSwap value={available}>
-                {savingAvailability||(available===null&&!availabilityReadFailed)
-                  ? <ActivityIndicator color="white" />
-                  : <>
-                    <Power size={20} strokeWidth={2.2} color="white" />
-                    <Text style={[styles.premiumAvailabilityText,{color:'white'}]}>{available===null?'Retry':available?'Go offline':'Go online'}</Text>
-                  </>}
-              </StatusSwap>
-            </MotionPressable>
+            <HomeAvailabilitySlider online={homeOnline} busy={savingAvailability} failed={availabilityReadFailed}
+              remaining={homeAvailabilityTime(availableUntil,homeClock)} area={quietDistrict||''}
+              onToggle={()=>changeAvailable(homeOnline!==true)}/>
           </View>
         </View>
 
-        {<View style={{gap:8}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:'#10272C',fontSize:18,fontWeight:'900'}}>New requests</Text>{urgentHomeCount>0&&<MotionPressable accessibilityRole="button" accessibilityLabel={urgentHomeCount+' urgent call-outs, show first'} onPress={()=>{setHomeRequestFilter('urgent');setHomeOfferIndex(0)}} style={{flexDirection:'row',alignItems:'center',gap:4,backgroundColor:'#B42318',paddingVertical:5,paddingHorizontal:8,borderRadius:12}}><Zap size={12} color="white"/><Text style={{color:'white',fontSize:11,fontWeight:'900'}}>{urgentHomeCount} urgent</Text></MotionPressable>}<MotionPressable accessibilityRole="button" onPress={()=>emptyHomeRadar?openJobs('history','all'):setShowHomeOffers(true)} style={{flexDirection:'row',alignItems:'center',gap:6}}>{!emptyHomeRadar&&<View style={{backgroundColor:'#DF7758',borderRadius:12,minWidth:20,height:20,alignItems:'center',justifyContent:'center'}}><Text style={{color:'white',fontSize:11,fontWeight:'900'}}>{currentHomeOffers.length}</Text></View>}<Text style={{fontSize:12,fontWeight:'800',color:'#334E51'}}>{emptyHomeRadar?'Past requests ›':'See all ›'}</Text></MotionPressable></View><View accessibilityLabel="Filter incoming requests" style={{flexDirection:'row',flexWrap:'wrap',gap:5}}>{([{id:'all',label:'All'},{id:'urgent',label:'Urgent'},{id:'flexible',label:'Flexible'},{id:'route',label:'On My Way'},{id:'street_run',label:'Street Run'}] as const).map(item=>{const chosen=homeRequestFilter===item.id;const count=item.id==='all'?availableHomeOffers.length:availableHomeOffers.filter(o=>homeRequestKind(o)===item.id).length;return <MotionPressable key={item.id} accessibilityRole="button" accessibilityState={{selected:chosen}} accessibilityLabel={item.label+' requests, '+count} onPress={()=>{setHomeRequestFilter(item.id);setHomeOfferIndex(0)}} style={{flexGrow:1,minHeight:35,paddingHorizontal:7,borderRadius:18,justifyContent:'center',alignItems:'center',backgroundColor:chosen?(item.id==='urgent'?'#B42318':'#10272C'):(item.id==='urgent'?'#FCE7E5':'#FFFFFF'),borderWidth:1,borderColor:chosen?'transparent':item.id==='urgent'?'#F3C2BB':'#DCE7E2'}}><Text style={{fontSize:11,fontWeight:'800',color:chosen?'white':item.id==='urgent'?'#B42318':'#36545A'}}>{item.label}{item.id==='urgent'&&count>0?' '+count:''}</Text></MotionPressable>})}</View>{newestOffer?<View style={{backgroundColor:'white',borderRadius:20,overflow:'hidden',borderColor:urgentHomeOffer?'#B42318':'#E7ECE9',borderWidth:urgentHomeOffer?2:1}} accessibilityLiveRegion="polite" onTouchStart={e=>{swipeStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}} onTouchMove={e=>{const start=swipeStart.current;if(!start||reduceOfferMotion||homeOffers.length<2)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.5)offerSlide.setValue(Math.max(-100,Math.min(100,dx*.65)));}} onTouchCancel={()=>{swipeStart.current=null;Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}} onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(!start)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)moveHomeOffer(offerIndex+(dx<0?1:-1));else Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}}><Animated.View style={{transform:[{translateX:offerSlide}]}}>
-          <View style={{backgroundColor:urgentHomeOffer?'#B42318':'#FBE7DE',padding:11,flexDirection:'row',alignItems:'center',gap:10,overflow:'hidden'}}><View pointerEvents="none" style={{position:'absolute',right:4,top:-14,opacity:.12}}>{urgentHomeOffer?<Zap size={91} color="white"/>:<BriefcaseBusiness size={91} color="#B5573F"/>}</View><View style={{width:40,height:40,borderRadius:13,backgroundColor:'white',alignItems:'center',justifyContent:'center'}}>{newestOffer.source==='urgent'?<Zap size={21} color="#B42318"/>:<BriefcaseBusiness size={21} color="#A54028"/>}</View><View style={{flex:1,minWidth:0}}><Text style={[styles.homeIncomingKicker,urgentHomeOffer&&{color:"white",fontSize:12}]}>{urgentHomeOffer?"⚡ URGENT CALL-OUT":homeOffersError?'LAST AVAILABLE OFFERS':Date.now()-Date.parse(newestOffer.offeredAt)<300000?'● INCOMING · JUST NOW':'● INCOMING REQUEST'}</Text><Text style={{fontSize:urgentHomeOffer?17:15,fontWeight:'900',color:urgentHomeOffer?'white':'#10272C'}} numberOfLines={2}>{postedBrief(newestOffer.issue).title||newestOffer.issue}</Text>{urgentHomeOffer&&<Text style={{color:'#FFE9E6',fontSize:11,fontWeight:'700'}}>{homeOffersError?'Last known request · refresh to confirm':'Immediate response requested'}</Text>}</View></View>
-          <View style={{padding:11,gap:10}}><View style={{flexDirection:'row',alignItems:'center',gap:10,backgroundColor:urgentHomeOffer?'#FCEBE3':'#E3F1EA',borderRadius:15,padding:10}}><View style={{width:64,height:64,borderRadius:32,borderWidth:5,borderColor:urgentHomeOffer?'#C64C2F':'#236F5B',alignItems:'center',justifyContent:'center',backgroundColor:'white'}}><Text style={{fontSize:urgentHomeOffer?15:20,fontWeight:'900',color:urgentHomeOffer?'#C64C2F':'#236F5B'}}>{urgentHomeOffer?countdownLabel(homeRemaining):homeScore==null?'—':homeScore+'%'}</Text><Text style={{fontSize:9,color:'#52666B'}}>{urgentHomeOffer?'time left':'match'}</Text></View><View style={{flex:1,gap:4}}><Text style={{color:urgentHomeOffer?'#B54A2E':'#236F5B',fontWeight:'800'}}>{urgentHomeOffer?'Urgent call-out':scoreLabel(homeScore)}</Text><Text style={{color:'#52666B',fontSize:11}}>{urgentHomeOffer?'One-hour response window from posting':'Based on your trade and proximity · not a qualification check'}</Text></View></View><View style={{flexDirection:'row',alignItems:'center',gap:5}}><View style={{flex:1,flexDirection:'row',flexWrap:'wrap',gap:5}}>{[newestOffer.trade,urgentHomeOffer?'ASAP · Urgent':newestOffer.urgency,Number.isFinite(newestOffer.distance)?newestOffer.distance.toFixed(1)+' mi':'Distance unknown'].map((v,i)=><View key={i} style={{backgroundColor:urgentHomeOffer&&i===1?'#FCE7E5':i===0?'#FBE7DE':'#EFF3F1',borderRadius:10,paddingHorizontal:7,paddingVertical:5}}><Text style={{fontSize:10,fontWeight:'700',color:urgentHomeOffer&&i===1?'#B42318':i===0?'#A54028':'#36545A'}}>{v}</Text></View>)}</View><View style={{alignItems:'flex-end'}}><Text style={{fontSize:10,color:'#647976'}}>{urgentHomeOffer?'Call-out pricing':'Customer budget · not agreed'}</Text><Text style={{fontSize:14,fontWeight:'900',color:'#19664F'}}>{urgentHomeOffer?'Confirm your fee':customerBudgetLabel(budgetRangeFromIssue(newestOffer.issue),newestOffer.price)}</Text></View></View><View style={{flexDirection:'row',gap:8}}><MotionPressable accessibilityRole="button" accessibilityLabel="Hide this request from the homepage" onPress={()=>setHiddenHomeOfferIds(v=>[...v,newestOffer.offerId])} style={{width:42,height:42,borderRadius:21,backgroundColor:'#EFF3F1',alignItems:'center',justifyContent:'center'}}><X size={18} color="#36545A"/></MotionPressable><MotionPressable accessibilityRole="button" accessibilityLabel={urgentHomeOffer?"Review urgent call-out":"Review incoming job request"} onPress={()=>reviewIncoming(newestOffer)} style={[styles.homeIncomingReview,{flex:1},urgentHomeOffer&&{backgroundColor:'#B42318'}]}><Text style={styles.homeIncomingReviewText}>{urgentHomeOffer?'Review urgent call-out':'Review request'}</Text><ArrowRight size={17} color="white"/></MotionPressable></View></View></Animated.View>{homeOffers.length>1?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:11,paddingBottom:9,gap:8}}><MotionPressable accessibilityRole="button" accessibilityLabel="Previous request" disabled={offerIndex===0} onPress={()=>moveHomeOffer(offerIndex-1)} style={{padding:9,borderRadius:18,backgroundColor:'#EFF3F1',opacity:offerIndex===0?.4:1}}><ArrowLeft size={16} color="#10272C"/></MotionPressable><View style={{alignItems:'center',gap:3}}><Text style={{fontSize:12,fontWeight:'900',color:'#10272C'}}>Request {offerIndex+1} of {homeOffers.length}</Text><Text style={{fontSize:10,color:'#647976'}}>Swipe to browse</Text></View><MotionPressable accessibilityRole="button" accessibilityLabel="Next request" disabled={offerIndex===homeOffers.length-1} onPress={()=>moveHomeOffer(offerIndex+1)} style={{padding:9,borderRadius:18,backgroundColor:'#EFF3F1',opacity:offerIndex===homeOffers.length-1?.4:1}}><ArrowRight size={16} color="#10272C"/></MotionPressable></View>:null}
-        </View>:emptyHomeRadar?<View style={{backgroundColor:'white',borderRadius:22,padding:19,gap:12,alignItems:'center',borderWidth:1,borderColor:'#E2E9E6'}}>
+        <View style={[styles.referenceRequestSheet,{minHeight:Math.max(0,homeViewport-homeMapHeight-72)}]}>
+          <View style={styles.referenceSheetHandle}/>
+          <View style={styles.referenceRequestsHeading}>
+            <Text style={styles.referenceRequestsTitle}>New requests</Text>
+            {newestOffer?<View style={styles.referenceRequestsPagination}>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="See all job requests" onPress={()=>setShowHomeOffers(true)}><Text style={styles.referenceRequestsCount}>{offerIndex+1} of {homeOffers.length}</Text></MotionPressable>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Previous request" disabled={offerIndex===0} onPress={()=>moveHomeOffer(offerIndex-1)} style={[styles.referencePageArrow,offerIndex===0&&styles.referencePageArrowDisabled]}><ArrowLeft size={15} color={offerIndex===0?'#B7C1BF':theme.colors.ink}/></MotionPressable>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Next request" disabled={offerIndex===homeOffers.length-1} onPress={()=>moveHomeOffer(offerIndex+1)} style={[styles.referencePageArrow,offerIndex<homeOffers.length-1&&styles.referencePageArrowNext,offerIndex===homeOffers.length-1&&styles.referencePageArrowDisabled]}><ArrowRight size={15} color={offerIndex<homeOffers.length-1?'white':'#B7C1BF'}/></MotionPressable>
+            </View>:<MotionPressable accessibilityRole="button" onPress={()=>emptyHomeRadar?openJobs('history','all'):setShowHomeOffers(true)}><Text style={styles.referenceRequestsCount}>{emptyHomeRadar?'Past requests ›':'See all ›'}</Text></MotionPressable>}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flexGrow:0}} contentContainerStyle={styles.referenceRequestFilters} accessibilityLabel="Filter incoming requests">
+            {([{id:'all',label:'All'},{id:'urgent',label:'Urgent'},{id:'flexible',label:'Flexible'},{id:'route',label:'On my way'},{id:'street_run',label:'Street run'}] as const).map(item=>{
+              const chosen=homeRequestFilter===item.id;
+              const count=item.id==='all'?availableHomeOffers.length:availableHomeOffers.filter(o=>homeRequestKind(o)===item.id).length;
+              return <MotionPressable key={item.id} accessibilityRole="button" accessibilityState={{selected:chosen}} accessibilityLabel={item.label+' requests, '+count} onPress={()=>{setHomeRequestFilter(item.id);setHomeOfferIndex(0)}} style={[styles.referenceRequestFilter,chosen&&styles.referenceRequestFilterSelected]}>
+                <Text style={[styles.referenceRequestFilterText,chosen&&styles.referenceRequestFilterTextSelected,item.id==='urgent'&&count>0&&{color:'#B42318'}]}>{item.label}{(item.id==='all'||item.id==='urgent')&&count>0?' · '+count:''}</Text>
+              </MotionPressable>
+            })}
+          </ScrollView>
+          {newestOffer?<View style={{overflow:'hidden'}} accessibilityLiveRegion="polite" onTouchStart={e=>{swipeStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}} onTouchMove={e=>{const start=swipeStart.current;if(!start||reduceOfferMotion||homeOffers.length<2)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.5)offerSlide.setValue(Math.max(-100,Math.min(100,dx*.65)));}} onTouchCancel={()=>{swipeStart.current=null;Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}} onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(!start)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)moveHomeOffer(offerIndex+(dx<0?1:-1));else Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}}>
+            <Animated.View style={{transform:[{translateX:offerSlide}]}}>
+              <HomeReferenceRequestCard trade={newestOffer.trade}
+                title={homeRequestTitle(postedBrief(newestOffer.issue).title||newestOffer.issue)}
+                detail={homeRequestDetail(postedBrief(newestOffer.issue).body)}
+                location={homePublicArea(newestOffer.locationLabel)}
+                kind={urgentHomeOffer?'Urgent · ASAP':homeRequestKind(newestOffer)==='route'?'On my way':homeRequestKind(newestOffer)==='street_run'?'Street run':'Flexible'}
+                age={homeOfferAge(newestOffer.offeredAt,homeClock)} distance={newestOffer.distance} score={homeScore}
+                urgent={urgentHomeOffer} countdown={countdownLabel(homeRemaining)}
+                budget={urgentHomeOffer?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(newestOffer.issue),newestOffer.price)} stale={homeOffersError}
+                onPass={()=>setHiddenHomeOfferIds(v=>[...v,newestOffer.offerId])} onReview={()=>reviewIncoming(newestOffer)}/>
+            </Animated.View>
+          </View>:emptyHomeRadar?<View style={{backgroundColor:'white',borderRadius:22,padding:19,gap:12,alignItems:'center',borderWidth:1,borderColor:'#E2E9E6'}}>
           <HomeQuietRadar/>
           <Text style={{fontSize:11,fontWeight:'800',letterSpacing:1.3,color:'#788B8C'}}>{currentHomeOffers.length?'NO REQUESTS LEFT TO REVIEW':'NO REQUESTS YET'}</Text>
           <Text style={{fontWeight:'900',fontSize:22,color:'#10272C',letterSpacing:-.7,textAlign:'center'}}>It's quiet {quietDistrict?'in '+quietDistrict:'in your area'} right now</Text>
@@ -7081,7 +7098,8 @@ function TradeHomeScreen({
             <MotionPressable accessibilityRole="button" accessibilityState={{expanded:showQuietRadius}} onPress={()=>setShowQuietRadius(v=>!v)} style={{borderWidth:1,borderColor:'#D4DFDB',borderRadius:25,paddingHorizontal:15,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:6}}><Crosshair size={17} color="#10272C"/><Text style={{fontWeight:'800',fontSize:13,color:'#10272C'}}> {radius>=50?'Work area':'Widen my area'}</Text></MotionPressable>
           </View>
           {showQuietRadius&&<View style={{alignSelf:'stretch',padding:12,gap:8,backgroundColor:'#F4F7F5',borderRadius:14}}><Text style={{fontWeight:'800',color:'#10272C'}}>Work radius · {radius} mi</Text><Text style={{fontSize:12,color:'#566B6F'}}>Choose how far you're happy to travel.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{[5,10,15,25,50].map(value=><MotionPressable key={value} accessibilityRole="button" accessibilityState={{selected:radius===value}} disabled={savingAvailability} onPress={()=>{if(value===radius)setShowQuietRadius(false);else changeRadius(value)}} style={{borderWidth:1,borderColor:'#D4DFDB',backgroundColor:radius===value?'#10272C':'white',paddingHorizontal:11,paddingVertical:9,borderRadius:18}}><Text style={{fontWeight:'800',fontSize:12,color:radius===value?'white':'#10272C'}}>{value} mi</Text></MotionPressable>)}</View></View>}
-         </View>:homeOffersLoading?<View style={{padding:18,backgroundColor:'white',borderRadius:18,flexDirection:'row',alignItems:'center',gap:9}}><ActivityIndicator color="#236F5B"/><Text style={{color:'#566B6F'}}>Checking incoming requests…</Text></View>:homeOffersError?null:<View style={{backgroundColor:'white',borderRadius:16,padding:14,gap:7}}><Text style={{fontWeight:'800',fontSize:14,color:'#10272C'}}>No matching requests</Text><Text style={{fontSize:12,color:'#647976'}}>Try another filter to see available work.</Text><MotionPressable accessibilityRole="button" onPress={()=>{setHomeRequestFilter('all');setHomeOfferIndex(0)}}><Text style={{fontSize:12,color:'#20565A',fontWeight:'800'}}>Show all requests →</Text></MotionPressable></View>}</View>}
+         </View>:homeOffersLoading?<View style={{padding:18,backgroundColor:'white',borderRadius:18,flexDirection:'row',alignItems:'center',gap:9}}><ActivityIndicator color="#236F5B"/><Text style={{color:'#566B6F'}}>Checking incoming requests…</Text></View>:homeOffersError?null:<View style={{backgroundColor:'white',borderRadius:16,padding:14,gap:7}}><Text style={{fontWeight:'800',fontSize:14,color:'#10272C'}}>No matching requests</Text><Text style={{fontSize:12,color:'#647976'}}>Try another filter to see available work.</Text><MotionPressable accessibilityRole="button" onPress={()=>{setHomeRequestFilter('all');setHomeOfferIndex(0)}}><Text style={{fontSize:12,color:'#20565A',fontWeight:'800'}}>Show all requests →</Text></MotionPressable></View>}
+        </View>
         {homeOffersError&&!newestOffer&&<MotionPressable accessibilityRole="button" onPress={()=>setOffersRefreshKey(v=>v+1)} style={styles.homeIncomingRetry}><RotateCw size={17} color={theme.colors.coralDark}/><Text style={{flex:1,color:theme.colors.coralDark,fontSize:12,fontWeight:'700'}}>Couldn’t check incoming jobs · tap to retry</Text></MotionPressable>}
 
         {emptyHomeRadar?<View style={{gap:9}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:'#10272C',fontWeight:'900',fontSize:18}}>While you wait</Text><MotionPressable accessibilityRole="button" onPress={()=>setShowHomeExtras(true)}><Text style={{color:'#236F5B',fontSize:12,fontWeight:'800'}}>More ›</Text></MotionPressable></View>
@@ -11253,23 +11271,37 @@ const styles = StyleSheet.create({
   // Compact tradesperson dashboard overrides. Existing detail screens keep their original styles.
   // Map-led Home: the main six actions fit the measured safe-area viewport.
   // Secondary controls live in a separate sheet, not additional dashboard rows.
-  refinedHomePage:{paddingHorizontal:16,paddingTop:10,paddingBottom:10,flexGrow:1,gap:10,justifyContent:'space-between'},
-  refinedHomeShortPage:{paddingTop:7,paddingBottom:7,gap:7},
-  refinedHomeHeader:{marginBottom:0,gap:10},
-  referenceHomeAvatar:{width:54,height:54,borderWidth:2,borderColor:theme.colors.white,overflow:'hidden',backgroundColor:'#2C494F'},
-  referenceGreeting:{fontSize:13,fontFamily:theme.font.body,color:theme.colors.muted,marginBottom:1},
-  referenceHomeName:{fontFamily:theme.font.editorial,fontSize:27,lineHeight:31,letterSpacing:-.8,fontWeight:'800',color:theme.colors.ink},
-  referenceHomeBell:{width:46,height:46,borderRadius:24,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
-  referenceHomeMapCard:{borderRadius:27,overflow:'hidden',backgroundColor:theme.colors.darkTeal},
+  refinedHomePage:{paddingHorizontal:16,paddingTop:6,paddingBottom:14,flexGrow:1,gap:9},
+  refinedHomeShortPage:{paddingTop:5,paddingBottom:10,gap:8},
+  refinedHomeHeader:{marginBottom:3,gap:10},
+  referenceHomeAvatar:{width:47,height:47,borderRadius:25,borderWidth:2,borderColor:theme.colors.white,overflow:'hidden',backgroundColor:'#2C494F',shadowOpacity:0,elevation:0},
+  referenceGreeting:{fontSize:12.5,fontFamily:theme.font.body,color:'#627172',marginBottom:1},
+  referenceHomeName:{fontFamily:theme.font.editorial,fontSize:24,lineHeight:29,letterSpacing:-.85,fontWeight:'700',color:theme.colors.ink},
+  referenceHomeBell:{width:43,height:43,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
+  referenceHomeMapCard:{borderRadius:24,overflow:'hidden',backgroundColor:'#E3EDE8'},
   referenceHomeMapCanvas:{position:'relative',overflow:'hidden',backgroundColor:theme.colors.tealTint},
-  referenceMapStatus:{position:'absolute',top:12,left:12,maxWidth:'76%',minHeight:36,paddingHorizontal:12,borderRadius:22,flexDirection:'row',alignItems:'center',gap:7,backgroundColor:'#243D43'},
+  referenceMapStatus:{position:'absolute',top:14,left:12,maxWidth:'76%',minHeight:33,paddingHorizontal:11,borderRadius:20,flexDirection:'row',alignItems:'center',gap:6,backgroundColor:'#243D43'},
   referenceMapStatusOnline:{backgroundColor:theme.colors.white},
-  referenceMapStatusText:{color:theme.colors.white,fontSize:12,fontWeight:'700',flexShrink:1},
-  referenceMapLocate:{position:'absolute',top:12,right:12,width:44,height:44,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
+  referenceMapStatusText:{color:theme.colors.white,fontSize:12,fontWeight:'600',flexShrink:1},
+  referenceMapLocate:{position:'absolute',top:11,right:12,width:42,height:42,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
   referenceAvailabilityStrip:{minHeight:76,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:15,paddingVertical:10,backgroundColor:theme.colors.darkTeal},
   referenceAvailabilityTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
   referenceAvailabilityHint:{fontSize:12,lineHeight:16,color:'#D3E3E1',marginTop:3},
   referenceAvailabilityButton:{position:'relative',bottom:undefined,left:undefined,right:undefined,minWidth:132,paddingHorizontal:15},
+  referenceRequestSheet:{marginHorizontal:-16,marginTop:-15,paddingHorizontal:19,paddingTop:7,paddingBottom:19,backgroundColor:'white',borderTopLeftRadius:27,borderTopRightRadius:27,gap:10},
+  referenceSheetHandle:{alignSelf:'center',width:36,height:4,borderRadius:3,backgroundColor:'#C9D2CF',marginBottom:5},
+  referenceRequestsHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:7},
+  referenceRequestsTitle:{fontFamily:theme.font.heading,fontWeight:'700',fontSize:20,lineHeight:26,letterSpacing:-.6,color:theme.colors.ink},
+  referenceRequestsPagination:{flexDirection:'row',alignItems:'center',gap:7},
+  referenceRequestsCount:{fontSize:12,fontWeight:'500',color:'#647476',paddingVertical:8},
+  referencePageArrow:{height:33,width:33,borderRadius:18,borderWidth:1,borderColor:'#E6ECE9',alignItems:'center',justifyContent:'center',backgroundColor:'white'},
+  referencePageArrowNext:{backgroundColor:theme.colors.darkTeal,borderColor:theme.colors.darkTeal},
+  referencePageArrowDisabled:{backgroundColor:'#FAFBFA',borderColor:'#EDF0EE'},
+  referenceRequestFilters:{flexDirection:'row',alignItems:'center',gap:17,paddingBottom:0,flexGrow:1,borderBottomWidth:1,borderBottomColor:'#E8EDEA'},
+  referenceRequestFilter:{paddingTop:2,paddingBottom:10,borderBottomWidth:2,borderBottomColor:'transparent',justifyContent:'center',minHeight:34},
+  referenceRequestFilterSelected:{borderBottomColor:'#E6633E'},
+  referenceRequestFilterText:{fontSize:12.5,color:'#667674',fontWeight:'500'},
+  referenceRequestFilterTextSelected:{color:theme.colors.ink,fontWeight:'700'},
   referenceHomeIntro:{alignItems:'center',marginTop:0,marginBottom:0,gap:6},
   homeIncomingCard:{backgroundColor:'#FFF7F3',borderWidth:1.5,borderColor:'#E6633E',borderRadius:21,padding:12,gap:10},
   homeIncomingTop:{flexDirection:'row',alignItems:'flex-start',gap:10},
