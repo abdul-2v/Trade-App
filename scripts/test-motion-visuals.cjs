@@ -94,3 +94,16 @@ assert.ok(motion.includes("AppState.addEventListener('change'"),
 assert.ok(motion.includes('if(reduced||!foreground)'),
  'Decorative loops should stop both for accessibility and background');
 console.log('Motion regression passed: map scripts, job wizard steps, availability confirmation, low bounce and accessibility.');
+
+// Conversation UI: grouping is functional and not just a CSS change.
+const ts=require('typescript');
+const groupSource=messages.slice(messages.indexOf('const groupTogether='),messages.indexOf('\nconst inboxTime='));
+const grouping=new Function(ts.transpileModule(groupSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText+'\nreturn groupTogether;')();
+const msg=(sender_id,created_at)=>({sender_id,created_at});
+assert(grouping(msg('a','2026-12-05T10:00:00Z'),msg('a','2026-12-05T10:04:00Z')));
+assert(!grouping(msg('a','2026-12-05T10:00:00Z'),msg('b','2026-12-05T10:01:00Z')));
+assert(!grouping(msg('a','2026-12-05T10:00:00Z'),msg('a','2026-12-05T10:05:00Z')));
+assert(messages.includes('onPress={requestCloseThread}')&&messages.includes('accessibilityLabel="Attach a photo"')&&messages.includes('accessibilityLabel="Send message"'));
+assert(app.includes('hideNavigation={threadOpen}')&&app.includes('!keyboardShown&&!hideNavigation')&&app.includes('!hideNavigation && current && navigate'));
+assert(messages.includes('mine&&m.id===lastOwnId')&&messages.includes('groupTogether(m,shownThread[index+1])'));
+console.log('Compact chat grouping, receipts, attachments and full-screen navigation verified');

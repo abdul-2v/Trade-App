@@ -1723,19 +1723,21 @@ function CustomerShell({
   swipeEdgeOnly,
   onTabReselect,
   dark = false,
+  hideNavigation=false,
 }: {
   children: React.ReactNode;
   current?: CustomerScreen;
   navigate?: (screen: CustomerScreen) => void;
   dark?: boolean;
+  hideNavigation?:boolean;
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??(current&&navigate?adjacentTabs(customerSwipeTabs,current,navigate):{});
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.customerBackground }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: hideNavigation?'#FFFFFF':theme.colors.customerBackground }}>
       <StatusBar barStyle="dark-content" />
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
-      {current && navigate ? <CustomerNav current={current} navigate={navigate} onTabReselect={onTabReselect} /> : null}
+      {!hideNavigation && current && navigate ? <CustomerNav current={current} navigate={navigate} onTabReselect={onTabReselect} /> : null}
     </SafeAreaView>
   );
 }
@@ -5888,8 +5890,9 @@ function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNa
  onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;onNotificationOpen?:(id:string)=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
- return <CustomerShell current="messages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="customer" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
+ const [threadOpen,setThreadOpen]=useState(false);
+ return <CustomerShell current="messages" navigate={navigate} hideNavigation={threadOpen} swipeActions={threadOpen?{}:undefined} onTabReselect={()=>setResetRequest(n=>n+1)}>
+   <TradarrInboxScreen role="customer" onThreadChange={setThreadOpen} resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
     initialConversationId={initialConversationId}
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
@@ -6451,8 +6454,10 @@ function TradeShell({
   swipeActions,
   swipeEdgeOnly,
   onTabReselect,
+  hideNavigation=false,
 }: {
   children: React.ReactNode;
+  hideNavigation?:boolean;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
@@ -6468,10 +6473,10 @@ function TradeShell({
     { label: 'Profile', Icon: UserRound, route: 'tradeProfile' as TradeScreen },
   ];
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.proBackground }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: hideNavigation?'#FFFFFF':theme.colors.proBackground }}>
       <StatusBar barStyle="dark-content" />
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
-      {!keyboardShown?<View style={[styles.premiumTabBar,bar]}>
+      {!keyboardShown&&!hideNavigation?<View style={[styles.premiumTabBar,bar]}>
         {items.map(({ label, Icon, route }) => {
           const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeNext','tradePro'].includes(current));
           return (
@@ -8269,8 +8274,9 @@ function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNati
  onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;onNotificationOpen?:(id:string)=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
- return <TradeShell current="tradeMessages" navigate={navigate} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="tradesperson" resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
+ const [threadOpen,setThreadOpen]=useState(false);
+ return <TradeShell current="tradeMessages" navigate={navigate} hideNavigation={threadOpen} swipeActions={threadOpen?{}:undefined} onTabReselect={()=>setResetRequest(n=>n+1)}>
+   <TradarrInboxScreen role="tradesperson" onThreadChange={setThreadOpen} resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
      initialConversationId={initialConversationId}
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}

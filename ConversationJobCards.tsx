@@ -14,6 +14,7 @@ const active=(status:string)=>['accepted','en_route','arrived','in_progress'].in
 export default function ConversationJobCards({conversationId,viewerId,role,onOpenJob}:Props){
  const [jobs,setJobs]=useState<Job[]>([]);
  const [expanded,setExpanded]=useState<string|null>(null);
+ const [sectionOpen,setSectionOpen]=useState(false);
  const [loading,setLoading]=useState(true);
  const reload=useCallback(async()=>{
   const {data:conversation}=await supabase.from('conversations')
@@ -36,9 +37,11 @@ export default function ConversationJobCards({conversationId,viewerId,role,onOpe
   return()=>{alive=false;clearInterval(timer);};
  },[reload]);
 
- if(loading)return <ActivityIndicator color={theme.colors.teal} style={{padding:8}}/>;
+ if(loading)return <ActivityIndicator color={theme.colors.teal} size="small" style={{padding:5}}/>;
  if(!jobs.length)return null;
- return <ScrollView style={s.root} contentContainerStyle={s.content}
+ return <View style={s.section}>
+  <MotionPressable style={s.summary} onPress={()=>setSectionOpen(v=>!v)} accessibilityRole="button" accessibilityLabel="Linked jobs and booking details" accessibilityState={{expanded:sectionOpen}}><BriefcaseBusiness size={17} color={theme.colors.teal}/><Text style={s.summaryText} numberOfLines={1}>{jobs.length===1?jobs[0].issue:jobs.length+' linked jobs'}</Text><Text style={s.sub}>{sectionOpen?'Hide':'View'}</Text>{sectionOpen?<ChevronDown size={16} color={theme.colors.teal}/>:<ChevronRight size={16} color={theme.colors.teal}/>}</MotionPressable>
+  {sectionOpen?<ScrollView style={s.root} contentContainerStyle={s.content}
    nestedScrollEnabled keyboardShouldPersistTaps="handled">
   {jobs.map(job=>{
    const open=expanded===job.id;
@@ -76,10 +79,12 @@ export default function ConversationJobCards({conversationId,viewerId,role,onOpe
     </View>:null}
    </View>
   })}
- </ScrollView>;
+ </ScrollView>:null}</View>;
 }
 const s=StyleSheet.create({
- root:{paddingHorizontal:16,backgroundColor:'#F3F6F4',maxHeight:220,flexGrow:0,borderBottomWidth:1,borderBottomColor:'#E3E9E6'},
+ section:{backgroundColor:'#F5F7F6',borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E3E9E6'},
+ summary:{paddingHorizontal:16,minHeight:42,flexDirection:'row',alignItems:'center',gap:8},summaryText:{flex:1,minWidth:0,fontSize:12.5,fontWeight:'600',color:theme.colors.ink},
+ root:{paddingHorizontal:16,backgroundColor:'#F5F7F6',maxHeight:200,flexGrow:0},
  content:{paddingVertical:2},
  card:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#DCE5E1'},
  line:{paddingVertical:9,minHeight:54,flexDirection:'row',alignItems:'center',gap:9},
