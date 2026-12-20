@@ -8,7 +8,7 @@ assert(app.includes("supabase.rpc('tradarr_unread_conversation_counts')"));
 console.log('Customer homepage design and action contract passed.');
 
 assert(hero.includes('height:154')&&hero.includes('pointerEvents="none" accessibilityElementsHidden'));
-assert(hero.includes('onPress={onPost}')&&hero.includes('onPress={onExplore}'));
+assert(hero.includes('onPress={onPost}')&&hero.includes('onPress={()=>onExplore()}'));
 assert(!/PanResponder|onPress=\{switchGroup\}|More trades|Recenter trade map|selectedPin/.test(hero));
 assert(hero.includes('useNativeDriver:true')&&hero.includes('Easing.linear')&&hero.includes('!foreground'));
 const vm=require('node:vm');const motionSource=fs.readFileSync('lib/homeMapMotion.ts','utf8');const moduleBox={exports:{}};vm.runInNewContext(ts.transpileModule(motionSource,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:moduleBox.exports});const {HOME_MAP_DURATION,HOME_MAP_SIGNALS,HOME_MAP_ORIGIN}=moduleBox.exports;

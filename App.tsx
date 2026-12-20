@@ -70,7 +70,7 @@ import AutomotiveScreen from './AutomotiveScreen';
 import type {ToolDestination} from './lib/tradeToolsCatalog';
 import type {BusinessFeature,QuoteDraftFromSuite,SmartGridDraft} from './TradeBusinessSuiteScreen';
 import WorkAreaMapPreview from './WorkAreaMapPreview';
-import {HomeAvailabilitySlider,HomeReferenceRequestCard,homeOfferAge,homeAvailabilityTime,homePublicArea,homeRequestTitle,homeRequestDetail} from './HomeReferenceUI';
+import {HomeAvailabilityButton,HomeReferenceRequestCard,homeOfferAge,homeAvailabilityTime,homePublicArea,homeRequestTitle,homeRequestDetail} from './HomeReferenceUI';
 import {TradarrPulse,CustomerOpportunity,recordPulseSearch,recordPulseProfile} from './TradarrPulse';
 import CustomerHomeMapHero from './CustomerHomeMapHero';
 import BookingReschedulePanel from './BookingReschedulePanel';
@@ -7078,7 +7078,7 @@ function TradeHomeScreen({
               accessibilityRole="button" accessibilityLabel="Find your location on the map">
               <Crosshair size={21} color={theme.colors.ink} strokeWidth={2}/>
             </MotionPressable>
-            <HomeAvailabilitySlider online={homeOnline} busy={savingAvailability} failed={availabilityReadFailed}
+            <HomeAvailabilityButton online={homeOnline} busy={savingAvailability} failed={availabilityReadFailed}
               remaining={homeAvailabilityTime(availableUntil,homeClock)} area={quietDistrict||''}
               onToggle={()=>changeAvailable(homeOnline!==true)}/>
           </View>

@@ -1,7 +1,7 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Animated,PanResponder,Pressable,StyleSheet,Text,View} from 'react-native';
-import {ArrowRight,ChevronRight,Clock3,Droplet,MapPin,Power,Wrench,X,Zap} from 'lucide-react-native';
-import {MotionPressable,useReducedMotion} from './Motion';
+import React from 'react';
+import {ActivityIndicator,Pressable,StyleSheet,Text,View} from 'react-native';
+import {ArrowRight,Clock3,Droplet,MapPin,Power,Wrench,X,Zap} from 'lucide-react-native';
+import {MotionPressable} from './Motion';
 
 const ink='#10272C',green='#206D58',orange='#E6633E',muted='#637476';
 
@@ -26,45 +26,17 @@ export function homePublicArea(value:string|null|undefined){
 export function homeRequestTitle(value:string){return value?value[0].toUpperCase()+value.slice(1):'Work request';}
 export function homeRequestDetail(value:string){return (value||'').split("Customer's budget, not an agreed price:")[0].trim();}
 type AvailabilityProps={online:boolean|null;busy:boolean;failed:boolean;remaining:string;area:string;onToggle:()=>void};
-export function HomeAvailabilitySlider({online,busy,failed,remaining,area,onToggle}:AvailabilityProps){
- const [width,setWidth]=useState(0);
- const reduced=useReducedMotion();
- const offset=useRef(new Animated.Value(0)).current;
- const travel=Math.max(0,width-56);
- const latest=useRef({online,busy,failed,travel,onToggle,reduced});
- latest.current={online,busy,failed,travel,onToggle,reduced};
- const reset=()=>{if(latest.current.reduced){offset.setValue(0);return;}Animated.timing(offset,{toValue:0,duration:180,useNativeDriver:true}).start();};
- useEffect(()=>{offset.stopAnimation();offset.setValue(0);},[online,busy,offset]);
- const drag=useMemo(()=>PanResponder.create({
-  onStartShouldSetPanResponder:()=>false,
-  onMoveShouldSetPanResponder:(_,g)=>latest.current.online===false&&!latest.current.busy&&g.dx>5&&Math.abs(g.dx)>Math.abs(g.dy)*1.25,
-  onPanResponderGrant:()=>offset.stopAnimation(),
-  onPanResponderMove:(_,g)=>offset.setValue(Math.max(0,Math.min(latest.current.travel,g.dx))),
-  onPanResponderRelease:(_,g)=>{
-   const current=latest.current;
-   if(current.online===false&&!current.busy&&current.travel>0&&g.dx>=current.travel*.70)current.onToggle();
-   reset();
-  },
-  onPanResponderTerminate:reset,
-  onPanResponderTerminationRequest:()=>false
- }),[offset]);
- const title=busy?'Updating availability…':online===null?(failed?'Check availability':'Checking availability…'):online?'Online'+(remaining?' · '+remaining:''):'Slide to go online';
- const subtitle=busy?'Confirming your status':online===null?(failed?'Tap to retry':'Getting your saved status'):online?(area?'Receiving requests in '+area:'Receiving nearby requests'):'Start receiving job requests';
- return <View style={[s.slider,online&&s.sliderOnline]} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
-  {online===false&&!busy?<View style={s.slideTrack} {...drag.panHandlers}
-    accessible accessibilityRole="button" accessibilityLabel="Slide to go online"
-    accessibilityHint="Swipe the orange power button to the right, or activate with assistive technology"
-    accessibilityActions={[{name:'activate',label:'Go online'}]}
-    onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate'&&!latest.current.busy)latest.current.onToggle()}}>
-    <View style={s.sliderCopyOffline} pointerEvents="none"><Text style={s.sliderTitle} numberOfLines={1}>{title}</Text><Text style={s.sliderSubtitle} numberOfLines={1}>{subtitle}</Text></View>
-    <View style={s.chevrons} pointerEvents="none"><ChevronRight size={16} color="#809495"/><ChevronRight size={16} color="#AAB9B9" style={{marginLeft:-6}}/></View>
-    <Animated.View pointerEvents="none" style={[s.powerThumb,s.offThumb,{transform:[{translateX:offset}]}]}><Power size={22} strokeWidth={2.1} color="#FFFFFF"/></Animated.View>
-   </View>:<Pressable style={s.slideTrack} onPress={onToggle} disabled={busy||(online===null&&!failed)}
-    accessibilityRole="button" accessibilityLabel={online?'Go offline':failed?'Retry availability':'Checking availability'} accessibilityState={{disabled:busy||(online===null&&!failed),busy}}>
-    <View style={s.sliderCopyOnline}><Text style={s.sliderTitle} numberOfLines={1}>{title}</Text><Text style={s.sliderSubtitle} numberOfLines={1}>{subtitle}</Text></View>
-    <View style={[s.powerThumb,s.onThumb]}>{busy||online===null&&!failed?<ActivityIndicator color={green}/>:<Power size={22} strokeWidth={2.1} color={green}/>}</View>
-   </Pressable>}
- </View>;
+export function HomeAvailabilityButton({online,busy,failed,remaining,area,onToggle}:AvailabilityProps){
+ const waiting=online===null&&!failed;
+ const disabled=busy||waiting;
+ const title=busy?'Updating availability…':waiting?'Checking availability…':online===null?'Retry availability':online?'Go offline':'Go online';
+ const subtitle=busy?'Saving your status':waiting?'Getting your saved status':online===null?'Could not check your status':online?'Online'+(remaining?' · '+remaining:area?' · '+area:''):'Start receiving urgent job offers';
+ return <Pressable style={({pressed})=>[s.availability,online===true?s.availabilityOnline:online===false&&!busy?s.availabilityOffline:null,pressed&&!disabled&&s.availabilityPressed]}
+   onPress={onToggle} disabled={disabled} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={subtitle} accessibilityState={{disabled,busy:busy||waiting}}>
+   <View style={s.availabilityGlyph} pointerEvents="none">{busy||waiting?<ActivityIndicator color="white"/>:<Power size={23} strokeWidth={2.1} color="white"/>}</View>
+   <View style={s.availabilityCopy}><Text style={s.availabilityTitle} numberOfLines={1}>{title}</Text><Text style={s.availabilitySubtitle} numberOfLines={1}>{subtitle}</Text></View>
+   {!disabled?<ArrowRight size={19} color="white" style={{marginRight:16}}/>:null}
+ </Pressable>;
 }
 
 type RequestProps={trade:string;title:string;detail:string;location?:string;kind:string;age:string;distance:number;score:number|null;urgent:boolean;countdown:string;budget:string;stale:boolean;onPass:()=>void;onReview:()=>void};
@@ -104,18 +76,12 @@ export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,d
  </View>;
 }
 const s=StyleSheet.create({
- slider:{position:'absolute',left:14,right:14,bottom:13,height:57,borderRadius:32,backgroundColor:ink,zIndex:5,
-  shadowColor:'#10272C',shadowOpacity:.12,shadowOffset:{width:0,height:4},shadowRadius:8,elevation:5,overflow:'hidden'},
- sliderOnline:{backgroundColor:green},
- slideTrack:{flex:1,position:'relative',justifyContent:'center'},
- sliderCopyOffline:{marginLeft:64,marginRight:42,gap:1},
- sliderCopyOnline:{marginLeft:16,marginRight:65,gap:1},
- sliderTitle:{fontSize:14,fontWeight:'700',color:'#FFFFFF',letterSpacing:-.15},
- sliderSubtitle:{fontSize:11.5,color:'#B9D0D0',lineHeight:15},
- chevrons:{position:'absolute',right:17,flexDirection:'row',alignItems:'center'},
- powerThumb:{position:'absolute',height:45,width:45,borderRadius:24,alignItems:'center',justifyContent:'center',top:6},
- offThumb:{left:6,backgroundColor:orange,borderWidth:3,borderColor:'#F0907044'},
- onThumb:{right:6,backgroundColor:'#FFFFFF'},
+ availability:{position:'absolute',left:14,right:14,bottom:13,height:57,borderRadius:32,backgroundColor:ink,zIndex:5,flexDirection:'row',alignItems:'center',gap:11,
+  shadowColor:'#10272C',shadowOpacity:.16,shadowOffset:{width:0,height:4},shadowRadius:8,elevation:5},
+ availabilityOffline:{backgroundColor:'#BE482B'},availabilityOnline:{backgroundColor:green},availabilityPressed:{opacity:.88,transform:[{scale:.985}]},
+ availabilityGlyph:{height:43,width:43,borderRadius:24,backgroundColor:'#FFFFFF24',marginLeft:7,alignItems:'center',justifyContent:'center'},
+ availabilityCopy:{flex:1,minWidth:0,gap:1},availabilityTitle:{fontSize:15,fontWeight:'700',color:'#FFFFFF',letterSpacing:-.2},
+ availabilitySubtitle:{fontSize:11.5,color:'#FFFFFF',opacity:.88,lineHeight:15},
  card:{borderWidth:1,borderColor:'#E5EBE8',borderRadius:21,backgroundColor:'#FFFFFF',padding:12,overflow:'hidden'},
  cardUrgent:{borderColor:'#E6B4AA'},
  requestTop:{flexDirection:'row',gap:12,alignItems:'stretch'},

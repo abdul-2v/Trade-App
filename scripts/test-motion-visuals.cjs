@@ -60,8 +60,9 @@ assert.ok(app.includes('setFlowDirection(1);'));
 const tradeHome=app.slice(app.indexOf('function TradeHomeScreen('),app.indexOf('\nfunction ',app.indexOf('function TradeHomeScreen(')+20));
 assert.ok(tradeHome.includes('<StatusSwap value={homeOnline}>')&&tradeHome.includes('setAvailable(confirmed)')&&tradeHome.includes('const confirmed=tradeAvailabilityActive(saved)')&&tradeHome.includes('if(error||!saved)throw'),
  'Availability status must animate only after persisted state updates');
-assert.ok(file('HomeReferenceUI.tsx').includes('g.dx>=current.travel*.70')&&file('HomeReferenceUI.tsx').includes('current.onToggle()'),
- 'Offline slider must require an intentional swipe before saving availability');
+const availabilityButton=file('HomeReferenceUI.tsx');
+assert.ok(availabilityButton.includes('export function HomeAvailabilityButton')&&availabilityButton.includes('onPress={onToggle} disabled={disabled}')&&availabilityButton.includes("'Go offline':'Go online'")&&!availabilityButton.includes('PanResponder')&&!availabilityButton.includes('Slide to go online'), 'Availability must be a direct press with a loading and unknown-status guard');
+assert.ok(app.includes('<HomeAvailabilityButton online={homeOnline} busy={savingAvailability} failed={availabilityReadFailed}')&&availabilityButton.includes('const disabled=busy||waiting'), 'Availability control must keep persisted state and disable duplicate input');
 assert.ok(motion.includes('previous.current===value'),
  'Status should not animate on every re-render');
 assert.ok(motion.includes('if(reduced){motion.stopAnimation();motion.setValue(1)'),
