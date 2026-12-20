@@ -7441,6 +7441,14 @@ function TradeJobsScreen({
   const [jobContact,setJobContact]=useState<{jobId:string;conversationId:string;name:string}|null>(null);
   const [offerContact,setOfferContact]=useState<{jobId:string;name:string}|null>(null);
   const [detailKey,setDetailKey]=useState<string|null>(null);
+  // Hold a confirmed acceptance by request ID, not the transient offer row ID.
+  const [acceptedTarget,setAcceptedTarget]=useState<{source:'urgent'|'market';requestId:string;title:string}|null>(null);
+  const openAcceptedJob=(job:OfferJob|MarketOfferJob,source:'urgent'|'market')=>{
+    notificationJobPending.current=undefined;restoreDetail.current=undefined;
+    setAcceptedTarget({source,requestId:String(job.request.id),title:postedBrief(job.request.issue).title||'Job'});
+    setDetailKey(null);setTestTool(null);setJobsView('active');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setSavedJobsOnly(false);
+  };
+  const closeJobDetail=()=>{setAcceptedTarget(null);setDetailKey(null);};
   const restoreDetail=useRef(jobsEntry.detailKey);
   const notificationJobPending=useRef(jobsEntry.notificationJobId);
   const [showJobFilters,setShowJobFilters]=useState(false);
@@ -7813,7 +7821,12 @@ function TradeJobsScreen({
   }, [jobs]);
 
   const respondToOffer = async (job: OfferJob, response: 'accepted' | 'declined') => {
-    if(testId(job.offerId)){response==='accepted'?inlinePreview?.advance(job.offerId,'booked'):inlinePreview?.decline(job.offerId);setDetailKey(null);return;}
+    if(testId(job.offerId)){
+      if(!inlinePreview?.enabled)return;
+      if(response==='accepted'){inlinePreview.advance(job.offerId,'booked');openAcceptedJob(job,'urgent');}
+      else{inlinePreview.decline(job.offerId);closeJobDetail();}
+      return;
+    }
     if(response==='accepted'&&urgentRemaining(job.request.created_at)===0){Alert.alert('Call-out expired','The one-hour response window has ended.');await loadJobs(currentUserId||undefined);return;}
     setBusyId(job.offerId);
 
@@ -7850,6 +7863,8 @@ function TradeJobsScreen({
       return;
     }
 
+    if(response==='accepted')openAcceptedJob(job,'urgent');
+    else closeJobDetail();
     await loadJobs(currentUserId || undefined);
   };
 
@@ -7903,7 +7918,12 @@ function TradeJobsScreen({
 
 
   const respondToMarketOffer = async (job: MarketOfferJob, response: 'accepted' | 'declined') => {
-    if(testId(job.offerId)){response==='accepted'?inlinePreview?.advance(job.offerId,'booked'):inlinePreview?.decline(job.offerId);setDetailKey(null);return;}
+    if(testId(job.offerId)){
+      if(!inlinePreview?.enabled)return;
+      if(response==='accepted'){inlinePreview.advance(job.offerId,'booked');openAcceptedJob(job,'market');}
+      else{inlinePreview.decline(job.offerId);closeJobDetail();}
+      return;
+    }
     setBusyId(job.offerId);
 
     const {
@@ -7947,6 +7967,8 @@ function TradeJobsScreen({
       return;
     }
 
+    if(response==='accepted')openAcceptedJob(job,'market');
+    else closeJobDetail();
     await loadMarketJobs(user.id);
   };
 
@@ -8038,7 +8060,8 @@ function TradeJobsScreen({
   const visibleJobs=allRows.filter(row=>jobBucket(row.job)===jobsView).filter(row=>!savedJobsOnly||savedJobKeys.includes(row.key))
     .filter(row=>jobsView!=='offers'||(offerFilter==='all'||(offerFilter==='urgent'?row.source==='urgent':row.source==='market'&&(flexibleMode==='all'||row.job.request.job_mode===flexibleMode))))
     .filter(row=>!jobQuery.trim()||[row.job.request.issue,row.job.request.trade,row.job.request.testJob?.area,row.job.request.testJob?.customer,jobDisplayStage(jobStage(row.job)),jobMode(row.job,row.source==='urgent'),jobQuoteCopy(waitingQuotesFor(row.job,row.source==='urgent'?'urgent':'job'),'tradesperson')].join(' ').toLowerCase().includes(jobQuery.trim().toLowerCase()));
-  const selectedJob=allRows.find(row=>row.key===detailKey);
+  const acceptedRow=acceptedTarget?allRows.find(row=>row.source===acceptedTarget.source&&String(row.job.request.id)===acceptedTarget.requestId&&row.job.offerStatus==='accepted'&&jobBucket(row.job)!=='offers'):undefined;
+  const selectedJob=acceptedTarget?acceptedRow:allRows.find(row=>row.key===detailKey);
   const contactJobId=selectedJob?.job.request.id;
   const contactCustomerId=selectedJob?.job.request.customer_id;
   const offerContactSource=selectedJob?.source;
@@ -8046,8 +8069,14 @@ function TradeJobsScreen({
   useEffect(()=>{setOfferContact(null);if(!canLoadOfferContact||!contactJobId)return;let active=true;void supabase.rpc('tradarr_quote_job_context',{p_job:contactJobId,p_source:offerContactSource==='urgent'?'urgent':'job'}).then(({data,error})=>{if(active&&!error&&data?.customer_name)setOfferContact({jobId:contactJobId,name:data.customer_name})});return()=>{active=false}},[contactJobId,offerContactSource,canLoadOfferContact]);
   const canLoadContact=!!selectedJob&&selectedJob.job.offerStatus==='accepted'&&!testId(selectedJob.job.offerId);
   useEffect(()=>{setJobContact(null);if(!canLoadContact||!contactCustomerId||!contactJobId||!currentUserId)return;let active=true;void(async()=>{try{const {data,error}=await supabase.from('conversations').select('id,customer_display_name').eq('customer_id',contactCustomerId).eq('tradesperson_id',currentUserId).order('updated_at',{ascending:false}).limit(1).maybeSingle();if(active&&!error&&data)setJobContact({jobId:contactJobId,conversationId:data.id,name:data.customer_display_name||'Customer'});}catch{/* contact remains private/unavailable */}})();return()=>{active=false}},[contactJobId,contactCustomerId,currentUserId,canLoadContact]);
-  useEffect(()=>{setDetailKey(null);setTestTool(null)},[jobsView,offerFilter,flexibleMode,testPack]);
-  useEffect(()=>{if(detailKey&&!selectedJob)setDetailKey(null)},[detailKey,selectedJob]);
+  useEffect(()=>{if(!acceptedTarget){setDetailKey(null);setTestTool(null)}},[jobsView,offerFilter,flexibleMode,testPack]);
+  useEffect(()=>{if(detailKey&&!selectedJob&&!acceptedTarget)setDetailKey(null)},[detailKey,selectedJob,acceptedTarget]);
+  useEffect(()=>{
+    if(!acceptedTarget||!acceptedRow)return;
+    const bucket=jobBucket(acceptedRow.job);
+    if(jobsView!==bucket){setJobsView(bucket);return;}
+    setDetailKey(acceptedRow.key);setAcceptedTarget(null);
+  },[acceptedTarget,acceptedRow,jobsView]);
   useEffect(()=>{
     const id=notificationJobPending.current;if(!id)return;
     const row=allRows.find(r=>r.job.request.id===id||r.job.offerId===id);if(!row)return;
@@ -8081,7 +8110,7 @@ function TradeJobsScreen({
   };
   const filterName=flexibleMode==='normal'?'Bookings':flexibleMode==='route'?'On My Way':flexibleMode==='street_run'?'Street Run':'All flexible';
   return (
-    <TradeShell current="tradeJobs" navigate={navigate} onTabReselect={()=>{if(busyId)return;setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setSavedJobsOnly(false);setDetailKey(null);setShowJobFilters(false);setShowJobGuide(false);setMarketEtaPickerJobId(null)}}>
+    <TradeShell current="tradeJobs" navigate={navigate} onTabReselect={()=>{if(busyId)return;setAcceptedTarget(null);setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setSavedJobsOnly(false);setDetailKey(null);setShowJobFilters(false);setShowJobGuide(false);setMarketEtaPickerJobId(null)}}>
       <ScrollView style={{flex:1,minHeight:0,backgroundColor:theme.colors.proBackground}} contentContainerStyle={{paddingHorizontal:16,paddingTop:6,paddingBottom:20,gap:10}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
         <View style={[styles.premiumScreenHeading,{marginBottom:0}]}>
           <View style={{ flex: 1 }}>
@@ -8204,16 +8233,16 @@ function TradeJobsScreen({
         <View style={styles.compactJobUtilities}><MotionPressable style={styles.compactJobUtility} onPress={()=>setShowJobGuide(true)} accessibilityRole="button"><CircleHelp size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>Job guide</Text></MotionPressable><MotionPressable style={styles.compactJobUtility} onPress={()=>navigate('tradeAssurance')} accessibilityRole="button"><ShieldCheck size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>ScopeGuard & FinishProof</Text></MotionPressable></View>
         <MotionPressable style={styles.compactUtilityRow} accessibilityRole="button" onPress={()=>navigate('tradeRoutes')}><Route size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Publish an On My Way or Street Run journey</Text></MotionPressable>
       </ScrollView>
-      <Modal visible={Boolean(selectedJob)} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} onRequestClose={()=>{if(testTool)setTestTool(null);else setDetailKey(null)}}>
+      <Modal visible={Boolean(selectedJob||acceptedTarget)} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} onRequestClose={()=>{if(busyId)return;if(testTool)setTestTool(null);else closeJobDetail()}}>
         <ModalSafeArea style={[styles.dashboardDetail,{backgroundColor:'#102F38'}]}>
         <StatusBar barStyle="light-content"/>
-        {testTool?<TestJobToolPanel key={testTool.job.id+':'+testTool.tool} job={testTool.job} tool={testTool.tool} role="tradesperson" onClose={()=>setTestTool(null)}/>:selectedJob?(()=>{
+        {testTool?<TestJobToolPanel key={testTool.job.id+':'+testTool.tool} job={testTool.job} tool={testTool.tool} role="tradesperson" onClose={()=>setTestTool(null)}/>:acceptedTarget&&!acceptedRow?<><View style={[styles.dashboardDetailHeader,{justifyContent:'flex-start',gap:10,backgroundColor:'#102F38',paddingVertical:7}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to active jobs" onPress={closeJobDetail} style={[styles.dashboardPageButton,{backgroundColor:'#21464D',borderColor:'#426269'}]}><ArrowLeft size={22} color="white"/></MotionPressable><Text style={{fontSize:20,fontWeight:'800',color:'white'}}>Job accepted</Text></View><View style={{flex:1,backgroundColor:theme.colors.proBackground,alignItems:'center',justifyContent:'center',padding:24,gap:14}}>{(acceptedTarget.source==='urgent'?loading:loadingMarket)?<ActivityIndicator color={theme.colors.teal}/>:<CheckCircle2 size={36} color={theme.colors.teal}/>}<Text style={{fontSize:20,fontWeight:'800',color:theme.colors.ink,textAlign:'center'}}>{acceptedTarget.title}</Text><Text style={{color:theme.colors.muted,textAlign:'center'}}>Your acceptance is saved. Loading the latest job details.</Text><MotionPressable accessibilityRole="button" onPress={()=>acceptedTarget.source==='urgent'?void loadJobs(currentUserId||undefined):void loadMarketJobs(currentUserId||undefined)} style={styles.compactUtilityRow}><RotateCw size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Refresh job details</Text></MotionPressable></View></>:selectedJob?(()=>{
           const job=selectedJob.job,urgent=selectedJob.source==='urgent',stage=jobStage(job),bucket=jobBucket(job),test=job.request.testJob as InlineJob|undefined;
           const actionLabel=(stage==='booked'||stage==='matched'||stage==='arrange')?'Start journey':stage==='en_route'?"I've arrived":stage==='arrived'?(urgent?'Complete job':'Start job'):stage==='in_progress'?'Complete job':null;
           const bookingWindow=appointmentWindow(job.request);
           const market=job as MarketOfferJob;
-          return <><View style={[styles.dashboardDetailHeader,{justifyContent:'flex-start',gap:10,backgroundColor:'#102F38',paddingVertical:7}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" onPress={()=>setDetailKey(null)} style={[styles.dashboardPageButton,{backgroundColor:'#21464D',borderColor:'#426269'}]}><ArrowLeft size={22} color="white"/></MotionPressable><View style={{flex:1}}><Text style={{color:'#B9D5D6',fontSize:10,fontWeight:'800',letterSpacing:.8}}>JOBS / {bucket==='offers'?'OFFER':bucket==='history'?'HISTORY':'ACTIVE'}</Text><Text style={{fontSize:20,fontWeight:'900',color:'white'}}>{bucket==='offers'?'Review offer':'Job details'}</Text></View></View>
-          <ScrollView key={job.offerId} style={{flex:1,backgroundColor:theme.colors.proBackground}} contentContainerStyle={{padding:12,paddingBottom:20,gap:9}} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+          return <><View style={[styles.dashboardDetailHeader,{justifyContent:'flex-start',gap:10,backgroundColor:'#102F38',paddingVertical:7}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" disabled={busyId===job.offerId} onPress={closeJobDetail} style={[styles.dashboardPageButton,{backgroundColor:'#21464D',borderColor:'#426269'}]}><ArrowLeft size={22} color="white"/></MotionPressable><View style={{flex:1}}><Text style={{color:'#B9D5D6',fontSize:10,fontWeight:'800',letterSpacing:.8}}>JOBS / {bucket==='offers'?'OFFER':bucket==='history'?'HISTORY':'ACTIVE'}</Text><Text style={{fontSize:20,fontWeight:'900',color:'white'}}>{bucket==='offers'?'Review offer':'Job details'}</Text></View></View>
+          <ScrollView key={job.offerId+":"+bucket} style={{flex:1,backgroundColor:theme.colors.proBackground}} contentContainerStyle={{padding:12,paddingBottom:20,gap:9}} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             <JobDetailOverview job={job} urgent={urgent} contactName={!test&&offerContact&&offerContact.jobId===job.request.id?offerContact.name:!test&&jobContact&&jobContact.jobId===job.request.id?jobContact.name:undefined} onChat={test?()=>{setDetailKey(null);onOpenTestChat?.(job.offerId)}:jobContact&&jobContact.jobId===job.request.id?()=>{setDetailKey(null);onOpenTestChat?.(jobContact.conversationId)}:undefined}/>
             {!test&&<JobPriceProposals key={'price:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} budget={urgent?null:job.request.standard_price==null?null:Number(job.request.standard_price)} budgetRange={urgent?null:budgetRangeFromIssue(job.request.issue)} canSend={bucket==='offers'||bucket==='active'}>{!test&&(bucket==='offers'||bucket==='active')&&<QuickJobQuote key={'quote:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} brief={postedBrief(job.request.issue).title||job.request.issue} onDetailed={()=>{setDetailKey(null);openJobTool('quotes',{id:String(job.request.id),kind:urgent?'urgent':'job',title:postedBrief(job.request.issue).title||job.request.issue},{view:jobsView,filter:offerFilter,detailKey:(urgent?'urgent:':'market:')+job.offerId})}}/>}</JobPriceProposals>}
             {bucket==='active'&&!urgent&&!test&&['accepted','en_route'].includes(job.request.status)?<BookingReschedulePanel viewerId={currentUserId||''} jobId={job.request.id} currentStart={bookingWindow.confirmed?bookingWindow.requested:null} currentEnd={bookingWindow.confirmed?bookingWindow.end:null} onUpdated={()=>{void loadMarketJobs(currentUserId||undefined)}}/>:null}
