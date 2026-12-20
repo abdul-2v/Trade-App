@@ -46,7 +46,9 @@ jobs:
         run: node scripts/test-account-registration.cjs
 
       - name: Verify signup and sign-in interactions cannot cross modes
-        run: node scripts/test-native-auth-interactions.cjs
+        run: |
+          node scripts/test-native-auth-interactions.cjs
+          node scripts/test-launch-transition.cjs
 
       - name: Verify native document and invoice editor states
         run: |

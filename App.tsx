@@ -1,5 +1,5 @@
 import TradarMark from './TradarMark';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
 import {ModalSafeArea,PhoneKeyboardFrame,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
 import {overflowCanScroll} from './lib/phoneLayout.mjs';
@@ -17,6 +17,7 @@ import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflo
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './AuthScreen';
+import LaunchTransition,{type LaunchState} from './LaunchTransition';
 import AppErrorBoundary from './AppErrorBoundary';
 import PasswordRecoveryScreen from './PasswordRecoveryScreen';
 import TradeSuppliersMap from './TradeSuppliersMap';
@@ -592,12 +593,17 @@ export default function App() {
   const [restartKey,setRestartKey]=useState(0);
   return <SafeAreaProvider initialMetrics={initialWindowMetrics}>
     <AppErrorBoundary onRestart={()=>setRestartKey(x=>x+1)}>
-      <TradarrApp key={restartKey}/>
+      <LaunchSession key={restartKey}/>
     </AppErrorBoundary>
   </SafeAreaProvider>;
 }
 
-function TradarrApp() {
+function LaunchSession(){
+  const [startup,setStartup]=useState<LaunchState>({ready:false,destination:'other'});
+  return <LaunchTransition {...startup}><TradarrApp onLaunchStateChange={setStartup}/></LaunchTransition>;
+}
+
+function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchState)=>void}) {
   const [session, setSession] = useState<Session | null>(null);
   const signedInUserIdRef=useRef<string|null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -1121,10 +1127,18 @@ function TradarrApp() {
     setCustomerScreen('profile');
   };
 
+  // Only uncover a real destination after session and role verification.
+  const launchDestination=authError||recoveringPassword?'other':session?'home':'auth';
+  useLayoutEffect(()=>{
+    onLaunchStateChange({ready:!authLoading,destination:launchDestination});
+  },[authLoading,launchDestination,onLaunchStateChange]);
+
   if (authLoading) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }]}>
-        <Text style={{ color: C.white, fontSize: 18, fontWeight: '800' }}>Loading Tradar…</Text>
+        <TradarMark size={64}/>
+        <Text style={{ color: C.white, fontSize: 19, fontWeight: '800',marginTop:12 }}>Tradar</Text>
+        <ActivityIndicator color="#E1EBEA" style={{marginTop:24}}/>
       </SafeAreaView>
     );
   }
@@ -1176,7 +1190,7 @@ function TradarrApp() {
   }
 
   if (!session) {
-    return <AuthScreen onForgotPassword={value => {
+    return <AuthScreen initialMode="signin" onForgotPassword={value => {
       setRecoveryEmail(value);
       setRecoveringPassword(true);
     }} />;

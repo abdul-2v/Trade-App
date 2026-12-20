@@ -137,6 +137,11 @@ const fail = async (request,error) => act(async()=>{request.reject(error);await 
   assert.deepEqual(recovered,[' TEST@example.invalid ']);
 
   act(()=>tree.unmount());
+  act(()=>{tree=create(React.createElement(AuthScreen,{initialMode:'signin'}));});
+  assert.match(content(tree),/Welcome back/);
+  click(tree,"Don't have an account? Create one");
+  assert.match(content(tree),/Create your account/);
+  act(()=>tree.unmount());
   assert.equal(timers.size,0);
   console.log('PASS actual native auth screen: same-frame duplicate taps, delayed verification, draft credential continuity, recovery race, and accessible selections.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

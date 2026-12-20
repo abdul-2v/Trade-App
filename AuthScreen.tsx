@@ -32,10 +32,10 @@ const normaliseUkMobile = (value: string) => {
   return digits;
 };
 
-export default function AuthScreen({ onForgotPassword }: { onForgotPassword?: (email: string) => void }) {
+export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { onForgotPassword?: (email: string) => void; initialMode?: 'signin'|'signup' }) {
   const layout=authLayout(usePhoneViewport());
-  const [mode, setMode] = useState<AuthMode>('signup');
-  const activeMode = useRef<AuthMode>('signup');
+  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const activeMode = useRef<AuthMode>(initialMode);
   const showMode = (next:AuthMode) => {
     activeMode.current = next;
     setMode(next);
