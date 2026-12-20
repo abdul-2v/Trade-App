@@ -1,3 +1,4 @@
+import GuideButton from './TradarGuide';
 import React,{useMemo,useState} from 'react';
 import {Keyboard,ScrollView,StyleSheet,Text,TextInput,View,type StyleProp,type ViewStyle} from 'react-native';
 import {
@@ -87,6 +88,7 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
      <Text accessibilityRole="header" style={[s.title,compact&&s.compactTitle,overview&&s.restoredTitle]}>{sectionTitle}</Text>
      {!(pocket&&overview)&&<Text style={[s.subtitle,overview&&s.restoredSubtitle]}>{overview?'Your business, all in one place.':sectionDescription}</Text>}
     </View>
+    <GuideButton role="tradesperson" topic="tools"/>
     {overview&&showOrbit&&headerArt?<View style={[s.orbitFrame,shortLayout&&{width:100,height:88}]}><View style={[s.orbitInner,shortLayout&&{transform:[{scale:.76}],left:-16,top:-14}]}>{headerArt}</View></View>:null}
     {!searchMode&&!overview&&<MotionPressable style={s.searchIcon} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}>
      <Search size={22} color={C.teal}/>

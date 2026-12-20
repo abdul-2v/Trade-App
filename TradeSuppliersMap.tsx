@@ -1,3 +1,4 @@
+import GuideButton from './TradarGuide';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
@@ -942,6 +943,7 @@ export default function TradeSuppliersMap() {
             <Text style={S.title}>Supplier map</Text>
             <Text style={S.subtitle} numberOfLines={1}>{positionName} · {activeFilterLabel}</Text>
           </View>
+          <GuideButton role="tradesperson" topic="map"/>
           <MotionPressable style={[S.searchToggle,searchExpanded&&S.searchToggleActive]}
             onPress={()=>setSearchExpanded(v=>!v)} accessibilityRole="button"
             accessibilityLabel={searchExpanded?'Close postcode search':'Search suppliers by postcode'}

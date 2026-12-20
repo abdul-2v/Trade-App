@@ -1,3 +1,4 @@
+import GuideButton,{JobGuideHint} from './TradarGuide';
 import TradarMark from './TradarMark';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
@@ -1837,6 +1838,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
      <Text style={styles.customerDiscoverHeading}>{selected?selected.title:'Discover'}</Text>
      <Text style={styles.customerDiscoverIntro}>{selected?selected.detail:'Plan, book and look after your home.'}</Text>
     </View>
+    <GuideButton role="customer" topic="tools"/>
     {!selected&&width>=365&&fontScale<=1.15?<TradeToolsOrbit customer/>:null}
    </View>
    {!selected?<FadeSlideIn>
@@ -1974,6 +1976,7 @@ function MarketplaceHomeScreen({
             <Text style={styles.mapHomeGreeting}>{firstName?'Hi '+firstName:'Welcome to Tradar'}</Text>
             <Text style={styles.mapHomeSubtitle}>Find the right help, without the hassle.</Text>
           </View>
+          <GuideButton role="customer" topic="home"/>
           <MotionPressable style={styles.mapHomeAvatar} onPress={()=>navigate('customerProfile')} accessibilityRole="button" accessibilityLabel="Open account">
             <Text style={styles.customerHomeAvatarText}>{(firstName||'T').charAt(0).toUpperCase()}</Text>
           </MotionPressable>
@@ -2953,6 +2956,7 @@ function MapScreen({
     <CustomerShell current="map" navigate={navigate} onTabReselect={()=>{setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false);setMapFocused(false)}}>
       <View style={[styles.mapTop,styles.customerMapTopReference,mapFocused&&{display:'none'}]}>
         <View style={styles.mapSearchRow}>
+          <GuideButton role="customer" topic="map"/>
           <View style={styles.mapSearch}>
             <Search size={20} strokeWidth={2} color={theme.colors.muted} />
             <TextInput
@@ -5239,6 +5243,7 @@ function RequestsScreen({
       <ScrollView style={styles.customerActivityScreen} contentContainerStyle={[styles.customerActivityContent,{paddingTop:10,paddingHorizontal:14}]} showsVerticalScrollIndicator={false}>
         <View style={{flexDirection:'row',alignItems:'center',gap:10,marginBottom:8}}>
           <View style={{flex:1}}><Text style={styles.premiumEyebrow}>Your home projects</Text><Text style={styles.customerActivityTitle}>Activity</Text></View>
+          <GuideButton role="customer" topic="jobs"/>
           <MotionPressable onPress={()=>navigate('home')} style={styles.customerActivityNew} accessibilityLabel="Post a new job"><Plus size={18} color={theme.colors.white}/><Text style={{color:theme.colors.white,fontSize:12,fontWeight:'800'}}>New job</Text></MotionPressable>
         </View>
         {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{alignSelf:'flex-start',paddingHorizontal:11,paddingVertical:7,marginBottom:10,borderRadius:20,borderWidth:1,borderStyle:'dashed',borderColor:'#A9C1B8'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
@@ -5664,7 +5669,7 @@ function RequestDetailScreen({
             <ArrowLeft size={22} color={theme.colors.ink} strokeWidth={2} />
           </MotionPressable>
           <View style={{flex:1,marginLeft:10}}><Text style={{fontSize:10,fontWeight:'800',color:theme.colors.muted,letterSpacing:1}}>ACTIVITY / REQUEST</Text><Text style={{fontSize:20,fontWeight:'900',color:theme.colors.ink}}>Job details</Text></View>
-          <View style={{ width: 42 }} />
+          <GuideButton role="customer" topic="job"/>
         </View>
 
         {syncError ? (
@@ -6149,7 +6154,7 @@ function CustomerProfileScreen({
     <CustomerShell current="customerProfile" navigate={navigate} onTabReselect={closeProfileEditor}>
       <ScrollView style={styles.customerAccountScreen} contentContainerStyle={styles.customerAccountContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.premiumEyebrow}>Your personal space</Text>
-        <Text style={styles.customerAccountTitle}>Account</Text>
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={styles.customerAccountTitle}>Account</Text><GuideButton role="customer" topic="all"/></View>
         <View style={styles.customerAccountHero}>
           <View style={styles.customerAccountAvatar}><Text style={styles.customerAccountInitial}>{initial}</Text></View>
           <View style={{ flex: 1 }}>
@@ -7044,6 +7049,7 @@ function TradeHomeScreen({
             <Text style={styles.referenceGreeting}>Good {greetingSecond.toLowerCase()}</Text>
             <Text style={styles.referenceHomeName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{firstName}</Text>
           </View>
+          <GuideButton role="tradesperson" topic="home"/>
           <MotionPressable style={styles.referenceHomeBell} onPress={openActivity} accessibilityRole="button" accessibilityLabel="Open notifications">
             <Bell size={23} strokeWidth={1.9} color={theme.colors.ink}/>
           </MotionPressable>
@@ -7436,7 +7442,6 @@ function TradeJobsScreen({
   const [testPack,setTestPack]=useState('all');
   const [testPackMenu,setTestPackMenu]=useState(false);
   const testRows=(inlinePreview?.jobs||[]).filter(j=>testPack==='all'||j.pack===testPack);
-  const [showJobGuide, setShowJobGuide] = useState(false);
   const [jobQuery,setJobQuery]=useState('');
   const [savedJobsOnly,setSavedJobsOnly]=useState(false);
   const [savedJobRecord,setSavedJobRecord]=useState<{owner:string|null;keys:string[]}>({owner:null,keys:[]});
@@ -8124,12 +8129,13 @@ function TradeJobsScreen({
   };
   const filterName=flexibleMode==='normal'?'Bookings':flexibleMode==='route'?'On My Way':flexibleMode==='street_run'?'Street Run':'All flexible';
   return (
-    <TradeShell current="tradeJobs" navigate={navigate} onTabReselect={()=>{if(busyId)return;setAcceptedTarget(null);setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setSavedJobsOnly(false);setDetailKey(null);setShowJobFilters(false);setShowJobGuide(false);setMarketEtaPickerJobId(null)}}>
+    <TradeShell current="tradeJobs" navigate={navigate} onTabReselect={()=>{if(busyId)return;setAcceptedTarget(null);setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setSavedJobsOnly(false);setDetailKey(null);setShowJobFilters(false);setMarketEtaPickerJobId(null)}}>
       <ScrollView style={{flex:1,minHeight:0,backgroundColor:theme.colors.proBackground}} contentContainerStyle={{paddingHorizontal:16,paddingTop:6,paddingBottom:20,gap:10}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
         <View style={[styles.premiumScreenHeading,{marginBottom:0}]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.premiumPageTitle}>Jobs</Text>
           </View>
+          <GuideButton role="tradesperson" topic="jobs"/>
           <MotionPressable style={[styles.premiumHeaderRefresh,{width:44,height:44}]} accessibilityRole="button"
             accessibilityLabel="Refresh job offers" onPress={() => {
               void refreshAvailability();
@@ -8244,7 +8250,7 @@ function TradeJobsScreen({
         <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><Text style={{fontSize:17,fontWeight:'900',color:theme.colors.ink,flexShrink:1}}>{visibleJobs.length} {savedJobsOnly?'saved ':''}{jobsView==='offers'?'job offers':jobsView==='active'?'active jobs':'past jobs'}</Text><MotionPressable accessibilityRole="button" accessibilityLabel={jobsView==='history'?'Return to job offers':'View job history'} onPress={()=>{setJobsView(jobsView==='history'?'offers':'history');setJobQuery('');setSavedJobsOnly(false)}} style={{paddingVertical:8,paddingHorizontal:4}}><Text style={{fontSize:12,fontWeight:'800',color:theme.colors.teal}}>{jobsView==='history'?'Back to offers':'History · '+history.length}</Text></MotionPressable>{inlinePreview?<MotionPressable accessibilityRole="button" onPress={inlinePreview.toggle} style={{paddingVertical:5,paddingHorizontal:8,borderRadius:14,borderWidth:1,borderStyle:'dashed',borderColor:'#B8CCC3'}}><Text style={{fontSize:11,fontWeight:'800',color:theme.colors.teal}}>{inlinePreview.enabled?'Test · hide':'Test · show'}{testPack!=='all'&&inlinePreview.enabled?' · '+testPack:''}</Text></MotionPressable>:null}</View>
         <ContentSwap value={jobsView+':'+offerFilter+':'+flexibleMode+':'+testPack+':'+savedJobsOnly}>{visibleJobs.length?<View style={{flexDirection:'column',gap:10,alignItems:'stretch'}}>{visibleJobs.map(row=><JobBoardCard key={row.key} job={row.job} urgent={row.source==='urgent'} saved={savedJobKeys.includes(row.key)} onSave={currentUserId&&savedJobRecord.owner===currentUserId?()=>toggleSavedJob(row.key):undefined} quoteCount={waitingQuotesFor(row.job,row.source==='urgent'?'urgent':'job')} onOpen={()=>{setTestTool(null);setDetailKey(row.key)}}/>)}</View>:loading||loadingMarket?<View style={styles.dashboardJobEmpty}><ActivityIndicator color={theme.colors.teal}/><Text style={styles.compactUtilitySub}>Checking jobs…</Text></View>:offersLoadError?<View style={styles.dashboardJobEmpty}><Text style={styles.compactUtilitySub}>Some jobs couldn't be loaded. Retry above.</Text></View>:savedJobsOnly?<View style={styles.dashboardJobEmpty}><Bookmark size={27} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>No saved jobs in this view</Text><MotionPressable accessibilityRole="button" onPress={()=>setSavedJobsOnly(false)}><Text style={styles.compactUtilitySub}>Show all jobs</Text></MotionPressable></View>:jobQuery?<View style={styles.dashboardJobEmpty}><Search size={27} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>No matching jobs</Text></View>:jobsView==='active'||jobsView==='history'?<View style={styles.dashboardJobEmpty}><BriefcaseBusiness size={30} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>{jobsView==='history'?'No past jobs yet':'No active jobs yet'}</Text></View>:<TradeJobsEmptyMotion online={isReceivingOffers}/>}</ContentSwap>
         {offersLoadError?<MotionPressable accessibilityRole="button" onPress={()=>{void loadJobs(currentUserId||undefined);void loadMarketJobs(currentUserId||undefined)}} style={styles.tradeOfflineBanner}><RotateCw size={18} color={theme.colors.teal}/><Text style={styles.tradeOfflineSub}>Some jobs could not be refreshed · retry</Text></MotionPressable>:null}
-        <View style={styles.compactJobUtilities}><MotionPressable style={styles.compactJobUtility} onPress={()=>setShowJobGuide(true)} accessibilityRole="button"><CircleHelp size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>Job guide</Text></MotionPressable><MotionPressable style={styles.compactJobUtility} onPress={()=>navigate('tradeAssurance')} accessibilityRole="button"><ShieldCheck size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>ScopeGuard & FinishProof</Text></MotionPressable></View>
+        <View style={styles.compactJobUtilities}><MotionPressable style={styles.compactJobUtility} onPress={()=>navigate('tradeAssurance')} accessibilityRole="button"><ShieldCheck size={18} color={theme.colors.teal}/><Text style={styles.compactJobUtilityText}>ScopeGuard & FinishProof</Text></MotionPressable></View>
         <MotionPressable style={styles.compactUtilityRow} accessibilityRole="button" onPress={()=>navigate('tradeRoutes')}><Route size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Publish an On My Way or Street Run journey</Text></MotionPressable>
       </ScrollView>
       <Modal visible={Boolean(selectedJob||acceptedTarget)} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent={false} onRequestClose={()=>{if(busyId)return;if(testTool)setTestTool(null);else closeJobDetail()}}>
@@ -8258,6 +8264,7 @@ function TradeJobsScreen({
           return <><View style={[styles.dashboardDetailHeader,{justifyContent:'flex-start',gap:10,backgroundColor:'#102F38',paddingVertical:7}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" disabled={busyId===job.offerId} onPress={closeJobDetail} style={[styles.dashboardPageButton,{backgroundColor:'#21464D',borderColor:'#426269'}]}><ArrowLeft size={22} color="white"/></MotionPressable><View style={{flex:1}}><Text style={{color:'#B9D5D6',fontSize:10,fontWeight:'800',letterSpacing:.8}}>JOBS / {bucket==='offers'?'OFFER':bucket==='history'?'HISTORY':'ACTIVE'}</Text><Text style={{fontSize:20,fontWeight:'900',color:'white'}}>{bucket==='offers'?'Review offer':'Job details'}</Text></View></View>
           <ScrollView key={job.offerId+":"+bucket} style={{flex:1,backgroundColor:theme.colors.proBackground}} contentContainerStyle={{padding:12,paddingBottom:20,gap:9}} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             <JobDetailOverview job={job} urgent={urgent} contactName={!test&&offerContact&&offerContact.jobId===job.request.id?offerContact.name:!test&&jobContact&&jobContact.jobId===job.request.id?jobContact.name:undefined} onChat={test?()=>{setDetailKey(null);onOpenTestChat?.(job.offerId)}:jobContact&&jobContact.jobId===job.request.id?()=>{setDetailKey(null);onOpenTestChat?.(jobContact.conversationId)}:undefined}/>
+            <JobGuideHint role="tradesperson" offer={bucket==='offers'}/>
             {!test&&<JobPriceProposals key={'price:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} budget={urgent?null:job.request.standard_price==null?null:Number(job.request.standard_price)} budgetRange={urgent?null:budgetRangeFromIssue(job.request.issue)} canSend={bucket==='offers'||bucket==='active'}>{!test&&(bucket==='offers'||bucket==='active')&&<QuickJobQuote key={'quote:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} brief={postedBrief(job.request.issue).title||job.request.issue} onDetailed={()=>{setDetailKey(null);openJobTool('quotes',{id:String(job.request.id),kind:urgent?'urgent':'job',title:postedBrief(job.request.issue).title||job.request.issue},{view:jobsView,filter:offerFilter,detailKey:(urgent?'urgent:':'market:')+job.offerId})}}/>}</JobPriceProposals>}
             {bucket==='active'&&!urgent&&!test&&['accepted','en_route'].includes(job.request.status)?<BookingReschedulePanel viewerId={currentUserId||''} jobId={job.request.id} currentStart={bookingWindow.confirmed?bookingWindow.requested:null} currentEnd={bookingWindow.confirmed?bookingWindow.end:null} onUpdated={()=>{void loadMarketJobs(currentUserId||undefined)}}/>:null}
             {bucket==='active'&&!urgent&&job.request.status==='en_route'?<MotionPressable accessibilityRole="button" onPress={()=>setMarketEtaPickerJobId(job.request.id)} style={styles.compactUtilityRow}><Clock3 size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Update arrival estimate</Text></MotionPressable>:null}
@@ -8269,25 +8276,6 @@ function TradeJobsScreen({
           </>;
         })():null}
         </ModalSafeArea>
-      </Modal>
-      <Modal visible={showJobGuide} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowJobGuide(false)}>
-        <ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>How do I get jobs?</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Close job guide" onPress={()=>setShowJobGuide(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View><ScrollView contentContainerStyle={{padding:14}}>
-          <View style={styles.tradeHowPanel}>
-            {([
-              ['1', 'Go online here', 'Your saved work area and radius are used. You can change these on Home.'],
-              ['2', 'Check your offers', 'Matched customer requests appear here. Accept or decline each offer.'],
-              ['3', 'Manage your jobs', 'Accepted jobs move to Active, where you can update their progress.'],
-            ] as const).map(([number, title, detail]) => (
-              <View key={number} style={styles.tradeHowStep}>
-                <View style={styles.tradeHowNumber}><Text style={styles.tradeHowNumberText}>{number}</Text></View>
-                <View style={{ flex: 1 }}><Text style={styles.tradeHowStepTitle}>{title}</Text>
-                  <Text style={styles.tradeHowStepDetail}>{detail}</Text></View>
-              </View>
-            ))}
-            <Text style={styles.tradeHowExtra}>On My Way matches work to an existing journey. Street Run groups nearby jobs in the same area.</Text>
-          </View>
-
-        </ScrollView></ModalSafeArea>
       </Modal>
       <Modal visible={testPackMenu} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setTestPackMenu(false)}><ModalSafeArea style={styles.dashboardDetail}><View style={styles.dashboardDetailHeader}><Text style={styles.compactUtilityTitle}>Test job types</Text><MotionPressable accessibilityLabel="Close test types" onPress={()=>setTestPackMenu(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View><ScrollView contentContainerStyle={{padding:14,gap:8}}>{[["all","All 78 examples"],["mixed","Mixed"],["urgent","Urgent call-outs"],["flexible","Flexible bookings"],["on-my-way","On My Way"],["street-run","Street Run"],["opportunities","Open opportunities"]].map(([id,label])=><MotionPressable key={id} accessibilityRole="button" onPress={()=>{setTestPack(id);setTestPackMenu(false);setJobQuery('')}} style={styles.compactUtilityRow}><Text style={[styles.compactUtilityTitle,{flex:1}]}>{label}</Text>{testPack===id?<Check size={19} color={theme.colors.teal}/>:null}</MotionPressable>)}</ScrollView></ModalSafeArea></Modal>
       <Modal visible={showJobFilters} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowJobFilters(false)}>
@@ -8305,7 +8293,7 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
       <View style={styles.referenceMapSegment}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
-      {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView>}
+      {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><GuideButton role="tradesperson" topic="map" label="How local demand works"/><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView>}
     </TradeShell>
   );
 }
@@ -8783,6 +8771,7 @@ function TradeSettingsScreen({
                 <Text style={styles.premiumEyebrow}>Your business</Text>
                 <Text style={styles.premiumPageTitle}>Profile</Text>
               </View>
+              <GuideButton role="tradesperson" topic="all"/>
               <MotionPressable style={styles.premiumPreviewButton} onPress={() => setProfilePage('preview')}
                 accessibilityRole="button" accessibilityLabel="Preview public trade profile">
                 <UserRound size={18} strokeWidth={2} color={theme.colors.ink} />

@@ -1,0 +1,5 @@
+import assert from 'node:assert/strict';
+import {guides,findGuides,guidesForRole,topicForScreen,topicLabels} from '../lib/userGuides.mjs';
+assert.equal(new Set(guides.map(g=>g.id)).size,guides.length);
+for(const role of ['customer','tradesperson']){const allowed=guidesForRole(role);assert(allowed.length>=12);for(const topic of Object.keys(topicLabels)){const results=findGuides(role,topic);assert(results.length,role+' '+topic);assert(results.every(g=>g.role===role||g.role==='both'))}for(const g of allowed){assert(g.steps.length>=3);assert(g.title&&g.description&&g.note);assert(findGuides(role,'all',g.title).some(x=>x.id===g.id))}assert(findGuides(role,'home','quote').length);assert(!findGuides(role,'all','zzz-no-match').length)}
+assert(!guidesForRole('customer').some(g=>g.id==='review-offer'));assert(!guidesForRole('tradesperson').some(g=>g.id==='garage'));assert.equal(topicForScreen('tradeJobs','tradesperson'),'jobs');assert.equal(topicForScreen('discover','customer'),'tools');assert.equal(topicForScreen('inbox-activity','customer'),'inbox');console.log('Role-specific guide catalog, contextual topics and search passed ('+guides.length+' articles)');

@@ -1,3 +1,4 @@
+import GuideButton from './TradarGuide';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,StyleSheet,Text,View} from 'react-native';
 import {MotionPressable} from './Motion';
@@ -127,7 +128,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
 
  return <View style={s.root}>
   {!threadOpen?<View style={s.top}>
-    <View style={s.titleRow}><Text style={s.title}>Inbox</Text>
+    <View style={s.titleRow}><Text style={s.title}>Inbox</Text><GuideButton role={role} topic="inbox"/>
     {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" accessibilityLabel="Toggle test messages" accessibilityState={{selected:inlinePreview.enabled}} style={s.testToggle}><View style={[s.testDot,{backgroundColor:inlinePreview.enabled?'#287E66':'#9AA8A6'}]}/><Text style={s.testToggleText}>Test {inlinePreview.enabled?'on':'off'}</Text></MotionPressable>:null}</View>
     <View style={s.segment}>
       {([

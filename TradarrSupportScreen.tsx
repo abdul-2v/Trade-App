@@ -1,3 +1,4 @@
+import GuideButton from './TradarGuide';
 import React,{useCallback,useEffect,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,ChevronRight,Headphones,MessageSquare,Send,ShieldAlert} from 'lucide-react-native';
@@ -213,6 +214,7 @@ export default function TradarrSupportScreen({goBack,role}:{goBack:()=>void;role
      <MotionPressable onPress={()=>setView('new')} style={s.primary}
       accessibilityRole="button"><ShieldAlert size={18} color="#FFFFFF"/>
       <Text style={s.primaryText}>Report a problem or ask for help</Text></MotionPressable>
+     <GuideButton role={role} label="Guides & how Tradar works"/>
      <Text style={s.section}>Your cases</Text>
      {cases.length?cases.map(item=><MotionPressable key={item.id} onPress={()=>setSelectedId(item.id)}
        style={[s.card,{flexDirection:'row',alignItems:'center',gap:12}]} accessibilityRole="button">
