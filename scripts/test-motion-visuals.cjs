@@ -80,8 +80,10 @@ assert.ok(messages.includes('<InboxEmptyMotion/>'),
  'Empty Inbox should show the animated message journey');
 assert.ok(inboxMotion.includes('useReducedMotion()') && inboxMotion.includes('useAppForeground()') && motion.includes('reduceMotionChanged'),
  'Empty Inbox animation must respect Reduce Motion and pause in background');
-assert.ok(app.includes('<Modal visible={showJobGuide} animationType="slide"') && app.includes('onRequestClose={()=>setShowJobGuide(false)}'),
- 'Job guidance needs an animated, dismissible sheet');
+const guides=file('TradarGuide.tsx');
+assert.ok(app.includes('<GuideButton role="tradesperson" topic="jobs"/>') && guides.includes('<Modal visible={open} animationType="slide"') && guides.includes('onRequestClose={close}') && guides.includes('accessibilityLabel="Close guide"') && guides.includes('onPress={close}'),
+ 'Job guidance needs an animated, dismissible sheet accessible from Jobs');
+assert.ok(app.includes('<JobGuideHint role="tradesperson" offer={bucket===\'offers\'}/>') && guides.includes('accessibilityState={{expanded}}'), 'Job details should provide stage-specific expandable guidance');
 assert.ok(motion.includes('React.useLayoutEffect('),
  'Status and content transitions should set the animation starting state before paint');
 assert.ok(motion.includes('export function MapCardReveal('));
