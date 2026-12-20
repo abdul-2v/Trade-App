@@ -88,7 +88,7 @@ function StartupCurtain({ready,destination,onComplete}:LaunchState & {onComplete
   const shiftY=insets.top+40-groupTop;
   const motion=reduced===false;
   return <View style={styles.overlay} pointerEvents="auto" accessible accessibilityLabel="Opening Tradar" accessibilityViewIsModal>
-    <StatusBar barStyle="light-content" backgroundColor={NAVY}/>
+    <StatusBar barStyle="light-content"/>
     <Animated.View pointerEvents="none" style={[styles.sheet,{width,height:sheetHeight,transform:[{translateY:sheetY(.15,.99)}]}]}>
       <Sheet width={width} height={sheetHeight} path="M0 0H400V980C290 947 181 994 96 978C53 970 24 995 0 980Z" color="#E0704C"/>
     </Animated.View>
@@ -97,7 +97,7 @@ function StartupCurtain({ready,destination,onComplete}:LaunchState & {onComplete
     </Animated.View>
     <Animated.View pointerEvents="none" style={[styles.sheet,{width,height:sheetHeight,transform:[{translateY:frontY}]}]}>
       <Sheet width={width} height={sheetHeight} path={COVER} color={NAVY}/>
-      <Animated.View style={[StyleSheet.absoluteFillObject,{opacity:motion?intro.interpolate({inputRange:[0,.35,1],outputRange:[0,.22,1]}):reduced===null?0:1}]}>
+      <Animated.View style={[styles.fill,{opacity:motion?intro.interpolate({inputRange:[0,.35,1],outputRange:[0,.22,1]}):reduced===null?0:1}]}>
         <Svg width={width} height={sheetHeight} viewBox="0 0 400 1000" preserveAspectRatio="none">
           <Defs><ClipPath id="tradarLaunchCover"><Path d={COVER}/></ClipPath></Defs>
           <G clipPath="url(#tradarLaunchCover)">
@@ -148,7 +148,8 @@ export default function LaunchTransition({ready,destination,children}:LaunchStat
 const styles=StyleSheet.create({
   root:{flex:1,backgroundColor:theme.colors.customerBackground},
   content:{flex:1,minHeight:0},
-  overlay:{...StyleSheet.absoluteFillObject,zIndex:100,elevation:100,overflow:'hidden'},
+  fill:{position:'absolute',top:0,right:0,bottom:0,left:0},
+  overlay:{position:'absolute',top:0,right:0,bottom:0,left:0,zIndex:100,elevation:100,overflow:'hidden'},
   sheet:{position:'absolute',left:0,top:0},
   lockup:{position:'absolute',flexDirection:'row',alignItems:'center',gap:10},
   wordmark:{fontFamily:theme.font.heading,color:'#FFFFFF',fontSize:35,fontWeight:'800',letterSpacing:-1.5},
