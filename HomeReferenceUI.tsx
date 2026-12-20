@@ -33,7 +33,7 @@ export function HomeAvailabilityButton({online,busy,failed,remaining,area,onTogg
  const subtitle=busy?'Saving your status':waiting?'Getting your saved status':online===null?'Could not check your status':online?'Online'+(remaining?' · '+remaining:area?' · '+area:''):'Start receiving urgent job offers';
  return <Pressable style={({pressed})=>[s.availability,online===true?s.availabilityOnline:online===false&&!busy?s.availabilityOffline:null,pressed&&!disabled&&s.availabilityPressed]}
    onPress={onToggle} disabled={disabled} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={subtitle} accessibilityState={{disabled,busy:busy||waiting}}>
-   <View style={s.availabilityGlyph} pointerEvents="none">{busy||waiting?<ActivityIndicator color="white"/>:<Power size={23} strokeWidth={2.1} color="white"/>}</View>
+   <View style={[s.availabilityGlyph,online===false&&!busy&&s.availabilityGlyphOffline]} pointerEvents="none">{busy||waiting?<ActivityIndicator color="white"/>:<Power size={23} strokeWidth={2.1} color="white"/>}</View>
    <View style={s.availabilityCopy}><Text style={s.availabilityTitle} numberOfLines={1}>{title}</Text><Text style={s.availabilitySubtitle} numberOfLines={1}>{subtitle}</Text></View>
    {!disabled?<ArrowRight size={19} color="white" style={{marginRight:16}}/>:null}
  </Pressable>;
@@ -78,8 +78,9 @@ export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,d
 const s=StyleSheet.create({
  availability:{position:'absolute',left:14,right:14,bottom:13,height:57,borderRadius:32,backgroundColor:ink,zIndex:5,flexDirection:'row',alignItems:'center',gap:11,
   shadowColor:'#10272C',shadowOpacity:.16,shadowOffset:{width:0,height:4},shadowRadius:8,elevation:5},
- availabilityOffline:{backgroundColor:'#BE482B'},availabilityOnline:{backgroundColor:green},availabilityPressed:{opacity:.88,transform:[{scale:.985}]},
+ availabilityOffline:{backgroundColor:ink},availabilityOnline:{backgroundColor:green},availabilityPressed:{opacity:.88,transform:[{scale:.985}]},
  availabilityGlyph:{height:43,width:43,borderRadius:24,backgroundColor:'#FFFFFF24',marginLeft:7,alignItems:'center',justifyContent:'center'},
+ availabilityGlyphOffline:{backgroundColor:orange,borderWidth:3,borderColor:'#F0907044'},
  availabilityCopy:{flex:1,minWidth:0,gap:1},availabilityTitle:{fontSize:15,fontWeight:'700',color:'#FFFFFF',letterSpacing:-.2},
  availabilitySubtitle:{fontSize:11.5,color:'#FFFFFF',opacity:.88,lineHeight:15},
  card:{borderWidth:1,borderColor:'#E5EBE8',borderRadius:21,backgroundColor:'#FFFFFF',padding:12,overflow:'hidden'},
