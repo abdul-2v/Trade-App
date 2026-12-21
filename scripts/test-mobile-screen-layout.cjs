@@ -25,7 +25,7 @@ for(const token of ['editorial','heading','body','numeric']){
 }
 assert.ok(map.includes('styles/positron'),'Keep the light merchant map');
 assert.ok(!map.includes('brightness(.91) contrast(.99)'),'Do not retint the merchant map');
-assert.ok(map.includes('onSubmitEditing={submitMapSearch}')&&map.includes('nearbyExpanded')&&map.includes('visible.slice(0,nearbyExpanded?listLimit:2)'),
+assert.ok(map.includes('onSubmitEditing={submitMapSearch}')&&map.includes('nearbyExpanded')&&map.includes('data={visible}')&&map.includes('keyExtractor={shop=>shop.id}')&&map.includes('sheetPan.panHandlers')&&!map.includes('scrollEnabled={nearbyExpanded}'),
  'Keep compact map search and expandable supplier results');
 assert.ok(map.includes('openDirections(selected)'),'Keep merchant directions intact');
 assert.ok(inbox.includes('const receiveScale = flight.interpolate('),'Keep Inbox animation');
@@ -62,6 +62,7 @@ assert.ok(jobs.includes('nearRows.map(row=>')&&jobs.includes('visibleJobs.map(ro
 assert.ok(jobs.includes('<TradeJobsEmptyMotion online={isReceivingOffers}/>'),'Empty state must have native motion');
 const emptyArt=app.slice(app.indexOf('function TradeJobsEmptyMotion('),jobsStart);
 assert.ok(emptyArt.includes('useNativeDriver:true')&&emptyArt.includes('isInteraction:false')&&emptyArt.includes('if(reduce||!foreground)return')&&emptyArt.includes('loop.stop()'),'Empty animation must be native, nonblocking and respect accessibility/background');
+assert.ok(jobs.includes('height:mapVisible?190:44')&&read('JobsNearMap.tsx').includes('flex:1,overflow:'),'Expanded Jobs map must fill its taller container');
 console.log('PASS: direct Jobs availability, preserved privacy settings, compact layout and accessible animation');
 
 // Actual loader failures are exercised in test-native-assigned-jobs.mjs.
@@ -76,7 +77,7 @@ assert.ok(supplierStyle('panelTitle').includes('fontWeight: theme.type.sectionWe
 assert.ok(supplierStyle('chipText').includes("fontWeight:'600'")&&supplierStyle('chipText').includes('fontFamily:theme.font.heading')&&supplierStyle('chipTextActive').includes("fontWeight:'800'"),'Supplier filter typography must match the app');
 assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'700'")&&supplierStyle('radiusNumber').includes('fontFamily:theme.font.numeric'),'Radius numeral must match the app');
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
-assert.ok(map.includes('mapArea:{flex:1,minHeight:0')&&map.includes("bottomPanel:{flexShrink:1,maxHeight:'47%'")&&map.includes('style={S.mapArea}')&&map.includes('style={[S.bottomPanel,'),'Keep a full-width flexible map with an anchored results sheet');
+assert.ok(map.includes('mapArea:{flex:1,minHeight:0')&&map.includes('bottomPanel:{flexShrink:0')&&map.includes('height:sheetHeight')&&map.includes('onPanResponderMove')&&map.includes('onPanResponderRelease')&&map.includes('style={S.mapArea}')&&map.includes('style={[S.bottomPanel,'),'Keep a full-width flexible map with an anchored results sheet');
 console.log('PASS: matching supplier map typography, flexible rounded map frame and anchored supplier drawer');
 
 // Tapping a selected bottom tab resets its local drill-down without remounting

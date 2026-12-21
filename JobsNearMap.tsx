@@ -9,7 +9,7 @@ export default function JobsNearMap({origin,areas,onSelect}:{origin:Point;areas:
  const payload=JSON.stringify(areas.filter(a=>Number.isFinite(a.lat)&&Number.isFinite(a.lng)).map(({id,lat,lng,count,urgent})=>({id,lat,lng,count,urgent}))).replace(/</g,'\\u003c');
  const html=useMemo(()=>`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
  <link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet"/>
- <style>html,body,#map{height:100%;width:100%;margin:0;background:#e8eeeb}body{font:12px -apple-system,BlinkMacSystemFont,sans-serif}#status{position:absolute;inset:0;display:grid;place-items:center;color:#52646a;pointer-events:none}.area{border:2px solid white;background:#102a30;color:white;border-radius:50%;min-width:31px;height:31px;padding:0 5px;font:700 12px sans-serif;box-shadow:0 1px 4px #0003}.urgent{background:#d55131}.credit{position:absolute;bottom:2px;right:4px;color:#56676a;background:#fffD;padding:2px;font-size:8px;pointer-events:none}</style></head><body>
+ <style>html,body,#map{height:100%;width:100%;margin:0;background:#e8eeeb}body{font:12px -apple-system,BlinkMacSystemFont,sans-serif}#status{position:absolute;inset:0;display:grid;place-items:center;color:#52646a;pointer-events:none}.area{border:2px solid white;background:#102a30;color:white;border-radius:50%;min-width:31px;height:31px;padding:0 5px;font:700 12px sans-serif;box-shadow:0 1px 4px #0003}.urgent{background:#d55131}.credit{position:absolute;bottom:14px;right:4px;color:#56676a;background:#fffD;padding:2px;font-size:8px;pointer-events:none}</style></head><body>
  <div id="map"></div><div id="status">Loading map…</div><div class="credit">© OpenStreetMap contributors · OpenFreeMap</div>
  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script><script>
  try{
@@ -21,7 +21,7 @@ export default function JobsNearMap({origin,areas,onSelect}:{origin:Point;areas:
  });map.once('error',function(){if(!map.loaded())document.getElementById('status').textContent='Map temporarily unavailable'});
  }catch(e){document.getElementById('status').textContent='Map temporarily unavailable'}
  </script></body></html>`,[payload,origin.lat,origin.lng]);
- return <View style={{height:150,overflow:'hidden',backgroundColor:'#E8EEEB'}}>
+ return <View style={{flex:1,overflow:'hidden',backgroundColor:'#E8EEEB'}}>
   <WebView source={{html}} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} style={{flex:1,backgroundColor:'#E8EEEB'}} onMessage={e=>{const id=e.nativeEvent.data;if(areas.some(a=>a.id===id))onSelect(id)}}/>
  </View>;
 }

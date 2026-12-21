@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Keyboard, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -627,9 +627,26 @@ export default function TradeSuppliersMap() {
   const [viewportCount,setViewportCount]=useState<number|null>(null);
   const [selected, setSelected] = useState<Supplier | null>(null);
   const [nameQuery,setNameQuery]=useState('');
-  const [listLimit,setListLimit]=useState(20);
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
   const [mapFocused,setMapFocused]=useState(false);
+  const [mapPanelHeight,setMapPanelHeight]=useState(0);
+  const [dragSheetHeight,setDragSheetHeight]=useState<number|null>(null);
+  const availableHeight=mapPanelHeight||Math.max(230,windowHeight-280);
+  const compactSheetHeight=Math.min(124,Math.max(90,Math.round(availableHeight*.30)));
+  const expandedSheetHeight=Math.max(compactSheetHeight,Math.min(390,Math.round(availableHeight*.58),availableHeight-126));
+  const sheetHeight=dragSheetHeight??(nearbyExpanded||selected?expandedSheetHeight:compactSheetHeight);
+  const toggleSheet=()=>{if(selected){setSelected(null);setNearbyExpanded(false);}else setNearbyExpanded(v=>!v);};
+  // Only the grab area captures vertical drags; the list and map retain their own scrolling and pan gestures.
+  const sheetPan=useMemo(()=>PanResponder.create({
+    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>7&&Math.abs(g.dy)>Math.abs(g.dx),
+    onPanResponderMove:(_,g)=>setDragSheetHeight(Math.min(expandedSheetHeight,Math.max(compactSheetHeight,(nearbyExpanded||selected?expandedSheetHeight:compactSheetHeight)-g.dy))),
+    onPanResponderRelease:(_,g)=>{
+      if(g.dy>18||(g.dy>8&&g.vy>.35)){setSelected(null);setNearbyExpanded(false);}
+      else if(g.dy< -18||(g.dy< -8&&g.vy< -.35))setNearbyExpanded(true);
+      setDragSheetHeight(null);
+    },
+    onPanResponderTerminate:()=>setDragSheetHeight(null),
+  }),[nearbyExpanded,selected,compactSheetHeight,expandedSheetHeight]);
   const sheetMotion=useRef(new Animated.Value(1)).current;
   useEffect(()=>{
     sheetMotion.stopAnimation();
@@ -641,7 +658,7 @@ export default function TradeSuppliersMap() {
     });
     reveal.start();
     return()=>reveal.stop();
-  },[selected?.id,nearbyExpanded,sheetMotion,reducedMotion]);
+  },[selected?.id,sheetMotion,reducedMotion]);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [sourceNote, setSourceNote] = useState('');
@@ -803,7 +820,7 @@ export default function TradeSuppliersMap() {
   const referencePosition = gpsPosition || manualArea || savedWorkArea || centre;
   const usingGps = gpsState === 'ready' && !!gpsPosition;
   const matchesFilter=(shop:Supplier)=>supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades)&&(!nameQuery||[shop.name,shop.address].join(' ').toLowerCase().includes(nameQuery.toLowerCase()));
-  const submitMapSearch=()=>{const input=postcodeInput.trim();if(UK_POSTCODE.test(input.toUpperCase().replace(/\s+/g,''))){void searchPostcode();return;}setNameQuery(input);setSelected(null);setListLimit(20);setPostcodeError('');Keyboard.dismiss();};
+  const submitMapSearch=()=>{const input=postcodeInput.trim();if(UK_POSTCODE.test(input.toUpperCase().replace(/\s+/g,''))){void searchPostcode();return;}setNameQuery(input);setSelected(null);setPostcodeError('');Keyboard.dismiss();};
   const visible = useMemo(() => shops
     .filter(matchesFilter)
     .map(shop => ({
@@ -996,6 +1013,7 @@ export default function TradeSuppliersMap() {
           </View>
         </Modal>
       </View>
+      <View style={S.mapAndResults} onLayout={event=>setMapPanelHeight(event.nativeEvent.layout.height)}>
       <View style={S.mapArea}>
         <MapWebView
           ref={mapRef}
@@ -1047,13 +1065,16 @@ export default function TradeSuppliersMap() {
           </View>
         ) : null}
       </View>
-      {!mapFocused?<Animated.View style={[S.bottomPanel,{
+      {!mapFocused?<Animated.View style={[S.bottomPanel,{height:sheetHeight,
           opacity:sheetMotion.interpolate({inputRange:[0,1],outputRange:[.70,1]}),
           transform:[
             {translateY:sheetMotion.interpolate({inputRange:[0,1],outputRange:[15,0]})},
             {scale:sheetMotion.interpolate({inputRange:[0,1],outputRange:[.985,1]})}
           ]
         }]}>
+          <View style={S.grabArea} {...sheetPan.panHandlers}>
+            <Pressable style={S.grabButton} onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={selected||nearbyExpanded?'Collapse supplier results':'Expand supplier results'} accessibilityState={{expanded:nearbyExpanded||!!selected}}><View style={S.sheetHandle}/></Pressable>
+          </View>
           {selected ? (
             <SelectedSupplierDetails selected={selected} stackSupplierActions={stackSupplierActions}
               distance={haversine(referencePosition,{latitude:selected.latitude,longitude:selected.longitude})}
@@ -1061,28 +1082,32 @@ export default function TradeSuppliersMap() {
               close={()=>setSelected(null)} openDirections={()=>openDirections(selected)} />
           ) : (
             <>
-              <MotionPressable style={S.collapsedSheetHeader} onPress={()=>{setNearbyExpanded(v=>!v);setListLimit(20);}}
+              <View {...sheetPan.panHandlers}>
+              <MotionPressable style={S.collapsedSheetHeader} onPress={toggleSheet}
                 accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier list':'View nearby relevant suppliers'} accessibilityState={{expanded:nearbyExpanded}}>
                 <Text style={[S.panelTitle,{flex:1}]}>Nearby suppliers</Text>
                 <Text style={S.panelHint}>{visible.length} results</Text>
                 <View style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></View>
               </MotionPressable>
-              <ScrollView style={S.nearbyScroll} contentContainerStyle={S.nearbyRow} scrollEnabled={nearbyExpanded} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-                {visible.slice(0,nearbyExpanded?listLimit:2).map((shop,index)=><View key={shop.id} style={S.resultRow}>
-                  <MotionPressable style={S.resultCopy} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'} onPress={()=>{setSelected(shop);setNearbyExpanded(false);}}>
+              </View>
+              <FlatList<Supplier> style={S.nearbyScroll} contentContainerStyle={S.nearbyRow}
+                key={filter+'-'+radius+'-'+nameQuery}
+                data={visible} keyExtractor={shop=>shop.id} keyboardShouldPersistTaps="handled" nestedScrollEnabled
+                showsVerticalScrollIndicator initialNumToRender={10}
+                renderItem={({item:shop,index})=><View style={S.resultRow}>
+                  <MotionPressable style={S.resultCopy} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'} onPress={()=>{setSelected(shop);}}>
                     <View style={[S.resultGlyph,index===0&&S.resultGlyphFirst]}><Store size={20} color={index===0?theme.colors.coralDark:theme.colors.teal}/></View>
                     <View style={{flex:1,minWidth:0}}><Text style={S.resultName} numberOfLines={1}>{shop.name}</Text><Text style={S.resultMeta} numberOfLines={1}>{shop.general?'Trade supplies':shop.kinds[0]||'Specialist supplies'} · {shop.distance.toFixed(1)} mi</Text></View>
                   </MotionPressable>
                   <Pressable style={S.resultDirection} accessibilityRole="button" accessibilityLabel={'Directions to '+shop.name} onPress={()=>void openDirections(shop)}><Navigation size={19} color={index===0?theme.colors.coralDark:INK}/></Pressable>
-                </View>)}
-                {!visible.length?<Text style={S.panelHint}>{loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.'}</Text>:null}
-                {nearbyExpanded&&listLimit<visible.length?<MotionPressable style={S.showMore} onPress={()=>setListLimit(n=>n+20)} accessibilityRole="button"><Text style={S.listText}>Show more suppliers</Text><ChevronDown size={16} color={INK}/></MotionPressable>:null}
-                {nearbyExpanded?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:null}
-              </ScrollView>
+                </View>}
+                ListEmptyComponent={<Text style={S.panelHint}>{loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.'}</Text>}
+                ListFooterComponent={visible.length?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:null}
+              />
             </>
           )}
-          <View pointerEvents="none" style={S.sheetHandle} />
       </Animated.View>:null}
+      </View>
     </View>
   );
 }
@@ -1156,6 +1181,7 @@ const S = StyleSheet.create({
     justifyContent:'center',alignItems:'center',paddingHorizontal:10},
   areaButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
   areaError:{marginTop:6,color:'#A94332',fontSize:11},
+  mapAndResults:{flex:1,minHeight:0},
   mapArea:{flex:1,minHeight:0,backgroundColor:'#F3F5F3',overflow:'hidden'},
   webView:{flex:1,backgroundColor:'#F3F5F3'},
   counter:{position:'absolute',top:10,left:10,borderRadius:12,minHeight:28,maxWidth:'72%',paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:7,justifyContent:'center',backgroundColor:'#FFFFFF',...theme.shadow},
@@ -1182,8 +1208,8 @@ const S = StyleSheet.create({
     marginTop:11,minHeight:44},
   noticeActions:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
   noticeButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
-  bottomPanel:{flexShrink:1,maxHeight:'47%',borderTopLeftRadius:21,borderTopRightRadius:21,marginTop:-8,
-    paddingHorizontal:13,paddingTop:12,paddingBottom:5,backgroundColor:'#FFFFFF',
+  bottomPanel:{flexShrink:0,borderTopLeftRadius:21,borderTopRightRadius:21,
+    paddingHorizontal:13,paddingTop:0,paddingBottom:5,backgroundColor:'#FFFFFF',
     shadowColor:'#1A3229',shadowOpacity:.10,shadowRadius:17,
     shadowOffset:{width:0,height:5},elevation:4},
   collapsedSheetHeader:{minHeight:43,flexDirection:'row',alignItems:'center',gap:9},
@@ -1195,7 +1221,7 @@ const S = StyleSheet.create({
   storeMeta: { color: theme.colors.muted, fontSize: 12, marginTop: 3 },
   close: { width: 44, height: 44, backgroundColor: theme.colors.soft, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   address: { color: theme.colors.muted, fontSize: 12, marginTop: 6 },
-  selectedScroll:{flexGrow:0,flexShrink:1,minHeight:0},
+  selectedScroll:{flex:1,minHeight:0},
   stackedActions:{flexDirection:"column"},
   stackedPrimaryButton:{flex:0},
   actions: { flexDirection: 'row', marginTop: 10, gap: 8 },
@@ -1206,8 +1232,10 @@ const S = StyleSheet.create({
   panelHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   panelTitle: { color: INK, fontSize: 17, fontFamily: theme.font.heading, fontWeight: theme.type.sectionWeight, letterSpacing: -0.6 },
   panelHint: { color: theme.colors.muted, marginTop: 0, fontFamily: theme.font.body, fontSize: 12, fontWeight: '500', lineHeight: 16 },
-  sheetHandle: { position: 'absolute', top: 6, width: 32, height: 4, borderRadius: 2, backgroundColor: '#D5DEDB', alignSelf: 'center' },
-  nearbyScroll: { flexGrow: 0,flexShrink:1,minHeight:0 },
+  grabArea:{height:19,justifyContent:'center'},
+  grabButton:{flex:1,alignItems:'center',justifyContent:'center'},
+  sheetHandle: { width: 34, height: 4, borderRadius: 2, backgroundColor: '#D5DEDB' },
+  nearbyScroll: { flex:1,minHeight:0 },
   nearbyRow: { paddingBottom: 2 },
   listControl:{flexDirection:'row',alignItems:'center',gap:4,minHeight:36},listText:{color:INK,fontSize:13,fontWeight:'700'},resultRow:{flexDirection:'row',alignItems:'center',borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:'#E0E7E3',minHeight:57},resultCopy:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10,paddingVertical:7},resultGlyph:{width:37,height:37,borderRadius:11,backgroundColor:'#E4F0ED',alignItems:'center',justifyContent:'center'},resultGlyphFirst:{backgroundColor:'#FAE9E1'},resultName:{color:INK,fontSize:14,fontWeight:'700',letterSpacing:-.15},resultMeta:{fontSize:12,color:theme.colors.muted,marginTop:3},resultDirection:{height:44,width:44,alignItems:'center',justifyContent:'center'},showMore:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,minHeight:44},
   nearbyShop: { width: 156, minHeight: 82, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#F4F7F4', marginRight: 8, justifyContent: 'space-between', borderWidth:1,borderColor:'#E7EEE8' },
