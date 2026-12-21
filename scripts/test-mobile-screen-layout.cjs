@@ -25,8 +25,8 @@ for(const token of ['editorial','heading','body','numeric']){
 }
 assert.ok(map.includes('styles/positron'),'Keep the light merchant map');
 assert.ok(!map.includes('brightness(.91) contrast(.99)'),'Do not retint the merchant map');
-assert.ok(map.includes('searchExpanded')&&map.includes('nearbyExpanded'),
- 'Keep map search and supplier panel collapsible');
+assert.ok(map.includes('onSubmitEditing={submitMapSearch}')&&map.includes('nearbyExpanded')&&map.includes('visible.slice(0,nearbyExpanded?listLimit:2)'),
+ 'Keep compact map search and expandable supplier results');
 assert.ok(map.includes('openDirections(selected)'),'Keep merchant directions intact');
 assert.ok(inbox.includes('const receiveScale = flight.interpolate('),'Keep Inbox animation');
 assert.ok(!inbox.includes('recipientAura')&&!inbox.includes('receiveGlow'),
@@ -76,7 +76,7 @@ assert.ok(supplierStyle('panelTitle').includes('fontWeight: theme.type.sectionWe
 assert.ok(supplierStyle('chipText').includes("fontWeight:'600'")&&supplierStyle('chipText').includes('fontFamily:theme.font.heading')&&supplierStyle('chipTextActive').includes("fontWeight:'800'"),'Supplier filter typography must match the app');
 assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'700'")&&supplierStyle('radiusNumber').includes('fontFamily:theme.font.numeric'),'Radius numeral must match the app');
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
-assert.ok(map.includes('mapArea:{flex:1,minHeight:0,marginHorizontal:4,borderRadius:16')&&/bottomPanel:\{position:\x27absolute\x27,bottom:8,left:8,right:8,(?:maxHeight:"88%",)?borderRadius:24/.test(map),'Map and nearby sheet must retain their layout');
+assert.ok(map.includes('mapArea:{flex:1,minHeight:0')&&map.includes("bottomPanel:{flexShrink:1,maxHeight:'47%'")&&map.includes('style={S.mapArea}')&&map.includes('style={[S.bottomPanel,'),'Keep a full-width flexible map with an anchored results sheet');
 console.log('PASS: matching supplier map typography, flexible rounded map frame and anchored supplier drawer');
 
 // Tapping a selected bottom tab resets its local drill-down without remounting

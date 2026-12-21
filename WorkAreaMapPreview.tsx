@@ -75,8 +75,8 @@ box-shadow:0 0 0 6px rgba(206,112,82,.20),0 4px 14px #203E5555;box-sizing:border
 ${MAP_LABEL_LAYOUT_SOURCE}
 try {
   var map = new maplibregl.Map({
-    container:'map',style:'https://tiles.openfreemap.org/styles/liberty',
-    center:[${lon},${lat}],zoom:${demandZones?Math.max(8,Math.min(12,12-Math.log2(Math.max(1,demandRadius)/5))):11.25},interactive:false,attributionControl:false,fadeDuration:200
+    container:'map',style:'https://tiles.openfreemap.org/styles/${demandZones?'positron':'liberty'}',
+    center:[${lon},${lat}],zoom:${demandZones?Math.max(8,Math.min(12,12-Math.log2(Math.max(1,demandRadius)/5))):11.25},interactive:${Boolean(demandZones)},attributionControl:false,fadeDuration:200
   });
   map.on('load',function(){
     document.getElementById('fallback').style.display='none';
@@ -95,9 +95,9 @@ try {
       map.addLayer({id:'work-area-line',type:'line',source:'work-area',paint:{'line-color':'#245758','line-width':2,'line-dasharray':[3,2]}});
       if(zones.length){
        var features=zones.map(z=>{var x=z.lng,y=z.lat,d=.05;var cell=[[x-d,y-d],[x+d,y-d],[x+d,y+d],[x-d,y+d],[x-d,y-d]];cell.forEach(c=>bounds.extend(c));return {type:'Feature',geometry:{type:'Polygon',coordinates:[cell]},properties:{band:z.band}}});
-       var colors=['match',['get','band'],'5–9','#E6AD67','10–19','#E0704C','20+','#9C3826','#E6AD67'];
+       var colors=['match',['get','band'],'5–9','#C7E8DF','10–19','#83BFAE','20+','#34806D','#C7E8DF'];
        map.addSource('pulse-zones',{type:'geojson',data:{type:'FeatureCollection',features:features}});
-       map.addLayer({id:'pulse-zones',type:'fill',source:'pulse-zones',paint:{'fill-color':colors,'fill-opacity':.44,'fill-outline-color':'#9C3826'}});
+       map.addLayer({id:'pulse-zones',type:'fill',source:'pulse-zones',paint:{'fill-color':colors,'fill-opacity':.58,'fill-outline-color':'#34806D'}});
        zones.forEach(z=>{var label=document.createElement('div');label.style.cssText='background:#0F2A30;color:white;border-radius:12px;padding:4px 8px;font-weight:700;font-size:12px';label.textContent=z.band;new maplibregl.Marker({element:label}).setLngLat([z.lng,z.lat]).addTo(map)});
       }
       map.fitBounds(bounds,{padding:22,duration:0,maxZoom:13});

@@ -1,6 +1,5 @@
-import GuideButton from './TradarGuide';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Keyboard, Linking, Modal, Pressable, ScrollView, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -13,7 +12,7 @@ import { theme } from './theme';
 import { MotionPressable,useReducedMotion } from './Motion';
 import {usePhoneViewport} from './PhoneLayout';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
-import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin } from 'lucide-react-native';
+import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin, SlidersHorizontal, List } from 'lucide-react-native';
 
 type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer' | 'Multi-trade' | 'Mechanic' | 'Engineer' | 'Gas Engineer' | 'Handyman' | 'Painter & Decorator' | 'Plasterer' | 'Tiler' | 'Bricklayer' | 'Landscaper' | 'Groundworker' | 'Glazier' | 'Flooring Fitter' | 'Drainage Engineer' | 'HVAC Engineer' | 'Welder' | 'Joiner' | 'Appliance Repair' | 'Other';
 type Coordinates = { latitude: number; longitude: number };
@@ -332,9 +331,9 @@ html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#F3F5F
 .leaflet-control-attribution{font-size:8px!important;background:rgba(255,255,255,.92)!important;color:#5C6E68!important;padding:2px 5px!important;border-top-left-radius:5px!important}
 .leaflet-control-attribution a{color:#4B7567!important;text-decoration:none!important}
 .you-label{border-radius:13px;background:rgba(15,42,48,.94);border:1px solid #5E8588;padding:4px 8px;color:#fff;font:700 10px sans-serif;white-space:nowrap;text-align:center;box-shadow:0 3px 10px #0b272844}
-.pin{position:relative;width:32px;height:32px;border-radius:10px;background:#F1F7F4;border:2px solid white;box-shadow:0 3px 10px #0B262A70;color:#245758;display:flex;align-items:center;justify-content:center}
-.pin.general{background:#E0704C}.pin:hover{transform:scale(1.12)}
-.cluster{width:38px;height:38px;border-radius:13px;background:#294B53;border:2px solid white;box-shadow:0 3px 12px #0C202D33;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:white}
+.pin{position:relative;width:32px;height:32px;border-radius:50%;background:#123C3B;border:2px solid white;box-shadow:0 2px 6px #0B262A35;color:white;display:flex;align-items:center;justify-content:center}
+.pin:before{content:'';position:absolute;left:11px;bottom:-5px;width:8px;height:8px;background:inherit;border-right:1px solid white;border-bottom:1px solid white;transform:rotate(45deg);z-index:-1}.pin.general{background:#123C3B}.pin:hover{transform:scale(1.12)}
+.cluster{width:38px;height:38px;border-radius:50%;background:#123C3B;border:2px solid white;box-shadow:0 3px 12px #0C202D33;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:white}
 .you-pin{width:24px;height:24px;border-radius:50%;background:#E0704C;border:5px solid #fff;box-shadow:0 0 0 6px #E0704C33,0 2px 14px #1B467A77;box-sizing:border-box}
 .work-pin{border:2px solid #68788C;background:#F9FAFC;border-radius:9px;padding:4px 7px;color:#35465A;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 2px 8px #233A4A33}
 
@@ -520,8 +519,8 @@ function draw(){
   obstacles.push({x:p.x-r,y:p.y-r,w:r*2,h:r*2});
   if(key.indexOf('s:')===0){var item=shopsById.get(key.slice(2));if(item)candidates.push({id:item.id,name:item.name,x:p.x,y:p.y,radius:r,selected:item.id===selectedShopId});}
  });
- obstacles.push({x:0,y:0,w:Math.min(190,screen.x*.52),h:88},{x:screen.x-58,y:0,w:58,h:106},{x:0,y:screen.y-62,w:screen.x,h:62});
- layoutMapLabels(candidates,obstacles,screen.x,screen.y,{limit:40}).forEach(function(label){
+ obstacles.push({x:0,y:0,w:Math.min(155,screen.x*.43),h:65},{x:screen.x-58,y:0,w:58,h:55},{x:screen.x-58,y:screen.y-75,w:58,h:75});
+ layoutMapLabels(candidates,obstacles,screen.x,screen.y,{limit:8}).forEach(function(label){
   var pin=activeShops.get('s:'+label.id);if(!pin)return;
   var el=document.createElement('div');el.className='merchant-name-label'+(label.selected?' is-selected':'');el.style.width=label.w+'px';el.style.height=label.h+'px';
   var copy=document.createElement('span');copy.textContent=label.name;el.appendChild(copy);
@@ -604,7 +603,6 @@ export default function TradeSuppliersMap() {
   const [primaryTrade, setPrimaryTrade] = useState<TradeName | null>(null);
   const [secondaryTrades,setSecondaryTrades]=useState<TradeName[]>([]);
   const [filter, setFilter] = useState<Filter>('mine');
-  const [tradeChoice,setTradeChoice]=useState<TradeName|'mine'|'specialist'>('mine');
   const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
   const viewport=usePhoneViewport();
   const stackSupplierActions=viewport.fontScale>1.4||(viewport.width<350&&viewport.fontScale>1.15);
@@ -615,7 +613,6 @@ export default function TradeSuppliersMap() {
   const menuHeight=Math.min(600,Math.floor(windowHeight*.74));
   const openTradeMenu=()=>setTradeMenuOpen(true);
   const chooseTrade=(choice:TradeName|'mine'|'specialist')=>{
-    setTradeChoice(choice);
     setFilter(choice);
     setTradeMenuOpen(false);
     setSelected(null);
@@ -624,14 +621,13 @@ export default function TradeSuppliersMap() {
     setFilter(choice);
     setSelected(null);
   };
-  const tradeMenuActive=filter!=='general'&&filter!=='all';
-  const chosenTradeLabel=supplierFilterLabel(tradeChoice,primaryTrade);
   const activeFilterLabel=supplierFilterLabel(filter,primaryTrade);
   const [radius, setRadius] = useState(10);
   const [shops, setShops] = useState<Supplier[]>([]);
   const [viewportCount,setViewportCount]=useState<number|null>(null);
   const [selected, setSelected] = useState<Supplier | null>(null);
-  const [searchExpanded,setSearchExpanded]=useState(false);
+  const [nameQuery,setNameQuery]=useState('');
+  const [listLimit,setListLimit]=useState(20);
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
   const [mapFocused,setMapFocused]=useState(false);
   const sheetMotion=useRef(new Animated.Value(1)).current;
@@ -665,7 +661,7 @@ export default function TradeSuppliersMap() {
       setCentre(result.point);
       setSelected(null);
       setPositionName('Searching near ' + result.label + ' · postcode area');
-      setSearchExpanded(false);setNearbyExpanded(false);
+      setNameQuery('');setNearbyExpanded(false);Keyboard.dismiss();
     } catch (error: any) {
       setPostcodeError(error?.message || 'Could not search that postcode.');
     } finally {setPostcodeBusy(false);}
@@ -806,7 +802,8 @@ export default function TradeSuppliersMap() {
   // start at the user's device, even when browsing merchants near a postcode.
   const referencePosition = gpsPosition || manualArea || savedWorkArea || centre;
   const usingGps = gpsState === 'ready' && !!gpsPosition;
-  const matchesFilter=(shop:Supplier)=>supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades);
+  const matchesFilter=(shop:Supplier)=>supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades)&&(!nameQuery||[shop.name,shop.address].join(' ').toLowerCase().includes(nameQuery.toLowerCase()));
+  const submitMapSearch=()=>{const input=postcodeInput.trim();if(UK_POSTCODE.test(input.toUpperCase().replace(/\s+/g,''))){void searchPostcode();return;}setNameQuery(input);setSelected(null);setListLimit(20);setPostcodeError('');Keyboard.dismiss();};
   const visible = useMemo(() => shops
     .filter(matchesFilter)
     .map(shop => ({
@@ -814,11 +811,11 @@ export default function TradeSuppliersMap() {
       distance: haversine(referencePosition, { latitude: shop.latitude, longitude: shop.longitude }),
     }))
     .sort((a,b) => ((filter!=='all'&&filter!=='general'&&filter!=='specialist')?Number(a.general)-Number(b.general):0)||a.distance-b.distance),
-  [shops, filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude]);
+  [shops, filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude,nameQuery]);
 
   // The wider directory is browsable without changing the radius-limited nearby list.
   // The native WebView clusters only points in its padded viewport, not the whole dataset.
-  const mapVisible=useMemo(()=>mergeMerchantSources(regional.filter(matchesFilter),shops.filter(matchesFilter)),[regional,shops,filter,primaryTrade,secondaryTrades]);
+  const mapVisible=useMemo(()=>mergeMerchantSources(regional.filter(matchesFilter),shops.filter(matchesFilter)),[regional,shops,filter,primaryTrade,secondaryTrades,nameQuery]);
   const mapVisibleById=useMemo(()=>new Map(mapVisible.map(shop=>[shop.id,shop])),[mapVisible]);
   const onScreenSupplierCount=viewportCount??visible.length;
   useEffect(() => {
@@ -938,41 +935,20 @@ export default function TradeSuppliersMap() {
     <View style={S.root}>
       <View style={[S.header,mapFocused&&{display:'none'}]}>
         <View style={S.headerRow}>
-          <View style={{flex:1,minWidth:0}}>
-            <Text style={S.eyebrow}>LOCAL TRADE SUPPLIES</Text>
-            <Text style={S.title}>Supplier map</Text>
-            <Text style={S.subtitle} numberOfLines={1}>{positionName} · {activeFilterLabel}</Text>
+          <View style={S.searchField}><Pressable onPress={submitMapSearch} accessibilityRole="button" accessibilityLabel="Search suppliers or postcode"><Search size={19} color={theme.colors.muted}/></Pressable>
+            <TextInput value={postcodeInput} onChangeText={value=>{setPostcodeInput(value);if(!value.trim()){setNameQuery('');setPostcodeError('');}}}
+              onSubmitEditing={submitMapSearch} autoCorrect={false} returnKeyType="search" placeholder="Search suppliers or postcode" placeholderTextColor="#71817F" style={S.searchInput}
+              accessibilityLabel="Search suppliers or UK postcode"/>
+            {postcodeBusy?<ActivityIndicator size="small" color={INK}/>:postcodeInput?<Pressable accessibilityRole="button" accessibilityLabel="Clear supplier search" onPress={()=>{setPostcodeInput('');setNameQuery('');setPostcodeError('');}} style={S.clearSearch}><X size={17} color={INK}/></Pressable>:null}
           </View>
-          <GuideButton role="tradesperson" topic="map"/>
-          <MotionPressable style={[S.searchToggle,searchExpanded&&S.searchToggleActive]}
-            onPress={()=>setSearchExpanded(v=>!v)} accessibilityRole="button"
-            accessibilityLabel={searchExpanded?'Close postcode search':'Search suppliers by postcode'}
-            accessibilityState={{expanded:searchExpanded}}>
-            {searchExpanded?<X size={20} color={INK}/>:<Search size={20} color={INK}/>}
-          </MotionPressable>
-          <MotionPressable style={S.radiusButton} onPress={()=>setRadius(r=>r===5?10:r===10?20:5)}
-            accessibilityRole="button" accessibilityLabel={'Change radius. Currently '+radius+' miles'}>
-            <MapPin size={16} strokeWidth={2.2} color={theme.colors.coralDark}/><Text style={S.radiusNumber}>{radius} mi</Text>
-          </MotionPressable>
+          <MotionPressable style={S.filterButton} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel="Map filters"><SlidersHorizontal size={20} color={INK}/></MotionPressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={S.filters}>
-          <View>
-            <MotionPressable style={[S.chip,S.tradeChip,tradeMenuActive&&S.chipActive]}
-              onPress={openTradeMenu} accessibilityRole="button"
-              accessibilityLabel={'Choose trade filter. '+chosenTradeLabel}
-              accessibilityHint="Choose another trade or specialist suppliers across all trades"
-              accessibilityState={{expanded:tradeMenuOpen,selected:tradeMenuActive}}>
-              <Text style={[S.chipText,tradeMenuActive&&S.chipTextActive]}>{chosenTradeLabel}</Text>
-              <ChevronDown size={13} strokeWidth={2.3} color={tradeMenuActive?LIGHT:theme.colors.teal}/>
-            </MotionPressable>
-          </View>
-          {(['general','all'] as const).map(value=><MotionPressable key={value}
-            style={[S.chip,filter===value&&S.chipActive]} onPress={()=>chooseTopFilter(value)}
-            accessibilityRole="button" accessibilityLabel={value==='general'?'Show general suppliers':'Show all shops'}
-            accessibilityState={{selected:filter===value}}>
-            <Text style={[S.chipText,filter===value&&S.chipTextActive]}>{supplierFilterLabel(value,primaryTrade)}</Text>
-          </MotionPressable>)}
-        </ScrollView>
+        {postcodeError?<Text style={S.areaError}>{postcodeError}</Text>:null}
+        <View style={S.compactFilters}>
+          <MotionPressable style={S.smallFilter} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Choose trade filter. '+activeFilterLabel}><Text style={[S.chipText,{flexShrink:1}]} numberOfLines={1}>{activeFilterLabel}</Text><ChevronDown size={14} color={INK}/></MotionPressable>
+          <MotionPressable style={S.smallFilter} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Search radius '+radius+' miles. Open filters'}><Text style={S.radiusNumber}>{radius} mi</Text><ChevronDown size={14} color={INK}/></MotionPressable>
+          <Text accessibilityLabel={positionName+' · '+visible.length+' suppliers'} style={S.resultCount} numberOfLines={1}>{loading&&!visible.length?'Searching…':visible.length+' suppliers'}</Text>
+        </View>
         <Modal visible={tradeMenuOpen} transparent animationType="none" presentationStyle="overFullScreen"
           onRequestClose={()=>setTradeMenuOpen(false)}>
           <View style={S.tradeMenuOverlay}>
@@ -980,17 +956,19 @@ export default function TradeSuppliersMap() {
               accessibilityRole="button" accessibilityLabel="Dismiss trade filters"/>
             <View accessibilityViewIsModal style={[S.tradeMenu,{width:menuWidth,maxHeight:menuHeight}]}>
               <View style={S.tradeMenuHeading}>
-                <Text style={S.tradeMenuTitle}>Choose trade</Text>
+                <Text style={S.tradeMenuTitle}>Map filters</Text>
                 <MotionPressable onPress={()=>setTradeMenuOpen(false)} style={S.tradeMenuClose}
                   accessibilityRole="button" accessibilityLabel="Close trade filters">
                   <X size={18} color={INK}/>
                 </MotionPressable>
               </View>
               <ScrollView style={{flexShrink:1}} bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
-                <MotionPressable onPress={()=>chooseTrade('mine')} style={[S.tradeMenuOption,tradeChoice==='mine'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:tradeChoice==='mine'}}><View style={{flex:1}}><Text style={S.tradeMenuOptionText}>My trades</Text><Text style={S.tradeMenuHint}>{[primaryTrade,...secondaryTrades].filter(Boolean).join(', ')||'Registered professions'}</Text></View>{tradeChoice==='mine'&&<Check size={17} color={theme.colors.teal}/>}</MotionPressable>
+                <Text style={S.filterLabel}>Distance</Text><View style={S.radiusOptions}>{[5,10,20].map(n=><MotionPressable key={n} onPress={()=>setRadius(n)} accessibilityRole="radio" accessibilityState={{checked:radius===n}} style={[S.smallFilter,radius===n&&S.chipActive]}><Text style={[S.chipText,radius===n&&S.chipTextActive]}>{n} mi</Text></MotionPressable>)}</View><Text style={S.filterLabel}>Supplier type</Text>
+                {(['general','all'] as const).map(value=><MotionPressable key={value} onPress={()=>{chooseTopFilter(value);setTradeMenuOpen(false);}} style={[S.tradeMenuOption,filter===value&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:filter===value}}><Text style={[S.tradeMenuOptionText,{flex:1}]}>{supplierFilterLabel(value,primaryTrade)}</Text>{filter===value?<Check size={17} color={theme.colors.teal}/>:null}</MotionPressable>)}
+                <MotionPressable onPress={()=>chooseTrade('mine')} style={[S.tradeMenuOption,filter==='mine'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:filter==='mine'}}><View style={{flex:1}}><Text style={S.tradeMenuOptionText}>My trades</Text><Text style={S.tradeMenuHint}>{[primaryTrade,...secondaryTrades].filter(Boolean).join(', ')||'Registered professions'}</Text></View>{filter==='mine'&&<Check size={17} color={theme.colors.teal}/>}</MotionPressable>
                 {ALL_TRADES.map(trade=>{
                   const isMine=trade===primaryTrade||secondaryTrades.includes(trade);
-                  const checked=tradeChoice===trade;
+                  const checked=filter===trade;
                   return <MotionPressable key={trade} onPress={()=>chooseTrade(trade)}
                     style={[S.tradeMenuOption,checked&&S.tradeMenuOptionActive]}
                     accessibilityRole="radio" accessibilityState={{checked}}
@@ -1004,35 +982,19 @@ export default function TradeSuppliersMap() {
                 })}
                 <View style={S.tradeMenuDivider}/>
                 <MotionPressable onPress={()=>chooseTrade('specialist')}
-                  style={[S.tradeMenuOption,tradeChoice==='specialist'&&S.tradeMenuOptionActive]}
-                  accessibilityRole="radio" accessibilityState={{checked:tradeChoice==='specialist'}}
+                  style={[S.tradeMenuOption,filter==='specialist'&&S.tradeMenuOptionActive]}
+                  accessibilityRole="radio" accessibilityState={{checked:filter==='specialist'}}
                   accessibilityLabel="Specialist suppliers across all trades, excluding general shops">
                   <View style={{flex:1,minWidth:0}}>
                     <Text style={S.tradeMenuOptionText}>Specialist</Text>
                     <Text style={S.tradeMenuHint}>All trades · excludes general shops</Text>
                   </View>
-                  {tradeChoice==='specialist'?<Check size={17} color={theme.colors.teal} strokeWidth={2.5}/>:null}
+                  {filter==='specialist'?<Check size={17} color={theme.colors.teal} strokeWidth={2.5}/>:null}
                 </MotionPressable>
               </ScrollView>
             </View>
           </View>
         </Modal>
-        {searchExpanded?<View style={S.searchExpandedArea}>
-          <View style={S.areaSearch}>
-            <TextInput value={postcodeInput} onChangeText={setPostcodeInput}
-              onSubmitEditing={()=>{void searchPostcode();}} autoCapitalize="characters"
-              autoCorrect={false} returnKeyType="search"
-              placeholder="UK postcode, e.g. LE1 or B1 1AA"
-              placeholderTextColor="#7B8F89" style={S.areaInput}
-              accessibilityLabel="Search trade merchants by UK postcode"/>
-            <MotionPressable onPress={()=>{void searchPostcode();}}
-              disabled={postcodeBusy||!postcodeInput.trim()} accessibilityRole="button"
-              accessibilityLabel="Search postcode" style={S.areaButton}>
-              {postcodeBusy?<ActivityIndicator size="small" color={LIGHT}/>:<Search size={20} color={LIGHT}/>}
-            </MotionPressable>
-          </View>
-          {postcodeError?<Text style={S.areaError}>{postcodeError}</Text>:null}
-        </View>:null}
       </View>
       <View style={S.mapArea}>
         <MapWebView
@@ -1046,20 +1008,20 @@ export default function TradeSuppliersMap() {
           onLoadStart={()=>setMapReady(false)}
           scrollEnabled={false}
         />
-        <View pointerEvents="none" style={S.locationLegend}>
+        <View pointerEvents="none" style={[S.locationLegend,{top:10}]}>
           <View style={usingGps ? S.youDot : S.workDot} />
           <Text style={S.legendText}>{manualArea ? 'Searched area' : usingGps ? 'My location' : savedWorkArea ? 'Work area' : 'Leicester area'}</Text>
         </View>
         <MotionPressable
-          style={S.recenterButton}
+          style={[S.recenterButton,{top:undefined,bottom:24}]}
           onPress={centreOnMyLocation}
           accessibilityRole="button"
           accessibilityLabel="Show my current location on the map"
         >
           <Crosshair size={23} color={INK} strokeWidth={2} />
         </MotionPressable>
-        <MotionPressable style={[S.recenterButton,{top:60}]} accessibilityRole="button" accessibilityLabel={mapFocused?'Restore map filters':'Expand map'} onPress={()=>{setMapFocused(v=>!v);setNearbyExpanded(false);setSearchExpanded(false);setTradeMenuOpen(false)}}><Text style={{fontSize:22,color:INK,fontWeight:'800'}}>{mapFocused?'↙':'↗'}</Text></MotionPressable>
-        <View pointerEvents="none" style={S.counter}>
+        <MotionPressable style={[S.recenterButton,{top:12}]} accessibilityRole="button" accessibilityLabel={mapFocused?'Restore map filters':'Expand map'} onPress={()=>{setMapFocused(v=>!v);setNearbyExpanded(false);setTradeMenuOpen(false)}}><Text style={{fontSize:22,color:INK,fontWeight:'800'}}>{mapFocused?'↙':'↗'}</Text></MotionPressable>
+        <View pointerEvents="none" style={[S.counter,{display:"none"}]}>
           <Store size={15} strokeWidth={2} color={theme.colors.coralDark}/><Text style={S.counterText}>{loading&&!onScreenSupplierCount ? 'Finding shops…' : onScreenSupplierCount + ' shops on map'}</Text>
         </View>
         {(!mapReady||!directoryReady||loading) && !onScreenSupplierCount ? (
@@ -1084,7 +1046,8 @@ export default function TradeSuppliersMap() {
             <Text style={S.noticeText}>No matching merchants found in this area. Try All shops or increase the radius.</Text>
           </View>
         ) : null}
-        <Animated.View style={[S.bottomPanel,{
+      </View>
+      {!mapFocused?<Animated.View style={[S.bottomPanel,{
           opacity:sheetMotion.interpolate({inputRange:[0,1],outputRange:[.70,1]}),
           transform:[
             {translateY:sheetMotion.interpolate({inputRange:[0,1],outputRange:[15,0]})},
@@ -1098,35 +1061,28 @@ export default function TradeSuppliersMap() {
               close={()=>setSelected(null)} openDirections={()=>openDirections(selected)} />
           ) : (
             <>
-              <MotionPressable style={S.collapsedSheetHeader} onPress={()=>setNearbyExpanded(v=>!v)}
-                accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Hide supplier list':'View nearby relevant suppliers'}
-                accessibilityState={{expanded:nearbyExpanded}}>
-                <View style={{flex:1,minWidth:0}}>
-                  <Text style={S.panelTitle}>{visible.length} nearby {visible.length===1?'supplier':'suppliers'}</Text>
-                  <Text style={S.panelHint} numberOfLines={1}>
-                    {filter==='mine'||(filter!=='all'&&filter!=='general'&&filter!=='specialist')?'Specialists first':usingGps?'Nearest to you':manualArea?'Near searched postcode':savedWorkArea?'Near your work area':'Around Leicester'} · straight-line miles
-                  </Text>
-                </View>
-                <View style={S.sheetExpandIcon}>
-                  {nearbyExpanded?<ChevronDown size={20} color={LIGHT}/>:<ChevronUp size={20} color={LIGHT}/>}
-                </View>
+              <MotionPressable style={S.collapsedSheetHeader} onPress={()=>{setNearbyExpanded(v=>!v);setListLimit(20);}}
+                accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier list':'View nearby relevant suppliers'} accessibilityState={{expanded:nearbyExpanded}}>
+                <Text style={[S.panelTitle,{flex:1}]}>Nearby suppliers</Text>
+                <Text style={S.panelHint}>{visible.length} results</Text>
+                <View style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></View>
               </MotionPressable>
-              {nearbyExpanded?<ScrollView horizontal showsHorizontalScrollIndicator={false}
-                contentContainerStyle={S.nearbyRow} style={S.nearbyScroll}>
-                {visible.slice(0,8).map((shop,index)=><MotionPressable key={shop.id}
-                  style={S.nearbyShop} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'}
-                  onPress={()=>{setSelected(shop);setNearbyExpanded(false);}}>
-                  <Text style={S.nearbyRank}>#{index+1} NEAREST</Text>
-                  <Text style={S.nearbyTitle} numberOfLines={2}>{shop.name}</Text>
-                  <View style={S.nearbyLink}><Text style={S.nearbyDistance}>{shop.distance.toFixed(1)} mi</Text>
-                    <ChevronRight size={16} strokeWidth={2} color={theme.colors.teal}/></View>
-                </MotionPressable>)}
-              </ScrollView>:null}
+              <ScrollView style={S.nearbyScroll} contentContainerStyle={S.nearbyRow} scrollEnabled={nearbyExpanded} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+                {visible.slice(0,nearbyExpanded?listLimit:2).map((shop,index)=><View key={shop.id} style={S.resultRow}>
+                  <MotionPressable style={S.resultCopy} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'} onPress={()=>{setSelected(shop);setNearbyExpanded(false);}}>
+                    <View style={[S.resultGlyph,index===0&&S.resultGlyphFirst]}><Store size={20} color={index===0?theme.colors.coralDark:theme.colors.teal}/></View>
+                    <View style={{flex:1,minWidth:0}}><Text style={S.resultName} numberOfLines={1}>{shop.name}</Text><Text style={S.resultMeta} numberOfLines={1}>{shop.general?'Trade supplies':shop.kinds[0]||'Specialist supplies'} · {shop.distance.toFixed(1)} mi</Text></View>
+                  </MotionPressable>
+                  <Pressable style={S.resultDirection} accessibilityRole="button" accessibilityLabel={'Directions to '+shop.name} onPress={()=>void openDirections(shop)}><Navigation size={19} color={index===0?theme.colors.coralDark:INK}/></Pressable>
+                </View>)}
+                {!visible.length?<Text style={S.panelHint}>{loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.'}</Text>:null}
+                {nearbyExpanded&&listLimit<visible.length?<MotionPressable style={S.showMore} onPress={()=>setListLimit(n=>n+20)} accessibilityRole="button"><Text style={S.listText}>Show more suppliers</Text><ChevronDown size={16} color={INK}/></MotionPressable>:null}
+                {nearbyExpanded?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:null}
+              </ScrollView>
             </>
           )}
           <View pointerEvents="none" style={S.sheetHandle} />
-        </Animated.View>
-      </View>
+      </Animated.View>:null}
     </View>
   );
 }
@@ -1163,9 +1119,10 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  );
 }
 const S = StyleSheet.create({
-  root:{flex:1,backgroundColor:theme.colors.proBackground,paddingBottom:4},
-  header:{backgroundColor:theme.colors.proBackground,paddingTop:3,paddingHorizontal:10,paddingBottom:5},
+  root:{flex:1,minHeight:0,backgroundColor:'#FFFFFF',paddingBottom:0},
+  header:{backgroundColor:'#FFFFFF',paddingTop:6,paddingHorizontal:12,paddingBottom:9,gap:7},
   headerRow:{flexDirection:'row',alignItems:'center',gap:8},
+  searchField:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:8,minHeight:43,borderRadius:11,backgroundColor:'#ECF0EF',paddingHorizontal:10},searchInput:{flex:1,minWidth:0,color:INK,fontSize:14,paddingVertical:9},clearSearch:{width:27,minHeight:38,alignItems:'center',justifyContent:'center'},filterButton:{width:44,height:44,borderRadius:11,borderWidth:1,borderColor:'#DCE5E1',alignItems:'center',justifyContent:'center',backgroundColor:'#FFFFFF'},compactFilters:{flexDirection:'row',alignItems:'center',gap:7},smallFilter:{minHeight:36,maxWidth:'48%',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,paddingHorizontal:9,borderWidth:1,borderColor:'#DCE5E1',borderRadius:9,backgroundColor:'#FFFFFF'},resultCount:{flex:1,minWidth:0,textAlign:'right',fontSize:12,color:theme.colors.muted},filterLabel:{color:INK,fontSize:13,fontWeight:'700',marginHorizontal:10,marginTop:10,marginBottom:7},radiusOptions:{flexDirection:'row',gap:7,paddingHorizontal:10,paddingBottom:7},
   eyebrow:{fontFamily:theme.font.heading,fontSize:10,fontWeight:'700',letterSpacing:1.3,color:theme.colors.teal,marginBottom:3},
   title:{fontFamily:theme.font.editorial,fontSize:23,fontWeight:theme.type.titleWeight,color:INK,letterSpacing:-.8},
   subtitle:{marginTop:2,color:theme.colors.muted,fontFamily:theme.font.body,fontSize:10,fontWeight:'500'},
@@ -1199,11 +1156,11 @@ const S = StyleSheet.create({
     justifyContent:'center',alignItems:'center',paddingHorizontal:10},
   areaButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
   areaError:{marginTop:6,color:'#A94332',fontSize:11},
-  mapArea:{flex:1,minHeight:0,marginHorizontal:4,borderRadius:16,borderWidth:1,borderColor:'#D8E2DF',backgroundColor:'#F3F5F3',overflow:'hidden'},
+  mapArea:{flex:1,minHeight:0,backgroundColor:'#F3F5F3',overflow:'hidden'},
   webView:{flex:1,backgroundColor:'#F3F5F3'},
-  counter:{position:'absolute',top:12,left:11,borderRadius:22,minHeight:37,maxWidth:'72%',paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:7,justifyContent:'center',backgroundColor:'#FFFFFF',...theme.shadow},
+  counter:{position:'absolute',top:10,left:10,borderRadius:12,minHeight:28,maxWidth:'72%',paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:7,justifyContent:'center',backgroundColor:'#FFFFFF',...theme.shadow},
   counterText:{fontSize:12,fontWeight:'600',color:INK,fontFamily:theme.font.heading,flexShrink:1},
-  locationLegend:{position:'absolute',top:56,left:11,borderRadius:15,minHeight:29,
+  locationLegend:{position:'absolute',top:44,left:10,borderRadius:11,minHeight:24,
     backgroundColor:'#FFFFFFEC',borderWidth:1,borderColor:'#E1E9E1',flexDirection:'row',
     alignItems:'center',paddingVertical:8,paddingHorizontal:10,maxWidth:172},
   youDot:{width:10,height:10,borderRadius:5,backgroundColor:'#34786C',
@@ -1225,11 +1182,11 @@ const S = StyleSheet.create({
     marginTop:11,minHeight:44},
   noticeActions:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
   noticeButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
-  bottomPanel:{position:'absolute',bottom:8,left:8,right:8,maxHeight:"88%",borderRadius:24,
-    paddingHorizontal:12,paddingTop:8,paddingBottom:7,backgroundColor:'#FFFFFF',
+  bottomPanel:{flexShrink:1,maxHeight:'47%',borderTopLeftRadius:21,borderTopRightRadius:21,marginTop:-8,
+    paddingHorizontal:13,paddingTop:12,paddingBottom:5,backgroundColor:'#FFFFFF',
     shadowColor:'#1A3229',shadowOpacity:.10,shadowRadius:17,
     shadowOffset:{width:0,height:5},elevation:4},
-  collapsedSheetHeader:{minHeight:48,flexDirection:'row',alignItems:'center',gap:11},
+  collapsedSheetHeader:{minHeight:43,flexDirection:'row',alignItems:'center',gap:9},
   sheetExpandIcon:{width:44,height:44,borderRadius:23,backgroundColor:theme.colors.coralDark,
     alignItems:'center',justifyContent:'center'},
   storeHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1247,11 +1204,12 @@ const S = StyleSheet.create({
   secondaryButton: { justifyContent:"center",alignItems:"center",minHeight: 48, backgroundColor: theme.colors.soft, paddingHorizontal: 14, borderRadius: 24 },
   secondaryText: { textAlign:"center",color: theme.colors.ink, fontSize: 13, fontWeight: '800' },
   panelHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  panelTitle: { color: INK, fontSize: 21, fontFamily: theme.font.heading, fontWeight: theme.type.sectionWeight, letterSpacing: -0.6 },
-  panelHint: { color: theme.colors.muted, marginTop: 3, fontFamily: theme.font.body, fontSize: 12, fontWeight: '500', lineHeight: 16 },
+  panelTitle: { color: INK, fontSize: 17, fontFamily: theme.font.heading, fontWeight: theme.type.sectionWeight, letterSpacing: -0.6 },
+  panelHint: { color: theme.colors.muted, marginTop: 0, fontFamily: theme.font.body, fontSize: 12, fontWeight: '500', lineHeight: 16 },
   sheetHandle: { position: 'absolute', top: 6, width: 32, height: 4, borderRadius: 2, backgroundColor: '#D5DEDB', alignSelf: 'center' },
-  nearbyScroll: { flexGrow: 0 },
-  nearbyRow: { paddingTop: 10, paddingBottom: 1 },
+  nearbyScroll: { flexGrow: 0,flexShrink:1,minHeight:0 },
+  nearbyRow: { paddingBottom: 2 },
+  listControl:{flexDirection:'row',alignItems:'center',gap:4,minHeight:36},listText:{color:INK,fontSize:13,fontWeight:'700'},resultRow:{flexDirection:'row',alignItems:'center',borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:'#E0E7E3',minHeight:57},resultCopy:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10,paddingVertical:7},resultGlyph:{width:37,height:37,borderRadius:11,backgroundColor:'#E4F0ED',alignItems:'center',justifyContent:'center'},resultGlyphFirst:{backgroundColor:'#FAE9E1'},resultName:{color:INK,fontSize:14,fontWeight:'700',letterSpacing:-.15},resultMeta:{fontSize:12,color:theme.colors.muted,marginTop:3},resultDirection:{height:44,width:44,alignItems:'center',justifyContent:'center'},showMore:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,minHeight:44},
   nearbyShop: { width: 156, minHeight: 82, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#F4F7F4', marginRight: 8, justifyContent: 'space-between', borderWidth:1,borderColor:'#E7EEE8' },
   nearbyRank: { color: theme.colors.coralText, fontWeight: '800', letterSpacing: 0.35, fontSize: 11, marginBottom: 5 },
   nearbyTitle: { color: theme.colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '800' },

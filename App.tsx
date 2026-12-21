@@ -8290,10 +8290,13 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
   return (
     <TradeShell current="tradeMap" navigate={navigate} onTabReselect={()=>setView('merchants')}>
+      <View style={{flex:1,minHeight:0,backgroundColor:theme.colors.white}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14,paddingTop:4,paddingBottom:3}}><Text style={{fontSize:27,fontWeight:"700",color:theme.colors.ink,letterSpacing:-.8}}>Map</Text><GuideButton role="tradesperson" topic="map"/></View>
       <View style={styles.referenceMapSegment}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
-      {view==='merchants'?<TradeSuppliersMap />:<ScrollView contentContainerStyle={styles.premiumPage}><GuideButton role="tradesperson" topic="map" label="How local demand works"/><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView>}
+      {view==='merchants'?<TradeSuppliersMap />:<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:12}}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView>}
+      </View>
     </TradeShell>
   );
 }
@@ -11298,8 +11301,8 @@ const styles = StyleSheet.create({
   referenceTabActive:{backgroundColor:theme.colors.white},
   referenceTabExpanded:{flex:2.12},
   referenceTabLabel:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:12,fontWeight:'700',flexShrink:1},
-  referenceMapSegment:{flexDirection:'row',marginHorizontal:9,marginTop:3,marginBottom:3,padding:3,gap:4,borderRadius:28,backgroundColor:theme.colors.tealTint},
-  referenceMapSegmentItem:{flex:1,minHeight:34,paddingVertical:5,paddingHorizontal:5,borderRadius:23,alignItems:'center',justifyContent:'center'},
+  referenceMapSegment:{flexDirection:'row',marginHorizontal:12,marginTop:3,marginBottom:3,padding:3,gap:4,borderRadius:11,backgroundColor:'#EAF0EE'},
+  referenceMapSegmentItem:{flex:1,minHeight:34,paddingVertical:5,paddingHorizontal:5,borderRadius:9,alignItems:'center',justifyContent:'center'},
   referenceMapSegmentActive:{backgroundColor:theme.colors.darkTeal},
   referenceMapSegmentText:{fontSize:14,fontWeight:'700',color:theme.colors.darkTeal,textAlign:'center'},
   premiumTabIcon: { width: 43, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 19 },
