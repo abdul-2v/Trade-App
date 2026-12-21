@@ -71,8 +71,8 @@ assert.ok(motion.includes('export function ContentSwap('),
  'Job view filter change should have a stable content transition');
 assert.ok(app.includes('<ContentSwap value={jobsView+'),
  'Jobs must animate when the selected view or offer filter changes');
-assert.ok(app.includes("<NavPill active={jobsView === 'offers'}"),
- 'Jobs screen should animate the segmented selection');
+assert.ok(app.includes("['offers','Find work'],['active','My jobs']")&&app.includes("accessibilityState={{selected:jobsView===id||id==='active'&&jobsView==='history'}}")&&app.includes('borderBottomColor:jobsView===id'),
+ 'Jobs screen should retain an accessible active underline and animate the content transition');
 assert.ok(motion.includes("width:'100%',height:44,flexShrink:0"),
  'Animated pill height must be bounded rather than fill an unbounded ScrollView');
 assert.ok(app.includes('premiumSegment: { height: 54'),

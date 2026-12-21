@@ -8182,6 +8182,7 @@ function TradeJobsScreen({
         <View style={{flexDirection:'row',alignItems:'center',marginHorizontal:16,...line}}>
           {([['offers','Find work'],['active','My jobs']] as const).map(([id,label])=><MotionPressable key={id} accessibilityRole="tab" accessibilityState={{selected:jobsView===id||id==='active'&&jobsView==='history'}} onPress={()=>{setJobsView(id);setJobQuery('');setSavedJobsOnly(false);setSelectedAreaId(null);setAllUpcoming(false)}} style={{flex:1,alignItems:'center',justifyContent:'center',minHeight:42,borderBottomWidth:2.5,borderBottomColor:jobsView===id||id==='active'&&jobsView==='history'?uiInk:'transparent'}}><Text style={{fontSize:15,fontWeight:jobsView===id||id==='active'&&jobsView==='history'?'700':'500',color:jobsView===id||id==='active'&&jobsView==='history'?uiInk:uiMuted}}>{label}</Text></MotionPressable>)}
         </View>
+        <ContentSwap value={jobsView+':'+offerFilter+':'+flexibleMode+':'+testPack+':'+savedJobsOnly}>
         {jobsView==='offers'?<>
           <View style={{marginHorizontal:16,flexDirection:'row',alignItems:'center',minHeight:43,gap:7}}>
             <View style={{width:8,height:8,borderRadius:4,backgroundColor:isReceivingOffers===true?'#278759':'#A4AEAD'}}/>
@@ -8242,6 +8243,7 @@ function TradeJobsScreen({
           <Text style={{fontSize:23,fontWeight:'700',color:uiInk,paddingVertical:8}}>Job history</Text>
           {visibleJobs.length?visibleJobs.map(row=><JobBoardCard key={row.key} job={row.job} urgent={row.source==='urgent'} saved={savedJobKeys.includes(row.key)} onSave={currentUserId&&savedJobRecord.owner===currentUserId?()=>toggleSavedJob(row.key):undefined} quoteCount={waitingQuotesFor(row.job,row.source==='urgent'?'urgent':'job')} onOpen={()=>openRow(row.key)}/>):emptyPanel('No past jobs yet','Closed and completed jobs appear here.')}
         </View>}
+        </ContentSwap>
         {offersLoadError?<MotionPressable accessibilityRole="button" onPress={()=>{void loadJobs(currentUserId||undefined);void loadMarketJobs(currentUserId||undefined)}} style={{marginHorizontal:16,paddingVertical:12}}><Text style={{fontSize:13,color:uiOrange}}>Some jobs could not be refreshed · retry</Text></MotionPressable>:null}
         {inlinePreview?<MotionPressable accessibilityRole="button" onPress={inlinePreview.toggle} style={{marginHorizontal:16,paddingVertical:12}}><Text style={small}>{inlinePreview.enabled?'Test data · hide':'Test data · show'}</Text></MotionPressable>:null}
         <View style={{paddingHorizontal:16}}>{linkRow('Publish an On My Way or Street Run journey',()=>navigate('tradeRoutes'))}{linkRow('ScopeGuard & FinishProof',()=>navigate('tradeAssurance'))}</View>
