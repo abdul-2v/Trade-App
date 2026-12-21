@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {coarseJobArea,groupJobAreas,jobAreaLabel,ukDayKey,offsetDay,dayStrip,dateHeading,jobTime,orderAgenda} from '../lib/jobsWorkspace.mjs';
+assert.deepEqual(coarseJobArea(52.63428,-1.13662),{lat:52.65,lng:-1.15});
+assert.equal(coarseJobArea(null,-1),null);
+assert.equal(coarseJobArea(92,-1),null);
+const area=coarseJobArea(52.63428,-1.13662);
+const groups=groupJobAreas([{key:'a',area,urgent:false},{key:'b',area,urgent:true},{key:'c',area:null,urgent:false}]);
+assert.equal(groups.length,1);assert.equal(groups[0].count,2);assert.deepEqual(groups[0].keys,['a','b']);assert.equal(groups[0].urgent,true);
+assert.equal(jobAreaLabel('LE5 4AB'),'LE5');assert.equal(jobAreaLabel('21 Main Street'),'');assert.equal(jobAreaLabel('Humberstone'),'Humberstone');
+assert.equal(ukDayKey('2026-07-12T23:30:00Z'),'2026-07-13');
+assert.equal(ukDayKey('2026-12-21T23:30:00Z'),'2026-12-21');
+assert.equal(offsetDay('2026-12-31',1),'2027-01-01');assert.equal(dayStrip('2026-12-30')[2].key,'2027-01-01');
+assert.equal(dateHeading('2026-12-21','2026-12-21').title,'Today');assert.equal(jobTime('2026-07-12T09:00:00Z'),'10:00');
+assert.deepEqual(orderAgenda([{id:'b',start:'2026-07-13T12:00:00Z'},{id:'a',start:'2026-07-12T23:30:00Z'},{id:'c',start:null},{id:'d',start:'2026-07-14T10:00:00Z'}],'2026-07-13').map(x=>x.id),['a','b']);
+console.log('Jobs workspace: broad-area grouping, address minimisation, UK calendar dates and agenda ordering passed.');

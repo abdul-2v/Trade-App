@@ -56,9 +56,9 @@ assert.ok(writer.includes(".from('trade_availability')")&&writer.includes(".eq('
 assert.ok(writer.includes('is_available:next')&&writer.includes('available_until:next?')&&!writer.includes('radius_miles')&&!writer.includes('location_mode'),'Toggle must preserve saved radius and location privacy');
 assert.ok(writer.includes('availabilityRequest.current+=1')&&writer.includes('availabilityWrite.current=true'),'Pending reads and duplicate writes must be guarded');
 assert.ok(writer.indexOf('setIsReceivingOffers(confirmed)')>writer.indexOf('if(error||!saved)'),'Online label must follow server confirmation');
-assert.ok(jobs.includes('changeJobsAvailability(!isReceivingOffers)')&&jobs.includes('accessibilityRole="switch"'),'Jobs availability is actionable on the page');
-assert.ok(jobs.indexOf('styles.premiumJobOverview')<jobs.indexOf('styles.premiumSegment')&&jobs.indexOf('styles.premiumSegment')<jobs.indexOf('styles.tradeOfflineBanner')&&jobs.indexOf('styles.tradeOfflineBanner')<jobs.indexOf('<JobBoardCard'),'Compact availability precedes the scrollable job list');
-assert.ok(jobs.includes('visibleJobs.length?<View')&&jobs.includes('visibleJobs.map(row=>')&&jobs.includes('<JobBoardCard')&&jobs.includes('loading||loadingMarket?')&&jobs.includes('offersLoadError?'),'Show all matching jobs; empty state requires a successful load');
+assert.ok(jobs.includes('changeJobsAvailability(!isReceivingOffers)')&&jobs.includes('Go offline'),'Jobs availability is actionable on the page');
+assert.ok(jobs.indexOf("['offers','Find work']")<jobs.indexOf('changeJobsAvailability(!isReceivingOffers)',jobs.indexOf("['offers','Find work']"))&&jobs.indexOf('<JobsNearMap')<jobs.indexOf('nearRows.map(row=>'),'Compact availability precedes the scrollable job list');
+assert.ok(jobs.includes('nearRows.map(row=>')&&jobs.includes('visibleJobs.map(row=>')&&jobs.includes('<JobBoardCard')&&jobs.includes('loading||loadingMarket?')&&jobs.includes('offersLoadError?'),'Show all matching jobs; empty state requires a successful load');
 assert.ok(jobs.includes('<TradeJobsEmptyMotion online={isReceivingOffers}/>'),'Empty state must have native motion');
 const emptyArt=app.slice(app.indexOf('function TradeJobsEmptyMotion('),jobsStart);
 assert.ok(emptyArt.includes('useNativeDriver:true')&&emptyArt.includes('isInteraction:false')&&emptyArt.includes('if(reduce||!foreground)return')&&emptyArt.includes('loop.stop()'),'Empty animation must be native, nonblocking and respect accessibility/background');
@@ -66,7 +66,7 @@ console.log('PASS: direct Jobs availability, preserved privacy settings, compact
 
 // Actual loader failures are exercised in test-native-assigned-jobs.mjs.
 assert.ok(jobs.includes('urgentRequest.current')&&jobs.includes('marketRequest.current'),'Stale refresh responses must not overwrite newer requests');
-assert.ok(jobs.includes('tradeJobsSwitchTrackOn')&&!jobs.includes('onValueChange={()=>{}}'),'Availability card itself is the one real switch action');
+assert.ok(jobs.includes('Go offline')&&!jobs.includes('onValueChange={()=>{}}'),'Availability card itself is the one real switch action');
 
 // Supplier map uses the same native type hierarchy as the Tools and Jobs screens.
 // Reference redesign: retain native font hierarchy, responsive viewport and anchored sheet.

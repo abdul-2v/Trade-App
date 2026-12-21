@@ -1,0 +1,11 @@
+export type JobPoint={lat:number;lng:number};
+export type JobArea=JobPoint&{id:string;keys:string[];urgent:boolean;count:number;name:string};
+export function coarseJobArea(lat:unknown,lng:unknown):JobPoint|null;
+export function groupJobAreas(rows:{key:string;area:JobPoint|null;urgent:boolean}[]):JobArea[];
+export function jobAreaLabel(raw:unknown):string;
+export function ukDayKey(value:string|number|Date|null|undefined):string|null;
+export function offsetDay(key:string,amount:number):string;
+export function dayStrip(start:string,count?:number):{key:string;weekday:string;day:number}[];
+export function dateHeading(key:string,today:string):{title:string;subtitle:string};
+export function jobTime(start:string):string;
+export function orderAgenda<T extends {start:string|null}>(rows:T[],key:string):T[];
