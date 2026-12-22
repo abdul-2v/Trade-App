@@ -11,6 +11,7 @@ import {jobQuoteCopy} from './lib/jobQuoteSignals.mjs';
 import {budgetRangeFromIssue,customerBudgetLabel} from './lib/jobBudget.mjs';
 import {appointmentWindow,postedBrief} from './lib/jobAppointment.mjs';
 import {formatUKDateTime} from './lib/scheduling';
+import {coarseJobArea,jobAreaLabel} from './lib/jobsWorkspace.mjs';
 export type JobRecord={offerId:string;offerStatus:string;distance:number;eta:number;request:any;quotedPrice?:number|null;routePrice?:number|null;detourMinutes?:number|null};
 const c=theme.colors;
 const money=(n:number)=>'£'+n.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -120,6 +121,121 @@ const milestones=[{label:'Request',stages:['posted','offer','quote','visit','arr
 function Info({label,value}:{label:string;value:string}){return <View style={s.info}><Text style={s.label}>{label}</Text><Text style={s.infoValue}>{value}</Text></View>}
 function DetailMetric({Icon,label,value}:{Icon:typeof MapPin;label:string;value:string}){return <View style={s.detailMetric}><Icon size={18} color={c.teal}/><Text style={[s.metricLabel,{color:c.muted}]}>{label}</Text><Text style={[s.metricValue,{color:c.ink}]}>{value}</Text></View>}
 const progressIcons=[ClipboardList,CalendarDays,HardHat,Wrench,Flag];
+/** A flat, compact decision view shared by live and test offers. */
+const offerZones: {lat:number;lng:number;band:string}[]=[];
+function ReviewOfferOverview({job,urgent,contactName,onChat}:{job:JobRecord;urgent:boolean;contactName?:string;onChat?:()=>void}){
+ const test=job.request.testJob as InlineJob|undefined;
+ const stage=jobStage(job),mode=jobMode(job,urgent);
+ const palette=activityTrade(job.request.trade),TradeIcon=activityIcons[palette.key as keyof typeof activityIcons]||Wrench;
+ const area=test?test.area:jobAreaLabel(job.request.location_label);
+ // Use the existing Leicester city-centre reference for the Leicester fixture.
+ // Other fictional examples have no coordinates; live requests use broad grid cells only.
+ const approx=test?(test.area==='Leicester'?coarseJobArea(52.6369,-1.1398):null):coarseJobArea(job.request.latitude,job.request.longitude);
+ const areaQuery=test?test.area+', UK':approx?approx.lat+','+approx.lng:null;
+ const openArea=()=>{if(areaQuery)void Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(areaQuery)).catch(()=>Alert.alert('Maps unavailable','Please try again.'));};
+ const distance=Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Not estimated';
+ const budget=job.request.standard_price==null?null:Number(job.request.standard_price);
+ const priceLabel=test?'Proposed price':urgent?'Call-out pricing':'Customer budget';
+ const priceValue=test?price(job):urgent?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(job.request.issue),budget);
+ const visit=appointmentWindow(job.request);
+ const arrival=urgent?'ASAP':timing(job);
+ const name=contactName||test?.customer||'Customer';
+ const initials=name.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join('').toUpperCase();
+ const progress=milestones.findIndex(m=>m.stages.includes(stage));
+ const {width,fontScale}=useWindowDimensions();
+ const stackMetrics=width<330||fontScale>1.3;
+ return <View style={offerStyle.root}>
+  <View style={offerStyle.section}>
+   <View style={offerStyle.statusRow}><View style={offerStyle.mode}>{urgent?<Zap size={17} color="#B42318" strokeWidth={1.8}/>:<TradeIcon size={16} color={c.teal} strokeWidth={1.8}/>}<Text style={[offerStyle.modeText,urgent&&{color:'#B42318'}]}>{mode}{test?' · Test':''}</Text></View><Text style={offerStyle.status}>{jobDisplayStage(stage)}</Text></View>
+   <Text accessibilityRole="header" style={offerStyle.title}>{test?test.title:title(job)}</Text>
+   <View style={offerStyle.metaRow}><TradeIcon size={16} color={urgent?c.coralDark:c.teal}/><Text style={offerStyle.meta}>{job.request.trade||'Trade work'}{area?' · '+area:''}</Text></View>
+   <View style={[offerStyle.metrics,stackMetrics&&{flexDirection:'column'}]}>
+    {([{Icon:Wallet,label:priceLabel,value:priceValue},{Icon:Clock3,label:'Visit',value:arrival},{Icon:Car,label:'Distance',value:distance}]).map(({Icon,label,value},i)=><View key={label} style={[offerStyle.metric,stackMetrics?{flexDirection:'row',alignItems:'center',flex:0,paddingVertical:7,borderLeftWidth:0,borderTopWidth:i?StyleSheet.hairlineWidth:0,borderTopColor:c.line}:i>0&&offerStyle.metricDivider]}><Icon size={19} color={c.teal} strokeWidth={1.8}/><View style={{flex:stackMetrics?1:undefined,minWidth:0,gap:3}}><Text style={offerStyle.label}>{label}</Text><Text style={offerStyle.value}>{value}</Text></View></View>)}
+   </View>
+   {!test&&!urgent?<Text style={offerStyle.caption}>Customer budget, not an agreed price.</Text>:null}
+   {urgent&&!test&&jobArrival(job,urgent)?<Text style={offerStyle.caption}>Estimated travel: {jobArrival(job,urgent)}</Text>:null}
+   {job.detourMinutes!=null?<Text style={offerStyle.caption}>Estimated detour: +{job.detourMinutes} min</Text>:null}
+  </View>
+  <View style={offerStyle.section}>
+   <Text accessibilityRole="header" style={offerStyle.heading}>Job brief</Text>
+   <Text style={offerStyle.body}>{test?.summary||job.request.description||postedBrief(job.request.issue).body||job.request.issue||'No further description has been provided.'}</Text>
+   {visit.end?<Text style={offerStyle.caption}>{visit.confirmed?'Confirmed end':'Requested end'} · {formatUKDateTime(visit.end)}</Text>:null}
+   {job.request.created_at&&!test?<Text style={offerStyle.caption}>Requested {formatUKDateTime(job.request.created_at)}</Text>:null}
+   {test?<Text style={offerStyle.caption}>Ref. {test.id.split(':').slice(-1)[0]}</Text>:null}
+  </View>
+  <View accessibilityLabel={'Job progress: '+jobDisplayStage(stage)} style={offerStyle.section}>
+   <View style={offerStyle.steps}>
+    <View style={offerStyle.stepTrack}/>
+    {milestones.map((step,i)=><View key={step.label} style={offerStyle.step}><View style={[offerStyle.dot,i<=progress&&offerStyle.dotActive]}/><Text style={[offerStyle.stepLabel,i===progress&&offerStyle.stepLabelActive]}>{step.label}</Text></View>)}
+   </View>
+  </View>
+  <View style={offerStyle.section}>
+   <Text accessibilityRole="header" style={offerStyle.heading}>Location</Text>
+   <View style={[offerStyle.locationRow,stackMetrics&&{flexDirection:'column',alignItems:'stretch'}]}>
+    {approx?<View style={[offerStyle.map,stackMetrics&&{flex:0,width:'100%'}]} pointerEvents="none"><WorkAreaMapPreview latitude={approx.lat} longitude={approx.lng} showPin={false} demandZones={offerZones} demandRadius={2}/></View>:null}
+    <View style={{flex:1,minWidth:0,gap:7}}>
+     <View style={offerStyle.metaRow}><MapPin size={16} color={c.teal}/><Text style={offerStyle.locationText}>{area||'Approximate area'}{Number.isFinite(job.distance)?' · '+distance:''}</Text></View>
+     <Text style={offerStyle.caption}>{test?'Example travel estimate':'Approximate area · exact address after assignment'}</Text>
+     {areaQuery?<Pressable accessibilityRole="button" accessibilityLabel="Area map" onPress={openArea} style={offerStyle.outlineButton}><Text style={offerStyle.buttonText}>Area map</Text><ExternalLink size={14} color={c.teal}/></Pressable>:null}
+    </View>
+   </View>
+  </View>
+  <View style={offerStyle.section}>
+   <Text accessibilityRole="header" style={offerStyle.heading}>Customer</Text>
+   <View style={offerStyle.customerRow}>
+    <View style={offerStyle.avatar}><Text style={offerStyle.initials}>{initials}</Text></View>
+    <View style={{flex:1,minWidth:0,gap:3}}><Text style={offerStyle.contactName}>{name}</Text>{test?<Text style={offerStyle.caption}>Fictional contact · {test.area}</Text>:!contactName?<Text style={offerStyle.caption}>Contact details not available yet.</Text>:null}</View>
+    {onChat?<Pressable accessibilityRole="button" accessibilityLabel="Message customer" onPress={onChat} style={offerStyle.outlineButton}><MessageCircle size={15} color={c.teal}/><Text style={offerStyle.buttonText}>Message</Text></Pressable>:null}
+   </View>
+   {test&&test.messages.length>0?<View style={offerStyle.conversation}>
+    <Text accessibilityRole="header" style={offerStyle.smallHeading}>Recent conversation</Text>
+    {test.messages.slice(-3).map((message,index)=><View key={index} style={{gap:5}}><Text style={offerStyle.messageName}>{message.from==='system'?'Job update':message.from==='customer'?test.customer:test.business} · {message.time.includes('T')?new Date(message.time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):message.time}</Text><View style={[offerStyle.bubble,message.from!=='customer'&&{backgroundColor:'#F0F2F2'}]}><Text style={offerStyle.body}>{message.text}</Text></View></View>)}
+   </View>:null}
+   {onChat?<Pressable accessibilityRole="button" accessibilityLabel="Open conversation" onPress={onChat} style={offerStyle.linkRow}><MessageCircle size={20} color={c.teal}/><Text style={offerStyle.linkText}>Open conversation</Text><ChevronRight size={18} color={c.teal}/></Pressable>:null}
+  </View>
+ </View>;
+}
+const offerStyle=StyleSheet.create({
+ root:{backgroundColor:c.white},
+ section:{paddingVertical:16,gap:9,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.line},
+ statusRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:9,flexWrap:'wrap'},
+ mode:{flexDirection:'row',alignItems:'center',gap:5,flexShrink:1},
+ modeText:{fontSize:13,fontWeight:'600',color:c.teal},
+ status:{fontSize:12,color:c.muted,flexShrink:1},
+ title:{fontSize:25,lineHeight:31,fontWeight:'700',letterSpacing:-.55,color:c.ink},
+ metaRow:{flexDirection:'row',alignItems:'center',gap:6},
+ meta:{flexShrink:1,color:c.teal,fontSize:14},
+ metrics:{flexDirection:'row',marginTop:9,gap:0},
+ metric:{flex:1,minWidth:0,gap:6,paddingRight:9},
+ metricDivider:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:c.line,paddingLeft:12},
+ label:{fontSize:12,color:c.muted,lineHeight:16},
+ value:{fontSize:15,fontWeight:'700',color:c.ink,lineHeight:19},
+ heading:{fontSize:19,fontWeight:'700',letterSpacing:-.25,color:c.ink},
+ smallHeading:{fontSize:15,fontWeight:'700',color:c.ink},
+ body:{fontSize:14,lineHeight:20,color:c.ink},
+ caption:{fontSize:12,lineHeight:17,color:c.muted},
+ steps:{flexDirection:'row',alignItems:'flex-start',position:'relative',paddingVertical:4},
+ stepTrack:{position:'absolute',left:'10%',right:'10%',top:11,height:1.5,backgroundColor:'#CBD4D3'},
+ step:{flex:1,alignItems:'center',gap:6},
+ dot:{width:15,height:15,borderRadius:8,borderWidth:1.5,borderColor:'#B2BFBF',backgroundColor:'white'},
+ dotActive:{backgroundColor:'#08665F',borderColor:'#08665F'},
+ stepLabel:{fontSize:11,color:c.muted,textAlign:'center'},
+ stepLabelActive:{fontWeight:'700',color:c.ink},
+ locationRow:{flexDirection:'row',alignItems:'center',gap:12},
+ map:{flex:1,height:114,overflow:'hidden',borderRadius:10,backgroundColor:'#EEF2F1'},
+ locationText:{fontSize:13,fontWeight:'600',color:c.ink,flexShrink:1},
+ outlineButton:{alignSelf:'flex-start',minHeight:44,paddingVertical:7,paddingHorizontal:10,borderRadius:8,borderWidth:1,borderColor:'#D8E3DF',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},
+ buttonText:{fontSize:12,fontWeight:'700',color:c.teal},
+ customerRow:{flexDirection:'row',alignItems:'center',gap:10,flexWrap:'wrap'},
+ avatar:{width:46,height:46,borderRadius:23,backgroundColor:'#E4EFEB',alignItems:'center',justifyContent:'center'},
+ initials:{color:c.teal,fontSize:16,fontWeight:'600'},
+ contactName:{fontSize:16,fontWeight:'700',color:c.ink},
+ conversation:{gap:10,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:c.line,paddingTop:14,marginTop:6},
+ messageName:{fontSize:12,fontWeight:'600',color:c.teal},
+ bubble:{backgroundColor:'#E8F1ED',borderRadius:9,paddingHorizontal:10,paddingVertical:8},
+ linkRow:{flexDirection:'row',alignItems:'center',gap:9,minHeight:44},
+ linkText:{flex:1,fontSize:14,fontWeight:'600',color:c.teal}
+});
 export function JobDetailOverview({job,urgent,role='tradesperson',contactName,onChat}:{job:JobRecord;urgent:boolean;role?:SandboxRole;contactName?:string;onChat?:()=>void}){
  const test=job.request.testJob as InlineJob|undefined,stage=jobStage(job),closed=['cancelled','expired'].includes(stage);
  const progress=milestones.findIndex(m=>m.stages.includes(stage));
@@ -131,22 +247,7 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
  const location=test?test.area:exact?.addressLabel||(hasCoords?'Shared job location':isActiveAssignment(job)?'Location not loaded. Refresh Jobs to try again.':jobBucket(job)==='history'?'Location not shown for closed jobs.':'Exact location is private until the job is assigned.');
  const mapQuery=hasCoords?exact.latitude+','+exact.longitude:test?test.area+', UK':null;
  const openMap=()=>{if(mapQuery)void Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)).catch(()=>Alert.alert('Maps unavailable','Please try again.'));};
- if(stage==='offer'&&role==='tradesperson'){
- const name=contactName||test?.customer||'Customer';
- const budget=job.request.standard_price==null?null:Number(job.request.standard_price);
- const displayedBudget=urgent?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(job.request.issue),budget);
- return <View style={{gap:9}}>
-  <View style={{backgroundColor:urgent?'#8D2018':'#10272F',padding:14,borderRadius:19,gap:10,overflow:'hidden'}}>
-   <View pointerEvents="none" style={s.referenceWatermark}><DetailIcon size={145} color="#BDD9D5" strokeWidth={1}/></View>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:urgent?'space-between':'flex-end',gap:6,flexWrap:'wrap'}}>{urgent&&<View style={{flexDirection:'row',alignItems:'center',gap:5,backgroundColor:'white',borderRadius:12,paddingHorizontal:9,paddingVertical:6}}><Zap size={14} color="#B42318"/><Text style={{color:'#B42318',fontSize:12,fontWeight:'900'}}>URGENT CALL-OUT</Text></View>}<View style={{backgroundColor:urgent?'#B42318':'#513B36',borderRadius:14,paddingHorizontal:9,paddingVertical:5}}><Text style={{fontSize:10,fontWeight:'800',color:'#F4C2AD'}}>● Offer received</Text></View></View>
-   <Text style={{fontSize:24,lineHeight:29,fontWeight:'900',color:'white'}}>{title(job)}</Text>
-   <View style={{flexDirection:'row',flexWrap:'wrap',gap:5}}>{[job.request.trade||'Trade work',jobMode(job,urgent),'Address private'].map((label,i)=><View key={i} style={{backgroundColor:'#FFFFFF18',borderRadius:12,paddingHorizontal:7,paddingVertical:5}}><Text style={{color:'#E1EFEC',fontSize:10,fontWeight:'700'}}>{label}</Text></View>)}</View>
-   <View style={{flexDirection:'row',backgroundColor:'white',borderRadius:16,padding:11,gap:7}}>{[[urgent?'Call-out pricing':'Budget · not agreed',displayedBudget],['Visit',urgent?'ASAP':arrival],['Distance',Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Unknown']].map(([label,value],i)=><View key={label} style={{flex:1,minWidth:0,borderLeftWidth:i?1:0,borderLeftColor:'#E2E7E4',paddingLeft:i?8:0}}><Text style={{color:'#667875',fontSize:10}}>{label}</Text><Text style={{color:i===0?'#19664F':'#10272F',fontSize:i===0?18:14,fontWeight:'900'}}>{value}</Text></View>)}</View>
-  </View>
-  <View style={[s.detailPanel,{padding:12,gap:8}]}><View style={{flexDirection:'row',alignItems:'center',gap:9}}><View style={{width:38,height:38,borderRadius:19,backgroundColor:'#E2F1E9',alignItems:'center',justifyContent:'center'}}><Text style={{color:'#19664F',fontWeight:'900'}}>{name.split(' ').slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text></View><View style={{flex:1,minWidth:0}}><Text style={{fontSize:14,fontWeight:'900',color:c.ink}}>{name}</Text><Text style={s.sub}>{job.request.created_at?'Requested '+formatUKDateTime(job.request.created_at):'Job request'}</Text></View>{onChat?<Pressable accessibilityRole="button" accessibilityLabel="Open customer chat" onPress={onChat} style={{padding:10,borderRadius:20,backgroundColor:'#EEF2F0'}}><MessageCircle size={18} color={c.teal}/></Pressable>:null}</View><View style={{padding:10,borderRadius:11,backgroundColor:'#F1F4F2'}}><Text style={{fontSize:13,color:c.ink,lineHeight:18}}>{test?.summary||job.request.description||postedBrief(job.request.issue).body||job.request.issue}</Text></View></View>
-  <View style={[s.detailPanel,{padding:12,gap:9}]}><View style={s.between}><Text style={s.section}>Job progress</Text><Text style={s.stepCount}>Step 1 of 5</Text></View><View style={{flexDirection:'row',gap:5}}>{['Request','Booked','On site','Work','Done'].map((label,i)=><View key={label} style={{flex:1,gap:5}}><View style={{height:4,borderRadius:3,backgroundColor:i===0?'#D96B4E':'#E0E5E2'}}/><Text style={{fontSize:10,color:i===0?c.ink:c.muted,fontWeight:i===0?'800':'400'}}>{label}</Text></View>)}</View><View style={{flexDirection:'row',alignItems:'center',gap:7}}><CheckCircle2 size={16} color="#18765F"/><Text style={{fontSize:12,color:'#19664F',fontWeight:'700',flex:1}}>{urgent?'Immediate response requested · review before accepting':'Next: accept, decline or send your price'}</Text></View></View>
- </View>;
- }
+ if(jobBucket(job)==='offers'&&role==='tradesperson')return <ReviewOfferOverview job={job} urgent={urgent} contactName={contactName} onChat={onChat}/>;
  return <View style={{gap:10}}>
   <View style={[s.detailHero,{backgroundColor:palette.bg,borderColor:palette.bg}]}>
    <View pointerEvents="none" style={s.referenceWatermark}><DetailIcon size={126} color={palette.ink} strokeWidth={1.3}/></View>
