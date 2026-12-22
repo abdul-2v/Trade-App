@@ -79,7 +79,16 @@ assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'700'")&&supplierSt
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
 assert.ok(map.includes('mapArea:{flex:1,minHeight:0')&&map.includes('bottomPanel:{flexShrink:0')&&map.includes('height:sheetHeight')&&map.includes('onPanResponderMove')&&map.includes('onPanResponderRelease')&&map.includes('style={S.mapArea}')&&map.includes('style={[S.bottomPanel,'),'Keep a full-width flexible map with an anchored results sheet');
 const tradeShell=app.slice(app.indexOf('function TradeShell('),app.indexOf('/** Decorative native motion',app.indexOf('function TradeShell(')));
-assert.ok(tradeShell.includes("edges={current==='tradeMap'?['left','right','bottom']:undefined}")&&tradeShell.includes("edges={['top']} style={{backgroundColor:theme.colors.white"),'Map safe area must match its white header without recolouring the navigation surround');
+const phone=read('PhoneLayout.tsx');
+const workspaceSafeArea=phone.slice(phone.indexOf('export function WorkspaceSafeArea'),phone.indexOf('// Native Modals'));
+assert.ok(workspaceSafeArea.includes("edges={['left','right','bottom']}")&&workspaceSafeArea.includes("edges={['top']} style={{backgroundColor:topBackgroundColor")&&workspaceSafeArea.includes('backgroundColor={topBackgroundColor}')&&workspaceSafeArea.includes('topBackgroundColor=backgroundColor'),'Status bar must fill exactly the top inset without recolouring the bottom navigation surround');
+assert.ok(tradeShell.includes('<WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground}>')&&tradeShell.includes("current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor"),'Map and Inbox must match their white headers and other tabs retain their page background');
+assert.ok(jobs.includes('topBackgroundColor={theme.colors.jobsBackground}')&&jobs.includes('backgroundColor:theme.colors.jobsBackground'),'Jobs safe area and header must use the same colour token');
+const customerShell=app.slice(app.indexOf('function CustomerShell('),app.indexOf('function CustomerNav('));
+assert.ok(customerShell.includes('<WorkspaceSafeArea')&&customerShell.includes("current==='messages'?theme.colors.white:backgroundColor"),'Customer Inbox must match its white header too');
+const inboxScreen=read('TradarrInboxScreen.tsx');
+assert.ok(inboxScreen.includes('<View style={s.titleRow}><View style={s.titleGroup}><Text style={s.title}>Inbox</Text><GuideButton role={role} topic="inbox"/></View>')&&inboxScreen.includes("titleGroup:{flexDirection:'row',alignItems:'center'")&&inboxScreen.includes("marginLeft:'auto'"),'Inbox guide must sit beside the left-aligned title while Test stays on the right');
+console.log('PASS: shared status bar colours and left-aligned Inbox guide');
 assert.ok(map.includes('compactSheetMax=viewport.fontScale>1.2?')&&map.includes('ListFooterComponent={visible.length?')&&map.includes('straight-line miles</Text>:undefined}'),'Keep compact default sheet and a correctly typed optional footer');
 console.log('PASS: matching supplier map typography, flexible rounded map frame and anchored supplier drawer');
 

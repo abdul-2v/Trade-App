@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Keyboard,KeyboardAvoidingView,Platform,StyleSheet,View,useWindowDimensions,type StyleProp,type ViewStyle} from 'react-native';
+import {Keyboard,KeyboardAvoidingView,Platform,StatusBar,StyleSheet,View,useWindowDimensions,type StyleProp,type ViewStyle} from 'react-native';
 import {SafeAreaProvider,SafeAreaView,useSafeAreaFrame,useSafeAreaInsets,type SafeAreaViewProps} from 'react-native-safe-area-context';
 import {bottomTabLayout,keyboardOffset,phoneViewport} from './lib/phoneLayout.mjs';
 
@@ -11,6 +11,16 @@ export function usePhoneViewport(){
  const insets=useSafeAreaInsets();
  return phoneViewport({width:frame.width||window.width,height:frame.height||window.height,
   insets,fontScale:window.fontScale,pixelRatio:window.scale});
+}
+
+// Match the status-bar inset to the page header independently of the bottom
+// navigation surround. Keep exactly one top inset on every workspace screen.
+export function WorkspaceSafeArea({children,backgroundColor,topBackgroundColor=backgroundColor}:React.PropsWithChildren<{backgroundColor:string;topBackgroundColor?:string}>){
+ return <SafeAreaView edges={['left','right','bottom']} style={[styles.fill,{backgroundColor}]}>
+  <StatusBar barStyle="dark-content" backgroundColor={topBackgroundColor}/>
+  <SafeAreaView edges={['top']} style={{backgroundColor:topBackgroundColor,flexShrink:0}}/>
+  {children}
+ </SafeAreaView>;
 }
 
 // Native Modals have their own window/sheet position. Measure their local

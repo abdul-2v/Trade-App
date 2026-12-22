@@ -2,7 +2,7 @@ import GuideButton,{JobGuideHint} from './TradarGuide';
 import TradarMark from './TradarMark';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
-import {ModalSafeArea,PhoneKeyboardFrame,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
+import {ModalSafeArea,PhoneKeyboardFrame,WorkspaceSafeArea,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
 import {overflowCanScroll} from './lib/phoneLayout.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {usePendingJobQuotes} from './lib/usePendingJobQuotes';
@@ -1750,12 +1750,12 @@ function CustomerShell({
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??(current&&navigate?adjacentTabs(customerSwipeTabs,current,navigate):{});
+  const backgroundColor=hideNavigation?theme.colors.white:theme.colors.customerBackground;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: hideNavigation?'#FFFFFF':theme.colors.customerBackground }}>
-      <StatusBar barStyle="dark-content" />
+    <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={current==='messages'?theme.colors.white:backgroundColor}>
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
       {!hideNavigation && current && navigate ? <CustomerNav current={current} navigate={navigate} onTabReselect={onTabReselect} /> : null}
-    </SafeAreaView>
+    </WorkspaceSafeArea>
   );
 }
 
@@ -6476,9 +6476,11 @@ function TradeShell({
   swipeEdgeOnly,
   onTabReselect,
   hideNavigation=false,
+  topBackgroundColor,
 }: {
   children: React.ReactNode;
   hideNavigation?:boolean;
+  topBackgroundColor?:string;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
@@ -6493,11 +6495,10 @@ function TradeShell({
     { label: 'Tools', Icon: ClipboardList, route: 'tradeTools' as TradeScreen },
     { label: 'Profile', Icon: UserRound, route: 'tradeProfile' as TradeScreen },
   ];
+  const backgroundColor=hideNavigation?theme.colors.white:theme.colors.proBackground;
+  const headerBackground=topBackgroundColor??(current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor);
   return (
-    <SafeAreaView edges={current==='tradeMap'?['left','right','bottom']:undefined} style={{ flex: 1, backgroundColor: hideNavigation?'#FFFFFF':theme.colors.proBackground }}>
-      <StatusBar barStyle="dark-content" backgroundColor={current==='tradeMap'?theme.colors.white:undefined} />
-      {/* Fill only the Map status-bar inset in white; keep the original bottom navigation surround. */}
-      {current==='tradeMap'?<SafeAreaView edges={['top']} style={{backgroundColor:theme.colors.white,flexShrink:0}}/>:null}
+    <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground}>
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
       {!keyboardShown&&!hideNavigation?<View style={[styles.premiumTabBar,bar]}>
         {items.map(({ label, Icon, route }) => {
@@ -6519,7 +6520,7 @@ function TradeShell({
           );
         })}
       </View>:null}
-    </SafeAreaView>
+    </WorkspaceSafeArea>
   );
 }
 
@@ -8176,8 +8177,8 @@ function TradeJobsScreen({
   const emptyPanel=(title:string,detail:string)=><View style={{paddingVertical:22,alignItems:'center',gap:5}}><Text style={listTitle}>{title}</Text><Text style={[small,{textAlign:'center'}]}>{detail}</Text></View>;
   const linkRow=(title:string,onPress:()=>void)=><MotionPressable accessibilityRole="button" onPress={onPress} style={sheetRow}><Text style={[listTitle,{flex:1,fontWeight:'600'}]}>{title}</Text><ChevronRight size={18} color={uiInk}/></MotionPressable>;
   return (
-    <TradeShell current="tradeJobs" navigate={navigate} swipeEdgeOnly onTabReselect={()=>{if(busyId)return;setAcceptedTarget(null);setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null);setSavedJobsOnly(false);setShowJobFilters(false);setMarketEtaPickerJobId(null);setSelectedAreaId(null);setAgendaDay(today);setAgendaStart(today);setAllUpcoming(false)}}>
-      <ScrollView style={{flex:1,minHeight:0,backgroundColor:'#F6F7F6'}} contentContainerStyle={{paddingTop:4,paddingBottom:16}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+    <TradeShell current="tradeJobs" navigate={navigate} topBackgroundColor={theme.colors.jobsBackground} swipeEdgeOnly onTabReselect={()=>{if(busyId)return;setAcceptedTarget(null);setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null);setSavedJobsOnly(false);setShowJobFilters(false);setMarketEtaPickerJobId(null);setSelectedAreaId(null);setAgendaDay(today);setAgendaStart(today);setAllUpcoming(false)}}>
+      <ScrollView style={{flex:1,minHeight:0,backgroundColor:theme.colors.jobsBackground}} contentContainerStyle={{paddingTop:4,paddingBottom:16}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
         <View style={{paddingHorizontal:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44}}>
           <Text style={{fontSize:25,letterSpacing:-.8,fontWeight:'700',color:uiInk}}>Jobs</Text><GuideButton role="tradesperson" topic="jobs"/>
         </View>

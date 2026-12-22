@@ -4,6 +4,7 @@ import {Platform} from 'react-native';
 export const theme = {
   colors: {
     proBackground: '#F3F5F4',
+    jobsBackground: '#F6F7F6',
     customerBackground: '#F5F2EC',
     customerTabBar: '#FFFCF7',
     ink: '#0C1F24',

@@ -128,7 +128,7 @@ export default function TradarrInboxScreen({role,onOpenOther,
 
  return <View style={s.root}>
   {!threadOpen?<View style={s.top}>
-    <View style={s.titleRow}><Text style={s.title}>Inbox</Text><GuideButton role={role} topic="inbox"/>
+    <View style={s.titleRow}><View style={s.titleGroup}><Text style={s.title}>Inbox</Text><GuideButton role={role} topic="inbox"/></View>
     {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" accessibilityLabel="Toggle test messages" accessibilityState={{selected:inlinePreview.enabled}} style={s.testToggle}><View style={[s.testDot,{backgroundColor:inlinePreview.enabled?'#287E66':'#9AA8A6'}]}/><Text style={s.testToggleText}>Test {inlinePreview.enabled?'on':'off'}</Text></MotionPressable>:null}</View>
     <View style={s.segment}>
       {([
@@ -168,8 +168,9 @@ const s=StyleSheet.create({
  root:{flex:1,backgroundColor:'#FFFFFF'},
  top:{paddingHorizontal:16,paddingTop:8},
  titleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:4},
+ titleGroup:{flexDirection:'row',alignItems:'center',gap:6,minWidth:0,flexShrink:1},
  title:{fontSize:25,lineHeight:31,letterSpacing:-.6,fontWeight:'700',color:theme.colors.ink},
- testToggle:{flexDirection:'row',alignItems:'center',gap:5,paddingVertical:9,paddingHorizontal:4},
+ testToggle:{flexDirection:'row',alignItems:'center',gap:5,paddingVertical:9,paddingHorizontal:4,marginLeft:'auto'},
  testDot:{width:6,height:6,borderRadius:3},testToggleText:{fontSize:11,fontWeight:'500',color:theme.colors.muted},
  segment:{flexDirection:'row',gap:23,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E3E9E6'},
  segmentButton:{flexShrink:1,minWidth:0,minHeight:39,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,paddingHorizontal:1,borderBottomWidth:2,borderBottomColor:'transparent'},
