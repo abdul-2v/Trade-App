@@ -6494,8 +6494,10 @@ function TradeShell({
     { label: 'Profile', Icon: UserRound, route: 'tradeProfile' as TradeScreen },
   ];
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: hideNavigation?'#FFFFFF':theme.colors.proBackground }}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView edges={current==='tradeMap'?['left','right','bottom']:undefined} style={{ flex: 1, backgroundColor: hideNavigation?'#FFFFFF':theme.colors.proBackground }}>
+      <StatusBar barStyle="dark-content" backgroundColor={current==='tradeMap'?theme.colors.white:undefined} />
+      {/* Fill only the Map status-bar inset in white; keep the original bottom navigation surround. */}
+      {current==='tradeMap'?<SafeAreaView edges={['top']} style={{backgroundColor:theme.colors.white,flexShrink:0}}/>:null}
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
       {!keyboardShown&&!hideNavigation?<View style={[styles.premiumTabBar,bar]}>
         {items.map(({ label, Icon, route }) => {
@@ -8286,7 +8288,7 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
   return (
     <TradeShell current="tradeMap" navigate={navigate} onTabReselect={()=>setView('merchants')}>
       <View style={{flex:1,minHeight:0,backgroundColor:theme.colors.white}}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14,paddingTop:4,paddingBottom:3}}><Text style={{fontSize:27,fontWeight:"700",color:theme.colors.ink,letterSpacing:-.8}}>Map</Text><GuideButton role="tradesperson" topic="map"/></View>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14,paddingTop:0,paddingBottom:0}}><Text style={{fontSize:27,fontWeight:"700",color:theme.colors.ink,letterSpacing:-.8}}>Map</Text><GuideButton role="tradesperson" topic="map"/></View>
       <View style={styles.referenceMapSegment}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
@@ -11296,7 +11298,7 @@ const styles = StyleSheet.create({
   referenceTabActive:{backgroundColor:theme.colors.white},
   referenceTabExpanded:{flex:2.12},
   referenceTabLabel:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:12,fontWeight:'700',flexShrink:1},
-  referenceMapSegment:{flexDirection:'row',marginHorizontal:12,marginTop:3,marginBottom:3,padding:3,gap:4,borderRadius:11,backgroundColor:'#EAF0EE'},
+  referenceMapSegment:{flexDirection:'row',marginHorizontal:12,marginTop:0,marginBottom:0,padding:2,gap:4,borderRadius:11,backgroundColor:'#EAF0EE'},
   referenceMapSegmentItem:{flex:1,minHeight:34,paddingVertical:5,paddingHorizontal:5,borderRadius:9,alignItems:'center',justifyContent:'center'},
   referenceMapSegmentActive:{backgroundColor:theme.colors.darkTeal},
   referenceMapSegmentText:{fontSize:14,fontWeight:'700',color:theme.colors.darkTeal,textAlign:'center'},

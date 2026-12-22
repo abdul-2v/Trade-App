@@ -632,7 +632,8 @@ export default function TradeSuppliersMap() {
   const [mapPanelHeight,setMapPanelHeight]=useState(0);
   const [dragSheetHeight,setDragSheetHeight]=useState<number|null>(null);
   const availableHeight=mapPanelHeight||Math.max(230,windowHeight-280);
-  const compactSheetHeight=Math.min(124,Math.max(90,Math.round(availableHeight*.30)));
+  const compactSheetMax=viewport.fontScale>1.2?Math.round(124*Math.min(viewport.fontScale,1.4)):116;
+  const compactSheetHeight=Math.min(compactSheetMax,Math.max(90,Math.round(availableHeight*.30)));
   const expandedSheetHeight=Math.max(compactSheetHeight,Math.min(390,Math.round(availableHeight*.58),availableHeight-126));
   const sheetHeight=dragSheetHeight??(nearbyExpanded||selected?expandedSheetHeight:compactSheetHeight);
   const toggleSheet=()=>{if(selected){setSelected(null);setNearbyExpanded(false);}else setNearbyExpanded(v=>!v);};
@@ -1102,7 +1103,7 @@ export default function TradeSuppliersMap() {
                   <Pressable style={S.resultDirection} accessibilityRole="button" accessibilityLabel={'Directions to '+shop.name} onPress={()=>void openDirections(shop)}><Navigation size={19} color={index===0?theme.colors.coralDark:INK}/></Pressable>
                 </View>}
                 ListEmptyComponent={<Text style={S.panelHint}>{loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.'}</Text>}
-                ListFooterComponent={visible.length?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:null}
+                ListFooterComponent={visible.length?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:undefined}
               />
             </>
           )}
@@ -1145,7 +1146,7 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
 }
 const S = StyleSheet.create({
   root:{flex:1,minHeight:0,backgroundColor:'#FFFFFF',paddingBottom:0},
-  header:{backgroundColor:'#FFFFFF',paddingTop:6,paddingHorizontal:12,paddingBottom:9,gap:7},
+  header:{backgroundColor:'#FFFFFF',paddingTop:3,paddingHorizontal:12,paddingBottom:4,gap:4},
   headerRow:{flexDirection:'row',alignItems:'center',gap:8},
   searchField:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:8,minHeight:43,borderRadius:11,backgroundColor:'#ECF0EF',paddingHorizontal:10},searchInput:{flex:1,minWidth:0,color:INK,fontSize:14,paddingVertical:9},clearSearch:{width:27,minHeight:38,alignItems:'center',justifyContent:'center'},filterButton:{width:44,height:44,borderRadius:11,borderWidth:1,borderColor:'#DCE5E1',alignItems:'center',justifyContent:'center',backgroundColor:'#FFFFFF'},compactFilters:{flexDirection:'row',alignItems:'center',gap:7},smallFilter:{minHeight:36,maxWidth:'48%',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,paddingHorizontal:9,borderWidth:1,borderColor:'#DCE5E1',borderRadius:9,backgroundColor:'#FFFFFF'},resultCount:{flex:1,minWidth:0,textAlign:'right',fontSize:12,color:theme.colors.muted},filterLabel:{color:INK,fontSize:13,fontWeight:'700',marginHorizontal:10,marginTop:10,marginBottom:7},radiusOptions:{flexDirection:'row',gap:7,paddingHorizontal:10,paddingBottom:7},
   eyebrow:{fontFamily:theme.font.heading,fontSize:10,fontWeight:'700',letterSpacing:1.3,color:theme.colors.teal,marginBottom:3},
@@ -1209,10 +1210,10 @@ const S = StyleSheet.create({
   noticeActions:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
   noticeButtonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
   bottomPanel:{flexShrink:0,borderTopLeftRadius:21,borderTopRightRadius:21,
-    paddingHorizontal:13,paddingTop:0,paddingBottom:5,backgroundColor:'#FFFFFF',
+    paddingHorizontal:13,paddingTop:0,paddingBottom:3,backgroundColor:'#FFFFFF',
     shadowColor:'#1A3229',shadowOpacity:.10,shadowRadius:17,
     shadowOffset:{width:0,height:5},elevation:4},
-  collapsedSheetHeader:{minHeight:43,flexDirection:'row',alignItems:'center',gap:9},
+  collapsedSheetHeader:{minHeight:42,flexDirection:'row',alignItems:'center',gap:9},
   sheetExpandIcon:{width:44,height:44,borderRadius:23,backgroundColor:theme.colors.coralDark,
     alignItems:'center',justifyContent:'center'},
   storeHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1232,7 +1233,7 @@ const S = StyleSheet.create({
   panelHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   panelTitle: { color: INK, fontSize: 17, fontFamily: theme.font.heading, fontWeight: theme.type.sectionWeight, letterSpacing: -0.6 },
   panelHint: { color: theme.colors.muted, marginTop: 0, fontFamily: theme.font.body, fontSize: 12, fontWeight: '500', lineHeight: 16 },
-  grabArea:{height:19,justifyContent:'center'},
+  grabArea:{height:14,justifyContent:'center'},
   grabButton:{flex:1,alignItems:'center',justifyContent:'center'},
   sheetHandle: { width: 34, height: 4, borderRadius: 2, backgroundColor: '#D5DEDB' },
   nearbyScroll: { flex:1,minHeight:0 },

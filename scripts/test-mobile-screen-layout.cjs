@@ -78,6 +78,9 @@ assert.ok(supplierStyle('chipText').includes("fontWeight:'600'")&&supplierStyle(
 assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'700'")&&supplierStyle('radiusNumber').includes('fontFamily:theme.font.numeric'),'Radius numeral must match the app');
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
 assert.ok(map.includes('mapArea:{flex:1,minHeight:0')&&map.includes('bottomPanel:{flexShrink:0')&&map.includes('height:sheetHeight')&&map.includes('onPanResponderMove')&&map.includes('onPanResponderRelease')&&map.includes('style={S.mapArea}')&&map.includes('style={[S.bottomPanel,'),'Keep a full-width flexible map with an anchored results sheet');
+const tradeShell=app.slice(app.indexOf('function TradeShell('),app.indexOf('/** Decorative native motion',app.indexOf('function TradeShell(')));
+assert.ok(tradeShell.includes("edges={current==='tradeMap'?['left','right','bottom']:undefined}")&&tradeShell.includes("edges={['top']} style={{backgroundColor:theme.colors.white"),'Map safe area must match its white header without recolouring the navigation surround');
+assert.ok(map.includes('compactSheetMax=viewport.fontScale>1.2?')&&map.includes('ListFooterComponent={visible.length?')&&map.includes('straight-line miles</Text>:undefined}'),'Keep compact default sheet and a correctly typed optional footer');
 console.log('PASS: matching supplier map typography, flexible rounded map frame and anchored supplier drawer');
 
 // Tapping a selected bottom tab resets its local drill-down without remounting
