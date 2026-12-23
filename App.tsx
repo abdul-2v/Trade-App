@@ -308,6 +308,7 @@ const C = {
 };
 
 const DISPLAY_FONT = Platform.OS === 'ios' ? 'Avenir Next' : 'sans-serif';
+const ANDROID_TRADE_UI=Platform.OS==='android';
 
 const demoTradeBase = {
   available: true,
@@ -6480,16 +6481,18 @@ function TradeShell({
   onTabReselect,
   hideNavigation=false,
   topBackgroundColor,
+  androidHeader=false,
 }: {
   children: React.ReactNode;
   hideNavigation?:boolean;
   topBackgroundColor?:string;
+  androidHeader?:boolean;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
-  const {compactTabs,bar,tab,expandedTab,keyboardShown}=useResponsiveTabs();
+  const {compactTabs,bar,tab,expandedTab,keyboardShown,androidLabelled,androidBar,androidTab}=useResponsiveTabs();
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'tradeHome' as TradeScreen },
     { label: 'Jobs', Icon: BriefcaseBusiness, route: 'tradeJobs' as TradeScreen },
@@ -6499,11 +6502,12 @@ function TradeShell({
     { label: 'Profile', Icon: UserRound, route: 'tradeProfile' as TradeScreen },
   ];
   const backgroundColor=hideNavigation?theme.colors.white:theme.colors.proBackground;
-  const headerBackground=topBackgroundColor??(current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor);
+  const darkAndroidHeader=ANDROID_TRADE_UI&&androidHeader&&!hideNavigation;
+  const headerBackground=darkAndroidHeader?theme.colors.darkTeal:topBackgroundColor??(current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor);
   return (
-    <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground}>
+    <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground} barStyle={darkAndroidHeader?'light-content':'dark-content'}>
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
-      {!keyboardShown&&!hideNavigation?<View style={[styles.premiumTabBar,bar]}>
+      {!keyboardShown&&!hideNavigation?<View style={[styles.premiumTabBar,bar,androidLabelled&&androidBar]}>
         {items.map(({ label, Icon, route }) => {
           const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeNext','tradePro'].includes(current));
           return (
@@ -6512,13 +6516,13 @@ function TradeShell({
               onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}}
               pressScale={0.985}
               disableFlash
-              style={[styles.premiumTab,tab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded,active&&!compactTabs&&expandedTab]}
+              style={[styles.premiumTab,tab,active&&styles.referenceTabActive,androidLabelled&&androidTab,!androidLabelled&&active&&!compactTabs&&styles.referenceTabExpanded,!androidLabelled&&active&&!compactTabs&&expandedTab]}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
             >
-              <Icon size={22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
-              {active&&!compactTabs?<Text numberOfLines={1} style={styles.referenceTabLabel}>{label}</Text>:null}
+              <Icon size={androidLabelled?20:22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
+              {androidLabelled?<Text numberOfLines={1} style={[styles.androidTradeTabLabel,active&&styles.androidTradeTabLabelActive]}>{label}</Text>:active&&!compactTabs?<Text numberOfLines={1} style={styles.referenceTabLabel}>{label}</Text>:null}
             </MotionPressable>
           );
         })}
@@ -7044,26 +7048,26 @@ function TradeHomeScreen({
   const [greetingFirst, greetingSecond] = greeting.split(' ');
 
   return (
-    <TradeShell current="tradeHome" navigate={navigate} onTabReselect={()=>{setShowHomeMore(false);setShowHomeExtras(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false)}}>
-      <CompactDashboardFrame onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage]}>
-        <View style={[styles.premiumTopRow,styles.refinedHomeHeader]}>
-          <MotionPressable style={[styles.premiumHeaderAvatar,styles.referenceHomeAvatar]} onPress={() => navigate('tradeProfile')}
+    <TradeShell current="tradeHome" navigate={navigate} androidHeader onTabReselect={()=>{setShowHomeMore(false);setShowHomeExtras(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false)}}>
+      <CompactDashboardFrame onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage,ANDROID_TRADE_UI&&styles.androidHomePage]}>
+        <View style={[styles.premiumTopRow,styles.refinedHomeHeader,ANDROID_TRADE_UI&&styles.androidHomeHeader]}>
+          <MotionPressable style={[styles.premiumHeaderAvatar,styles.referenceHomeAvatar,ANDROID_TRADE_UI&&styles.androidHomeAvatar]} onPress={() => navigate('tradeProfile')}
             accessibilityRole="button" accessibilityLabel="Open your profile">
             {profileAvatar
               ? <Image source={{ uri: profileAvatar }} style={[styles.premiumHeaderAvatarImage,{width:45,height:45,borderRadius:24}]} />
-              : <Text style={[styles.premiumHeaderAvatarText, { fontSize: 18, fontWeight: '600' }]}>{(profileName || firstName || 'T').charAt(0).toUpperCase()}</Text>}
+              : <Text style={[styles.premiumHeaderAvatarText, { fontSize: 18, fontWeight: '600' },ANDROID_TRADE_UI&&{color:theme.colors.ink}]}>{(profileName || firstName || 'T').charAt(0).toUpperCase()}</Text>}
           </MotionPressable>
           <View style={{flex:1,minWidth:0}}>
-            <Text style={styles.referenceGreeting}>Good {greetingSecond.toLowerCase()}</Text>
-            <Text style={styles.referenceHomeName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{firstName}</Text>
+            <Text style={[styles.referenceGreeting,ANDROID_TRADE_UI&&styles.androidHeaderSecondary]}>Good {greetingSecond.toLowerCase()}</Text>
+            <Text style={[styles.referenceHomeName,ANDROID_TRADE_UI&&styles.androidHomeName]} numberOfLines={ANDROID_TRADE_UI?2:1} adjustsFontSizeToFit={!ANDROID_TRADE_UI} minimumFontScale={0.8}>{firstName}</Text>
           </View>
-          <GuideButton role="tradesperson" topic="home"/>
-          <MotionPressable style={styles.referenceHomeBell} onPress={openActivity} accessibilityRole="button" accessibilityLabel="Open notifications">
-            <Bell size={23} strokeWidth={1.9} color={theme.colors.ink}/>
+          <GuideButton role="tradesperson" topic="home" light={ANDROID_TRADE_UI}/>
+          <MotionPressable style={[styles.referenceHomeBell,ANDROID_TRADE_UI&&styles.androidHomeBell]} onPress={openActivity} accessibilityRole="button" accessibilityLabel="Open notifications">
+            <Bell size={23} strokeWidth={1.9} color={ANDROID_TRADE_UI?theme.colors.white:theme.colors.ink}/>
           </MotionPressable>
         </View>
 
-        <View style={styles.referenceHomeMapCard}>
+        <View style={[styles.referenceHomeMapCard,ANDROID_TRADE_UI&&styles.androidHomeMapCard]}>
           <View style={[styles.referenceHomeMapCanvas,{height:homeFontScale>1.25?Math.max(180,homeMapHeight):homeMapHeight}]}>
             <View style={styles.premiumMapPreview} pointerEvents="none">
               <WorkAreaMapPreview
@@ -7076,13 +7080,13 @@ function TradeHomeScreen({
             </View>
             <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
-            <View pointerEvents="none" style={[styles.referenceMapStatus,{width:homeOnline===null?132:91}]}>
+            <View pointerEvents="none" style={[styles.referenceMapStatus,{width:homeOnline===null?132:91},ANDROID_TRADE_UI&&styles.androidHomeMapStatus]}>
               <StatusSwap value={homeOnline}>
                 <LiveStatusDot online={homeOnline===true} style={{width:8,height:8}}/>
-                <Text style={styles.referenceMapStatusText} numberOfLines={1}>{homeOnline===null?'Checking status':homeOnline?'Online':'Offline'}</Text>
+                <Text style={[styles.referenceMapStatusText,ANDROID_TRADE_UI&&{color:theme.colors.ink}]} numberOfLines={1}>{homeOnline===null?'Checking status':homeOnline?'Online':'Offline'}</Text>
               </StatusSwap>
             </View>
-            <MotionPressable style={styles.referenceMapLocate} onPress={() => navigate('tradeMap')}
+            <MotionPressable style={[styles.referenceMapLocate,ANDROID_TRADE_UI&&styles.androidMapLocate]} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Find your location on the map">
               <Crosshair size={21} color={theme.colors.ink} strokeWidth={2}/>
             </MotionPressable>
@@ -7092,21 +7096,21 @@ function TradeHomeScreen({
           </View>
         </View>
 
-        <View style={[styles.referenceRequestSheet,{minHeight:Math.max(0,homeViewport-homeMapHeight-72)}]}>
+        <View style={[styles.referenceRequestSheet,{minHeight:Math.max(0,homeViewport-homeMapHeight-72)},ANDROID_TRADE_UI&&styles.androidRequestSheet]}>
           <View style={styles.referenceSheetHandle}/>
-          <View style={styles.referenceRequestsHeading}>
+          <View style={[styles.referenceRequestsHeading,ANDROID_TRADE_UI&&{flexWrap:'wrap'}]}>
             <Text style={styles.referenceRequestsTitle}>New requests</Text>
             {newestOffer?<View style={styles.referenceRequestsPagination}>
               <MotionPressable accessibilityRole="button" accessibilityLabel="See all job requests" onPress={()=>setShowHomeOffers(true)}><Text style={styles.referenceRequestsCount}>{offerIndex+1} of {homeOffers.length}</Text></MotionPressable>
-              <MotionPressable accessibilityRole="button" accessibilityLabel="Previous request" disabled={offerIndex===0} onPress={()=>moveHomeOffer(offerIndex-1)} style={[styles.referencePageArrow,offerIndex===0&&styles.referencePageArrowDisabled]}><ArrowLeft size={15} color={offerIndex===0?'#B7C1BF':theme.colors.ink}/></MotionPressable>
-              <MotionPressable accessibilityRole="button" accessibilityLabel="Next request" disabled={offerIndex===homeOffers.length-1} onPress={()=>moveHomeOffer(offerIndex+1)} style={[styles.referencePageArrow,offerIndex<homeOffers.length-1&&styles.referencePageArrowNext,offerIndex===homeOffers.length-1&&styles.referencePageArrowDisabled]}><ArrowRight size={15} color={offerIndex<homeOffers.length-1?'white':'#B7C1BF'}/></MotionPressable>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Previous request" disabled={offerIndex===0} onPress={()=>moveHomeOffer(offerIndex-1)} style={[styles.referencePageArrow,ANDROID_TRADE_UI&&styles.androidPageArrow,offerIndex===0&&styles.referencePageArrowDisabled]}><ArrowLeft size={15} color={offerIndex===0?'#B7C1BF':theme.colors.ink}/></MotionPressable>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Next request" disabled={offerIndex===homeOffers.length-1} onPress={()=>moveHomeOffer(offerIndex+1)} style={[styles.referencePageArrow,ANDROID_TRADE_UI&&styles.androidPageArrow,offerIndex<homeOffers.length-1&&styles.referencePageArrowNext,offerIndex===homeOffers.length-1&&styles.referencePageArrowDisabled]}><ArrowRight size={15} color={offerIndex<homeOffers.length-1?'white':'#B7C1BF'}/></MotionPressable>
             </View>:<MotionPressable accessibilityRole="button" onPress={()=>emptyHomeRadar?openJobs('history','all'):setShowHomeOffers(true)}><Text style={styles.referenceRequestsCount}>{emptyHomeRadar?'Past requests ›':'See all ›'}</Text></MotionPressable>}
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flexGrow:0}} contentContainerStyle={styles.referenceRequestFilters} accessibilityLabel="Filter incoming requests">
             {([{id:'all',label:'All'},{id:'urgent',label:'Urgent'},{id:'flexible',label:'Flexible'},{id:'route',label:'On my way'},{id:'street_run',label:'Street run'}] as const).map(item=>{
               const chosen=homeRequestFilter===item.id;
               const count=item.id==='all'?availableHomeOffers.length:availableHomeOffers.filter(o=>homeRequestKind(o)===item.id).length;
-              return <MotionPressable key={item.id} accessibilityRole="button" accessibilityState={{selected:chosen}} accessibilityLabel={item.label+' requests, '+count} onPress={()=>{setHomeRequestFilter(item.id);setHomeOfferIndex(0)}} style={[styles.referenceRequestFilter,chosen&&styles.referenceRequestFilterSelected]}>
+              return <MotionPressable key={item.id} accessibilityRole="button" accessibilityState={{selected:chosen}} accessibilityLabel={item.label+' requests, '+count} onPress={()=>{setHomeRequestFilter(item.id);setHomeOfferIndex(0)}} style={[styles.referenceRequestFilter,ANDROID_TRADE_UI&&{minHeight:44},chosen&&styles.referenceRequestFilterSelected]}>
                 <Text style={[styles.referenceRequestFilterText,chosen&&styles.referenceRequestFilterTextSelected,item.id==='urgent'&&count>0&&{color:'#B42318'}]}>{item.label}{(item.id==='all'||item.id==='urgent')&&count>0?' · '+count:''}</Text>
               </MotionPressable>
             })}
@@ -8180,28 +8184,34 @@ function TradeJobsScreen({
   const emptyPanel=(title:string,detail:string)=><View style={{paddingVertical:22,alignItems:'center',gap:5}}><Text style={listTitle}>{title}</Text><Text style={[small,{textAlign:'center'}]}>{detail}</Text></View>;
   const linkRow=(title:string,onPress:()=>void)=><MotionPressable accessibilityRole="button" onPress={onPress} style={sheetRow}><Text style={[listTitle,{flex:1,fontWeight:'600'}]}>{title}</Text><ChevronRight size={18} color={uiInk}/></MotionPressable>;
   return (
-    <TradeShell current="tradeJobs" navigate={navigate} topBackgroundColor={theme.colors.jobsBackground} swipeEdgeOnly onTabReselect={()=>{if(busyId)return;setAcceptedTarget(null);setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null);setSavedJobsOnly(false);setShowJobFilters(false);setMarketEtaPickerJobId(null);setSelectedAreaId(null);setAgendaDay(today);setAgendaStart(today);setAllUpcoming(false)}}>
-      <ScrollView style={{flex:1,minHeight:0,backgroundColor:theme.colors.jobsBackground}} contentContainerStyle={{paddingTop:4,paddingBottom:16}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
-        <View style={{paddingHorizontal:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44}}>
-          <Text style={{fontSize:25,letterSpacing:-.8,fontWeight:'700',color:uiInk}}>Jobs</Text><GuideButton role="tradesperson" topic="jobs"/>
+    <TradeShell current="tradeJobs" navigate={navigate} androidHeader topBackgroundColor={theme.colors.jobsBackground} swipeEdgeOnly onTabReselect={()=>{if(busyId)return;setAcceptedTarget(null);setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null);setSavedJobsOnly(false);setShowJobFilters(false);setMarketEtaPickerJobId(null);setSelectedAreaId(null);setAgendaDay(today);setAgendaStart(today);setAllUpcoming(false)}}>
+      <ScrollView style={{flex:1,minHeight:0,backgroundColor:theme.colors.jobsBackground}} contentContainerStyle={{paddingTop:ANDROID_TRADE_UI?0:4,paddingBottom:16}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+        <View style={ANDROID_TRADE_UI&&styles.androidTradeHeader}>
+        <View style={[{paddingHorizontal:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44},ANDROID_TRADE_UI&&{minHeight:48,paddingTop:2}]}>
+          <Text style={{fontSize:25,letterSpacing:ANDROID_TRADE_UI?-.35:-.8,fontWeight:'700',color:ANDROID_TRADE_UI?'white':uiInk}}>Jobs</Text><GuideButton role="tradesperson" topic="jobs" light={ANDROID_TRADE_UI}/>
         </View>
-        <View style={{flexDirection:'row',alignItems:'center',marginHorizontal:16,...line}}>
-          {([['offers','Find work'],['active','My jobs']] as const).map(([id,label])=><MotionPressable key={id} accessibilityRole="tab" accessibilityState={{selected:jobsView===id||id==='active'&&jobsView==='history'}} onPress={()=>{setJobsView(id);setJobQuery('');setSavedJobsOnly(false);setSelectedAreaId(null);setAllUpcoming(false)}} style={{flex:1,alignItems:'center',justifyContent:'center',minHeight:42,borderBottomWidth:2.5,borderBottomColor:jobsView===id||id==='active'&&jobsView==='history'?uiInk:'transparent'}}><Text style={{fontSize:15,fontWeight:jobsView===id||id==='active'&&jobsView==='history'?'700':'500',color:jobsView===id||id==='active'&&jobsView==='history'?uiInk:uiMuted}}>{label}</Text></MotionPressable>)}
+        <View style={[{flexDirection:'row',alignItems:'center',marginHorizontal:16,...line},ANDROID_TRADE_UI&&styles.androidHeaderSegment]}>
+          {([['offers','Find work'],['active','My jobs']] as const).map(([id,label])=>{
+            const selected=jobsView===id||id==='active'&&jobsView==='history';
+            return <MotionPressable key={id} accessibilityRole="tab" accessibilityState={{selected}} onPress={()=>{setJobsView(id);setJobQuery('');setSavedJobsOnly(false);setSelectedAreaId(null);setAllUpcoming(false)}} style={[{flex:1,alignItems:'center',justifyContent:'center',minHeight:42,borderBottomWidth:2.5,borderBottomColor:selected?uiInk:'transparent'},ANDROID_TRADE_UI&&styles.androidHeaderSegmentItem,ANDROID_TRADE_UI&&selected&&styles.androidHeaderSegmentSelected]}><Text style={{fontSize:15,fontWeight:selected?'700':'500',textAlign:'center',color:ANDROID_TRADE_UI?(selected?uiInk:'white'):(selected?uiInk:uiMuted)}}>{label}</Text></MotionPressable>
+          })}
+        </View>
         </View>
         <ContentSwap value={jobsView+':'+offerFilter+':'+flexibleMode+':'+testPack+':'+savedJobsOnly}>
         {jobsView==='offers'?<>
-          <View style={{marginHorizontal:16,flexDirection:'row',alignItems:'center',minHeight:43,gap:7}}>
+          <View style={{marginHorizontal:16,flexDirection:'row',alignItems:'center',minHeight:ANDROID_TRADE_UI?50:43,gap:7}}>
             <View style={{width:8,height:8,borderRadius:4,backgroundColor:isReceivingOffers===true?'#278759':'#A4AEAD'}}/>
-            <Text style={{flex:1,fontSize:13,color:uiInk}}>{isReceivingOffers===null?(availabilityCheckError?'Availability unknown':'Checking availability…'):isReceivingOffers?'Available':'Offline'}</Text>
-            <MotionPressable accessibilityRole="button" accessibilityLabel={isReceivingOffers===null?'Refresh job availability':isReceivingOffers?'Go offline':'Go online'} disabled={savingJobsAvailability||isReceivingOffers===null&&!availabilityCheckError} onPress={()=>isReceivingOffers===null?void refreshAvailability():void changeJobsAvailability(!isReceivingOffers)} style={{minHeight:42,justifyContent:'center',paddingHorizontal:4}}>{savingJobsAvailability?<ActivityIndicator color={uiInk}/>:<Text style={{fontSize:13,fontWeight:'600',color:uiOrange}}>{isReceivingOffers===null?'Retry':isReceivingOffers?'Go offline':'Go online'}</Text>}</MotionPressable>
+            <Text style={{flex:1,fontSize:13,color:uiInk}}>{isReceivingOffers===null?(availabilityCheckError?'Availability unknown':'Checking availability…'):isReceivingOffers?(ANDROID_TRADE_UI?'Available for jobs':'Available'):'Offline'}</Text>
+            <MotionPressable accessibilityRole="button" accessibilityLabel={isReceivingOffers===null?'Refresh job availability':isReceivingOffers?'Go offline':'Go online'} disabled={savingJobsAvailability||isReceivingOffers===null&&!availabilityCheckError} onPress={()=>isReceivingOffers===null?void refreshAvailability():void changeJobsAvailability(!isReceivingOffers)} style={[{minHeight:42,justifyContent:'center',paddingHorizontal:4},ANDROID_TRADE_UI&&styles.androidJobAvailability]}>{savingJobsAvailability?<ActivityIndicator color={uiInk}/>:<Text style={{fontSize:13,fontWeight:'600',color:ANDROID_TRADE_UI?uiInk:uiOrange}}>{isReceivingOffers===null?'Retry':isReceivingOffers?'Go offline':'Go online'}</Text>}</MotionPressable>
           </View>
-          <View style={{height:mapVisible?190:44,backgroundColor:'#E8EEEB',position:'relative'}}>
+          <View style={{height:mapVisible?(ANDROID_TRADE_UI?Math.min(240,Math.max(190,Math.round(jobsWidth*.58))):190):ANDROID_TRADE_UI?58:44,backgroundColor:'#E8EEEB',position:'relative'}}>
             {mapVisible?(mapOrigin?<JobsNearMap origin={mapOrigin} areas={mapAreas} onSelect={id=>setSelectedAreaId(old=>old===id?null:id)}/>:<View style={{flex:1,justifyContent:'center',alignItems:'center',padding:12}}><Text style={small}>Set your work area to see the map.</Text><MotionPressable accessibilityRole="button" onPress={()=>navigate('tradeProfile')} style={{padding:12}}><Text style={{color:uiInk,fontWeight:'600'}}>Set work area</Text></MotionPressable></View>):null}
             <View style={{position:'absolute',top:7,right:14,flexDirection:'row',backgroundColor:'white',borderRadius:22,borderWidth:1,borderColor:uiRule,padding:2}}>
-              {([['map',MapIcon],['list',ListIcon]] as const).map(([mode,Icon])=><MotionPressable key={mode} accessibilityRole="button" accessibilityLabel={mode==='map'?'Show job map':'Show job list only'} accessibilityState={{selected:mapVisible===(mode==='map')}} onPress={()=>{setMapVisible(mode==='map');setSelectedAreaId(null)}} style={{width:43,height:32,borderRadius:18,backgroundColor:mapVisible===(mode==='map')?uiInk:'white',alignItems:'center',justifyContent:'center'}}><Icon size={17} color={mapVisible===(mode==='map')?'white':uiInk}/></MotionPressable>)}
+              {([['map',MapIcon],['list',ListIcon]] as const).map(([mode,Icon])=><MotionPressable key={mode} accessibilityRole="button" accessibilityLabel={mode==='map'?'Show job map':'Show job list only'} accessibilityState={{selected:mapVisible===(mode==='map')}} onPress={()=>{setMapVisible(mode==='map');setSelectedAreaId(null)}} style={[{width:43,height:32,borderRadius:18,backgroundColor:mapVisible===(mode==='map')?uiInk:'white',alignItems:'center',justifyContent:'center'},ANDROID_TRADE_UI&&styles.androidJobsMapSwitch]}><Icon size={17} color={mapVisible===(mode==='map')?'white':uiInk}/>{ANDROID_TRADE_UI&&jobsWidth>=345&&jobsFontScale<=1.2?<Text style={{fontSize:12,fontWeight:'600',color:mapVisible===(mode==='map')?'white':uiInk}}>{mode==='map'?'Map':'List'}</Text>:null}</MotionPressable>)}
             </View>
           </View>
-          <View style={{marginTop:mapVisible?-12:0,borderTopLeftRadius:20,borderTopRightRadius:20,backgroundColor:'#FFFFFF',paddingHorizontal:16,paddingTop:14,paddingBottom:10}}>
+          <View style={{marginTop:mapVisible?-12:0,borderTopLeftRadius:20,borderTopRightRadius:20,backgroundColor:'#FFFFFF',paddingHorizontal:16,paddingTop:ANDROID_TRADE_UI?9:14,paddingBottom:10}}>
+            {ANDROID_TRADE_UI&&mapVisible?<View style={styles.referenceSheetHandle}/>:null}
             <View style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:42}}>
               <Text style={{flex:1,color:uiInk,fontSize:23,fontWeight:'700',letterSpacing:-.5}}>Near you</Text><Text style={small}>{loading||loadingMarket?'Loading…':offersLoadError?'Refresh':nearRows.length+' requests'}</Text>
               <MotionPressable accessibilityRole="button" accessibilityLabel="Job filters" onPress={()=>setShowJobFilters(true)} style={{width:44,height:44,borderLeftWidth:StyleSheet.hairlineWidth,borderColor:uiRule,alignItems:'center',justifyContent:'center'}}><SlidersHorizontal size={20} color={uiInk}/></MotionPressable>
@@ -8218,11 +8228,11 @@ function TradeJobsScreen({
               const area=jobAreaLabel(test?.area||j.request.location_label);
               const distance=Number.isFinite(j.distance)?j.distance.toFixed(1)+' mi':'Distance unknown';
               const mode=urgent?(test?'Urgent · Test':remain===null?'Urgent · time unknown':Math.ceil(remain/60000)+' min left'):jobMode(j,false).replace(' booking','');
-              return <View key={row.key} style={{flexDirection:'row',alignItems:'center',...line}}>
+              return <View key={row.key} style={[{flexDirection:'row',alignItems:'center',...line},ANDROID_TRADE_UI&&styles.androidJobRow]}>
                 <MotionPressable accessibilityRole="button" accessibilityLabel={'View request '+postedBrief(j.request.issue).title+' '+value} onPress={()=>openRow(row.key)} style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',paddingVertical:12,gap:10}}>
                   <View style={{width:3,height:32,borderRadius:2,backgroundColor:urgent?uiOrange:'transparent',alignSelf:'flex-start',marginTop:2}}/>
                   <View style={{flex:1,minWidth:0}}><Text style={listTitle}>{postedBrief(j.request.issue).title||j.request.trade||'Work request'}{test?' · Test':''}</Text><Text style={small}>{[area||j.request.trade,distance].filter(Boolean).join(' · ')}</Text><View style={{flexDirection:'row',alignItems:'center',gap:4,flexWrap:'wrap'}}>{urgent?<Clock3 size={13} color={uiOrange}/>:null}<Text style={{fontSize:12,fontWeight:urgent?'600':'400',color:urgent?uiOrange:uiMuted}}>{mode}</Text></View></View>
-                  <Text style={{fontWeight:'700',color:uiInk,fontSize:14,maxWidth:105,textAlign:'right'}}>{value}</Text><ChevronRight size={17} color={uiInk}/>
+                  <Text style={{fontWeight:'700',color:uiInk,fontSize:14,maxWidth:ANDROID_TRADE_UI&&roomyJobsText?85:105,textAlign:'right'}}>{value}</Text><ChevronRight size={17} color={uiInk}/>
                 </MotionPressable>
                 {currentUserId&&savedJobRecord.owner===currentUserId?<MotionPressable accessibilityRole="button" accessibilityLabel={savedJobKeys.includes(row.key)?'Remove saved request':'Save request'} onPress={()=>toggleSavedJob(row.key)} style={{width:36,minHeight:44,alignItems:'center',justifyContent:'center'}}><Bookmark size={15} color={savedJobKeys.includes(row.key)?uiOrange:uiMuted} fill={savedJobKeys.includes(row.key)?uiOrange:'none'}/></MotionPressable>:null}
               </View>
@@ -8292,11 +8302,11 @@ function TradeJobsScreen({
 function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void }) {
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
   return (
-    <TradeShell current="tradeMap" navigate={navigate} onTabReselect={()=>setView('merchants')}>
+    <TradeShell current="tradeMap" navigate={navigate} androidHeader onTabReselect={()=>setView('merchants')}>
       <View style={{flex:1,minHeight:0,backgroundColor:theme.colors.white}}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14,paddingTop:0,paddingBottom:0}}><Text style={{fontSize:27,fontWeight:"700",color:theme.colors.ink,letterSpacing:-.8}}>Map</Text><GuideButton role="tradesperson" topic="map"/></View>
-      <View style={styles.referenceMapSegment}>
-       {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
+      <View style={[{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14,paddingTop:0,paddingBottom:0},ANDROID_TRADE_UI&&styles.androidMapHeader]}><Text style={{fontSize:27,fontWeight:"700",color:ANDROID_TRADE_UI?"white":theme.colors.ink,letterSpacing:ANDROID_TRADE_UI?-.35:-.8}}>Map</Text><GuideButton role="tradesperson" topic="map" light={ANDROID_TRADE_UI}/></View>
+      <View style={[styles.referenceMapSegment,ANDROID_TRADE_UI&&styles.androidMapSegment]}>
+       {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,ANDROID_TRADE_UI&&{minHeight:44},view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
       {view==='merchants'?<TradeSuppliersMap />:<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:12}}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView>}
       </View>
@@ -8312,7 +8322,7 @@ function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNati
 }){
  const [resetRequest,setResetRequest]=useState(0);
  const [threadOpen,setThreadOpen]=useState(false);
- return <TradeShell current="tradeMessages" navigate={navigate} hideNavigation={threadOpen} swipeActions={threadOpen?{}:undefined} onTabReselect={()=>setResetRequest(n=>n+1)}>
+ return <TradeShell current="tradeMessages" navigate={navigate} androidHeader hideNavigation={threadOpen} swipeActions={threadOpen?{}:undefined} onTabReselect={()=>setResetRequest(n=>n+1)}>
    <TradarrInboxScreen role="tradesperson" onThreadChange={setThreadOpen} resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
      initialConversationId={initialConversationId}
      openActivity={openActivity}
@@ -11299,6 +11309,29 @@ const styles = StyleSheet.create({
   tradeToolsRowTitle: { fontSize: 15, fontWeight: '800', color: theme.colors.ink },
   tradeToolsRowDesc: { fontSize: 12, lineHeight: 18, color: theme.colors.muted, marginTop: 4 },
   tradeToolsFooter: { fontSize: 11, color: theme.colors.muted, lineHeight: 17, marginTop: 22, marginHorizontal: 3 },
+  // Android-only polish. The original iOS reference layout stays intact.
+  androidTradeTabLabel:{fontFamily:'sans-serif',fontSize:10,fontWeight:'500',color:'#E3EEED',textAlign:'center',includeFontPadding:false},
+  androidTradeTabLabelActive:{color:theme.colors.ink,fontWeight:'700'},
+  androidTradeHeader:{backgroundColor:theme.colors.darkTeal,paddingBottom:10},
+  androidHeaderSegment:{marginHorizontal:16,backgroundColor:'#21434A',borderRadius:25,padding:3,gap:3,borderBottomWidth:0},
+  androidHeaderSegmentItem:{minHeight:44,borderBottomWidth:0,borderRadius:22,paddingHorizontal:6,paddingVertical:5},
+  androidHeaderSegmentSelected:{backgroundColor:'white'},
+  androidHomePage:{paddingTop:0,gap:0},
+  androidHomeHeader:{marginHorizontal:-16,marginBottom:0,paddingHorizontal:16,paddingVertical:10,backgroundColor:theme.colors.darkTeal,gap:8},
+  androidHomeAvatar:{backgroundColor:'#DDEDEB',borderColor:'#DDEDEB',width:47,height:47},
+  androidHeaderSecondary:{color:'#E3EEED',fontSize:13,letterSpacing:0},
+  androidHomeName:{color:'white',fontSize:23,letterSpacing:-.3},
+  androidHomeBell:{backgroundColor:'transparent',width:48,height:48},
+  androidHomeMapCard:{marginHorizontal:-16,borderRadius:0},
+  androidHomeMapStatus:{backgroundColor:'white',width:undefined,minWidth:90,paddingVertical:5},
+  androidMapLocate:{width:48,height:48,borderRadius:25},
+  androidPageArrow:{width:48,height:48,borderRadius:24},
+  androidRequestSheet:{borderTopLeftRadius:24,borderTopRightRadius:24,marginTop:-9,paddingHorizontal:16,paddingTop:9,gap:8},
+  androidJobAvailability:{minHeight:44,borderWidth:1,borderColor:'#CFDAD7',borderRadius:24,paddingHorizontal:12,backgroundColor:'white'},
+  androidJobsMapSwitch:{minWidth:48,width:undefined,minHeight:44,paddingHorizontal:9,flexDirection:'row',gap:4,borderRadius:23},
+  androidJobRow:{borderWidth:1,borderColor:'#E2E9E6',borderRadius:12,marginTop:5,paddingHorizontal:6,backgroundColor:'white'},
+  androidMapHeader:{backgroundColor:theme.colors.darkTeal,minHeight:54,paddingHorizontal:16,paddingVertical:4},
+  androidMapSegment:{marginTop:6,marginBottom:4,borderRadius:24},
   premiumTabBar: { height: 64, marginHorizontal:12,marginTop:7,marginBottom:6,borderRadius:34,backgroundColor: theme.colors.darkTeal,flexDirection:'row',padding:6,alignItems:'center',gap:2,shadowColor:theme.colors.ink,shadowOffset:{width:0,height:5},shadowOpacity:.15,shadowRadius:10,elevation:5 },
   premiumTab: { flex:1,minWidth:44,height:50,borderRadius:26,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5 },
   referenceTabActive:{backgroundColor:theme.colors.white},

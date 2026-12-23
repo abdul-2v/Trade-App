@@ -1,5 +1,5 @@
 import React from 'react';
-import {ActivityIndicator,Pressable,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,Platform,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {ArrowRight,Clock3,Droplet,MapPin,Power,Wrench,X,Zap} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 
@@ -27,38 +27,42 @@ export function homeRequestTitle(value:string){return value?value[0].toUpperCase
 export function homeRequestDetail(value:string){return (value||'').split("Customer's budget, not an agreed price:")[0].trim();}
 type AvailabilityProps={online:boolean|null;busy:boolean;failed:boolean;remaining:string;area:string;onToggle:()=>void};
 export function HomeAvailabilityButton({online,busy,failed,remaining,area,onToggle}:AvailabilityProps){
+ const android=Platform.OS==='android';
  const waiting=online===null&&!failed;
  const disabled=busy||waiting;
  const title=busy?'Updating availability…':waiting?'Checking availability…':online===null?'Retry availability':online?'Go offline':'Go online';
  const subtitle=busy?'Saving your status':waiting?'Getting your saved status':online===null?'Could not check your status':online?'Online'+(remaining?' · '+remaining:area?' · '+area:''):'Start receiving urgent job offers';
- return <Pressable style={({pressed})=>[s.availability,online===true?s.availabilityOnline:online===false&&!busy?s.availabilityOffline:null,pressed&&!disabled&&s.availabilityPressed]}
+ return <Pressable style={({pressed})=>[s.availability,android&&s.androidAvailability,online===true?s.availabilityOnline:online===false&&!busy?s.availabilityOffline:null,pressed&&!disabled&&s.availabilityPressed]}
    onPress={onToggle} disabled={disabled} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={subtitle} accessibilityState={{disabled,busy:busy||waiting}}>
    <View style={[s.availabilityGlyph,online===false&&!busy&&s.availabilityGlyphOffline]} pointerEvents="none">{busy||waiting?<ActivityIndicator color="white"/>:<Power size={23} strokeWidth={2.1} color="white"/>}</View>
-   <View style={s.availabilityCopy}><Text style={s.availabilityTitle} numberOfLines={1}>{title}</Text><Text style={s.availabilitySubtitle} numberOfLines={1}>{subtitle}</Text></View>
+   <View style={s.availabilityCopy}><Text style={s.availabilityTitle} numberOfLines={android?2:1}>{title}</Text><Text style={s.availabilitySubtitle} numberOfLines={android?2:1}>{subtitle}</Text></View>
    {!disabled?<ArrowRight size={19} color="white" style={{marginRight:16}}/>:null}
  </Pressable>;
 }
 
 type RequestProps={trade:string;title:string;detail:string;location?:string;kind:string;age:string;distance:number;score:number|null;urgent:boolean;countdown:string;budget:string;stale:boolean;onPass:()=>void;onReview:()=>void};
 export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,distance,score,urgent,countdown,budget,stale,onPass,onReview}:RequestProps){
+ const android=Platform.OS==='android';
+ const {fontScale,width}=useWindowDimensions();
+ const stacked=android&&(fontScale>1.25||width<330);
  const Icon=/plumb|heating|gas|drain/i.test(trade)?Droplet:Wrench;
  const known=Number.isFinite(distance)&&distance>=0;
  const label=score==null?'Fit unavailable':score>=85?'Great fit':score>=65?'Good fit':score>=40?'Partial fit':'Low fit';
  const badgeColor=score!=null&&score>=65?green:muted;
- return <View style={[s.card,urgent&&s.cardUrgent]}>
-  <View style={s.requestTop}>
-   <View style={s.distanceGraphic} accessibilityRole="image" accessibilityLabel={known?distance.toFixed(1)+' miles away':'Distance unavailable'}>
+ return <View style={[s.card,android&&s.androidCard,urgent&&s.cardUrgent]}>
+  <View style={[s.requestTop,stacked&&s.androidStackedTop]}>
+   <View style={[s.distanceGraphic,android&&s.androidRadar]} accessibilityRole="image" accessibilityLabel={known?distance.toFixed(1)+' miles away':'Distance unavailable'}>
     <View pointerEvents="none" style={s.outerRing}/><View pointerEvents="none" style={s.middleRing}/><View pointerEvents="none" style={s.innerRing}/>
     <View pointerEvents="none" style={s.bearingLine}/><View pointerEvents="none" style={s.origin}/>
     <View pointerEvents="none" style={[s.requestPin,urgent&&{backgroundColor:'#B42318'}]}>{urgent?<Zap size={12} color="#FFFFFF"/>:<Icon size={12} color="#FFFFFF"/>}</View>
-    <Text style={s.distanceText}>{known?distance.toFixed(1)+' mi':'— mi'}</Text>
+    <Text style={[s.distanceText,android&&{backgroundColor:'#FCE8E0'}]}>{known?distance.toFixed(1)+' mi':'— mi'}</Text>
    </View>
-   <View style={s.requestText}>
-    <View style={s.eyebrow}><Icon size={12} color={orange}/><Text style={s.tradeMeta} numberOfLines={1}>{trade}{age?' · '+age:''}</Text>
+   <View style={[s.requestText,stacked&&{flexBasis:'100%'}]}>
+    <View style={[s.eyebrow,stacked&&{flexWrap:'wrap'}]}><Icon size={12} color={orange}/><Text style={s.tradeMeta} numberOfLines={1}>{trade}{age?' · '+age:''}</Text>
      <View style={s.fit} accessible accessibilityLabel={urgent?'Urgent call-out':label+(score==null?'':', '+score+' percent trade and proximity match, not a qualification check')}><View style={[s.fitDot,{backgroundColor:urgent?'#B42318':badgeColor}]}/><Text style={[s.fitText,{color:urgent?'#B42318':badgeColor}]} numberOfLines={1}>{urgent?'Urgent':label}</Text></View>
     </View>
-    <Text style={s.requestTitle} numberOfLines={2}>{title}</Text>
-    {detail&&detail!==title?<Text style={s.requestDetail} numberOfLines={2}>{detail}</Text>:null}
+    <Text style={s.requestTitle} numberOfLines={stacked?undefined:2}>{title}</Text>
+    {detail&&detail!==title?<Text style={s.requestDetail} numberOfLines={stacked?undefined:2}>{detail}</Text>:null}
     {urgent?<View style={s.metaItem}><Clock3 size={12} color="#B42318"/><Text style={s.urgentTimer} numberOfLines={1}>{countdown==='Time unknown'?'Response time unavailable':countdown+' left to respond'}</Text></View>:null}
     <View style={s.requestMeta}>{location?<View style={s.metaItem}><MapPin size={12} color={muted}/><Text style={s.metaText} numberOfLines={1}>{location}</Text></View>:null}
       <View style={s.metaItem}><Clock3 size={12} color={muted}/><Text style={s.metaText} numberOfLines={1}>{kind}</Text></View>
@@ -66,16 +70,25 @@ export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,d
     {stale?<Text style={s.urgentTimer}>Last loaded request · refresh to confirm</Text>:null}
    </View>
   </View>
-  <View style={s.requestFooter}>
-   <View style={s.budget}><Text style={s.budgetLabel} accessibilityLabel={urgent?'Call-out pricing':'Customer budget, not an agreed price'}>{urgent?'Call-out pricing':'Customer budget'}</Text><Text style={s.budgetValue} numberOfLines={2}>{budget}</Text></View>
-   <MotionPressable accessibilityRole="button" accessibilityLabel="Hide this request from homepage" onPress={onPass} style={s.pass}><X size={19} color={muted}/></MotionPressable>
-   <MotionPressable accessibilityRole="button" accessibilityLabel={urgent?'Review urgent call-out':'View request'} onPress={onReview} style={[s.review,urgent&&{backgroundColor:'#B42318'}]}>
-    <Text style={s.reviewText} numberOfLines={1}>{urgent?'View call-out':'View request'}</Text><ArrowRight size={16} color="#FFFFFF"/>
+  <View style={[s.requestFooter,android&&s.androidFooter]}>
+   <View style={[s.budget,android&&s.androidBudget]}><Text style={s.budgetLabel} accessibilityLabel={urgent?'Call-out pricing':'Customer budget, not an agreed price'}>{urgent?'Call-out pricing':'Customer budget'}</Text><Text style={s.budgetValue} numberOfLines={2}>{budget}</Text></View>
+   <MotionPressable accessibilityRole="button" accessibilityLabel="Hide this request from homepage" onPress={onPass} style={[s.pass,android&&s.androidPass]}><X size={19} color={muted}/></MotionPressable>
+   <MotionPressable accessibilityRole="button" accessibilityLabel={urgent?'Review urgent call-out':'View request'} onPress={onReview} style={[s.review,android&&s.androidReview,urgent&&{backgroundColor:'#B42318'}]}>
+    <Text style={[s.reviewText,android&&{flexShrink:1,textAlign:'center'}]} numberOfLines={stacked?undefined:1}>{urgent?'View call-out':'View request'}</Text><ArrowRight size={16} color="#FFFFFF"/>
    </MotionPressable>
   </View>
  </View>;
 }
 const s=StyleSheet.create({
+ androidAvailability:{height:undefined,minHeight:57,paddingVertical:6},
+ androidCard:{borderRadius:14,padding:10},
+ androidRadar:{backgroundColor:'#FCE8E0',borderRadius:13},
+ androidStackedTop:{flexWrap:'wrap',alignItems:'flex-start'},
+ androidFooter:{flexWrap:'wrap',paddingTop:8,marginTop:9},
+ androidBudget:{flexBasis:'100%',flexGrow:0,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+ androidPass:{width:48,height:48},
+ androidReview:{flex:1,minHeight:48,height:undefined,paddingVertical:9},
+
  availability:{position:'absolute',left:14,right:14,bottom:13,height:57,borderRadius:32,backgroundColor:ink,zIndex:5,flexDirection:'row',alignItems:'center',gap:11,
   shadowColor:'#10272C',shadowOpacity:.16,shadowOffset:{width:0,height:4},shadowRadius:8,elevation:5},
  availabilityOffline:{backgroundColor:ink},availabilityOnline:{backgroundColor:green},availabilityPressed:{opacity:.88,transform:[{scale:.985}]},

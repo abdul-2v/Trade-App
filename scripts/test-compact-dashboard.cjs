@@ -24,7 +24,7 @@ assert(frame.includes('scrollEnabled={overflow}'),'Other compact dashboards reta
 assert(jobs.includes('<ScrollView style={{flex:1,minHeight:0')&&jobs.includes('nearRows.map(row=>')&&jobs.includes('timedRows.map(row=>renderAgenda')&&jobs.includes('visibleJobs.map(row=>')&&jobs.includes('<JobBoardCard'),'Jobs must render every matching job in a scrollable full-width list');
 assert(!jobs.includes('visibleJobs[currentPage]')&&!jobs.includes('Previous job'),'No one-at-a-time pagination');
 for(const action of ['respondToOffer','respondToMarketOffer','advanceMarketJob','advanceJob','openDirections','setMarketJourneyEta','loadMarketJobs','changeJobsAvailability',"navigate('tradeAssurance')","navigate('tradePulse')","navigate('tradeRoutes')"])assert(jobs.includes(action));
-assert(jobs.includes('<GuideButton role="tradesperson" topic="jobs"/>')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob||acceptedTarget)}'));
+assert(jobs.includes('<GuideButton role="tradesperson" topic="jobs" light={ANDROID_TRADE_UI}/>')&&jobs.includes('visible={showJobFilters}')&&jobs.includes('visible={Boolean(selectedJob||acceptedTarget)}'));
 assert(jobs.includes('<JobDetailOverview')&&jobs.includes('<TestJobToolPanel')&&jobs.includes('jobBucket(row.job)'));
 assert(jobs.includes('accessibilityLabel="Search jobs"')&&jobs.includes('View job history'),'Search and history remain available');
 assert(jobs.includes('<JobsNearMap')&&jobs.includes('dayStrip(agendaStart)')&&jobs.includes("linkRow('Open opportunities'"),'Map and schedule use the approved compact workspace');

@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Keyboard,KeyboardAvoidingView,Platform,StatusBar,StyleSheet,View,useWindowDimensions,type StyleProp,type ViewStyle} from 'react-native';
+import {Keyboard,KeyboardAvoidingView,Platform,StatusBar,StyleSheet,View,useWindowDimensions,type StatusBarStyle,type StyleProp,type ViewStyle} from 'react-native';
 import {SafeAreaProvider,SafeAreaView,useSafeAreaFrame,useSafeAreaInsets,type SafeAreaViewProps} from 'react-native-safe-area-context';
-import {bottomTabLayout,keyboardOffset,phoneViewport} from './lib/phoneLayout.mjs';
+import {androidTradeTabLayout,bottomTabLayout,keyboardOffset,phoneViewport} from './lib/phoneLayout.mjs';
 
 const styles=StyleSheet.create({fill:{flex:1,minHeight:0,minWidth:0}});
 
@@ -15,9 +15,9 @@ export function usePhoneViewport(){
 
 // Match the status-bar inset to the page header independently of the bottom
 // navigation surround. Keep exactly one top inset on every workspace screen.
-export function WorkspaceSafeArea({children,backgroundColor,topBackgroundColor=backgroundColor}:React.PropsWithChildren<{backgroundColor:string;topBackgroundColor?:string}>){
+export function WorkspaceSafeArea({children,backgroundColor,topBackgroundColor=backgroundColor,barStyle='dark-content'}:React.PropsWithChildren<{backgroundColor:string;topBackgroundColor?:string;barStyle?:StatusBarStyle}>){
  return <SafeAreaView edges={['left','right','bottom']} style={[styles.fill,{backgroundColor}]}>
-  <StatusBar barStyle="dark-content" backgroundColor={topBackgroundColor}/>
+  <StatusBar barStyle={barStyle} backgroundColor={topBackgroundColor}/>
   <SafeAreaView edges={['top']} style={{backgroundColor:topBackgroundColor,flexShrink:0}}/>
   {children}
  </SafeAreaView>;
@@ -26,7 +26,15 @@ export function WorkspaceSafeArea({children,backgroundColor,topBackgroundColor=b
 // Native Modals have their own window/sheet position. Measure their local
 // insets instead of reapplying the parent screen's top inset inside a sheet.
 export function ModalSafeArea(props:SafeAreaViewProps){
- return <SafeAreaProvider style={styles.fill}><SafeAreaView {...props} style={[styles.fill,props.style]}/></SafeAreaProvider>;
+ // Android's native dialog can otherwise inherit white system icons from
+ // the dark root header, even when the dialog has a light surface.
+ const backgroundColor=StyleSheet.flatten(props.style)?.backgroundColor;
+ const hex=typeof backgroundColor==='string'?(backgroundColor==='white'?'FFFFFF':backgroundColor==='black'?'000000':backgroundColor.match(/^#([0-9a-f]{6})$/i)?.[1]):undefined;
+ const darkSurface=hex?(.299*parseInt(hex.slice(0,2),16)+.587*parseInt(hex.slice(2,4),16)+.114*parseInt(hex.slice(4,6),16))<150:false;
+ return <SafeAreaProvider style={styles.fill}><SafeAreaView {...props} style={[styles.fill,props.style]}>
+  {Platform.OS==='android'&&hex?<StatusBar barStyle={darkSurface?'light-content':'dark-content'} backgroundColor={'#'+hex}/>:null}
+  {props.children}
+ </SafeAreaView></SafeAreaProvider>;
 }
 
 export function usePhoneKeyboard(){
@@ -54,7 +62,12 @@ export function useResponsiveTabs(){
  const tab:ViewStyle={height:layout.itemHeight,minWidth:target,
   ...(layout.rows>1?{flexGrow:0,flexShrink:0,flexBasis:layout.itemWidth,width:layout.itemWidth}:{})};
  const expandedTab:ViewStyle={flexGrow:0,flexShrink:0,flexBasis:layout.expandedWidth,width:layout.expandedWidth};
- return {compactTabs:!layout.expanded,bar,tab,expandedTab,keyboardShown:keyboard.shown};
+ const androidLayout=androidTradeTabLayout(viewport);
+ // The customer and iOS bars retain the existing expanded-pill behaviour.
+ const androidLabelled=Platform.OS==='android'&&androidLayout.labelled;
+ const androidBar:ViewStyle={height:androidLayout.barHeight,paddingVertical:6};
+ const androidTab:ViewStyle={height:androidLayout.itemHeight,minWidth:48,flexDirection:'column',gap:2};
+ return {compactTabs:!layout.expanded,bar,tab,expandedTab,keyboardShown:keyboard.shown,androidLabelled,androidBar,androidTab};
 }
 
 // Measuring the wrapper gives iOS the real screen offset rather than a guessed

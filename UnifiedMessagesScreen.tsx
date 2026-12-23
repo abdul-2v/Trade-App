@@ -64,6 +64,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  const viewport=usePhoneViewport();
  const keyboard=usePhoneKeyboard();
  const fittedImage=chatAttachmentLayout(viewport.width);
+ const androidTrade=Platform.OS==='android'&&role==='tradesperson';
  const crampedKeyboard=keyboard.shown&&(viewport.short||(Platform.OS==='ios'&&viewport.height-keyboard.height<355));
 
  const [uid,setUid]=useState('');
@@ -651,14 +652,14 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
     </View>:null}
     <View style={s.composer}>
      <MotionPressable onPress={()=>{setAttachmentMenu(v=>!v);setThreadMenu(false);setQuickOpen(false)}} disabled={busy}
-      accessibilityRole="button" accessibilityLabel={attachmentMenu?'Close attachment options':'Add attachment or quick reply'} accessibilityState={{expanded:attachmentMenu}} style={s.attachButton}>
+      accessibilityRole="button" accessibilityLabel={attachmentMenu?'Close attachment options':'Add attachment or quick reply'} accessibilityState={{expanded:attachmentMenu}} style={[s.attachButton,androidTrade&&s.androidComposerTarget]}>
        {attachmentMenu?<X size={22} color={theme.colors.teal}/>:<Plus size={23} color={theme.colors.teal}/>}
      </MotionPressable>
      <TextInput value={draft} multiline maxLength={4000} editable={!busy&&(!testJob||!['cancelled','expired'].includes(testJob.stage))}
       onChangeText={publishDraft}
       style={s.input} placeholder="Message…" placeholderTextColor={theme.colors.muted}
       accessibilityLabel="Message text" textAlignVertical="top"/>
-     <MotionPressable style={[s.send,((!draft.trim()&&!photo&&!document)||busy)&&{opacity:.45}]}
+     <MotionPressable style={[s.send,androidTrade&&s.androidComposerTarget,((!draft.trim()&&!photo&&!document)||busy)&&{opacity:.45}]}
        disabled={(!draft.trim()&&!photo&&!document)||busy}
        onPress={()=>{void send()}} accessibilityRole="button" accessibilityLabel="Send message">
       {busy?<ActivityIndicator size="small" color="#FFFFFF"/>:<ArrowUp color="#FFFFFF" size={20}/>}
@@ -674,13 +675,13 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       <RotateCw size={20} color={theme.colors.teal}/>
      </MotionPressable>
     </View>:null}
-    <View style={[s.search,embedded&&{marginTop:5}]}>
+    <View style={[s.search,embedded&&{marginTop:5},androidTrade&&s.androidSearch]}>
      <Search size={19} color={theme.colors.muted}/>
      <TextInput value={query} onChangeText={setQuery} placeholder="Search messages"
       style={{flex:1,minWidth:0,fontSize:15,color:theme.colors.ink}} accessibilityLabel="Search conversations" placeholderTextColor={theme.colors.muted}/>
      {query?<MotionPressable onPress={()=>setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" style={s.searchRefresh}><X size={17} color={theme.colors.muted}/></MotionPressable>:null}
     </View>
-    <View style={s.inboxFilters}>{[false,true].map(value=><MotionPressable key={String(value)} onPress={()=>setUnreadOnly(value)} accessibilityRole="button" accessibilityState={{selected:unreadOnly===value}} style={[s.inboxFilter,unreadOnly===value&&s.inboxFilterSelected]}><Text style={[s.inboxFilterText,unreadOnly===value&&s.inboxFilterTextSelected]}>{value?'Unread'+(combinedInbox.some(v=>v.unread>0)?' · '+combinedInbox.filter(v=>v.unread>0).length:''):'All'}</Text></MotionPressable>)}</View>
+    <View style={s.inboxFilters}>{[false,true].map(value=><MotionPressable key={String(value)} onPress={()=>setUnreadOnly(value)} accessibilityRole="button" accessibilityState={{selected:unreadOnly===value}} style={[s.inboxFilter,unreadOnly===value&&s.inboxFilterSelected,androidTrade&&s.androidFilter,androidTrade&&unreadOnly===value&&s.androidFilterSelected]}><Text style={[s.inboxFilterText,unreadOnly===value&&s.inboxFilterTextSelected]}>{value?'Unread'+(combinedInbox.some(v=>v.unread>0)?' · '+combinedInbox.filter(v=>v.unread>0).length:''):'All'}</Text></MotionPressable>)}</View>
     {error ? <Text style={s.errorText}>{error}</Text> : null}
     {loadingInbox&&!testInbox.length?<ActivityIndicator style={{marginTop:40}} color={theme.colors.teal}/>:
      <ScrollView style={{flex:1,minHeight:0}} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:12,paddingHorizontal:16}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void refreshList()} tintColor={theme.colors.teal}/>}>
@@ -688,16 +689,16 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
        const isTest=testId(v.id),name=displayName(v.otherName);
        const status=v.jobStage?(v.jobStage==='quote'?(role==='tradesperson'?'Quote sent':'Quote received'):v.jobStage==='visit'?'Visit proposed':v.jobStage==='booked'?'Visit booked':stageName(v.jobStage)):null;
        return <MotionPressable key={v.id} onPress={()=>{if(testId(v.id))setTestSeen(prev=>({...prev,[v.id]:true}));setSelectedId(v.id)}}
-        style={s.inboxRow} accessibilityRole="button"
+        style={[s.inboxRow,androidTrade&&s.androidInboxRow]} accessibilityRole="button"
         accessibilityLabel={'Open conversation with '+v.otherName+(v.unread?', '+v.unread+' unread':'')+(v.jobTitle?', '+v.jobTitle:'')+(status?', '+status:'')}>
-        <PeerAvatar name={name} avatar={v.avatar} size={50}/>
-        <View style={s.conversationIdentity}>
+        <PeerAvatar name={name} avatar={v.avatar} size={androidTrade?44:50}/>
+        <View style={[s.conversationIdentity,androidTrade&&s.androidIdentity]}>
          <View style={s.conversationNameRow}>
-          <Text style={[s.person,v.unread>0&&s.personUnread]} numberOfLines={1}>{name}</Text>{isTest&&<Text style={s.testLabel}>Test</Text>}
+          <Text style={[s.person,v.unread>0&&s.personUnread,androidTrade&&{letterSpacing:0}]} numberOfLines={androidTrade&&viewport.fontScale>1.2?2:1}>{name}</Text>{isTest&&<Text style={s.testLabel}>Test</Text>}
           <Text style={[s.date,v.unread>0&&s.dateUnread]} numberOfLines={1}>{inboxTime(v.updatedAt,isTest)}</Text>
          </View>
          <View style={s.previewLine}>
-          <Text style={[s.preview,v.unread>0&&s.previewUnread]} numberOfLines={2}>{v.lastMessage||'Conversation started'}</Text>
+          <Text style={[s.preview,v.unread>0&&s.previewUnread]} numberOfLines={androidTrade&&viewport.fontScale<=1.15?1:2}>{v.lastMessage||'Conversation started'}</Text>
           {v.unread>0?<View style={s.unread}>{v.unread===1?<View style={s.unreadDot}/>:<Text style={s.unreadText}>{v.unread>99?'99+':v.unread}</Text>}</View>:null}
          </View>
         </View>
@@ -715,6 +716,12 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  </PhoneKeyboardFrame>;
 }
 const s=StyleSheet.create({
+ androidSearch:{minHeight:48,borderRadius:14,marginTop:9},
+ androidFilter:{minHeight:44,borderWidth:1,borderColor:'#DFE6E3',borderRadius:24,marginRight:3},
+ androidFilterSelected:{borderColor:'#D8E9E0'},
+ androidInboxRow:{minHeight:65,paddingVertical:0,gap:12},
+ androidIdentity:{minHeight:65,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E2E8E5'},
+ androidComposerTarget:{width:48,height:48,borderRadius:24},
  root:{flex:1,minWidth:0,minHeight:0,width:'100%',alignSelf:'stretch',overflow:'hidden',backgroundColor:'#FFFFFF'},
  head:{paddingHorizontal:16,paddingTop:8,paddingBottom:5,flexDirection:'row',alignItems:'center'},
  title:{color:theme.colors.ink,fontSize:25,fontWeight:'600',letterSpacing:-.65},

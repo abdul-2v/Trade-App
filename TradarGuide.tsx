@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {Keyboard,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
+import {Keyboard,Modal,Platform,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import {ArrowLeft,ArrowRight,BookOpen,BriefcaseBusiness,ChevronRight,CircleHelp,Clock3,Compass,House,Info,MapPin,MessageCircle,Search,Settings,Wrench,X} from 'lucide-react-native';
 import {ModalSafeArea} from './PhoneLayout';
 import {FadeSlideIn,MotionPressable} from './Motion';
@@ -37,13 +37,14 @@ export default function GuideButton({role,topic='all',label,light=false}:{role:G
    <TopicGlyph topic={g.topic} small/><View style={{flex:1,minWidth:0}}><Text style={s.rowTitle}>{g.title}</Text><Text style={s.rowDetail}>{g.description}</Text></View><ChevronRight size={18} color="#78908D"/>
  </MotionPressable>;
  return <>
-  <Pressable onPress={show} accessibilityRole="button" accessibilityLabel={label||'How this screen works'} hitSlop={4} style={({pressed})=>[s.trigger,label&&s.labelTrigger,pressed&&{opacity:.65}]}>
+  <Pressable onPress={show} accessibilityRole="button" accessibilityLabel={label||'How this screen works'} hitSlop={4} style={({pressed})=>[s.trigger,Platform.OS==='android'&&{minWidth:48,minHeight:48},label&&s.labelTrigger,pressed&&{opacity:.65}]}>
    {label?<BookOpen size={19} color={light?'white':C.teal}/>:<CircleHelp size={22} strokeWidth={1.9} color={light?'white':C.teal}/>}
    {label?<Text style={[s.triggerText,light&&{color:'white'}]}>{label}</Text>:null}
    {label?<ChevronRight size={17} color={light?'white':C.teal}/>:null}
   </Pressable>
   <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
    <ModalSafeArea style={s.root}>
+    {Platform.OS==='android'?<StatusBar barStyle="dark-content" backgroundColor="#FFFFFF"/>:null}
     <View style={s.header}>
       {selected?<Pressable accessibilityRole="button" accessibilityLabel="Back to guides" onPress={()=>setSelected(null)} style={s.icon}><ArrowLeft size={21} color={C.ink}/></Pressable>:null}
       <View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={s.title}>{selected?'Guide':'Help & guides'}</Text>{!selected?<Text style={s.caption}>{role==='customer'?'For customers':'For tradespeople'}</Text>:null}</View>

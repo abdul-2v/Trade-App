@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -605,6 +605,7 @@ export default function TradeSuppliersMap() {
   const [filter, setFilter] = useState<Filter>('mine');
   const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
   const viewport=usePhoneViewport();
+  const android=Platform.OS==='android';
   const stackSupplierActions=viewport.fontScale>1.4||(viewport.width<350&&viewport.fontScale>1.15);
   // Centre the modal in the visible window from its first frame. Measuring an
   // anchor after opening caused the picker to jump from the status bar.
@@ -632,7 +633,7 @@ export default function TradeSuppliersMap() {
   const [mapPanelHeight,setMapPanelHeight]=useState(0);
   const [dragSheetHeight,setDragSheetHeight]=useState<number|null>(null);
   const availableHeight=mapPanelHeight||Math.max(230,windowHeight-280);
-  const compactSheetMax=viewport.fontScale>1.2?Math.round(124*Math.min(viewport.fontScale,1.4)):116;
+  const compactSheetMax=android?Math.round(128*Math.min(viewport.fontScale,1.35)):viewport.fontScale>1.2?Math.round(124*Math.min(viewport.fontScale,1.4)):116;
   const compactSheetHeight=Math.min(compactSheetMax,Math.max(90,Math.round(availableHeight*.30)));
   const expandedSheetHeight=Math.max(compactSheetHeight,Math.min(390,Math.round(availableHeight*.58),availableHeight-126));
   const sheetHeight=dragSheetHeight??(nearbyExpanded||selected?expandedSheetHeight:compactSheetHeight);
@@ -953,18 +954,18 @@ export default function TradeSuppliersMap() {
     <View style={S.root}>
       <View style={[S.header,mapFocused&&{display:'none'}]}>
         <View style={S.headerRow}>
-          <View style={S.searchField}><Pressable onPress={submitMapSearch} accessibilityRole="button" accessibilityLabel="Search suppliers or postcode"><Search size={19} color={theme.colors.muted}/></Pressable>
+          <View style={[S.searchField,android&&{minHeight:48,borderRadius:13}]}><Pressable onPress={submitMapSearch} accessibilityRole="button" accessibilityLabel="Search suppliers or postcode"><Search size={19} color={theme.colors.muted}/></Pressable>
             <TextInput value={postcodeInput} onChangeText={value=>{setPostcodeInput(value);if(!value.trim()){setNameQuery('');setPostcodeError('');}}}
               onSubmitEditing={submitMapSearch} autoCorrect={false} returnKeyType="search" placeholder="Search suppliers or postcode" placeholderTextColor="#71817F" style={S.searchInput}
               accessibilityLabel="Search suppliers or UK postcode"/>
             {postcodeBusy?<ActivityIndicator size="small" color={INK}/>:postcodeInput?<Pressable accessibilityRole="button" accessibilityLabel="Clear supplier search" onPress={()=>{setPostcodeInput('');setNameQuery('');setPostcodeError('');}} style={S.clearSearch}><X size={17} color={INK}/></Pressable>:null}
           </View>
-          <MotionPressable style={S.filterButton} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel="Map filters"><SlidersHorizontal size={20} color={INK}/></MotionPressable>
+          <MotionPressable style={[S.filterButton,android&&{height:48,width:48}]} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel="Map filters"><SlidersHorizontal size={20} color={INK}/></MotionPressable>
         </View>
         {postcodeError?<Text style={S.areaError}>{postcodeError}</Text>:null}
-        <View style={S.compactFilters}>
-          <MotionPressable style={S.smallFilter} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Choose trade filter. '+activeFilterLabel}><Text style={[S.chipText,{flexShrink:1}]} numberOfLines={1}>{activeFilterLabel}</Text><ChevronDown size={14} color={INK}/></MotionPressable>
-          <MotionPressable style={S.smallFilter} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Search radius '+radius+' miles. Open filters'}><Text style={S.radiusNumber}>{radius} mi</Text><ChevronDown size={14} color={INK}/></MotionPressable>
+        <View style={[S.compactFilters,android&&viewport.fontScale>1.2&&{flexWrap:'wrap'}]}>
+          <MotionPressable style={[S.smallFilter,android&&{minHeight:44}]} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Choose trade filter. '+activeFilterLabel}><Text style={[S.chipText,{flexShrink:1}]} numberOfLines={1}>{activeFilterLabel}</Text><ChevronDown size={14} color={INK}/></MotionPressable>
+          <MotionPressable style={[S.smallFilter,android&&{minHeight:44}]} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Search radius '+radius+' miles. Open filters'}><Text style={S.radiusNumber}>{radius} mi</Text><ChevronDown size={14} color={INK}/></MotionPressable>
           <Text accessibilityLabel={positionName+' · '+visible.length+' suppliers'} style={S.resultCount} numberOfLines={1}>{loading&&!visible.length?'Searching…':visible.length+' suppliers'}</Text>
         </View>
         <Modal visible={tradeMenuOpen} transparent animationType="none" presentationStyle="overFullScreen"
@@ -1097,10 +1098,10 @@ export default function TradeSuppliersMap() {
                 showsVerticalScrollIndicator initialNumToRender={10}
                 renderItem={({item:shop,index})=><View style={S.resultRow}>
                   <MotionPressable style={S.resultCopy} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'} onPress={()=>{setSelected(shop);}}>
-                    <View style={[S.resultGlyph,index===0&&S.resultGlyphFirst]}><Store size={20} color={index===0?theme.colors.coralDark:theme.colors.teal}/></View>
+                    <View style={[S.resultGlyph,index===0&&S.resultGlyphFirst,android&&{backgroundColor:'#DDEFE7'}]}><Store size={20} color={android?theme.colors.teal:index===0?theme.colors.coralDark:theme.colors.teal}/></View>
                     <View style={{flex:1,minWidth:0}}><Text style={S.resultName} numberOfLines={1}>{shop.name}</Text><Text style={S.resultMeta} numberOfLines={1}>{shop.general?'Trade supplies':shop.kinds[0]||'Specialist supplies'} · {shop.distance.toFixed(1)} mi</Text></View>
                   </MotionPressable>
-                  <Pressable style={S.resultDirection} accessibilityRole="button" accessibilityLabel={'Directions to '+shop.name} onPress={()=>void openDirections(shop)}><Navigation size={19} color={index===0?theme.colors.coralDark:INK}/></Pressable>
+                  <Pressable style={[S.resultDirection,android&&{minHeight:48,minWidth:48}]} accessibilityRole="button" accessibilityLabel={'Directions to '+shop.name} onPress={()=>void openDirections(shop)}><Navigation size={19} color={index===0?theme.colors.coralDark:INK}/></Pressable>
                 </View>}
                 ListEmptyComponent={<Text style={S.panelHint}>{loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.'}</Text>}
                 ListFooterComponent={visible.length?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:undefined}

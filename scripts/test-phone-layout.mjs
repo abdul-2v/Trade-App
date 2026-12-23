@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {authLayout,bottomTabLayout,chatAttachmentLayout,keyboardOffset,overflowCanScroll,phoneViewport} from '../lib/phoneLayout.mjs';
+import {androidTradeTabLayout,authLayout,bottomTabLayout,chatAttachmentLayout,keyboardOffset,overflowCanScroll,phoneViewport} from '../lib/phoneLayout.mjs';
 
 const matrix=[
  {name:'small iPhone',width:320,height:568,insets:{top:20},family:'ios',fontScale:1,pixelRatio:2},
@@ -33,6 +33,19 @@ for(const input of matrix){
 }
 assert.equal(bottomTabLayout(phoneViewport(matrix[2])).expanded,true,'Keep the standard expanded selected tab');
 assert.equal(bottomTabLayout(phoneViewport(matrix[5]),6,48).rows,2,'Use a centered two-row fallback with severely narrowed insets');
+// Match Android’s six labelled tabs on normal devices, but never squeeze
+// accessibility text or sacrifice the 48dp targets in narrow windows.
+for(const width of [320,360,393,412,480,600]){
+ const area=phoneViewport({width,height:800,insets:{top:24,bottom:24},fontScale:1});
+ const tabs=androidTradeTabLayout(area);
+ assert.equal(tabs.labelled,true,'Android labels at '+width+'dp');
+ assert.equal(tabs.rows,1);
+ assert.ok(tabs.itemWidth>=48);
+ assert.ok(tabs.itemHeight>=48);
+ assert.ok(tabs.barHeight>=tabs.itemHeight+12);
+}
+assert.equal(androidTradeTabLayout(phoneViewport({width:360,height:800,fontScale:1.5})).labelled,false);
+assert.equal(androidTradeTabLayout(phoneViewport({width:320,height:800,insets:{left:24,right:24}})).labelled,false);
 assert.equal(overflowCanScroll(650,650.1,2,false),false);
 assert.equal(overflowCanScroll(650,650.5,2,false),true,'A real physical pixel of overflow enables scroll');
 assert.equal(overflowCanScroll(500,700,2,false),true);
@@ -53,6 +66,18 @@ assert.ok(recovery.includes('<PhoneKeyboardFrame'));
 assert.ok(phone.includes('measureInWindow')&&phone.includes('keyboardVerticalOffset={offset}'));
 assert.ok(chat.includes('chatAttachmentLayout(viewport.width)')&&chat.includes('fittedImage'));
 assert.equal(config.expo.android.softwareKeyboardLayoutMode,'resize');
+assert.ok(phone.includes("Platform.OS==='android'&&androidLayout.labelled"));
+assert.ok(phone.includes('barStyle={barStyle}'));
+assert.ok(phone.includes("darkSurface?'light-content':'dark-content'"),'Restore contrasting system icons inside Android dialogs');
+for(const route of ['tradeHome','tradeJobs','tradeMap','tradeMessages']){
+ assert.ok(new RegExp('<TradeShell current="'+route+'"[^>]* androidHeader').test(app),route+' opts into Android headers');
+}
+assert.ok(app.includes("ANDROID_TRADE_UI=Platform.OS==='android'")&&app.includes("darkAndroidHeader?'light-content':'dark-content'"));
+assert.ok(app.includes('androidLabelled?<Text numberOfLines={1}')&&app.includes("label: 'Tools'"),'All six original Android destinations retain readable labels');
+const androidInbox=contents('TradarrInboxScreen.tsx');
+assert.ok(androidInbox.includes("Platform.OS==='android'&&role==='tradesperson'")&&androidInbox.includes('light={androidHeader}'));
+assert.ok(app.includes('hideNavigation={threadOpen}'), 'Conversation remains a full-screen view with a light system bar');
+console.log('PASS Android dark header scope, all six labelled tabs and dialog contrast');
 
 const form=contents('PremiumFormFlow.tsx');
 assert.ok(form.includes('viewport.short||viewport.fontScale>1.4||keyboard.shown'));
@@ -66,7 +91,9 @@ for(const file of ['TradeInvoicesScreen.tsx','TradeQuotesScreen.tsx','TradarrDoc
  assert.ok(editor.includes('<DocumentPreviewRegion kind="actions"'));
 }
 const merchants=contents('TradeSuppliersMap.tsx');
-assert.ok(merchants.includes('maxHeight:"88%"')&&merchants.includes('<ScrollView style={S.selectedScroll}'));
+// Supplier details now share the draggable sheet, which reserves a map
+// viewport and a scrollable details region instead of an old fixed 88% modal.
+assert.ok(merchants.includes('availableHeight-126')&&merchants.includes('height:sheetHeight')&&merchants.includes('<ScrollView style={S.selectedScroll}'));
 assert.ok(merchants.includes('stackSupplierActions&&S.stackedActions'));
 assert.ok(merchants.includes('numberOfLines={stackSupplierActions?undefined:2}'));
 const appointment=contents('BookingReschedulePanel.tsx');
