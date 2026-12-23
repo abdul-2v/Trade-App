@@ -1,0 +1,216 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Animated,BackHandler,Easing,Image,Keyboard,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {requireNativeModule} from 'expo';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import {ArrowLeft,ArrowRight,Camera,Check,CheckCircle2,FileText,Image as ImageIcon,Plus,Receipt,ScanLine,ShieldCheck,X} from 'lucide-react-native';
+import {FadeSlideIn,MotionPressable,useAppForeground,useReducedMotion} from './Motion';
+import {usePhoneViewport} from './PhoneLayout';
+import {theme} from './theme';
+import {supabase} from './lib/supabase';
+import {makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {parseProfitPence,saveProfitExpense,validProfitDate} from './lib/nativeProfitTools.mjs';
+import {parseReceipt,scanExpenseDescription,type ReceiptCategory,type ReceiptDraft,type ReceiptObservation} from './lib/receiptScanner.mjs';
+
+const C=theme.colors;
+const SAMPLE=['NORTHFIELD TRADE SUPPLIES','Receipt no: DEMO-104','23/12/2026','Copper pipe 18.00','Pipe fittings 7.50','Subtotal 25.50','VAT 5.10','TOTAL £30.60'];
+const categoryLabels:Record<ReceiptCategory,string>={materials:'Materials',labour:'Labour',travel:'Travel / fuel',subcontractor:'Subcontractor',other:'Other'};
+type Source={kind:'image'|'pdf'|'sample'|'text';uri?:string;name:string;width?:number;height?:number};
+type ScannerNative={recognize:(uri:string,isPDF:boolean)=>Promise<ReceiptObservation[]>};
+type Phase='idle'|'scanning'|'highlight'|'review'|'saved'|'sampleDone';
+type Expense={id:string;tradesperson_id:string;invoice_id:null;quote_id:null;project_label:string;category:ReceiptCategory;description:string;amount:number;spent_on:string};
+function nativeScanner():ScannerNative|null{
+ try{return requireNativeModule<ScannerNative>('TradarReceiptScanner');}catch{return null;}
+}
+const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+const formatMoney=(value:number)=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(value);
+function Field({label,value,onChange,disabled,decimal,placeholder}:{label:string;value:string;onChange:(v:string)=>void;disabled:boolean;decimal?:boolean;placeholder?:string}){
+ return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} editable={!disabled} placeholder={placeholder??'Not detected'} placeholderTextColor={C.muted} keyboardType={decimal?'decimal-pad':'default'} style={s.input}/></View>;
+}
+function ScanFrame({source,observations,phase}:{source:Source|null;observations:ReceiptObservation[];phase:Phase}){
+ const viewport=usePhoneViewport(),reduce=useReducedMotion(),foreground=useAppForeground();
+ const beam=useRef(new Animated.Value(0)).current;
+ const active=phase==='scanning';
+ const width=Math.min(viewport.width-66,240),height=Math.max(175,Math.min(275,viewport.height*.34));
+ const actualW=source?.width||width,actualH=source?.height||height;
+ const scale=Math.min(width/actualW,height/actualH);
+ const imageW=actualW*scale,imageH=actualH*scale;
+ useEffect(()=>{
+  beam.setValue(0);
+  if(!active||reduce||!foreground)return;
+  const loop=Animated.loop(Animated.sequence([
+   Animated.timing(beam,{toValue:1,duration:1350,easing:Easing.inOut(Easing.quad),useNativeDriver:true,isInteraction:false}),
+   Animated.timing(beam,{toValue:0,duration:1350,easing:Easing.inOut(Easing.quad),useNativeDriver:true,isInteraction:false})
+  ]));loop.start();return()=>loop.stop();
+ },[active,reduce,foreground,beam]);
+ const hasPhoto=source?.kind==='image'&&source.uri;
+ return <View style={[s.stage,{minHeight:height+106}]}>
+  <View style={s.status}><View style={[s.statusDot,active&&{backgroundColor:'#F59B75'}]}/><Text style={s.stageStatus}>{phase==='scanning'?'Reading document':phase==='highlight'?'Text recognised':phase==='review'?'Review extracted details':'Ready to scan'}</Text></View>
+  <FadeSlideIn key={source?.uri??source?.kind??"empty"}><View style={[s.scanFrame,{width,height}]}>
+   <View pointerEvents="none" style={[s.corner,s.topLeft]}/><View pointerEvents="none" style={[s.corner,s.topRight]}/><View pointerEvents="none" style={[s.corner,s.bottomLeft]}/><View pointerEvents="none" style={[s.corner,s.bottomRight]}/>
+   {!source?<View style={s.emptyPreview}><ScanLine size={44} strokeWidth={1.45} color="#9AD9CD"/><Text style={s.scanTitle}>Scan a document</Text><Text style={s.scanHint}>Receipt or supplier invoice</Text></View>:hasPhoto?<View style={{width:imageW,height:imageH,overflow:'hidden',backgroundColor:'#FFFFFF',borderRadius:3}}>
+    <Image source={{uri:source.uri}} resizeMode="contain" style={{width:'100%',height:'100%'}} accessibilityLabel="Selected document"/>
+    {phase==='highlight'||phase==='review'?observations.filter(o=>(o.page??0)===0&&typeof o.x==='number'&&typeof o.y==='number'&&typeof o.width==='number'&&typeof o.height==='number').slice(0,60).map((o,index)=><View key={index} pointerEvents="none" style={[s.detected,{left:Math.max(0,Math.min(1,o.x!))*imageW,top:Math.max(0,Math.min(1,o.y!))*imageH,width:Math.max(0,Math.min(1-o.x!,o.width!))*imageW,height:Math.max(0,Math.min(1-o.y!,o.height!))*imageH}]}/>):null}
+   </View>:source.kind==='sample'?<View style={s.paper}>{SAMPLE.map((line,i)=><Text key={i} style={[s.paperLine,i===0&&s.paperTitle,i===SAMPLE.length-1&&s.paperTotal,(phase==='highlight'||phase==='review')&&s.paperHighlight]}>{line}</Text>)}</View>:<View style={s.filePreview}><FileText size={56} color={C.teal} strokeWidth={1.4}/><Text numberOfLines={3} style={s.fileName}>{source.name}</Text><Text style={s.fileMeta}>{source.kind==='pdf'?'PDF document':'Pasted document text'}</Text></View>}
+   {active&&!reduce?<Animated.View pointerEvents="none" style={[s.beam,{transform:[{translateY:beam.interpolate({inputRange:[0,1],outputRange:[0,height-3]})}]}]}/>:null}
+  </View></FadeSlideIn>
+  <Text style={s.stageCaption}>{active?'Reading text on your device…':phase==='highlight'||phase==='review'?observations.length+' text segments recognised':'Keep the text clear, flat and well lit.'}</Text>
+ </View>;
+}
+
+export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userId:string;goBack:()=>void;openExpenses:()=>void}){
+ const reduce=useReducedMotion();
+ const [scanner]=useState(nativeScanner);
+ const [phase,setPhase]=useState<Phase>('idle'),[source,setSource]=useState<Source|null>(null);
+ const [observations,setObservations]=useState<ReceiptObservation[]>([]),[draft,setDraft]=useState<ReceiptDraft|null>(null);
+ const [costAmount,setCostAmount]=useState(''),[error,setError]=useState(''),[choosing,setChoosing]=useState(false);
+ const [pasteOpen,setPasteOpen]=useState(false),[pasted,setPasted]=useState(''),[showText,setShowText]=useState(false);
+ const [saving,setSaving]=useState(false),[pending,setPending]=useState<Expense|null>(null),[saved,setSaved]=useState<Expense|null>(null);
+ const lock=useRef(false),pickerLock=useRef(false),generation=useRef(0),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current+=1;};},[]);
+ const busy=phase==='scanning'||phase==='highlight'||choosing;
+ const disabled=saving||!!pending;
+ const reset=()=>{generation.current+=1;setPhase('idle');setSource(null);setObservations([]);setDraft(null);setCostAmount('');setError('');setPasteOpen(false);setPasted('');setShowText(false);setPending(null);setSaved(null);};
+ const back=()=>{
+  if(lock.current)return;
+  if(pending){Alert.alert('Save not confirmed','Retry this expense before leaving so it is not recorded twice.',[{text:'Stay',style:'cancel'},{text:'Leave anyway',style:'destructive',onPress:goBack}]);return;}
+  if(phase==='idle'||phase==='saved'||phase==='sampleDone'){goBack();return;}
+  Alert.alert('Discard this scan?','The current document has not been saved.',[{text:'Keep reviewing',style:'cancel'},{text:'Discard',style:'destructive',onPress:reset}]);
+ };
+ useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});return()=>subscription.remove();});
+ const run=async(next:Source,provided?:ReceiptObservation[])=>{
+  const token=++generation.current;
+  const current=()=>mounted.current&&generation.current===token;
+  Keyboard.dismiss();setError('');setSource(next);setObservations([]);setDraft(null);setCostAmount('');setPasteOpen(false);setShowText(false);setPhase('scanning');
+  try{
+   if(!provided&&(!scanner||!next.uri))throw new Error('Text recognition needs the latest native Tradar build. You can paste document text instead.');
+   const recognition=provided?Promise.resolve(provided):scanner!.recognize(next.uri!,next.kind==='pdf');
+   const [lines]=await Promise.all([recognition,reduce?Promise.resolve():pause(provided?1700:900)]);
+   if(!current())return;
+   if(!Array.isArray(lines)||!lines.some(line=>typeof line.text==='string'&&line.text.trim()))throw new Error('No readable text was found. Try a clearer image or paste the text.');
+   if(lines.length>1000)throw new Error('This document has too much text. Scan fewer pages at a time.');
+   const cleanLines=lines.filter(line=>typeof line.text==='string'&&line.text.trim());
+   const result=parseReceipt(cleanLines);
+   setObservations(cleanLines);setPhase('highlight');
+   if(!reduce)await pause(650);
+   if(!current())return;
+   setDraft(result);setCostAmount(result.total);setPhase('review');
+  }catch(e){if(current()){setPhase('idle');setSource(null);setError(e instanceof Error?e.message:'Unable to read that document. Please try again.');}}
+ };
+ const select=async(kind:'camera'|'photo'|'pdf')=>{
+  if(pickerLock.current||busy||disabled)return;
+  if(!scanner){setError('Automatic recognition requires the latest native Tradar build. Use the sample or paste text for now.');return;}
+  pickerLock.current=true;setChoosing(true);setError('');
+  try{
+   if(kind==='pdf'){
+    const result=await DocumentPicker.getDocumentAsync({type:'application/pdf',copyToCacheDirectory:true,multiple:false});
+    if(result.canceled||!mounted.current)return;
+    const file=result.assets[0];
+    if(file.size&&file.size>15*1024*1024){setError('Choose a PDF up to 15 MB and five pages.');return;}
+    void run({kind:'pdf',uri:file.uri,name:file.name});
+   }else{
+    if(kind==='camera'){
+     const permission=await ImagePicker.requestCameraPermissionsAsync();
+     if(!permission.granted){setError('Camera access is required. You can choose a photo instead.');return;}
+    }
+    const result=kind==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:.85}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:.85});
+    if(result.canceled||!mounted.current)return;
+    const file=result.assets[0];
+    if(file.fileSize&&file.fileSize>15*1024*1024){setError('Choose an image up to 15 MB.');return;}
+    void run({kind:'image',uri:file.uri,name:file.fileName??'Receipt photo',width:file.width,height:file.height});
+   }
+  }catch{if(mounted.current)setError('The document could not be opened. Try another file.');}
+  finally{pickerLock.current=false;if(mounted.current)setChoosing(false);}
+ };
+ const change=<K extends keyof ReceiptDraft,>(key:K,value:ReceiptDraft[K])=>{
+  if(disabled)return;
+  setDraft(old=>old?{...old,[key]:value}:old);setError('');
+ };
+ const save=async()=>{
+  if(lock.current||!draft||!source||source.kind==='sample')return;
+  const cents=parseProfitPence(costAmount,{positive:true}),total=parseProfitPence(draft.total,{positive:true}),vat=draft.vat.trim()?parseProfitPence(draft.vat):null;
+  if(!pending&&(!draft.supplier.trim()||!validProfitDate(draft.date)||draft.currency!=='GBP'||cents===null||total===null||cents>total||(draft.vat.trim()&&(vat===null||vat>total)))){
+   setError('Confirm supplier, a valid date (YYYY-MM-DD), GBP and a positive total. The recorded cost and VAT must not exceed the total.');return;
+  }
+  let attempted=!!pending;
+  const payload=pending??{id:makeClientWriteId(),tradesperson_id:userId,invoice_id:null,quote_id:null,project_label:'Scanned document',category:draft.category,description:scanExpenseDescription(draft),amount:(cents??0)/100,spent_on:draft.date};
+  lock.current=true;setSaving(true);setError('');Keyboard.dismiss();
+  try{
+   const auth=await supabase.auth.getUser();
+   if(auth.error||auth.data?.user?.id!==userId||!mounted.current)throw new Error('Reconnect to the same account before saving.');
+   if(!pending){
+    const check=await supabase.from('trade_job_costs').select('id').eq('tradesperson_id',userId).eq('description',payload.description).eq('spent_on',payload.spent_on).eq('amount',payload.amount).limit(1);
+    if(check.error)throw new Error('Could not check for duplicate expenses. Please retry.');
+    if(check.data?.length){setError('A matching expense already exists. Check Job profit before recording it again.');return;}
+    setPending(payload);
+   }
+   attempted=true;
+   const confirmed=await saveProfitExpense<Expense>(
+    ()=>supabase.from('trade_job_costs').insert(payload).select('*').single(),
+    ()=>supabase.from('trade_job_costs').select('*').eq('id',payload.id).eq('tradesperson_id',userId).maybeSingle(),payload);
+   if(!mounted.current)return;
+   setSaved(confirmed);setPending(null);setPhase('saved');
+  }catch(e){if(mounted.current)setError(attempted?'Save was not confirmed. Retry the same expense.':e instanceof Error?e.message:'Save was not confirmed. Retry the same expense.');}
+  finally{lock.current=false;if(mounted.current)setSaving(false);}
+ };
+ const paste=()=>{if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}void run({kind:'text',name:'Document text'},pasted.split(/\r?\n/).map(text=>({text})));};
+ return <View style={s.root}>
+  <View style={s.header}><MotionPressable accessibilityLabel="Back" onPress={back} disabled={saving} style={s.back}><ArrowLeft size={24} color={C.ink}/></MotionPressable><View style={{flex:1,minWidth:0}}><Text style={s.headerTitle}>Receipt & invoice reader</Text><Text style={s.headerSub}>Scan and record business expenses</Text></View></View>
+  <ScrollView style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+   {phase==='sampleDone'?<FadeSlideIn><View style={s.success}><View style={s.successIcon}><Check size={38} color="#FFFFFF" strokeWidth={2.5}/></View><Text style={s.successTitle}>Sample complete</Text><FadeSlideIn delay={120}><View style={s.savedCard}><View style={s.savedGlyph}><Receipt size={26} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.savedName}>{draft?.supplier}</Text><Text style={s.savedDate}>Example only · not saved</Text></View><Text style={s.savedAmount}>£{draft?.total}</Text></View></FadeSlideIn><FadeSlideIn delay={230}><Text style={s.successHint}>No real expenses have been created.</Text><MotionPressable onPress={reset} style={s.primary}><Text style={s.primaryText}>Scan your own document</Text><ArrowRight size={20} color="#FFFFFF"/></MotionPressable></FadeSlideIn></View></FadeSlideIn>:phase==='saved'&&saved?<FadeSlideIn><View style={s.success}>
+    <View style={s.successIcon}><Check size={38} color="#FFFFFF" strokeWidth={2.5}/></View><Text style={s.successTitle}>Added to expenses</Text>
+    <FadeSlideIn delay={120}><View style={s.savedCard}><View style={s.savedGlyph}><Receipt size={26} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.savedName}>{draft?.supplier}</Text><Text style={s.savedDate}>{saved.spent_on}</Text></View><Text style={s.savedAmount}>{formatMoney(saved.amount)}</Text></View></FadeSlideIn>
+    <FadeSlideIn delay={230}><Text style={s.successHint}>Saved as an unassigned business expense in Job profit & expenses.</Text><MotionPressable onPress={openExpenses} style={s.primary}><Text style={s.primaryText}>View expenses</Text><ArrowRight size={20} color="#FFFFFF"/></MotionPressable><MotionPressable onPress={reset} style={s.secondary}><Text style={s.secondaryText}>Scan another document</Text></MotionPressable></FadeSlideIn>
+   </View></FadeSlideIn>:<>
+    <ScanFrame source={source} phase={phase} observations={observations}/>
+    {phase==='idle'?<View style={s.actions}>
+     {choosing?<ActivityIndicator color={C.teal}/>:null}
+     <MotionPressable onPress={()=>void select('camera')} disabled={choosing} style={s.primary}><Camera size={21} color="#FFFFFF"/><Text style={s.primaryText}>Take a photo</Text></MotionPressable>
+     <View style={s.actionRow}><MotionPressable disabled={choosing} onPress={()=>void select('photo')} style={[s.secondary,s.half]}><ImageIcon size={20} color={C.teal}/><Text style={s.secondaryText}>Choose photo</Text></MotionPressable><MotionPressable disabled={choosing} onPress={()=>void select('pdf')} style={[s.secondary,s.half]}><FileText size={20} color={C.teal}/><Text style={s.secondaryText}>Upload PDF</Text></MotionPressable></View>
+     {!scanner?<Text style={s.hint}>Automatic OCR is available in the new native build. You can still try the animation or paste text below.</Text>:null}
+     <View style={s.actionRow}><MotionPressable disabled={choosing} onPress={()=>void run({kind:'sample',name:'Example receipt'},SAMPLE.map(text=>({text})))} style={[s.textButton,s.half]}><Text style={s.secondaryText}>Try a sample</Text></MotionPressable><MotionPressable disabled={choosing} onPress={()=>{setPasteOpen(!pasteOpen);setError('');}} style={[s.textButton,s.half]}><Text style={s.secondaryText}>{pasteOpen?'Hide text input':'Paste text'}</Text></MotionPressable></View>
+     {pasteOpen?<View style={s.paste}><TextInput multiline accessibilityLabel="Document text" placeholder="Paste receipt or invoice text…" value={pasted} onChangeText={setPasted} maxLength={20000} style={s.pasteInput}/><MotionPressable onPress={paste} style={s.primary}><Text style={s.primaryText}>Read text</Text></MotionPressable></View>:null}
+     <View style={s.privacy}><ShieldCheck size={18} color={C.teal}/><Text style={s.hint}>Documents are read on your device. Only the expense details you confirm are saved to your account.</Text></View>
+    </View>:busy?<View style={s.loadingSheet}><View style={s.sectionHead}><ActivityIndicator color={C.teal}/><Text style={s.sheetTitle}>{phase==='highlight'?'Organising details':'Reading document'}</Text></View>
+     {['Supplier','Date','Line items','Total'].map((label,i)=><View key={label} style={s.skeletonRow}><Text style={s.label}>{label}</Text><View style={[s.skeleton,{width:65+i*9}]}/></View>)}
+     <MotionPressable onPress={reset} style={s.textButton}><Text style={s.secondaryText}>Cancel scan</Text></MotionPressable>
+    </View>:draft?<FadeSlideIn><View style={s.reviewSheet}>
+     <View style={s.sectionHead}><CheckCircle2 size={24} color={C.teal}/><View style={{flex:1}}><Text style={s.sheetTitle}>{source?.kind==='sample'?'Sample preview':'Review details'}</Text><Text style={s.hint}>Check the extracted values before saving.</Text></View></View>
+     <View style={s.actionRow}>{(['receipt','invoice'] as const).map(k=><MotionPressable key={k} onPress={()=>change('kind',k)} disabled={disabled} accessibilityState={{selected:draft.kind===k}} style={[s.pill,draft.kind===k&&s.pillSelected]}><Text style={[s.pillText,draft.kind===k&&s.pillTextSelected]}>{k==='receipt'?'Receipt':'Supplier invoice'}</Text></MotionPressable>)}</View>
+     <FadeSlideIn delay={50}><Field label="Supplier" value={draft.supplier} onChange={v=>change('supplier',v)} disabled={disabled}/></FadeSlideIn>
+     <FadeSlideIn delay={105}><Field label="Document date (YYYY-MM-DD)" value={draft.date} onChange={v=>change('date',v)} disabled={disabled}/><Field label="Reference (optional)" value={draft.reference} onChange={v=>change('reference',v)} disabled={disabled}/></FadeSlideIn>
+     <FadeSlideIn delay={160}><Text style={s.label}>Currency</Text><View style={s.actionRow}>{['GBP','EUR','USD','Other'].map(currency=><MotionPressable key={currency} onPress={()=>change('currency',currency)} disabled={disabled} accessibilityState={{selected:draft.currency===currency}} style={[s.pill,draft.currency===currency&&s.pillSelected]}><Text style={[s.pillText,draft.currency===currency&&s.pillTextSelected]}>{currency}</Text></MotionPressable>)}</View>
+      <Field label="Document total" value={draft.total} onChange={v=>{if(costAmount===draft.total)setCostAmount(v);change('total',v);}} disabled={disabled} decimal/>
+      <Field label="Subtotal (optional)" value={draft.subtotal} onChange={v=>change('subtotal',v)} disabled={disabled} decimal/>
+      <Field label="VAT (optional)" value={draft.vat} onChange={v=>change('vat',v)} disabled={disabled} decimal/>
+     </FadeSlideIn>
+     <FadeSlideIn delay={215}><Text style={s.label}>Expense category</Text><View style={s.actionRow}>{(Object.keys(categoryLabels) as ReceiptCategory[]).map(k=><MotionPressable key={k} disabled={disabled} onPress={()=>change('category',k)} accessibilityState={{selected:draft.category===k}} style={[s.pill,draft.category===k&&s.pillSelected]}><Text style={[s.pillText,draft.category===k&&s.pillTextSelected]}>{categoryLabels[k]}</Text></MotionPressable>)}</View>
+      <View style={s.sectionHead}><Text style={s.sheetTitle}>Line items · {draft.items.length}</Text><MotionPressable disabled={disabled||draft.items.length>=80} onPress={()=>change('items',[...draft.items,{name:'',amount:''}])} style={s.textButton}><Plus size={19} color={C.teal}/><Text style={s.secondaryText}>Add item</Text></MotionPressable></View>
+      {draft.items.map((item,i)=><View key={i} style={s.itemRow}><TextInput accessibilityLabel={'Item '+(i+1)} editable={!disabled} value={item.name} placeholder="Item" style={[s.input,{flex:1,minWidth:0}]} onChangeText={v=>change('items',draft.items.map((o,j)=>j===i?{...o,name:v}:o))}/><TextInput accessibilityLabel={'Item '+(i+1)+' amount'} editable={!disabled} value={item.amount} keyboardType="decimal-pad" placeholder="0.00" style={[s.input,{width:78}]} onChangeText={v=>change('items',draft.items.map((o,j)=>j===i?{...o,amount:v}:o))}/><MotionPressable accessibilityLabel={'Remove item '+(i+1)} disabled={disabled} onPress={()=>change('items',draft.items.filter((_,j)=>j!==i))} style={s.remove}><X size={18} color={C.muted}/></MotionPressable></View>)}
+      <MotionPressable onPress={()=>setShowText(!showText)} style={s.textButton}><Text style={s.secondaryText}>{showText?'Hide recognised text':'View recognised text'}</Text></MotionPressable>{showText?<Text selectable style={s.rawText}>{draft.text}</Text>:null}
+     </FadeSlideIn>
+     {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
+     {source?.kind==='sample'?<><Text style={s.hint}>This is sample data. It will not be added to your expenses.</Text><MotionPressable onPress={()=>{Keyboard.dismiss();setPhase('sampleDone');}} style={s.primary}><Text style={s.primaryText}>Preview save animation</Text></MotionPressable></>:<>
+      <Field label="Amount to record (£)" value={costAmount} onChange={setCostAmount} disabled={disabled} decimal/>
+      <Text style={s.hint}>Confirm the actual cost to record. It is not an invoice payment. Non-GBP documents can be reviewed, but not saved as sterling costs.</Text>
+      <Text style={s.hint}>Saved expense includes supplier, date, category, amount and a short description. The original file stays on your device.</Text>
+      <MotionPressable onPress={()=>void save()} disabled={saving} style={s.primary}>{saving?<ActivityIndicator color="#FFFFFF"/>:<><Check size={22} color="#FFFFFF"/><Text style={s.primaryText}>{pending?'Retry same expense':'Save expense'}</Text></>}</MotionPressable>
+      {!pending?<MotionPressable onPress={reset} disabled={saving} style={s.secondary}><Text style={s.secondaryText}>Discard and scan another</Text></MotionPressable>:null}
+     </>}
+    </View></FadeSlideIn>:null}
+   </>}
+   {error&&phase!=='review'?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
+  </ScrollView>
+ </View>;
+}
+
+const s=StyleSheet.create({
+ root:{flex:1,minHeight:0,backgroundColor:C.white},header:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:16,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.line},
+ back:{width:44,height:44,borderRadius:22,backgroundColor:C.soft,alignItems:'center',justifyContent:'center'},headerTitle:{fontSize:21,fontWeight:'700',letterSpacing:-.5,color:C.ink},headerSub:{fontSize:12,color:C.muted,marginTop:3},
+ scroll:{padding:14,paddingBottom:28,gap:13},stage:{backgroundColor:C.darkTeal,borderRadius:24,padding:16,alignItems:'center',justifyContent:'space-between',gap:15,overflow:'hidden'},
+ status:{flexDirection:'row',alignItems:'center',gap:7,backgroundColor:'#20444A',borderRadius:20,paddingHorizontal:12,paddingVertical:7},statusDot:{width:7,height:7,borderRadius:4,backgroundColor:'#8EDACE'},stageStatus:{fontSize:12,fontWeight:'600',color:'#E6F3F1'},scanFrame:{alignItems:'center',justifyContent:'center',position:'relative'},corner:{position:'absolute',width:21,height:21,borderColor:'#B4F0E0',borderWidth:0,zIndex:3},topLeft:{top:0,left:0,borderTopWidth:2,borderLeftWidth:2,borderTopLeftRadius:5},topRight:{top:0,right:0,borderTopWidth:2,borderRightWidth:2,borderTopRightRadius:5},bottomLeft:{bottom:0,left:0,borderBottomWidth:2,borderLeftWidth:2,borderBottomLeftRadius:5},bottomRight:{bottom:0,right:0,borderBottomWidth:2,borderRightWidth:2,borderBottomRightRadius:5},emptyPreview:{alignItems:'center',gap:10,padding:12},scanTitle:{fontSize:18,fontWeight:'700',color:'#FFFFFF',textAlign:'center'},scanHint:{color:'#A9CFCA',fontSize:12,textAlign:'center'},stageCaption:{fontSize:12,color:'#B5D5D0',textAlign:'center'},beam:{position:'absolute',left:0,right:0,top:0,height:3,backgroundColor:'#73F4CD',shadowColor:'#73F4CD',shadowOpacity:.95,shadowRadius:13,shadowOffset:{width:0,height:0},zIndex:4},detected:{position:'absolute',borderWidth:1,borderColor:'#168B71',backgroundColor:'#91E6C645',borderRadius:2},
+ paper:{width:'82%',backgroundColor:'#FFFDF7',borderRadius:4,padding:12,gap:8},paperLine:{fontSize:10,color:'#243534'},paperTitle:{fontWeight:'800',fontSize:13},paperTotal:{fontWeight:'800',borderTopWidth:1,borderColor:'#B4BFBA',paddingTop:7},paperHighlight:{backgroundColor:'#DCEFE7'},filePreview:{padding:20,backgroundColor:'#FFFFFF',borderRadius:12,width:'82%',alignItems:'center',gap:11},fileName:{fontSize:13,fontWeight:'700',color:C.ink,textAlign:'center'},fileMeta:{fontSize:11,color:C.muted},
+ actions:{gap:10},primary:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,minHeight:51,borderRadius:17,padding:12,backgroundColor:C.teal,marginTop:3},primaryText:{color:'#FFFFFF',fontSize:15,fontWeight:'700',textAlign:'center',flexShrink:1},secondary:{flexDirection:'row',alignItems:'center',justifyContent:'center',minHeight:49,borderRadius:15,padding:9,borderWidth:1,borderColor:C.line,gap:7,backgroundColor:C.white},secondaryText:{fontSize:13,color:C.teal,fontWeight:'600',textAlign:'center',flexShrink:1},half:{flex:1,minWidth:120},actionRow:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8,marginBottom:6},textButton:{flexDirection:'row',alignItems:'center',justifyContent:'center',paddingHorizontal:8,minHeight:44,gap:4},privacy:{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:4},hint:{fontSize:12,color:C.muted,lineHeight:18,flexShrink:1},paste:{gap:8},pasteInput:{minHeight:115,borderWidth:1,borderColor:C.line,borderRadius:12,padding:12,color:C.ink,textAlignVertical:'top'},
+ loadingSheet:{padding:16,gap:9,borderWidth:1,borderColor:C.line,borderRadius:20},reviewSheet:{padding:15,gap:10,borderRadius:22,borderWidth:1,borderColor:C.line,backgroundColor:C.white},sectionHead:{flexDirection:'row',alignItems:'center',gap:9,justifyContent:'space-between'},sheetTitle:{fontSize:18,fontWeight:'700',color:C.ink,flexShrink:1},skeletonRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.line},skeleton:{height:10,borderRadius:5,backgroundColor:C.soft},label:{fontSize:12,fontWeight:'600',color:C.muted,marginBottom:5},field:{marginBottom:10},input:{minHeight:46,borderWidth:1,borderColor:C.line,borderRadius:12,paddingHorizontal:10,paddingVertical:10,fontSize:15,color:C.ink,backgroundColor:'#F8FAF9'},pill:{minHeight:39,paddingHorizontal:12,paddingVertical:8,justifyContent:'center',borderRadius:12,borderWidth:1,borderColor:C.line},pillSelected:{backgroundColor:C.tealTint,borderColor:C.teal},pillText:{fontSize:13,color:C.muted,fontWeight:'600'},pillTextSelected:{color:C.teal},itemRow:{flexDirection:'row',alignItems:'center',gap:6,marginBottom:7},remove:{width:44,minHeight:44,alignItems:'center',justifyContent:'center'},rawText:{fontSize:12,lineHeight:18,backgroundColor:C.soft,padding:12,borderRadius:10,color:C.ink},
+ error:{color:'#A63A21',backgroundColor:C.coralTint,padding:12,borderRadius:12,fontSize:13,lineHeight:19},success:{minHeight:360,padding:18,backgroundColor:C.darkTeal,borderRadius:24,gap:18,justifyContent:'center'},successIcon:{alignSelf:'center',width:66,height:66,borderRadius:33,backgroundColor:'#247E65',alignItems:'center',justifyContent:'center'},successTitle:{color:'#FFFFFF',fontSize:24,fontWeight:'700',textAlign:'center'},savedCard:{flexDirection:'row',alignItems:'center',gap:10,backgroundColor:'#FFFFFF',borderRadius:17,padding:13},savedGlyph:{backgroundColor:C.tealTint,borderRadius:13,width:46,height:46,alignItems:'center',justifyContent:'center'},savedName:{fontSize:15,fontWeight:'700',color:C.ink},savedDate:{fontSize:12,color:C.muted,marginTop:4},savedAmount:{fontSize:17,fontWeight:'700',color:C.ink},successHint:{color:'#D1E8E2',fontSize:13,lineHeight:19,textAlign:'center',marginBottom:8}
+});

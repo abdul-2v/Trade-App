@@ -27,7 +27,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  const [loadError,setLoadError]=useState(''),[writeError,setWriteError]=useState('');
  const [costs,setCosts]=useState<Cost[]>([]),[invoices,setInvoices]=useState<Invoice[]>([]),[quotes,setQuotes]=useState<Quote[]>([]);
  const [limited,setLimited]=useState({costs:false,invoices:false,quotes:false});
- const [selected,setSelected]=useState(''),[showPicker,setShowPicker]=useState(false),[adding,setAdding]=useState(false),[visibleOptions,setVisibleOptions]=useState(12),[visibleCosts,setVisibleCosts]=useState(20);
+ const [selected,setSelected]=useState(''),[showPicker,setShowPicker]=useState(false),[adding,setAdding]=useState(false),[visibleOptions,setVisibleOptions]=useState(12),[visibleCosts,setVisibleCosts]=useState(20),[visibleUnassigned,setVisibleUnassigned]=useState(20);
  const [category,setCategory]=useState<CostKind>('materials'),[description,setDescription]=useState(''),[amount,setAmount]=useState(''),[spentOn,setSpentOn]=useState(dateToday);
  const [target,setTarget]=useState('30'),[pending,setPending]=useState<Cost|null>(null);
  const lock=useRef(false),currentUser=useRef(''),reads=useRef(createLatestRequest());
@@ -77,6 +77,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  },[invoices,quotes,limited.invoices]);
  const focus=options.find(o=>o.key===selected)||options[0]||null;
  const linked=profitSpendFor(focus,costs);
+ const unassigned=costs.filter(row=>!row.invoice_id&&!row.quote_id);
  const spent=limited.costs?null:sumProfitPence(linked,'amount');
  const revenue=focus?.revenue??null;
  const contribution=revenue!==null&&spent!==null&&linked.length?revenue-spent:null;
@@ -146,6 +147,15 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
   <View style={[s.stat,{backgroundColor:"#FBE7DF"}]}><Text style={s.statLabel}>Recorded costs</Text><Text style={s.statAmount}>{pounds(totals.recorded)}</Text></View>
  </View>
  <View style={s.collectNote}><Wallet size={20} color={C.teal}/><Text style={s.collectText}>Marked paid (ex VAT): <Text style={{fontWeight:'800'}}>{pounds(totals.collected)}</Text>. Invoice status only. This is not a payment-ledger cash total.</Text></View>
+ {unassigned.length?<><Text style={s.section}>Unassigned expenses</Text>
+ <Text style={[s.helper,{marginBottom:10}]}>Business costs not assigned to a particular quote or invoice, including scanned receipts.</Text>
+ {unassigned.slice(0,visibleUnassigned).map(row=><View style={s.expense} key={row.id}>
+  <View style={s.expenseIcon}><Receipt size={20} color={C.teal}/></View><View style={{flex:1,minWidth:0}}>
+  <Text style={s.expenseTitle}>{row.description}</Text><Text style={s.expenseSub}>{kindNames[row.category]} · {row.spent_on}</Text></View>
+  <Text style={s.expensePrice}>{pounds(parseProfitPence(row.amount))}</Text>
+  <MotionPressable accessibilityLabel={'Remove expense: '+row.description} disabled={!!pending||saving} onPress={()=>remove(row)} style={{padding:8}}><Trash2 size={17} color={C.coralDark}/></MotionPressable>
+ </View>)}
+ {visibleUnassigned<unassigned.length?<MotionPressable style={s.pickerRow} onPress={()=>setVisibleUnassigned(n=>n+20)}><Text>Show more unassigned expenses</Text></MotionPressable>:null}</>:null}
  {options.length?<>
  <Text style={s.section}>Which job are you checking?</Text>
  <MotionPressable disabled={!!pending||saving} onPress={()=>setShowPicker(!showPicker)} style={s.picker}><View style={{flex:1}}>

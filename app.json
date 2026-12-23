@@ -38,13 +38,14 @@
         }
       ],
       "expo-font",
+      ["expo-image-picker",{"photosPermission":"Allow Tradar to choose receipt and invoice photos.","cameraPermission":"Allow Tradar to scan documents and measure distances.","microphonePermission":false}],
       [
         "@reactvision/react-viro",
         {
           "provider": "none",
           "telemetry": false,
           "android": {"xRMode": ["AR"]},
-          "ios": {"cameraUsagePermission": "Allow Tradar to use the camera to measure a distance."}
+          "ios": {"cameraUsagePermission": "Allow Tradar to scan documents and measure distances."}
         }
       ]
     ],

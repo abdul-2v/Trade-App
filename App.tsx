@@ -27,6 +27,7 @@ import TradeQuotesScreen from './TradeQuotesScreen';
 import TradeCustomersScreen from './TradeCustomersScreen';
 import TradeDiaryScreen from './TradeDiaryScreen';
 import TradeProfitScreen from './TradeProfitScreen';
+import ReceiptScannerScreen from './ReceiptScannerScreen';
 import CameraMeasureScreen from './CameraMeasureScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
@@ -213,7 +214,7 @@ type CustomerScreen =
   | 'assurance'
   | 'homeHealth' | 'warranties' | 'timeline' | 'quoteIntelligence';
 
-type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
+type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeReceiptScanner' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
 type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string; notificationJobId?:string };
 
@@ -1245,6 +1246,8 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       if(diaryLeaveGuard.current)diaryLeaveGuard.current(leave);else leave();
     }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen key={session.user.id} appointmentStart={tradeJobLink?.job.appointmentStart} leaveGuard={diaryLeaveGuard}
       initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeReceiptScanner') return <TradeShell current="tradeReceiptScanner" navigate={navigateTrade} hideNavigation swipeActions={{}} swipeEdgeOnly>
+      <ReceiptScannerScreen key={session.user.id} userId={session.user.id} goBack={returnToTradeTools} openExpenses={()=>navigateTrade('tradeProfit')}/></TradeShell>;
     if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeProfitScreen goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" key={toolDocument??'document-catalog'} initialKind={toolDocument} jobTitle={tradeJobLink?.job.title} goBack={returnToTradeTools}/></TradeShell>;

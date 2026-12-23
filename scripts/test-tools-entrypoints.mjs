@@ -82,7 +82,7 @@ function mountHub(screen,props){
  return ()=>{cursor=0;return Hub(props);};
 }
 const knownTraderDestinations=[
- ['tradeInvoices','tradeQuotes','moneyHub','tradeProfit','insights','voice','accounting'],
+ ['tradeInvoices','tradeQuotes','moneyHub','tradeProfit','tradeReceiptScanner','insights','voice','accounting'],
  ['tradeDiary','radar','commandCentre','smartDiary','tradeHours','tradeRoutes','tradeGrid','smartDay'],
  ['tradeDocuments','documentVault','quoteStudio','growthKit','search'],
  ['tradeCameraMeasure','tradeMaterials','assistant','supply','memory'],

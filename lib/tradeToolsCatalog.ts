@@ -2,8 +2,8 @@ import type {BusinessFeature} from '../TradeBusinessSuiteScreen';
 import type {NextFeature} from '../NextWorkflowScreen';
 import type {NativeDocumentKind} from '../TradarrDocumentBuilderScreen';
 
-export type ToolRoute='tradeInvoices'|'tradeQuotes'|'tradeProfit'|'tradeDiary'|'tradeHours'|'tradeRoutes'|'tradeGrid'|'tradeDocuments'|'tradeMaterials'|'tradeCameraMeasure'|'tradeCustomers'|'tradeCollective'|'tradeCrew'|'tradePro';
-type IconKey='invoice'|'quote'|'money'|'profit'|'insights'|'voice'|'diary'|'radar'|'tasks'|'clock'|'route'|'compass'|'folder'|'messages'|'search'|'box'|'assistant'|'spark'|'people'|'repeat'|'bell'|'profile'|'crew'|'ruler';
+export type ToolRoute='tradeInvoices'|'tradeQuotes'|'tradeProfit'|'tradeReceiptScanner'|'tradeDiary'|'tradeHours'|'tradeRoutes'|'tradeGrid'|'tradeDocuments'|'tradeMaterials'|'tradeCameraMeasure'|'tradeCustomers'|'tradeCollective'|'tradeCrew'|'tradePro';
+type IconKey='invoice'|'quote'|'money'|'profit'|'insights'|'voice'|'diary'|'radar'|'tasks'|'clock'|'route'|'compass'|'folder'|'messages'|'search'|'box'|'assistant'|'spark'|'people'|'repeat'|'bell'|'profile'|'crew'|'ruler'|'receipt';
 export type ToolDestination={route:ToolRoute;create?:boolean}|{suite:BusinessFeature}|{next:NextFeature}|{document:NativeDocumentKind};
 export type Tool={id:string;title:string;detail:string;icon:IconKey;keywords:string;destination:ToolDestination};
 export type ToolGroup={id:string;title:string;detail:string;icon:IconKey;tools:Tool[]};
@@ -14,6 +14,7 @@ export const toolGroups:ToolGroup[]=[
   tool('quotes','Quotes & estimates','Price labour and materials, then share a quote.','quote','estimate pricing customer draft VAT',{route:'tradeQuotes'}),
   tool('money','Money Hub','Review invoice balances, costs and money due.','money','cashflow outstanding overdue payments',{suite:'moneyHub'}),
   tool('profit','Job profit & expenses','Record spend and see what a job actually earned.','profit','receipts fuel costs margin labour expenses VAT',{route:'tradeProfit'}),
+  tool('receipt-scanner','Receipt & invoice reader','Scan receipts and supplier invoices, review details and record expenses.','receipt','scan OCR photograph photo PDF document reader receipt supplier invoice capture expense VAT',{route:'tradeReceiptScanner'}),
   tool('insights','Business Insights','Review quote acceptance and trading figures.','insights','analytics performance conversion sales turnover',{suite:'insights'}),
   tool('voice','Tradarr Voice','Turn dictated job details into an editable invoice.','voice','speech microphone dictation billing',{next:'voice'}),
   tool('accounting','Accounting Centre','Export invoice and expense records for your accountant.','money','CSV tax bookkeeping VAT export HMRC',{next:'accounting'})

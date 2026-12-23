@@ -97,3 +97,7 @@ The GitHub Actions workflow now performs syntax parsing, Expo package compatibil
 - Documentation, data flow and explicit acceptance scenarios: [docs/TRADARR_BOOKING_MESSAGING_ROUTING.md](docs/TRADARR_BOOKING_MESSAGING_ROUTING.md).
 
 **Remaining launch blockers:** phone-to-phone acceptance tests, push notifications, account deletion, conversation moderation and production road routing if automated optimisation is to be advertised. No manual or production routing test has been completed by this code update.
+
+## Receipt & invoice reader
+
+Tools → Quotes & money → Receipt & invoice reader. Scan a photo or a PDF (up to 15 MB, PDFs up to five pages). Native iOS Vision and bundled Android ML Kit recognition run locally. Review the extracted supplier, date, reference, currency, items, VAT and totals before recording a GBP business expense. Original documents are not uploaded; the confirmed expense is saved to the existing owner-scoped `trade_job_costs` table and appears under Unassigned expenses in Job profit. Foreign-currency documents can be reviewed but are not converted automatically. Sample and pasted-text modes do not require the native OCR module; sample data is never persisted. Uncertain or missing fields stay blank. A fresh native development or production build is required for the local scanner module (an OTA reload alone cannot install it). Verify camera/photo/PDF recognition on both physical iOS and Android devices before release.
