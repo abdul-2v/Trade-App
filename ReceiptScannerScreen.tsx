@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Animated,BackHandler,Easing,Image,Keyboard,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {requireNativeModule} from 'expo';
+import ReceiptPhotoOcr from './ReceiptPhotoOcr';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import {ArrowLeft,ArrowRight,Camera,Check,CheckCircle2,FileText,Image as ImageIcon,Plus,Receipt,ScanLine,ShieldCheck,X} from 'lucide-react-native';
@@ -27,7 +28,7 @@ const formatMoney=(value:number)=>new Intl.NumberFormat('en-GB',{style:'currency
 function Field({label,value,onChange,disabled,decimal,placeholder}:{label:string;value:string;onChange:(v:string)=>void;disabled:boolean;decimal?:boolean;placeholder?:string}){
  return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} editable={!disabled} placeholder={placeholder??'Not detected'} placeholderTextColor={C.muted} keyboardType={decimal?'decimal-pad':'default'} style={s.input}/></View>;
 }
-function ScanFrame({source,observations,phase}:{source:Source|null;observations:ReceiptObservation[];phase:Phase}){
+function ScanFrame({source,observations,phase,manual,progress}:{source:Source|null;observations:ReceiptObservation[];phase:Phase;manual:boolean;progress:number|null}){
  const viewport=usePhoneViewport(),reduce=useReducedMotion(),foreground=useAppForeground();
  const beam=useRef(new Animated.Value(0)).current;
  const active=phase==='scanning';
@@ -45,7 +46,7 @@ function ScanFrame({source,observations,phase}:{source:Source|null;observations:
  },[active,reduce,foreground,beam]);
  const hasPhoto=source?.kind==='image'&&source.uri;
  return <View style={[s.stage,{minHeight:height+106}]}>
-  <View style={s.status}><View style={[s.statusDot,active&&{backgroundColor:'#F59B75'}]}/><Text style={s.stageStatus}>{phase==='scanning'?'Reading document':phase==='highlight'?'Text recognised':phase==='review'?'Review extracted details':'Ready to scan'}</Text></View>
+  <View style={s.status}><View style={[s.statusDot,active&&{backgroundColor:'#F59B75'}]}/><Text style={s.stageStatus}>{phase==='scanning'?'Reading document':phase==='highlight'?'Text recognised':phase==='review'?(manual?'Document selected':'Review extracted details'):'Ready to scan'}</Text></View>
   <FadeSlideIn key={source?.uri??source?.kind??"empty"}><View style={[s.scanFrame,{width,height}]}>
    <View pointerEvents="none" style={[s.corner,s.topLeft]}/><View pointerEvents="none" style={[s.corner,s.topRight]}/><View pointerEvents="none" style={[s.corner,s.bottomLeft]}/><View pointerEvents="none" style={[s.corner,s.bottomRight]}/>
    {!source?<View style={s.emptyPreview}><ScanLine size={44} strokeWidth={1.45} color="#9AD9CD"/><Text style={s.scanTitle}>Scan a document</Text><Text style={s.scanHint}>Receipt or supplier invoice</Text></View>:hasPhoto?<View style={{width:imageW,height:imageH,overflow:'hidden',backgroundColor:'#FFFFFF',borderRadius:3}}>
@@ -54,7 +55,7 @@ function ScanFrame({source,observations,phase}:{source:Source|null;observations:
    </View>:source.kind==='sample'?<View style={s.paper}>{SAMPLE.map((line,i)=><Text key={i} style={[s.paperLine,i===0&&s.paperTitle,i===SAMPLE.length-1&&s.paperTotal,(phase==='highlight'||phase==='review')&&s.paperHighlight]}>{line}</Text>)}</View>:<View style={s.filePreview}><FileText size={56} color={C.teal} strokeWidth={1.4}/><Text numberOfLines={3} style={s.fileName}>{source.name}</Text><Text style={s.fileMeta}>{source.kind==='pdf'?'PDF document':'Pasted document text'}</Text></View>}
    {active&&!reduce?<Animated.View pointerEvents="none" style={[s.beam,{transform:[{translateY:beam.interpolate({inputRange:[0,1],outputRange:[0,height-3]})}]}]}/>:null}
   </View></FadeSlideIn>
-  <Text style={s.stageCaption}>{active?'Reading text on your device…':phase==='highlight'||phase==='review'?observations.length+' text segments recognised':'Keep the text clear, flat and well lit.'}</Text>
+  <Text style={s.stageCaption}>{active?(progress===null?'Reading text on your device…':'Reading text · '+Math.round(progress*100)+'%'):phase==='review'&&manual?'Document ready for manual entry':phase==='highlight'||phase==='review'?observations.length+' text segments recognised':'Keep the text clear, flat and well lit.'}</Text>
  </View>;
 }
 
@@ -66,11 +67,30 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
  const [costAmount,setCostAmount]=useState(''),[error,setError]=useState(''),[choosing,setChoosing]=useState(false);
  const [pasteOpen,setPasteOpen]=useState(false),[pasted,setPasted]=useState(''),[showText,setShowText]=useState(false);
  const [saving,setSaving]=useState(false),[pending,setPending]=useState<Expense|null>(null),[saved,setSaved]=useState<Expense|null>(null);
+ const [manual,setManual]=useState(false),[progress,setProgress]=useState<number|null>(null);
+ const [photoJob,setPhotoJob]=useState<{token:number;base64:string}|null>(null);
+ const photoPending=useRef<{token:number;resolve:(lines:ReceiptObservation[])=>void;reject:(error:Error)=>void}|null>(null);
  const lock=useRef(false),pickerLock=useRef(false),generation=useRef(0),mounted=useRef(true);
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current+=1;};},[]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current+=1;photoPending.current?.reject(new Error('Scan cancelled'));photoPending.current=null;};},[]);
+ const finishPhoto=(token:number,lines:ReceiptObservation[]|null,message?:string)=>{
+  const pendingPhoto=photoPending.current;
+  if(!pendingPhoto||pendingPhoto.token!==token)return;
+  photoPending.current=null;setPhotoJob(null);setProgress(null);
+  if(lines)pendingPhoto.resolve(lines);else pendingPhoto.reject(new Error(message??'Unable to read this photo.'));
+ };
+ const cancelPhoto=()=>{if(photoPending.current)finishPhoto(photoPending.current.token,null,'Scan cancelled');};
+ const readPhoto=(token:number,base64:string)=>new Promise<ReceiptObservation[]>((resolve,reject)=>{
+  photoPending.current={token,resolve,reject};setPhotoJob({token,base64});
+ });
  const busy=phase==='scanning'||phase==='highlight'||choosing;
  const disabled=saving||!!pending;
- const reset=()=>{generation.current+=1;setPhase('idle');setSource(null);setObservations([]);setDraft(null);setCostAmount('');setError('');setPasteOpen(false);setPasted('');setShowText(false);setPending(null);setSaved(null);};
+ const reset=()=>{generation.current+=1;cancelPhoto();setManual(false);setProgress(null);setPhase('idle');setSource(null);setObservations([]);setDraft(null);setCostAmount('');setError('');setPasteOpen(false);setPasted('');setShowText(false);setPending(null);setSaved(null);};
+ const enterManually=()=>{
+  if(!source||source.kind==='sample'||source.kind==='text')return;
+  generation.current+=1;cancelPhoto();setProgress(null);setObservations([]);
+  setDraft({...parseReceipt([]),kind:source.kind==='pdf'?'invoice':'receipt'});setCostAmount('');
+  setManual(true);setError('');setPhase('review');
+ };
  const back=()=>{
   if(lock.current)return;
   if(pending){Alert.alert('Save not confirmed','Retry this expense before leaving so it is not recorded twice.',[{text:'Stay',style:'cancel'},{text:'Leave anyway',style:'destructive',onPress:goBack}]);return;}
@@ -78,13 +98,25 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
   Alert.alert('Discard this scan?','The current document has not been saved.',[{text:'Keep reviewing',style:'cancel'},{text:'Discard',style:'destructive',onPress:reset}]);
  };
  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});return()=>subscription.remove();});
- const run=async(next:Source,provided?:ReceiptObservation[])=>{
+ const run=async(next:Source,provided?:ReceiptObservation[],photoBase64?:string|null)=>{
   const token=++generation.current;
   const current=()=>mounted.current&&generation.current===token;
-  Keyboard.dismiss();setError('');setSource(next);setObservations([]);setDraft(null);setCostAmount('');setPasteOpen(false);setShowText(false);setPhase('scanning');
+  cancelPhoto();Keyboard.dismiss();setError('');setSource(next);setObservations([]);setDraft(null);setCostAmount('');setPasteOpen(false);setShowText(false);setManual(false);setProgress(null);
+  const manualReview=(message:string)=>{
+   if(!current())return;
+   setObservations([]);setDraft({...parseReceipt([]),kind:next.kind==='pdf'?'invoice':'receipt'});setCostAmount('');
+   setManual(true);setPhase('review');setError(message);
+  };
+  if(!provided&&!scanner&&next.kind==='pdf'){
+   manualReview('PDF selected. Automatic PDF reading needs the new app build. You can enter the details or paste the PDF text below.');return;
+  }
+  setPhase('scanning');
   try{
-   if(!provided&&(!scanner||!next.uri))throw new Error('Text recognition needs the latest native Tradar build. You can paste document text instead.');
-   const recognition=provided?Promise.resolve(provided):scanner!.recognize(next.uri!,next.kind==='pdf');
+   let recognition:Promise<ReceiptObservation[]>;
+   if(provided)recognition=Promise.resolve(provided);
+   else if(scanner&&next.uri)recognition=scanner.recognize(next.uri,next.kind==='pdf');
+   else if(next.kind==='image'&&photoBase64)recognition=readPhoto(token,photoBase64);
+   else throw new Error('This photo could not be read automatically. Please enter the details below.');
    const [lines]=await Promise.all([recognition,reduce?Promise.resolve():pause(provided?1700:900)]);
    if(!current())return;
    if(!Array.isArray(lines)||!lines.some(line=>typeof line.text==='string'&&line.text.trim()))throw new Error('No readable text was found. Try a clearer image or paste the text.');
@@ -95,11 +127,14 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
    if(!reduce)await pause(650);
    if(!current())return;
    setDraft(result);setCostAmount(result.total);setPhase('review');
-  }catch(e){if(current()){setPhase('idle');setSource(null);setError(e instanceof Error?e.message:'Unable to read that document. Please try again.');}}
+  }catch(e){if(current()){
+   const message=e instanceof Error?e.message:'Unable to read that document.';
+   if(next.kind==='image'||next.kind==='pdf')manualReview(message.includes('kept')?message:message+' Your document has been kept.');
+   else{setPhase('idle');setSource(null);setError(message);}
+  }}
  };
  const select=async(kind:'camera'|'photo'|'pdf')=>{
   if(pickerLock.current||busy||disabled)return;
-  if(!scanner){setError('Automatic recognition requires the latest native Tradar build. Use the sample or paste text for now.');return;}
   pickerLock.current=true;setChoosing(true);setError('');
   try{
    if(kind==='pdf'){
@@ -113,11 +148,12 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
      const permission=await ImagePicker.requestCameraPermissionsAsync();
      if(!permission.granted){setError('Camera access is required. You can choose a photo instead.');return;}
     }
-    const result=kind==='camera'?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:.85}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:.85});
+    const options:ImagePicker.ImagePickerOptions={mediaTypes:['images'],quality:.85,base64:!scanner};
+    const result=kind==='camera'?await ImagePicker.launchCameraAsync(options):await ImagePicker.launchImageLibraryAsync(options);
     if(result.canceled||!mounted.current)return;
     const file=result.assets[0];
     if(file.fileSize&&file.fileSize>15*1024*1024){setError('Choose an image up to 15 MB.');return;}
-    void run({kind:'image',uri:file.uri,name:file.fileName??'Receipt photo',width:file.width,height:file.height});
+    void run({kind:'image',uri:file.uri,name:file.fileName??'Receipt photo',width:file.width,height:file.height},undefined,file.base64);
    }
   }catch{if(mounted.current)setError('The document could not be opened. Try another file.');}
   finally{pickerLock.current=false;if(mounted.current)setChoosing(false);}
@@ -153,8 +189,11 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
   }catch(e){if(mounted.current)setError(attempted?'Save was not confirmed. Retry the same expense.':e instanceof Error?e.message:'Save was not confirmed. Retry the same expense.');}
   finally{lock.current=false;if(mounted.current)setSaving(false);}
  };
- const paste=()=>{if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}void run({kind:'text',name:'Document text'},pasted.split(/\r?\n/).map(text=>({text})));};
+ const paste=()=>{if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}void run(source?.kind==='image'||source?.kind==='pdf'?source:{kind:'text',name:'Document text'},pasted.split(/\r?\n/).map(text=>({text})));};
  return <View style={s.root}>
+  {photoJob?<ReceiptPhotoOcr key={photoJob.token} base64={photoJob.base64}
+   onResult={lines=>finishPhoto(photoJob.token,lines)} onError={message=>finishPhoto(photoJob.token,null,message)}
+   onProgress={value=>{if(generation.current===photoJob.token)setProgress(value);}}/>:null}
   <View style={s.header}><MotionPressable accessibilityLabel="Back" onPress={back} disabled={saving} style={s.back}><ArrowLeft size={24} color={C.ink}/></MotionPressable><View style={{flex:1,minWidth:0}}><Text style={s.headerTitle}>Receipt & invoice reader</Text><Text style={s.headerSub}>Scan and record business expenses</Text></View></View>
   <ScrollView style={{flex:1}} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
    {phase==='sampleDone'?<FadeSlideIn><View style={s.success}><View style={s.successIcon}><Check size={38} color="#FFFFFF" strokeWidth={2.5}/></View><Text style={s.successTitle}>Sample complete</Text><FadeSlideIn delay={120}><View style={s.savedCard}><View style={s.savedGlyph}><Receipt size={26} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.savedName}>{draft?.supplier}</Text><Text style={s.savedDate}>Example only · not saved</Text></View><Text style={s.savedAmount}>£{draft?.total}</Text></View></FadeSlideIn><FadeSlideIn delay={230}><Text style={s.successHint}>No real expenses have been created.</Text><MotionPressable onPress={reset} style={s.primary}><Text style={s.primaryText}>Scan your own document</Text><ArrowRight size={20} color="#FFFFFF"/></MotionPressable></FadeSlideIn></View></FadeSlideIn>:phase==='saved'&&saved?<FadeSlideIn><View style={s.success}>
@@ -162,20 +201,22 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
     <FadeSlideIn delay={120}><View style={s.savedCard}><View style={s.savedGlyph}><Receipt size={26} color={C.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={s.savedName}>{draft?.supplier}</Text><Text style={s.savedDate}>{saved.spent_on}</Text></View><Text style={s.savedAmount}>{formatMoney(saved.amount)}</Text></View></FadeSlideIn>
     <FadeSlideIn delay={230}><Text style={s.successHint}>Saved as an unassigned business expense in Job profit & expenses.</Text><MotionPressable onPress={openExpenses} style={s.primary}><Text style={s.primaryText}>View expenses</Text><ArrowRight size={20} color="#FFFFFF"/></MotionPressable><MotionPressable onPress={reset} style={s.secondary}><Text style={s.secondaryText}>Scan another document</Text></MotionPressable></FadeSlideIn>
    </View></FadeSlideIn>:<>
-    <ScanFrame source={source} phase={phase} observations={observations}/>
+    <ScanFrame source={source} phase={phase} observations={observations} manual={manual} progress={progress}/>
     {phase==='idle'?<View style={s.actions}>
      {choosing?<ActivityIndicator color={C.teal}/>:null}
      <MotionPressable onPress={()=>void select('camera')} disabled={choosing} style={s.primary}><Camera size={21} color="#FFFFFF"/><Text style={s.primaryText}>Take a photo</Text></MotionPressable>
      <View style={s.actionRow}><MotionPressable disabled={choosing} onPress={()=>void select('photo')} style={[s.secondary,s.half]}><ImageIcon size={20} color={C.teal}/><Text style={s.secondaryText}>Choose photo</Text></MotionPressable><MotionPressable disabled={choosing} onPress={()=>void select('pdf')} style={[s.secondary,s.half]}><FileText size={20} color={C.teal}/><Text style={s.secondaryText}>Upload PDF</Text></MotionPressable></View>
-     {!scanner?<Text style={s.hint}>Automatic OCR is available in the new native build. You can still try the animation or paste text below.</Text>:null}
+     {!scanner?<Text style={s.hint}>Photo scanning may need an internet connection to download the reading engine. PDFs can be selected and entered manually on this build.</Text>:null}
      <View style={s.actionRow}><MotionPressable disabled={choosing} onPress={()=>void run({kind:'sample',name:'Example receipt'},SAMPLE.map(text=>({text})))} style={[s.textButton,s.half]}><Text style={s.secondaryText}>Try a sample</Text></MotionPressable><MotionPressable disabled={choosing} onPress={()=>{setPasteOpen(!pasteOpen);setError('');}} style={[s.textButton,s.half]}><Text style={s.secondaryText}>{pasteOpen?'Hide text input':'Paste text'}</Text></MotionPressable></View>
      {pasteOpen?<View style={s.paste}><TextInput multiline accessibilityLabel="Document text" placeholder="Paste receipt or invoice text…" value={pasted} onChangeText={setPasted} maxLength={20000} style={s.pasteInput}/><MotionPressable onPress={paste} style={s.primary}><Text style={s.primaryText}>Read text</Text></MotionPressable></View>:null}
      <View style={s.privacy}><ShieldCheck size={18} color={C.teal}/><Text style={s.hint}>Documents are read on your device. Only the expense details you confirm are saved to your account.</Text></View>
     </View>:busy?<View style={s.loadingSheet}><View style={s.sectionHead}><ActivityIndicator color={C.teal}/><Text style={s.sheetTitle}>{phase==='highlight'?'Organising details':'Reading document'}</Text></View>
      {['Supplier','Date','Line items','Total'].map((label,i)=><View key={label} style={s.skeletonRow}><Text style={s.label}>{label}</Text><View style={[s.skeleton,{width:65+i*9}]}/></View>)}
+     {source?.kind==='image'||source?.kind==='pdf'?<MotionPressable onPress={enterManually} style={s.secondary}><Text style={s.secondaryText}>Enter details manually</Text></MotionPressable>:null}
      <MotionPressable onPress={reset} style={s.textButton}><Text style={s.secondaryText}>Cancel scan</Text></MotionPressable>
     </View>:draft?<FadeSlideIn><View style={s.reviewSheet}>
-     <View style={s.sectionHead}><CheckCircle2 size={24} color={C.teal}/><View style={{flex:1}}><Text style={s.sheetTitle}>{source?.kind==='sample'?'Sample preview':'Review details'}</Text><Text style={s.hint}>Check the extracted values before saving.</Text></View></View>
+     <View style={s.sectionHead}><CheckCircle2 size={24} color={C.teal}/><View style={{flex:1}}><Text style={s.sheetTitle}>{source?.kind==='sample'?'Sample preview':manual?'Enter document details':'Review details'}</Text><Text style={s.hint}>{manual?'Your document is selected. Enter or paste its details below.':'Check the extracted values before saving.'}</Text></View></View>
+     {manual?<><MotionPressable onPress={()=>{setPasteOpen(!pasteOpen);}} style={s.secondary}><Text style={s.secondaryText}>{pasteOpen?'Hide text input':'Paste text from this document'}</Text></MotionPressable>{pasteOpen?<View style={s.paste}><TextInput multiline accessibilityLabel="Document text" placeholder="Paste receipt or invoice text…" value={pasted} onChangeText={setPasted} maxLength={20000} style={s.pasteInput}/><MotionPressable onPress={paste} style={s.primary}><Text style={s.primaryText}>Read text</Text></MotionPressable></View>:null}</>:null}
      <View style={s.actionRow}>{(['receipt','invoice'] as const).map(k=><MotionPressable key={k} onPress={()=>change('kind',k)} disabled={disabled} accessibilityState={{selected:draft.kind===k}} style={[s.pill,draft.kind===k&&s.pillSelected]}><Text style={[s.pillText,draft.kind===k&&s.pillTextSelected]}>{k==='receipt'?'Receipt':'Supplier invoice'}</Text></MotionPressable>)}</View>
      <FadeSlideIn delay={50}><Field label="Supplier" value={draft.supplier} onChange={v=>change('supplier',v)} disabled={disabled}/></FadeSlideIn>
      <FadeSlideIn delay={105}><Field label="Document date (YYYY-MM-DD)" value={draft.date} onChange={v=>change('date',v)} disabled={disabled}/><Field label="Reference (optional)" value={draft.reference} onChange={v=>change('reference',v)} disabled={disabled}/></FadeSlideIn>
@@ -187,7 +228,7 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
      <FadeSlideIn delay={215}><Text style={s.label}>Expense category</Text><View style={s.actionRow}>{(Object.keys(categoryLabels) as ReceiptCategory[]).map(k=><MotionPressable key={k} disabled={disabled} onPress={()=>change('category',k)} accessibilityState={{selected:draft.category===k}} style={[s.pill,draft.category===k&&s.pillSelected]}><Text style={[s.pillText,draft.category===k&&s.pillTextSelected]}>{categoryLabels[k]}</Text></MotionPressable>)}</View>
       <View style={s.sectionHead}><Text style={s.sheetTitle}>Line items · {draft.items.length}</Text><MotionPressable disabled={disabled||draft.items.length>=80} onPress={()=>change('items',[...draft.items,{name:'',amount:''}])} style={s.textButton}><Plus size={19} color={C.teal}/><Text style={s.secondaryText}>Add item</Text></MotionPressable></View>
       {draft.items.map((item,i)=><View key={i} style={s.itemRow}><TextInput accessibilityLabel={'Item '+(i+1)} editable={!disabled} value={item.name} placeholder="Item" style={[s.input,{flex:1,minWidth:0}]} onChangeText={v=>change('items',draft.items.map((o,j)=>j===i?{...o,name:v}:o))}/><TextInput accessibilityLabel={'Item '+(i+1)+' amount'} editable={!disabled} value={item.amount} keyboardType="decimal-pad" placeholder="0.00" style={[s.input,{width:78}]} onChangeText={v=>change('items',draft.items.map((o,j)=>j===i?{...o,amount:v}:o))}/><MotionPressable accessibilityLabel={'Remove item '+(i+1)} disabled={disabled} onPress={()=>change('items',draft.items.filter((_,j)=>j!==i))} style={s.remove}><X size={18} color={C.muted}/></MotionPressable></View>)}
-      <MotionPressable onPress={()=>setShowText(!showText)} style={s.textButton}><Text style={s.secondaryText}>{showText?'Hide recognised text':'View recognised text'}</Text></MotionPressable>{showText?<Text selectable style={s.rawText}>{draft.text}</Text>:null}
+      {draft.text?<><MotionPressable onPress={()=>setShowText(!showText)} style={s.textButton}><Text style={s.secondaryText}>{showText?'Hide recognised text':'View recognised text'}</Text></MotionPressable>{showText?<Text selectable style={s.rawText}>{draft.text}</Text>:null}</>:null}
      </FadeSlideIn>
      {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
      {source?.kind==='sample'?<><Text style={s.hint}>This is sample data. It will not be added to your expenses.</Text><MotionPressable onPress={()=>{Keyboard.dismiss();setPhase('sampleDone');}} style={s.primary}><Text style={s.primaryText}>Preview save animation</Text></MotionPressable></>:<>
