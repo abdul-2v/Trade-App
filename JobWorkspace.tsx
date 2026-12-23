@@ -248,6 +248,7 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
  const mapQuery=hasCoords?exact.latitude+','+exact.longitude:test?test.area+', UK':null;
  const openMap=()=>{if(mapQuery)void Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)).catch(()=>Alert.alert('Maps unavailable','Please try again.'));};
  if(jobBucket(job)==='offers'&&role==='tradesperson')return <ReviewOfferOverview job={job} urgent={urgent} contactName={contactName} onChat={onChat}/>;
+ if(role==='tradesperson')return <ActiveJobOverview job={job} urgent={urgent} contactName={contactName} onChat={onChat}/>;
  return <View style={{gap:10}}>
   <View style={[s.detailHero,{backgroundColor:palette.bg,borderColor:palette.bg}]}>
    <View pointerEvents="none" style={s.referenceWatermark}><DetailIcon size={126} color={palette.ink} strokeWidth={1.3}/></View>
@@ -263,6 +264,94 @@ export function JobDetailOverview({job,urgent,role='tradesperson',contactName,on
   {(test?.amountPence!=null||(!test&&price(job)!=='Price to agree'))?<View style={s.detailPanel}><Text style={s.section}>Pricing & payment</Text><Info label={test?'Example job value':'Proposed price'} value={price(job)}/>{test?<><Info label="Deposit recorded" value={money((test.depositPence||0)/100)}/><Info label="Remaining balance" value={money(stage==='paid'?0:Math.max(0,(test.amountPence!-(test.depositPence||0))/100))}/><Text style={s.sub}>Fictional values only. No money has been collected.</Text></>:<Text style={s.sub}>Check the agreed quote and invoice for the final amount.</Text>}</View>:null}
  </View>;
 }
+/** A compact, stage-aware layout for accepted and historical trade jobs.
+ * Never use a request's unassigned coordinates for the private property map.
+ */
+function ActiveJobHeading({Icon,label}:{Icon:typeof MapPin;label:string}){return <View style={activeStyle.headingRow}><Icon size={20} color={c.teal} strokeWidth={1.8}/><Text accessibilityRole="header" style={activeStyle.heading}>{label}</Text></View>;}
+function ActiveJobOverview({job,urgent,contactName,onChat}:{job:JobRecord;urgent:boolean;contactName?:string;onChat?:()=>void}){
+ const test=job.request.testJob as InlineJob|undefined,stage=jobStage(job);
+ const closed=['cancelled','expired','declined'].includes(stage);
+ const progress=milestones.findIndex(m=>m.stages.includes(stage));
+ const next=jobNext(stage),eta=jobArrival(job,urgent),visit=appointmentWindow(job.request);
+ const palette=activityTrade(job.request.trade),TradeIcon=activityIcons[palette.key as keyof typeof activityIcons]||Wrench;
+ const exact=isActiveAssignment(job)&&!test?job.request.exactLocation:null;
+ const hasCoords=!!exact&&Number.isFinite(exact.latitude)&&Number.isFinite(exact.longitude)&&Math.abs(exact.latitude)<=90&&Math.abs(exact.longitude)<=180;
+ // These are approximate town centres for fictional examples, not property addresses.
+ const testCentres:Record<string,{latitude:number;longitude:number}>={Oadby:{latitude:52.60,longitude:-1.08},Leicester:{latitude:52.6369,longitude:-1.1398}};
+ const preview=hasCoords?{latitude:exact.latitude,longitude:exact.longitude}:test?testCentres[test.area]:undefined;
+ const location=test?test.area:exact?.addressLabel||(hasCoords?'Shared job location':isActiveAssignment(job)?'Location not loaded. Refresh Jobs to try again.':'Location not shown for closed jobs.');
+ const mapQuery=hasCoords?exact.latitude+','+exact.longitude:test?test.area+', UK':null;
+ const openMap=()=>{if(mapQuery)void Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)).catch(()=>Alert.alert('Maps unavailable','Please try again.'));};
+ const distance=Number.isFinite(job.distance)?job.distance.toFixed(1)+' mi':'Not estimated';
+ const name=test?.customer||contactName;
+ const initials=name?.trim().split(/\s+/).filter(Boolean).slice(0,2).map(v=>v[0]).join('').toUpperCase()||'C';
+ const {width,fontScale}=useWindowDimensions();
+ const stacked=width<330||fontScale>1.3;
+ const paymentRow=(label:string,value:string,emphasis=false)=><View style={[activeStyle.paymentRow,emphasis&&activeStyle.balance]}><Text style={[activeStyle.paymentLabel,emphasis&&activeStyle.paymentStrong]}>{label}</Text><Text style={[activeStyle.paymentValue,emphasis&&activeStyle.paymentStrong]}>{value}</Text></View>;
+ return <View style={activeStyle.root}>
+  <View style={activeStyle.section}>
+   <View style={offerStyle.statusRow}><Text style={[activeStyle.mode,urgent&&{color:c.coralDark}]}>{(urgent?'Urgent':jobMode(job,urgent)).toUpperCase()}{test?' · TEST':''}</Text><JobStatus stage={stage}/></View>
+   <Text accessibilityRole="header" style={activeStyle.title}>{title(job)}</Text>
+   <View style={activeStyle.meta}><TradeIcon size={16} color={c.teal}/><Text style={activeStyle.metaText}>{job.request.trade||'Trade work'}</Text><MapPin size={16} color={c.teal}/><Text style={activeStyle.metaText}>{test?test.area:exact?'Location shared':'Location protected'}</Text></View>
+   <View style={[activeStyle.metrics,stacked&&{flexDirection:'column'}]}>
+    {[{Icon:Wallet,label:'Proposed price',value:price(job)},{Icon:CalendarDays,label:eta?'Est. arrival':'Visit',value:eta||timing(job)},{Icon:Car,label:'Distance',value:distance}].map(({Icon,label,value},i)=><View key={label} style={[activeStyle.metric,stacked?{flexDirection:'row',alignItems:'center',flex:0,paddingVertical:6,borderTopWidth:i?StyleSheet.hairlineWidth:0,borderTopColor:c.line}:i>0&&activeStyle.metricDivider]}><Icon size={19} color={c.teal} strokeWidth={1.8}/><View style={{flex:stacked?1:undefined,minWidth:0,gap:3}}><Text style={activeStyle.caption}>{label}</Text><Text style={activeStyle.value}>{value}</Text></View></View>)}
+   </View>
+  </View>
+  <View style={activeStyle.section}>
+   <Text accessibilityRole="header" style={activeStyle.heading}>Job progress</Text>
+   {closed?<Text style={activeStyle.body}>{jobDisplayStage(stage)} · no further work scheduled.</Text>:<View accessibilityLabel={'Current job stage: '+jobDisplayStage(stage)} style={activeStyle.timeline}>
+    <View style={activeStyle.track}/>{progress>0&&<View style={[activeStyle.track,{right:undefined,width:`${progress*20}%` as `${number}%`,backgroundColor:'#298058'}]}/>}
+    {milestones.map((step,i)=>{const Icon=progressIcons[i];return <View key={step.label} style={activeStyle.step}><View style={[activeStyle.dot,i<progress&&activeStyle.done,i===progress&&activeStyle.current]}>{i<progress?<Check size={19} color="white"/>:<Icon size={19} color={i===progress?'white':c.muted} strokeWidth={1.8}/>}</View><Text style={[activeStyle.stepLabel,i===progress&&{color:c.ink,fontWeight:'700'}]}>{step.label}</Text></View>})}
+   </View>}
+   <View style={activeStyle.next}><CheckCircle2 size={21} color="#247A59"/><View style={{flex:1,gap:3}}><Text style={activeStyle.nextTitle}>{next[0]}</Text><Text style={activeStyle.body}>{next[1]}</Text></View></View>
+  </View>
+  <View style={activeStyle.section}>
+   <ActiveJobHeading Icon={FileText} label="Job brief"/>
+   <Text style={activeStyle.body}>{test?.summary||job.request.description||postedBrief(job.request.issue).body||job.request.issue||'No further description has been provided.'}</Text>
+   <View style={activeStyle.facts}><Text style={activeStyle.caption}>Urgency · <Text style={activeStyle.factValue}>{urgent?'Urgent':job.request.urgency||'Flexible'}</Text></Text><Text style={activeStyle.caption}>Timing · <Text style={activeStyle.factValue}>{timing(job)}</Text></Text></View>
+   {visit.end?<Text style={activeStyle.caption}>{visit.confirmed?'Confirmed end':'Requested end'} · {formatUKDateTime(visit.end)}</Text>:null}
+   {job.request.created_at?<Text style={activeStyle.caption}>Requested · {formatUKDateTime(job.request.created_at)}</Text>:null}
+   {test?<Text style={activeStyle.caption}>Reference · <Text style={activeStyle.factValue}>{test.id.split(':').slice(-1)[0]}</Text></Text>:null}
+  </View>
+  <View style={activeStyle.section}>
+   <ActiveJobHeading Icon={MapPin} label="Location"/>
+   <View style={offerStyle.statusRow}><Text style={[activeStyle.value,{flexShrink:1}]}>{location}{Number.isFinite(job.distance)?' · '+distance:''}</Text>{mapQuery?<Pressable accessibilityRole="button" accessibilityLabel={test?'Area map':'Open maps'} onPress={openMap} style={activeStyle.mapAction}><Text style={activeStyle.link}>{test?'Area map':'Open maps'}</Text><ExternalLink size={15} color={c.teal}/></Pressable>:null}</View>
+   {preview?<View style={activeStyle.map} pointerEvents="none"><WorkAreaMapPreview latitude={preview.latitude} longitude={preview.longitude} showPin={hasCoords} demandZones={offerZones} demandRadius={2}/></View>:null}
+   <Text style={activeStyle.caption}>{test?(preview?'Illustrative area centre · example travel estimate':'Example travel estimate'):urgent?'Estimated travel':'Job travel'}{eta?' · '+eta:''}{job.detourMinutes!=null?' · +'+job.detourMinutes+' min detour':''}</Text>
+  </View>
+  {name||onChat?<View style={activeStyle.section}>
+   <ActiveJobHeading Icon={UserRound} label="Customer"/>
+   <View style={activeStyle.customer}><View style={offerStyle.avatar}><Text style={offerStyle.initials}>{initials}</Text></View><View style={{flex:1,minWidth:0,gap:3}}><Text style={activeStyle.value}>{name||'Customer'}</Text>{test?<Text style={activeStyle.caption}>Fictional contact · {test.area}</Text>:null}</View>{onChat?<Pressable accessibilityRole="button" accessibilityLabel="Open customer conversation" onPress={onChat} style={activeStyle.messageAction}><MessageCircle size={17} color={c.teal}/><Text style={activeStyle.link}>Message</Text></Pressable>:null}</View>
+  </View>:null}
+  {test&&test.messages.length>0?<View style={activeStyle.section}><ActiveJobHeading Icon={MessageCircle} label="Recent conversation"/>
+   {test.messages.slice(-3).map((message,index)=><View key={index} style={activeStyle.bubble}><Text style={activeStyle.messageName}>{message.from==='system'?'Job update':message.from==='customer'?test.customer:test.business} · {message.time.includes('T')?new Date(message.time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):message.time}</Text><Text style={activeStyle.body}>{message.text}</Text></View>)}
+  </View>:null}
+  {(test?.amountPence!=null||(!test&&price(job)!=='Price to agree'))?<View style={activeStyle.section}><ActiveJobHeading Icon={Wallet} label="Pricing & payment"/>{paymentRow(test?'Example job value':'Proposed price',price(job))}{test?<>{paymentRow('Deposit recorded',money((test.depositPence||0)/100))}{paymentRow('Remaining balance',money(stage==='paid'?0:Math.max(0,(test.amountPence!-(test.depositPence||0))/100)),true)}<Text style={activeStyle.caption}>Test values. No money collected.</Text></>:<Text style={activeStyle.caption}>Check the agreed quote and invoice for the final amount.</Text>}</View>:null}
+ </View>;
+}
+const activeStyle=StyleSheet.create({
+ root:{backgroundColor:'white'},
+ section:{paddingVertical:14,gap:9,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#D5DFDC'},
+ title:{fontSize:28,lineHeight:34,fontWeight:'800',letterSpacing:-.65,color:c.ink},
+ mode:{fontSize:13,fontWeight:'700',color:c.teal,flexShrink:1},
+ meta:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6},metaText:{fontSize:14,color:c.muted,flexShrink:1,marginRight:4},
+ metrics:{flexDirection:'row',gap:0,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:'#D5DFDC',paddingTop:12,marginTop:3},
+ metric:{flex:1,gap:5,minWidth:0,paddingRight:8},metricDivider:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:'#D5DFDC',paddingLeft:9},
+ caption:{fontSize:12,lineHeight:17,color:c.muted},value:{fontSize:15,lineHeight:20,fontWeight:'700',color:c.ink},
+ headingRow:{flexDirection:'row',alignItems:'center',gap:8},heading:{fontSize:19,fontWeight:'700',letterSpacing:-.3,color:c.ink,flexShrink:1},
+ body:{fontSize:14,lineHeight:20,color:c.ink},timeline:{flexDirection:'row',position:'relative',alignItems:'flex-start',paddingVertical:3},
+ track:{height:1.5,position:'absolute',left:'10%',right:'10%',top:23,backgroundColor:'#D1DAD7'},
+ step:{flex:1,minWidth:0,alignItems:'center',gap:6},dot:{width:40,height:40,borderRadius:20,backgroundColor:'#EEF1F0',alignItems:'center',justifyContent:'center'},
+ done:{backgroundColor:'#28764C'},current:{backgroundColor:c.darkTeal},stepLabel:{fontSize:11,color:c.muted,textAlign:'center'},
+ next:{flexDirection:'row',alignItems:'center',gap:9,padding:11,borderRadius:11,backgroundColor:'#E8F2EC'},nextTitle:{fontSize:15,fontWeight:'700',color:'#17594C'},
+ facts:{flexDirection:'row',flexWrap:'wrap',gap:10},factValue:{color:c.ink,fontWeight:'600'},
+ map:{height:116,borderRadius:10,overflow:'hidden',backgroundColor:'#E8EFEC'},mapAction:{minHeight:44,flexDirection:'row',alignItems:'center',gap:5},
+ link:{fontSize:13,fontWeight:'700',color:c.teal},customer:{flexDirection:'row',alignItems:'center',gap:9,flexWrap:'wrap'},
+ messageAction:{minHeight:44,borderRadius:9,borderColor:c.teal,borderWidth:1,paddingHorizontal:10,justifyContent:'center',alignItems:'center',flexDirection:'row',gap:5},
+ bubble:{backgroundColor:'#F0F3F2',borderRadius:10,padding:10,gap:4},messageName:{color:c.teal,fontSize:12,fontWeight:'600'},
+ paymentRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12,paddingVertical:3},paymentLabel:{flex:1,fontSize:14,color:c.muted},paymentValue:{fontSize:14,color:c.ink,fontWeight:'600',flexShrink:1,textAlign:'right'},balance:{backgroundColor:'#E8F2EC',padding:9,borderRadius:8},paymentStrong:{color:c.ink,fontWeight:'700',fontSize:15}
+});
+
 const checklist:Partial<Record<StageTool,string[]>>={materials:['Confirm measurements and compatibility','Check parts and consumables','Confirm supplier and collection','Check tools and site protection'],rams:['Review access and hazards','Confirm isolation / safe working arrangements','Agree controls before starting'],handover:['Test completed work','Record snags and photos','Confirm customer handover'],scope:['Confirm work included','Agree exclusions','Confirm any changes before starting'],review:['Check work completed','Review any outstanding snags','Record aftercare'],firstFix:['Describe fault','Confirm access details','Record photos when available']};
 export function TestJobToolPanel({job,tool,role,onClose}:{job:InlineJob;tool:StageTool;role:SandboxRole;onClose:()=>void}){
  const label=stageActions(role,job.stage as JobStage).find(a=>a.key===tool)?.label||({diary:'Diary',route:'Journey details',quotes:'Quote',invoice:'Invoice'} as Record<string,string>)[tool]||'Job details';
@@ -303,3 +392,4 @@ const s=StyleSheet.create({
  detailHero:{backgroundColor:'#10272F',borderRadius:22,padding:15,gap:12,overflow:'hidden',borderWidth:1,borderColor:'#337D79'},modePill:{flexDirection:'row',alignItems:'center',gap:5,paddingVertical:6,paddingHorizontal:9,backgroundColor:'#24575A',borderRadius:9,flexShrink:1},urgentPill:{backgroundColor:'#A82F49'},modeText:{fontSize:10,fontWeight:'800',color:'white',flexShrink:1},detailTitle:{fontSize:25,lineHeight:30,fontWeight:'900',color:'white'},detailMetrics:{flexDirection:'row',gap:7},detailMetric:{flex:1,minWidth:0,borderWidth:1,borderColor:'#FFFFFF',backgroundColor:'#FFFFFFE8',borderRadius:13,padding:9,gap:4},metricLabel:{color:'#BBDDD9',fontSize:10,fontWeight:'600'},metricValue:{color:'white',fontSize:15,fontWeight:'900'},detailPanel:{backgroundColor:'white',borderRadius:18,padding:13,gap:10,borderWidth:1,borderColor:'#E0E7E7',shadowColor:'#10272F',shadowOpacity:.055,shadowRadius:8,shadowOffset:{width:0,height:3},elevation:1},stepCount:{fontSize:10,fontWeight:'800',color:'#526A73',backgroundColor:'#E8EEEF',paddingHorizontal:9,paddingVertical:5,borderRadius:20},track:{position:'absolute',top:18,left:'10%',right:'10%',height:2,backgroundColor:'#DCE7E7'},detailDot:{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:'#E8EEEF'},detailDotDone:{backgroundColor:'#08776B'},nextInline:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#EAF5F0',padding:9,borderRadius:10},nextTitle:{fontSize:12,color:'#14574F',fontWeight:'800'},detailIcon:{backgroundColor:'#E8F4F2',width:34,height:34,borderRadius:11,alignItems:'center',justifyContent:'center'},detailFacts:{flexDirection:'row',flexWrap:'wrap',gap:16},mapButton:{flexDirection:'row',alignItems:'center',gap:5,padding:8,borderWidth:1,borderColor:'#C8E1DC',borderRadius:9},travelBar:{backgroundColor:'#103D46',borderRadius:12,padding:12,flexDirection:'row',alignItems:'center',gap:10},
  card:{backgroundColor:'#FFFFFF',borderRadius:17,padding:13,gap:8,borderWidth:1,borderColor:'#DBE6E2'},row:{flexDirection:'row',alignItems:'center',gap:7,flexWrap:'wrap'},between:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'},wrap:{flexDirection:'row',flexWrap:'wrap',gap:10},type:{fontSize:11,fontWeight:'800',color:c.teal},test:{fontSize:9,color:c.muted,fontWeight:'800',letterSpacing:.5},title:{fontSize:17,fontWeight:'900',color:c.ink,flexShrink:1},sub:{fontSize:12,color:c.muted,lineHeight:17},badge:{paddingHorizontal:8,paddingVertical:5,borderRadius:8,maxWidth:'100%'},badgeText:{fontSize:10,fontWeight:'800'},rule:{height:1,backgroundColor:'#E5ECE9'},meta:{flexDirection:'row',alignItems:'center',gap:4,flexShrink:1},metaText:{fontSize:11,color:c.muted,flexShrink:1},price:{fontSize:16,fontWeight:'900',color:c.ink,textAlign:'right'},priceHint:{fontSize:10,color:c.muted,textAlign:'right'},nextPanel:{backgroundColor:'#E2F0E8',borderRadius:17,borderWidth:1,borderColor:'#C5DDD0',padding:14,flexDirection:'row',alignItems:'flex-start',gap:11},nextIcon:{backgroundColor:'#FFFFFF',width:40,height:40,borderRadius:13,alignItems:'center',justifyContent:'center'},link:{fontSize:12,fontWeight:'800',color:c.teal},hero:{backgroundColor:c.darkTeal,borderRadius:22,padding:18,gap:10},heroKicker:{color:'#BCD5D1',fontSize:10,fontWeight:'800',letterSpacing:.8,flexShrink:1},heroTitle:{color:'white',fontSize:26,fontWeight:'900',lineHeight:32},heroSub:{color:'#D0E1DE',fontSize:13},heroMetrics:{flexDirection:'row',gap:15,borderTopWidth:1,borderTopColor:'#3A5B5E',paddingTop:14},heroValue:{color:'white',fontSize:17,fontWeight:'800',marginTop:4},panel:{padding:15,gap:11,backgroundColor:'white',borderRadius:18,borderWidth:1,borderColor:'#E0E9E5'},section:{fontSize:16,fontWeight:'900',color:c.ink},timeline:{flexDirection:'row',justifyContent:'space-between',gap:4},step:{flex:1,alignItems:'center',gap:5},stepDot:{width:26,height:26,borderRadius:13,backgroundColor:'#E8EFED',alignItems:'center',justifyContent:'center'},stepDone:{backgroundColor:c.teal},stepLabel:{fontSize:10,color:c.muted,textAlign:'center'},label:{fontSize:11,color:c.muted,fontWeight:'700'},info:{gap:3},infoValue:{fontSize:14,fontWeight:'700',color:c.ink},body:{fontSize:14,color:c.ink,lineHeight:21},avatar:{width:42,height:42,borderRadius:14,backgroundColor:'#E7F1EC',alignItems:'center',justifyContent:'center'},secondary:{minHeight:44,borderRadius:12,backgroundColor:'#EAF2EF',padding:11,flexDirection:'row',alignItems:'center',gap:9},message:{padding:11,borderRadius:12,backgroundColor:'#F0F4F2',gap:4},input:{borderWidth:1,borderColor:'#D6E2DD',borderRadius:12,padding:12,fontSize:15,color:c.ink,backgroundColor:'#F6F9F8'},primary:{minHeight:48,backgroundColor:c.darkTeal,borderRadius:14,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8}
 });
+
