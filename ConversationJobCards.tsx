@@ -40,7 +40,7 @@ export default function ConversationJobCards({conversationId,viewerId,role,onOpe
  if(loading)return <ActivityIndicator color={theme.colors.teal} size="small" style={{padding:5}}/>;
  if(!jobs.length)return null;
  return <View style={s.section}>
-  <MotionPressable style={s.summary} onPress={()=>setSectionOpen(v=>!v)} accessibilityRole="button" accessibilityLabel="Linked jobs and booking details" accessibilityState={{expanded:sectionOpen}}><BriefcaseBusiness size={17} color={theme.colors.teal}/><Text style={s.summaryText} numberOfLines={1}>{jobs.length===1?jobs[0].issue:jobs.length+' linked jobs'}</Text><Text style={s.sub}>{sectionOpen?'Hide':'View'}</Text>{sectionOpen?<ChevronDown size={16} color={theme.colors.teal}/>:<ChevronRight size={16} color={theme.colors.teal}/>}</MotionPressable>
+  <MotionPressable style={s.summary} onPress={()=>setSectionOpen(v=>!v)} accessibilityRole="button" accessibilityLabel="Linked jobs and booking details" accessibilityState={{expanded:sectionOpen}}><View style={s.summaryIcon}><BriefcaseBusiness size={22} color={theme.colors.teal}/></View><View style={s.summaryIdentity}><Text style={s.summaryText} numberOfLines={2}>{jobs.length===1?jobs[0].issue:jobs.length+' linked jobs'}</Text><Text style={s.sub} numberOfLines={1}>{jobs.length===1?(jobs[0].status==='posted'?'Request posted':jobs[0].status.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())):'Job and appointment details'}</Text></View>{sectionOpen?<ChevronDown size={16} color={theme.colors.teal}/>:<ChevronRight size={16} color={theme.colors.teal}/>}</MotionPressable>
   {sectionOpen?<ScrollView style={s.root} contentContainerStyle={s.content}
    nestedScrollEnabled keyboardShouldPersistTaps="handled">
   {jobs.map(job=>{
@@ -82,9 +82,9 @@ export default function ConversationJobCards({conversationId,viewerId,role,onOpe
  </ScrollView>:null}</View>;
 }
 const s=StyleSheet.create({
- section:{backgroundColor:'#F5F7F6',borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E3E9E6'},
- summary:{paddingHorizontal:16,minHeight:42,flexDirection:'row',alignItems:'center',gap:8},summaryText:{flex:1,minWidth:0,fontSize:12.5,fontWeight:'600',color:theme.colors.ink},
- root:{paddingHorizontal:16,backgroundColor:'#F5F7F6',maxHeight:200,flexGrow:0},
+ section:{marginHorizontal:16,marginTop:4,marginBottom:4,backgroundColor:'#EAF0ED',borderRadius:15,overflow:'hidden'},
+ summary:{paddingHorizontal:12,paddingVertical:11,minHeight:58,flexDirection:'row',alignItems:'center',gap:11},summaryIcon:{width:35,alignItems:'center',flexShrink:0},summaryIdentity:{flex:1,minWidth:0},summaryText:{fontSize:14,fontWeight:'700',color:theme.colors.ink},
+ root:{paddingHorizontal:16,backgroundColor:'#EAF0ED',maxHeight:200,flexGrow:0},
  content:{paddingVertical:2},
  card:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#DCE5E1'},
  line:{paddingVertical:9,minHeight:54,flexDirection:'row',alignItems:'center',gap:9},
