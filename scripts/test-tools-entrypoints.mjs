@@ -76,7 +76,7 @@ function mountHub(screen,props){
  Object.assign(hosts,{Keyboard:{dismiss(){}},StyleSheet:{create:x=>x,hairlineWidth:1}});
  const Hub=compile(read('TradeToolsHub.tsx'),{react:{__esModule:true,default:runtime,...runtime},
   'react-native':hosts,'lucide-react-native':icons,'./Motion':{FadeSlideIn:'FadeSlideIn',MotionPressable:'MotionPressable'},
-  './PhoneLayout':{usePhoneViewport:()=>screen},'./lib/phoneLayout.mjs':{overflowCanScroll},
+  './TradarGuide':{__esModule:true,default:'GuideButton'},'./PhoneLayout':{usePhoneViewport:()=>screen},'./lib/phoneLayout.mjs':{overflowCanScroll},
   './lib/tradeToolsCatalog':catalog,'./lib/specialistTools.mjs':specialistTools,'./lib/automotive.mjs':automotive,'./SpecialistToolsScreen':{__esModule:true,default:'SpecialistToolsScreen'},'./theme':{theme:{colors:icons,font:icons}}
  }).default;
  return ()=>{cursor=0;return Hub(props);};
@@ -116,6 +116,16 @@ for(const profile of profiles){
  catalog.toolGroups.forEach(({title,label,tools},i)=>{
   label='Open '+title+', '+tools.length+' tools';
   control(trade(),label).props.onPress();
+  const first=trade();
+  const categorySearch=descendants(first).find(x=>x.props.accessibilityLabel==='Search tools in this category');
+  assert.ok(categorySearch,title+' has a category-specific search');
+  categorySearch.props.onChangeText('no-real-tool-matches-zzq');
+  assert.ok(descendants(trade()).some(n=>n.children.includes('No matching tools')));
+  control(trade(),'Clear category search').props.onPress();
+  categorySearch.props.onChangeText(tools[0].title);
+  assert.ok(descendants(trade()).some(n=>n.props.accessibilityLabel==='Open '+tools[0].title));
+  control(trade(),'Clear category search').props.onPress();
+  assert.ok(descendants(trade()).some(n=>Array.isArray(n.props.style)&&n.props.style[0]?.minHeight===108),'Featured card layout is visible');
   const before=hits.length;let pages=0;
   for(let page=0;page<15;page++){
    const tree=trade();

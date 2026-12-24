@@ -4,10 +4,12 @@ import {ArrowLeft,ChevronRight,Search,Wrench,Share2,Calculator,Ruler,BarChart3,L
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
 import AutomotiveScreen from './AutomotiveScreen';
+import ToolCategoryCards from './ToolCategoryCards';
+import GuideButton from './TradarGuide';
 import {specialistCategories,specialistTools,calculateSpecialist,specialistExamples,specialistReport,searchSpecialistTools,type SpecialistVisual} from './lib/specialistTools.mjs';
 const C=theme.colors;
 const tone=(key:string)=>key==='warn'?'#BB4D32':key==='alt'?'#E39A70':key==='muted'?'#D5DFDA':'#245758';
-const ToolIcon=({type}:{type:string})=>{const Icon=type==='Cut plan'||type==='Optimiser'?Scissors:type==='Layout'?LayoutGrid:type==='Comparison'?BarChart3:type==='Fit check'?Ruler:Calculator;return <Icon size={21} color={C.teal}/>};
+const ToolIcon=({type,color=C.teal,size=21}:{type:string;color?:string;size?:number})=>{const Icon=type==='Cut plan'||type==='Optimiser'?Scissors:type==='Layout'?LayoutGrid:type==='Comparison'?BarChart3:type==='Fit check'?Ruler:Calculator;return <Icon size={size} color={color}/>};
 function Visual({visual}:{visual:SpecialistVisual}){
  const max=Math.max(1,...visual.tracks.map(t=>t.segments.reduce((sum,p)=>sum+p.size,0)));
  return <View style={s.visual}><Text style={s.section}>{visual.title}</Text>{visual.tracks.map((t,i)=><View key={i} style={s.visualTrack}><Text style={s.small}>{t.label}</Text><View style={s.visualRail} accessibilityLabel={t.label+': '+t.segments.map(p=>p.label).join(', ')}>{t.segments.map((p,j)=><View key={j} style={[s.visualSegment,{width:((p.size/max)*100)+'%' as `${number}%`,backgroundColor:tone(p.tone)}]}>{p.size/max>=.12&&<Text numberOfLines={1} style={[s.segmentText,p.tone==='muted'&&{color:C.ink}]}>{p.label}</Text>}</View>)}</View><Text style={s.visualCaption}>{t.segments.map(p=>p.label).join(' · ')}</Text></View>)}</View>;
@@ -33,25 +35,18 @@ export default function SpecialistToolsScreen({view,onChange,onBack,onAutomotive
  const open=(id:string,group:string)=>onChange({group,tool:id});
  if(category?.id==='mechanic'&&!tool)return <AutomotiveScreen role="mechanic" onBack={()=>onChange({})} onAction={onAutomotiveAction} onLegacy={id=>onChange({group:'mechanic',tool:id})} initialTool={view.automotiveTool}/>;
  return <ScrollView style={s.base} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-  <MotionPressable onPress={back} style={s.back} accessibilityLabel={tool?'Back to '+tool.categoryName+' tools':category?'Back to specialist categories':'Back to all tools'}><ArrowLeft size={19} color={C.teal}/><Text style={s.link}>{tool?tool.categoryName:category?'All trades':'All tools'}</Text></MotionPressable>
-  <Text style={s.eyebrow}>{tool?tool.categoryName:category?'Specialist tools':'Your trade toolkit'}</Text>
-  <Text accessibilityRole="header" style={s.title}>{tool?.name??category?.name??'Specialist tools'}</Text>
+  <View style={s.catalogNav}><MotionPressable onPress={back} style={s.back} accessibilityLabel={tool?'Back to '+tool.categoryName+' tools':category?'Back to specialist categories':'Back to all tools'}><ArrowLeft size={19} color={C.teal}/><Text style={s.link}>{tool?tool.categoryName:category?'All trades':'All tools'}</Text></MotionPressable>{!tool&&<GuideButton role="tradesperson" topic="tools"/>}</View>
+  {!tool?<View style={s.catalogHero}><View style={s.catalogHeroIcon}><Wrench size={30} color={C.teal}/></View><View style={s.flex}><Text accessibilityRole="header" style={s.title}>{category?.name??'Specialist tools'}</Text><Text style={s.muted}>{category?.id==='other'?'Practical tools for blind fitting.':category?'Practical tools for your trade.':'Choose a trade for dedicated calculators and planning tools.'}</Text></View></View>:<><Text style={s.eyebrow}>{tool.categoryName}</Text><Text accessibilityRole="header" style={s.title}>{tool.name}</Text></>}
   {!tool&&!category&&<>
-   <Text style={s.muted}>Choose a trade to calculate quantities, compare measurements, optimise cuts and plan layouts.</Text>
    <View style={s.search}><Search color={C.teal} size={19}/><TextInput accessibilityLabel="Search specialist tools" value={query} onChangeText={setQuery} placeholder="Search a trade or tool" placeholderTextColor={C.muted} style={s.searchInput}/></View>
-   <View style={s.grid}>{categories.map(c=><MotionPressable key={c.id} onPress={()=>onChange({group:c.id})} accessibilityLabel={'Open '+c.name+' tools'} style={s.tile} pressScale={.98}>
-    <View style={s.icon}><Wrench color={C.teal} size={20}/></View><Text style={s.label}>{c.name}</Text><Text style={s.small}>{c.id==='mechanic'?'20 tools':'5 tools'}</Text><View style={s.arrow}><ChevronRight color={C.teal} size={16}/></View>
+   <View style={s.grid}>{categories.map((c,i)=><MotionPressable key={c.id} onPress={()=>onChange({group:c.id})} accessibilityLabel={'Open '+c.name+' tools'} style={s.tile} pressScale={.98}>
+    <View style={[s.icon,i%2===1&&{backgroundColor:'#FBE7DF'}]}><Wrench color={i%2===1?'#B64B2E':C.teal} size={20}/></View><Text style={s.label}>{c.name}</Text><Text style={s.small}>{c.id==='mechanic'?'20 tools':'5 tools'}</Text><View style={s.arrow}><ChevronRight color={C.teal} size={16}/></View>
    </MotionPressable>)}</View>
    {query.trim()!==''&&matched.length>0&&<><Text style={s.section}>Matching tools</Text>{matched.map(t=><MotionPressable key={t.id} style={s.row} onPress={()=>open(t.id,t.categoryId)} accessibilityLabel={'Open '+t.name}><View style={s.flex}><Text style={s.label}>{t.name}</Text><Text style={s.small}>{t.categoryName}</Text></View><ChevronRight color={C.teal} size={18}/></MotionPressable>)}</>}
    {!categories.length&&!matched.length&&<Text style={s.muted}>No matching specialist tools.</Text>}
   </>}
-  {!tool&&category&&<>
-   <Text style={s.muted}>{category.id==='other'?'Five practical tools for blind fitting.':'Choose a practical tool for your next job.'}</Text>
-   {category.tools.map(t=><MotionPressable key={t.id} onPress={()=>open(t.id,category.id)} accessibilityLabel={'Open '+t.name} style={s.row}>
-    <View style={s.icon}><ToolIcon type={t.type}/></View>
-    <View style={s.flex}><Text style={s.label}>{t.name}</Text><Text style={s.kind}>{t.type}</Text><Text style={s.small} numberOfLines={2}>{t.description}</Text></View><ChevronRight color={C.teal} size={18}/>
-   </MotionPressable>)}
-  </>}
+  {!tool&&category&&<ToolCategoryCards key={category.id} featuredTitle="Get started" listTitle="More trade tools" items={category.tools.map(t=>({id:t.id,title:t.name,detail:t.description,renderIcon:(color,size)=><ToolIcon type={t.type} color={color} size={size}/>,onOpen:()=>open(t.id,category.id)}))}/>}
+
   {tool&&<>
    <View style={s.toolType}><ToolIcon type={tool.type}/><Text style={s.kind}>{tool.type}</Text></View>
    <Text style={s.muted}>{tool.description}</Text>
@@ -67,6 +62,7 @@ export default function SpecialistToolsScreen({view,onChange,onBack,onAutomotive
  </ScrollView>;
 }
 const s=StyleSheet.create({
+ catalogNav:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},catalogHero:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:3},catalogHeroIcon:{width:54,height:54,borderRadius:15,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
  base:{flex:1,backgroundColor:C.proBackground},content:{padding:16,paddingBottom:32,gap:10},
  back:{minHeight:44,flexDirection:'row',alignItems:'center',gap:8,alignSelf:'flex-start'},link:{fontSize:14,fontWeight:'700',color:C.teal},
  eyebrow:{color:C.teal,fontSize:13,fontWeight:'700'},title:{fontSize:29,fontWeight:'800',color:C.ink,letterSpacing:-.5},muted:{fontSize:14,color:C.muted,lineHeight:20},small:{color:C.muted,fontSize:12,lineHeight:17},section:{fontSize:17,fontWeight:'800',color:C.ink},

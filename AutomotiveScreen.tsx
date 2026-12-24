@@ -5,6 +5,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import {File,Paths} from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {MotionPressable} from './Motion';
+import ToolCategoryCards from './ToolCategoryCards';
 import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {groups,getTools,vehicleFields,damageAreas,titleForVehicle,warningGuide,WARNING_SOURCE,calendarReminder,automotiveExamples,type AutoField} from './lib/automotive.mjs';
@@ -50,7 +51,7 @@ export default function AutomotiveScreen({role,onBack,onAction,onLegacy,initialT
    {inbox}
 
   </>}
-  {a.group&&!a.toolId&&a.group!=='My vehicles'&&selectedGroup?.slice(1).map(id=>{const t=tools.find(x=>x.id===id);return t?<MotionPressable key={id} onPress={()=>a.openTool(id)} accessibilityLabel={'Open '+t.title} style={s.record}><View style={s.row}><View style={s.flex}><Text style={s.label}>{t.title}</Text><Text style={s.small}>{t.description}</Text></View><ChevronRight color={C.teal} size={18}/></View></MotionPressable>:null;})}
+  {a.group&&!a.toolId&&a.group!=='My vehicles'&&selectedGroup&&<ToolCategoryCards key={a.group} featuredTitle="Get started" listTitle="More vehicle tools" items={selectedGroup.slice(1).flatMap(id=>{const t=tools.find(x=>x.id===id);if(!t)return [];const Icon=t.calc?Calculator:ClipboardCheck;return [{id,title:t.title,detail:t.description,renderIcon:(color:string,size:number)=><Icon color={color} size={size}/>,onOpen:()=>a.openTool(id)}];})}/>}
   {a.group==='My vehicles'&&!a.toolId&&<Text style={s.small}>Choose a vehicle above, edit its details or add another vehicle.</Text>}
   {a.tool&&<>
    <Text style={s.body}>{a.tool.description}</Text>
