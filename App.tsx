@@ -1323,6 +1323,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     if (tradeScreen === 'tradeMap') return <TradeMapScreen {...tradeProps} />;
     if (tradeScreen === 'tradeMessages') return <TradeMessagesScreen {...tradeProps} inlinePreview={inlinePreview}
       initialConversationId={nativeConversationId} openActivity={nativeActivity} onNotificationOpen={setNativeNotificationId}
+      onOpenLinkedJob={id=>{setTradeJobLink(null);setTradeJobsEntry({view:'offers',filter:'all',notificationJobId:id});setTradeScreen('tradeJobs');}}
       onNativeIntentConsumed={consumeNativeInbox}/>;
     if (tradeScreen === 'tradeProfile') return <TradeSettingsScreen {...tradeProps}
       staffAccess={session?.user.app_metadata?.tradarr_staff===true}
@@ -1591,6 +1592,13 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   if (customerScreen === 'messages') {
     return <MessagesScreen navigate={setCustomerScreen} userId={session?.user.id||''} inlinePreview={inlinePreview}
       initialConversationId={nativeConversationId} openActivity={nativeActivity} onNotificationOpen={setNativeNotificationId}
+      onOpenLinkedJob={id=>{
+        const row=inlineRequests(inlinePreview?.jobs||[]).find(job=>job.id===id)||
+          (requestsOwner===session?.user.id?requests.find(job=>job.id===id):undefined);
+        setCustomerJobLink(null);
+        if(row){setNativeJobRequest(null);setSelectedRequest(row);setCustomerScreen('requestDetail');}
+        else if(session?.user.id){setNativeJobRequest({owner:session.user.id,id});setCustomerScreen('requests');}
+      }}
       onNativeIntentConsumed={consumeNativeInbox}/>;
   }
   if (customerScreen === 'customerQuotes') {
@@ -5908,16 +5916,16 @@ function RequestDetailScreen({
   );
 }
 
-function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview,onNotificationOpen}:{
+function MessagesScreen({navigate,userId,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview,onNotificationOpen,onOpenLinkedJob}:{
  inlinePreview?:InlinePreview;
  navigate:(screen:CustomerScreen)=>void;userId:string;
  initialConversationId?:string|null;openActivity?:boolean;
- onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;onNotificationOpen?:(id:string)=>void;
+ onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;onNotificationOpen?:(id:string)=>void;onOpenLinkedJob?:(id:string)=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
  const [threadOpen,setThreadOpen]=useState(false);
  return <CustomerShell current="messages" navigate={navigate} hideNavigation={threadOpen} swipeActions={threadOpen?{}:undefined} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="customer" onThreadChange={setThreadOpen} resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
+   <TradarrInboxScreen role="customer" onThreadChange={setThreadOpen} resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview} onOpenLinkedJob={onOpenLinkedJob}
     initialConversationId={initialConversationId}
     openActivity={openActivity}
     onNativeIntentConsumed={onNativeIntentConsumed}
@@ -8314,16 +8322,16 @@ function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: 
   );
 }
 
-function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview,onNotificationOpen}:{
+function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNativeIntentConsumed,onOpenSandbox,inlinePreview,onNotificationOpen,onOpenLinkedJob}:{
  inlinePreview?:InlinePreview;
  screen:TradeScreen;navigate:(screen:TradeScreen)=>void;switchToCustomer:()=>void;
  initialConversationId?:string|null;openActivity?:boolean;
- onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;onNotificationOpen?:(id:string)=>void;
+ onNativeIntentConsumed?:()=>void;onOpenSandbox?:()=>void;onNotificationOpen?:(id:string)=>void;onOpenLinkedJob?:(id:string)=>void;
 }){
  const [resetRequest,setResetRequest]=useState(0);
  const [threadOpen,setThreadOpen]=useState(false);
  return <TradeShell current="tradeMessages" navigate={navigate} androidHeader hideNavigation={threadOpen} swipeActions={threadOpen?{}:undefined} onTabReselect={()=>setResetRequest(n=>n+1)}>
-   <TradarrInboxScreen role="tradesperson" onThreadChange={setThreadOpen} resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview}
+   <TradarrInboxScreen role="tradesperson" onThreadChange={setThreadOpen} resetRequest={resetRequest} onOpenSandbox={onOpenSandbox} inlinePreview={inlinePreview} onOpenLinkedJob={onOpenLinkedJob}
      initialConversationId={initialConversationId}
      openActivity={openActivity}
      onNativeIntentConsumed={onNativeIntentConsumed}
