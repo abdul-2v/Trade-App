@@ -3,7 +3,7 @@ import {useSwipeActions} from './SwipeNavigation';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,BackHandler,Platform,RefreshControl,ScrollView,
  StyleSheet,Text,TextInput,View,Image,Linking} from 'react-native';
-import {ArrowLeft,ArrowUp,Check,CheckCheck,Ellipsis,FileText,ImagePlus,MessageCircle,Paperclip,Plus,RotateCw,Search,X} from 'lucide-react-native';
+import {ArrowLeft,ArrowUp,BriefcaseBusiness,ChevronRight,Check,CheckCheck,Ellipsis,FileText,ImagePlus,MessageCircle,Paperclip,Plus,RotateCw,Search,X} from 'lucide-react-native';
 import {stageName} from './lib/adminSandbox';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -494,7 +494,7 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
   if(thread.some(row=>messageMatchesRetry(row,pending)))finishDelivery(pending.client_token);
  },[busy,sendError,selectedId,thread,finishDelivery]);
 
- const testInbox:Inbox[]=(inlinePreview?.jobs||[]).map((j,index)=>({id:j.id,otherName:'[TEST] '+(role==='customer'?j.business:j.customer),otherTrade:j.trade+' · '+j.title,trade:j.trade,jobTitle:j.title,jobStage:j.stage,avatar:null,lastMessage:j.messages[j.messages.length-1]?.text||'',updatedAt:new Date(Date.UTC(2026,11,5,9,index%60)).toISOString(),unread:testSeen[j.id]?0:j.messages.filter(m=>m.from!==role).length}));
+ const testInbox:Inbox[]=(inlinePreview?.jobs||[]).map((j,index)=>({id:j.id,otherName:'[TEST] '+(role==='customer'?j.business:j.customer),otherTrade:j.trade+' · '+j.title,trade:j.trade,jobTitle:j.title,jobStage:j.stage,avatar:null,lastMessage:j.messages[j.messages.length-1]?.text||'',updatedAt:(()=>{const time=j.messages[j.messages.length-1]?.time;return time?(time.includes('T')?time:'2026-12-05T'+time+':00Z'):new Date(Date.UTC(2026,11,5,9,index%60)).toISOString()})(),unread:testSeen[j.id]?0:j.messages.filter(m=>m.from!==role).length}));
  const combinedInbox=[...testInbox,...inbox];
  const selected=combinedInbox.find(x=>x.id===selectedId)||null;
  const visible=combinedInbox.filter(i=>(i.otherName+' '+i.otherTrade+' '+(i.jobTitle||'')+' '+i.lastMessage).toLowerCase().includes(query.trim().toLowerCase())&&(!unreadOnly||i.unread>0));
@@ -542,6 +542,11 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
  useEffect(()=>{if(lastReset.current===resetRequest)return;lastReset.current=resetRequest;if(selected)requestCloseThread();else {setQuery('');setUnreadOnly(false);}},[resetRequest]);
  useSwipeActions(selected?(busy?{}:{back:requestCloseThread}):null,30);
  useEffect(()=>{if(!selected)return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{requestCloseThread();return true;});return()=>back.remove();},[selectedId,selected,draft,photo,document,busy]);
+ const openLinkedJob=(jobId:string)=>{
+  if(!onOpenJob||busy)return;
+  if(draft.trim()||photo||document)Alert.alert('Open linked job?','Your unsent message or attachment will be discarded.',[{text:'Keep editing',style:'cancel'},{text:'Open job',onPress:()=>onOpenJob(jobId)}]);
+  else onOpenJob(jobId);
+ };
  const refreshList=async()=>{if(refreshing)return;setRefreshing(true);try{await loadInbox()}finally{setRefreshing(false)}};
  const lastOwnId=[...shownThread].reverse().find(m=>m.sender_id===(testJob?(uid||'test-self'):uid))?.id;
  return <PhoneKeyboardFrame style={s.root}>
@@ -553,8 +558,8 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       </MotionPressable>
       <PeerAvatar name={selected.otherName} avatar={selected.avatar} size={40}/>
       <View style={{flex:1,minWidth:0}}>
-       <Text style={s.chatTitle} numberOfLines={1}>{displayName(selected.otherName)}{testJob?' · Test':''}</Text>
-       <Text style={s.sub} numberOfLines={1}>{otherTyping?'Typing…':testJob?testJob.trade:selected.otherTrade}</Text>
+       <Text style={s.chatTitle} numberOfLines={1}>{displayName(selected.otherName)}</Text>
+       <Text style={s.sub} numberOfLines={1}>{otherTyping?'Typing…':testJob?testJob.trade+' · Test':selected.otherTrade}</Text>
       </View>
       <MotionPressable style={s.headerAction} accessibilityRole="button" accessibilityLabel="Conversation options" accessibilityState={{expanded:threadMenu}} onPress={()=>{setThreadMenu(v=>!v);setAttachmentMenu(false)}}><Ellipsis size={23} color={theme.colors.ink}/></MotionPressable>
     </View>
@@ -563,7 +568,11 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
       <MotionPressable style={s.optionRow} accessibilityRole="button" onPress={()=>{setThreadMenu(false);stickToBottomRef.current=true;scrollRef.current?.scrollToEnd({animated:true})}}><ArrowUp size={18} color={theme.colors.teal} style={{transform:[{rotate:'180deg'}]}}/><Text style={s.optionText}>Go to latest message</Text></MotionPressable>
       <MotionPressable style={s.optionRow} accessibilityRole="button" onPress={()=>{setThreadMenu(false);setQuickOpen(true)}}><MessageCircle size={18} color={theme.colors.teal}/><Text style={s.optionText}>Quick replies</Text></MotionPressable>
     </View>:null}
-    {testJob?<View style={s.testJobStrip}><Text style={s.testJobTitle} numberOfLines={1}>{testJob.title}</Text><Text style={[s.sub,{maxWidth:'47%'}]} numberOfLines={1}>{stageName(testJob.stage)} · Test</Text></View>:onOpenJob?<ConversationJobCards key={selected.id+':'+uid} viewerId={uid} conversationId={selected.id} role={role} onOpenJob={onOpenJob}/>:null}
+    {testJob?<MotionPressable style={s.testJobStrip} onPress={()=>openLinkedJob(testJob.id)} disabled={!onOpenJob||busy} accessibilityRole="button" accessibilityLabel={'View linked test job: '+testJob.title}>
+      <View style={s.linkedIcon}><BriefcaseBusiness size={22} color={theme.colors.teal}/></View>
+      <View style={s.linkedText}><Text style={s.testJobTitle} numberOfLines={2}>{testJob.title}</Text><Text style={s.sub} numberOfLines={1}>{stageName(testJob.stage)} · Test</Text></View>
+      <ChevronRight size={19} color={theme.colors.ink}/>
+    </MotionPressable>:onOpenJob?<ConversationJobCards key={selected.id+':'+uid} viewerId={uid} conversationId={selected.id} role={role} onOpenJob={openLinkedJob}/>:null}
     {sendError||chatError?<MotionPressable
      onPress={()=>{if(sendError)void send();else void loadThread(selected.id);}} style={s.errorBar}>
      <Text style={s.errorText}>{sendError?sendError+' Tap to retry.':chatError+' · Tap to refresh'}</Text>
@@ -691,14 +700,15 @@ export default function UnifiedMessagesScreen({role,onClose,embedded=false,
        return <MotionPressable key={v.id} onPress={()=>{if(testId(v.id))setTestSeen(prev=>({...prev,[v.id]:true}));setSelectedId(v.id)}}
         style={[s.inboxRow,androidTrade&&s.androidInboxRow]} accessibilityRole="button"
         accessibilityLabel={'Open conversation with '+v.otherName+(v.unread?', '+v.unread+' unread':'')+(v.jobTitle?', '+v.jobTitle:'')+(status?', '+status:'')}>
-        <PeerAvatar name={name} avatar={v.avatar} size={androidTrade?44:50}/>
+        <PeerAvatar name={name} avatar={v.avatar} size={androidTrade?46:48}/>
         <View style={[s.conversationIdentity,androidTrade&&s.androidIdentity]}>
          <View style={s.conversationNameRow}>
           <Text style={[s.person,v.unread>0&&s.personUnread,androidTrade&&{letterSpacing:0}]} numberOfLines={androidTrade&&viewport.fontScale>1.2?2:1}>{name}</Text>{isTest&&<Text style={s.testLabel}>Test</Text>}
           <Text style={[s.date,v.unread>0&&s.dateUnread]} numberOfLines={1}>{inboxTime(v.updatedAt,isTest)}</Text>
          </View>
+         {v.jobTitle?<Text style={s.jobContext} numberOfLines={1}>{v.jobTitle}</Text>:null}
          <View style={s.previewLine}>
-          <Text style={[s.preview,v.unread>0&&s.previewUnread]} numberOfLines={androidTrade&&viewport.fontScale<=1.15?1:2}>{v.lastMessage||'Conversation started'}</Text>
+          <Text style={[s.preview,v.unread>0&&s.previewUnread]} numberOfLines={2}>{v.lastMessage||'Conversation started'}</Text>
           {v.unread>0?<View style={s.unread}>{v.unread===1?<View style={s.unreadDot}/>:<Text style={s.unreadText}>{v.unread>99?'99+':v.unread}</Text>}</View>:null}
          </View>
         </View>
@@ -719,64 +729,66 @@ const s=StyleSheet.create({
  androidSearch:{minHeight:48,borderRadius:14,marginTop:9},
  androidFilter:{minHeight:44,borderWidth:1,borderColor:'#DFE6E3',borderRadius:24,marginRight:3},
  androidFilterSelected:{borderColor:'#D8E9E0'},
- androidInboxRow:{minHeight:65,paddingVertical:0,gap:12},
- androidIdentity:{minHeight:65,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E2E8E5'},
+ androidInboxRow:{minHeight:64,paddingVertical:8,gap:12},
+ androidIdentity:{paddingVertical:0},
  androidComposerTarget:{width:48,height:48,borderRadius:24},
  root:{flex:1,minWidth:0,minHeight:0,width:'100%',alignSelf:'stretch',overflow:'hidden',backgroundColor:'#FFFFFF'},
  head:{paddingHorizontal:16,paddingTop:8,paddingBottom:5,flexDirection:'row',alignItems:'center'},
  title:{color:theme.colors.ink,fontSize:25,fontWeight:'600',letterSpacing:-.65},
  sub:{color:'#657577',fontSize:12,lineHeight:16,marginTop:2},
  refresh:{height:44,width:44,alignItems:'center',justifyContent:'center'},
- search:{marginHorizontal:16,marginTop:7,marginBottom:5,backgroundColor:'#F2F5F4',borderRadius:20,minHeight:42,paddingLeft:13,paddingRight:8,flexDirection:'row',alignItems:'center',gap:8},
+ search:{marginHorizontal:16,marginTop:7,marginBottom:5,backgroundColor:'#EAF0ED',borderRadius:23,minHeight:44,paddingLeft:13,paddingRight:8,flexDirection:'row',alignItems:'center',gap:8},
  searchRefresh:{width:32,height:40,alignItems:'center',justifyContent:'center'},
- inboxFilters:{flexDirection:'row',flexWrap:'wrap',gap:5,paddingHorizontal:16,marginBottom:3},
- inboxFilter:{paddingVertical:7,paddingHorizontal:13,minHeight:34,borderRadius:17,justifyContent:'center'},
- inboxFilterSelected:{backgroundColor:'#E6EFEB'},
+ inboxFilters:{flexDirection:'row',flexWrap:'wrap',gap:5,paddingHorizontal:16,marginBottom:4},
+ inboxFilter:{paddingVertical:7,paddingHorizontal:13,minHeight:36,borderRadius:18,justifyContent:'center'},
+ inboxFilterSelected:{backgroundColor:'#DBEAE2'},
  inboxFilterText:{fontSize:12.5,fontWeight:'500',color:'#657577'},
  inboxFilterTextSelected:{color:'#245958',fontWeight:'600'},
- inboxRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:68,paddingVertical:9},
- conversationIdentity:{flex:1,minWidth:0,gap:4,paddingVertical:5},
+ inboxRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,paddingVertical:9,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E2E8E5'},
+ conversationIdentity:{flex:1,minWidth:0,gap:2,paddingVertical:1},
  conversationNameRow:{flexDirection:'row',alignItems:'center',gap:6,minWidth:0},
- person:{flex:1,minWidth:0,color:theme.colors.ink,fontSize:15.5,lineHeight:20,fontWeight:'500',letterSpacing:-.15},
+ person:{flex:1,minWidth:0,color:theme.colors.ink,fontSize:16,lineHeight:21,fontWeight:'500',letterSpacing:-.15},
  personUnread:{fontWeight:'700'},
- testLabel:{fontSize:10,color:'#879391',flexShrink:0},
+ testLabel:{fontSize:10,color:'#657577',flexShrink:0},
+ jobContext:{fontSize:12,lineHeight:16,color:'#52646A'},
  previewLine:{flexDirection:'row',alignItems:'center',gap:8,minWidth:0},
- preview:{fontSize:13.5,color:'#758183',lineHeight:18,flex:1,minWidth:0},
- previewUnread:{color:'#233F43',fontWeight:'500'},
- date:{fontSize:11,color:'#788587',flexShrink:0},
+ preview:{fontSize:14,color:'#657577',lineHeight:19,flex:1,minWidth:0},
+ previewUnread:{color:theme.colors.ink,fontWeight:'400'},
+ date:{fontSize:12,color:'#657577',flexShrink:0},
  dateUnread:{color:'#216D5B',fontWeight:'600'},
  unread:{minWidth:18,minHeight:18,alignItems:'center',justifyContent:'center',flexShrink:0},
  unreadDot:{width:8,height:8,borderRadius:4,backgroundColor:'#287E66'},
  unreadText:{color:'#FFFFFF',backgroundColor:'#287E66',fontWeight:'600',fontSize:10,lineHeight:17,minWidth:17,textAlign:'center',paddingHorizontal:4,borderRadius:9,overflow:'hidden'},
- chatHeader:{width:'100%',minWidth:0,flexDirection:'row',alignItems:'center',gap:9,minHeight:58,paddingHorizontal:9,paddingVertical:5,backgroundColor:'#FFFFFF',borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E4EBE8'},
- back:{width:38,height:44,alignItems:'center',justifyContent:'center'},
- chatTitle:{fontSize:16,fontWeight:'600',color:theme.colors.ink,letterSpacing:-.2},
+ chatHeader:{width:'100%',minWidth:0,flexDirection:'row',alignItems:'center',gap:9,minHeight:60,paddingHorizontal:12,paddingVertical:6,backgroundColor:'#FFFFFF'},
+ back:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+ chatTitle:{fontSize:17,fontWeight:'700',color:theme.colors.ink,letterSpacing:-.2},
  headerAction:{width:44,height:44,alignItems:'center',justifyContent:'center'},
  optionsPanel:{paddingHorizontal:18,paddingVertical:3,backgroundColor:'#F6F8F7',borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E3E9E6'},
  optionRow:{minHeight:43,flexDirection:'row',alignItems:'center',gap:10},
  optionText:{fontSize:13,fontWeight:'500',color:theme.colors.ink},
- testJobStrip:{paddingVertical:8,paddingHorizontal:16,backgroundColor:'#F5F7F6',borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#E3E9E6',flexDirection:'row',alignItems:'center',gap:8},
- testJobTitle:{flex:1,minWidth:0,fontSize:12,fontWeight:'600',color:theme.colors.ink},
+ testJobStrip:{marginHorizontal:16,marginTop:4,marginBottom:4,paddingVertical:11,paddingHorizontal:12,minHeight:58,borderRadius:15,backgroundColor:'#EAF0ED',flexDirection:'row',alignItems:'center',gap:11},
+ linkedIcon:{width:35,alignItems:'center',justifyContent:'center',flexShrink:0},linkedText:{flex:1,minWidth:0},
+ testJobTitle:{fontSize:14,fontWeight:'700',color:theme.colors.ink},
  messages:{flex:1,minWidth:0,width:'100%',backgroundColor:'#FFFFFF'},
- messagesContent:{width:'100%',minWidth:0,paddingHorizontal:12,paddingTop:8,paddingBottom:19},
- dayDivider:{alignItems:'center',marginTop:14,marginBottom:7},
- dayText:{fontSize:11.5,color:'#758183',fontWeight:'500'},
+ messagesContent:{width:'100%',minWidth:0,paddingHorizontal:14,paddingTop:5,paddingBottom:18},
+ dayDivider:{alignItems:'center',marginTop:13,marginBottom:5},
+ dayText:{fontSize:12,color:'#52646A',fontWeight:'500'},
  messageRow:{flexDirection:'row',width:'100%',minWidth:0,alignItems:'flex-end',gap:7},
  rowMine:{justifyContent:'flex-end'},rowTheirs:{justifyContent:'flex-start'},
  peerSlot:{width:25,height:25,flexShrink:0},
- bubble:{maxWidth:'87%',flexShrink:1,paddingHorizontal:12,paddingVertical:9,borderRadius:19,gap:4},
- mine:{backgroundColor:'#245958'},
- theirs:{backgroundColor:'#F0F3F2'},
+ bubble:{maxWidth:'87%',flexShrink:1,paddingHorizontal:13,paddingVertical:10,borderRadius:17,gap:4},
+ mine:{backgroundColor:'#116258'},
+ theirs:{backgroundColor:'#EAF0ED'},
  joinMineTop:{borderTopRightRadius:7},joinMineBottom:{borderBottomRightRadius:7},
  joinTheirsTop:{borderTopLeftRadius:7},joinTheirsBottom:{borderBottomLeftRadius:7},
- body:{fontSize:15,lineHeight:21.5,color:theme.colors.ink},mineText:{color:'#FFFFFF'},
+ body:{fontSize:15,lineHeight:21,color:theme.colors.ink},mineText:{color:'#FFFFFF'},
  messageMeta:{flexDirection:'row',gap:4,alignItems:'center',marginTop:3},
  metaMine:{alignSelf:'flex-end',paddingRight:3},metaTheirs:{alignSelf:'flex-start',paddingLeft:33},
- time:{fontSize:10.5,color:'#758183'},
- composer:{width:'100%',minWidth:0,flexDirection:'row',paddingHorizontal:12,paddingVertical:8,alignItems:'flex-end',gap:7,backgroundColor:'#FFFFFF',borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:'#E6ECE9'},
- attachButton:{flexShrink:0,width:44,height:44,borderRadius:22,backgroundColor:'#F1F5F3',alignItems:'center',justifyContent:'center'},
- input:{flex:1,minWidth:0,maxHeight:115,minHeight:44,borderRadius:22,backgroundColor:'#F2F5F3',paddingHorizontal:14,paddingTop:11,paddingBottom:10,color:theme.colors.ink,fontSize:15},
- send:{flexShrink:0,width:44,height:44,borderRadius:22,backgroundColor:'#245958',justifyContent:'center',alignItems:'center'},
+ time:{fontSize:11.5,color:'#657577'},
+ composer:{width:'100%',minWidth:0,flexDirection:'row',paddingHorizontal:14,paddingVertical:10,alignItems:'flex-end',gap:8,backgroundColor:'#FFFFFF'},
+ attachButton:{flexShrink:0,width:44,height:44,borderRadius:22,backgroundColor:'#EAF0ED',alignItems:'center',justifyContent:'center'},
+ input:{flex:1,minWidth:0,maxHeight:115,minHeight:44,borderRadius:22,backgroundColor:'#EAF0ED',paddingHorizontal:14,paddingTop:11,paddingBottom:10,color:theme.colors.ink,fontSize:15},
+ send:{flexShrink:0,width:44,height:44,borderRadius:22,backgroundColor:'#116258',justifyContent:'center',alignItems:'center'},
  typingRow:{flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12,paddingVertical:6},
  typingPill:{backgroundColor:'#F0F3F2',padding:10,borderRadius:15,flexDirection:'row',gap:4},
  typingDot:{width:5,height:5,borderRadius:3,backgroundColor:'#6F8D85'},
