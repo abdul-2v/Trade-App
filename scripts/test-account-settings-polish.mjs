@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+const ui=readFileSync(new URL('../AccountSettingsUI.tsx',import.meta.url),'utf8');
+const safety=readFileSync(new URL('../TradarrAccountSafetyScreen.tsx',import.meta.url),'utf8');
+const profile=app.slice(app.indexOf('function TradeSettingsScreen('),app.indexOf('function HeaderBack('));
+for(const name of ['Your business','Preferences & membership','Privacy & support','Business records','Account actions'])assert.ok(profile.includes('<SettingsGroup title="'+name+'"'));
+assert.ok(profile.includes("profilePage === 'location'"));
+assert.ok(profile.includes('onPress={savePostcode}')&&profile.includes('saveCoverage(miles,emergencyOptIn)'));
+assert.ok(profile.includes('onValueChange={changeNotificationPreference}'));
+assert.ok(profile.includes('onPress={signOut}')&&profile.includes('onPress={switchToCustomer}'));
+assert.ok(app.includes('if(accountSettingsReturn.current){returnToTradeProfile();return;}'));
+assert.ok(profile.includes("initialAccountSettings?'account':'overview'"));
+for(const section of ['contacts','reports','appeals','deletion'])assert.ok(safety.includes("section==='"+section+"'"));
+assert.ok(safety.includes("deleteConfirmation.trim()!=='DELETE'")&&safety.includes("style:'destructive'"));
+assert.ok(ui.includes('minHeight:68')&&ui.includes('accessibilityRole="button"'));
+console.log('PASS dedicated settings routes, real preference saves, return navigation and protected privacy controls');

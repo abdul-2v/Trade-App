@@ -184,7 +184,7 @@ export default function TradeTrustScreen({goBack}:{goBack:()=>void}){
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:theme.colors.customerBackground},
+ root:{flex:1,backgroundColor:theme.colors.proBackground},
  header:{flexDirection:'row',alignItems:'center',gap:12,padding:17},
  back:{width:43,height:43,backgroundColor:'#FFFFFF',borderRadius:16,justifyContent:'center',alignItems:'center'},
  overline:{fontSize:10,fontWeight:'900',letterSpacing:1,color:theme.colors.teal},

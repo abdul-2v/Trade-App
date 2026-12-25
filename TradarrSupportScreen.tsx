@@ -130,7 +130,7 @@ export default function TradarrSupportScreen({goBack,role}:{goBack:()=>void;role
   finally{setSending(false);}
  };
  const back=()=>selectedId?setSelectedId(null):view==='new'?setView('list'):goBack();
- return <View style={s.root}>
+ return <View style={[s.root,{backgroundColor:role==='tradesperson'?C.proBackground:C.customerBackground}]}>
   <View style={s.header}>
    <MotionPressable onPress={back} style={s.back} accessibilityRole="button" accessibilityLabel="Back">
     <ArrowLeft size={21} color={C.ink}/>
@@ -236,15 +236,15 @@ const s=StyleSheet.create({
  header:{flexDirection:'row',alignItems:'center',gap:12,padding:17},
  back:{width:43,height:43,backgroundColor:'#FFFFFF',borderRadius:15,alignItems:'center',justifyContent:'center'},
  overline:{fontSize:10,letterSpacing:1,fontWeight:'900',color:theme.colors.teal},
- heading:{fontSize:23,fontWeight:'900',color:theme.colors.ink},
+ heading:{fontSize:25,fontWeight:'800',color:theme.colors.ink},
  page:{paddingHorizontal:17,paddingBottom:110,gap:13},
  hero:{backgroundColor:theme.colors.darkTeal,borderRadius:22,padding:22,gap:10},
  heroTitle:{fontSize:20,color:'#FFFFFF',fontWeight:'900'},
  heroSub:{fontSize:12,lineHeight:20,color:'#E1F0EB'},
- card:{backgroundColor:'#FFFFFF',borderRadius:19,padding:17,gap:12},
+ card:{backgroundColor:'#FFFFFF',borderRadius:20,padding:17,gap:12,borderWidth:1,borderColor:theme.colors.line},
  title:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:15,fontWeight:'900'},
  text:{color:theme.colors.ink,fontSize:13,lineHeight:21},
- muted:{color:theme.colors.muted,fontSize:12,lineHeight:18},
+ muted:{color:theme.colors.muted,fontSize:13,lineHeight:20},
  label:{fontSize:12,color:theme.colors.ink,fontWeight:'900'},
  status:{fontSize:10,fontWeight:'900',color:theme.colors.teal,backgroundColor:'#E8F3EE',
   padding:7,borderRadius:9,overflow:'hidden',alignSelf:'flex-start'},
@@ -252,11 +252,11 @@ const s=StyleSheet.create({
  input:{borderRadius:13,borderWidth:1,borderColor:'#DEE9E3',padding:12,
   textAlignVertical:'top',color:theme.colors.ink,minHeight:95},
  options:{flexDirection:'row',flexWrap:'wrap',gap:7},
- chip:{paddingVertical:9,paddingHorizontal:12,borderRadius:12,backgroundColor:'#F0F2EF'},
+ chip:{minHeight:44,justifyContent:'center',paddingVertical:9,paddingHorizontal:12,borderRadius:12,backgroundColor:'#F0F2EF'},
  chipActive:{backgroundColor:theme.colors.darkTeal},
  chipText:{color:theme.colors.ink,fontSize:12,fontWeight:'800'},
  chipActiveText:{color:'#FFFFFF'},
- primary:{minHeight:50,backgroundColor:theme.colors.darkTeal,borderRadius:16,
+ primary:{minHeight:50,backgroundColor:theme.colors.darkTeal,borderRadius:24,
   alignItems:'center',justifyContent:'center',flexDirection:'row',gap:10,paddingHorizontal:13},
  primaryText:{fontSize:13,fontWeight:'900',color:'#FFFFFF'},
  resolution:{padding:13,borderRadius:14,backgroundColor:'#EDF7F2',gap:7},
