@@ -39,3 +39,20 @@ assert(src.includes('supabase.auth.signInWithPassword'),
 assert(src.includes('supabase.auth.signUp'),
  'The iPhone app must use shared Supabase signup');
 console.log('PASS iPhone and website share one identity project');
+
+// Registration stages must not create an account before the final security step.
+const app=fs.readFileSync('App.tsx','utf8');
+const welcome=fs.readFileSync('AccountOnboardingScreen.tsx','utf8');
+assert(src.includes('signupStep!==2'));
+assert(src.includes('signupStep<2?nextRegistrationStep:signUp'));
+assert(src.includes('moveStep(signupStep-1)'));
+assert(src.includes('crewAdultConfirmed')&&src.includes('secondaryTrades.length<2'));
+assert(src.includes("showMode('verify')")&&src.includes('supabase.auth.resend'));
+assert(app.includes("select('account_type,onboarding_completed_at')"));
+assert(app.includes('onboardingOwner===session.user.id'));
+assert(app.includes('signedInUserIdRef.current!==owner'));
+assert(app.includes('onboarding_completed_at:new Date().toISOString()'));
+assert(app.includes("navigateTrade('tradeProfile')")&&app.includes("setCustomerScreen('customerProfile')"));
+assert(welcome.includes('complete(false)')&&welcome.includes('complete(true)'));
+assert(welcome.includes("role==='crew'")&&welcome.includes('Explore Crew'));
+console.log('PASS staged registration, preserved verification and account-scoped onboarding handoff');

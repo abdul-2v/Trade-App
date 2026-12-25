@@ -18,6 +18,7 @@ import NextWorkflowScreen,{type NextFeature,type VoiceDraft} from './NextWorkflo
 import {adjacentTabs,type SwipeActions} from './lib/swipeNavigation.mjs';
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './AuthScreen';
+import AccountOnboardingScreen from './AccountOnboardingScreen';
 import LaunchTransition,{type LaunchState} from './LaunchTransition';
 import AppErrorBoundary from './AppErrorBoundary';
 import PasswordRecoveryScreen from './PasswordRecoveryScreen';
@@ -616,6 +617,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   const [authError,setAuthError]=useState('');
   const [sessionCheckNonce,setSessionCheckNonce]=useState(0);
   const [accountType, setAccountType] = useState<'customer' | 'tradesperson' | 'crew'>('customer');
+  const [onboardingOwner,setOnboardingOwner]=useState<string|null>(null);
   const [recoveringPassword, setRecoveringPassword] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
 
@@ -627,7 +629,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     const current=(version:number)=>active&&version===revision;
     const verifyRole=async(userId:string,version:number)=>{
       const roleResult=await withRequestDeadline(
-        ()=>supabase.from('profiles').select('account_type').eq('id',userId).maybeSingle(),
+        ()=>supabase.from('profiles').select('account_type,onboarding_completed_at').eq('id',userId).maybeSingle(),
         10000,'Account verification timed out');
       if(!current(version)||signedInUserIdRef.current!==userId)return;
       const {data:sessionState,error:sessionError}=await withRequestDeadline(
@@ -642,7 +644,12 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       setAccountType(accountRole);
       // Only the first verified identity sets the mode. A token refresh
       // must not reset a selected workspace or the admin gateway.
-      if(verifiedOwner!==userId)setMode(accountRole);
+      if(verifiedOwner!==userId){
+        setMode(accountRole);
+        setOnboardingOwner(!roleResult.data.onboarding_completed_at?userId:null);
+      }else if(roleResult.data.onboarding_completed_at){
+        setOnboardingOwner(previous=>previous===userId?null:previous);
+      }
       verifiedOwner=userId;
       setAuthError('');
     };
@@ -680,6 +687,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       signedInUserIdRef.current=newUserId;
       if(switchedAccount){
         verifiedOwner=null;
+        setOnboardingOwner(null);
         setNativeConversationId(null);
         setNativeActivity(false);
       }
@@ -1140,7 +1148,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   };
 
   // Only uncover a real destination after session and role verification.
-  const launchDestination=authError||recoveringPassword?'other':session?'home':'auth';
+  const launchDestination=authError||recoveringPassword||Boolean(session&&onboardingOwner===session.user.id)?'other':session?'home':'auth';
   useLayoutEffect(()=>{
     onLaunchStateChange({ready:!authLoading,destination:launchDestination});
   },[authLoading,launchDestination,onLaunchStateChange]);
@@ -1206,6 +1214,21 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       setRecoveryEmail(value);
       setRecoveringPassword(true);
     }} />;
+  }
+
+  if(onboardingOwner===session.user.id){
+    const owner=session.user.id;
+    const role=accountType;
+    return <AccountOnboardingScreen key={owner} role={role} finish={async visitProfile=>{
+      if(signedInUserIdRef.current!==owner)throw new Error('Account changed');
+      const result=await withRequestDeadline(()=>supabase.from('profiles').update({onboarding_completed_at:new Date().toISOString()}).eq('id',owner).select('id').single(),10000,'Could not finish setup');
+      if(result.error||!result.data||signedInUserIdRef.current!==owner)throw new Error(result.error?.message||'Account changed');
+      if(visitProfile){
+        if(role==='tradesperson')navigateTrade('tradeProfile');
+        else if(role==='customer')setCustomerScreen('customerProfile');
+      }
+      setOnboardingOwner(previous=>previous===owner?null:previous);
+    }}/>;
   }
 
   if (adminSandbox&&adminUser===adminSandbox.owner&&mode!=='crew') {

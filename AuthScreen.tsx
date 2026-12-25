@@ -14,7 +14,7 @@ import {
 import { supabase } from './lib/supabase';
 import { theme } from './theme';
 import { MotionPressable, FadeSlideIn } from './Motion';
-import { Eye, EyeOff, ArrowRight } from 'lucide-react-native';
+import { Eye, EyeOff, ArrowRight, ArrowLeft, UserRound, Wrench, Users, Check, ShieldCheck, Mail, ChevronDown } from 'lucide-react-native';
 
 type AccountType = 'customer' | 'tradesperson' | 'crew';
 type AuthMode = 'signin' | 'signup' | 'verify';
@@ -36,13 +36,18 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
   const layout=authLayout(usePhoneViewport());
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const activeMode = useRef<AuthMode>(initialMode);
+  const [signupStep,setSignupStep]=useState(0);
+  const scroll=useRef<ScrollView>(null);
+  const moveStep=(next:number)=>{setSignupStep(next);scroll.current?.scrollTo({y:0,animated:false});};
   const showMode = (next:AuthMode) => {
     activeMode.current = next;
     setMode(next);
+    if(next==='signup')moveStep(0);
   };
   const [accountType, setAccountType] = useState<AccountType>('customer');
   const [crewAdultConfirmed,setCrewAdultConfirmed]=useState(false);
   const [primaryTrade, setPrimaryTrade] = useState('Plumber');
+  const [tradePickerOpen,setTradePickerOpen]=useState(false);
   const [secondaryTrades,setSecondaryTrades]=useState<string[]>([]);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -95,8 +100,22 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
     },1000);
   };
 
+  const nextRegistrationStep=()=>{
+    if(authRequestInFlight.current||activeMode.current!=='signup')return;
+    if(signupStep===0){
+      if(accountType==='crew'&&!crewAdultConfirmed){Alert.alert('Age confirmation required','Crew is currently available to people aged 18 or over.');return;}
+      if(accountType==='tradesperson'&&primaryTrade==='Multi-trade'&&secondaryTrades.length<2){Alert.alert('Choose your trades','Select at least two trades you offer.');return;}
+    }
+    if(signupStep===1){
+      if(!firstName.trim()||!lastName.trim()){Alert.alert('Enter your name','Please enter your first and last name.');return;}
+      if(!/^07\d{9}$/.test(normaliseUkMobile(phone))){Alert.alert('Check your mobile number','Enter a valid UK mobile number beginning with 07.');return;}
+      if(!/^\S+@\S+\.\S+$/.test(email.trim())){Alert.alert('Check your email','Enter a valid email address.');return;}
+    }
+    moveStep(Math.min(2,signupStep+1));
+  };
+
   const signUp = async () => {
-    if (authRequestInFlight.current || activeMode.current !== 'signup') return;
+    if (authRequestInFlight.current || activeMode.current !== 'signup' || signupStep!==2) return;
     const cleanFirst = firstName.trim();
     const cleanLast = lastName.trim();
     const cleanEmail = email.trim().toLowerCase();
@@ -247,7 +266,7 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
   return (
     <SafeAreaView style={styles.safe}>
       <PhoneKeyboardFrame style={styles.safe}>
-        <ScrollView contentContainerStyle={[styles.page,{paddingHorizontal:layout.padding,maxWidth:layout.maxWidth},
+        <ScrollView ref={scroll} contentContainerStyle={[styles.page,{paddingHorizontal:layout.padding,maxWidth:layout.maxWidth},
           layout.tight&&{paddingTop:14,paddingBottom:36}]} keyboardShouldPersistTaps="handled">
           <View style={[styles.brandRow,layout.tight&&{marginBottom:24}]}>
             <TradarMark size={47}/>
@@ -257,10 +276,16 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
             </View>
           </View>
 
-          <FadeSlideIn key={mode}>
+          {mode==='signup'&&<View style={styles.progress}>
+            <View style={styles.progressTop}><Text style={styles.progressLabel}>Create your account</Text><Text style={styles.progressCount}>Step {signupStep+1} of 3</Text></View>
+            <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityValue={{min:0,max:3,now:signupStep+1}}>
+              {['Account','Details','Security'].map((label,i)=><View key={label} style={{flex:1,gap:6}}><View style={[styles.progressBar,i<=signupStep&&styles.progressFilled]}/><Text style={[styles.progressName,i===signupStep&&styles.progressNameActive]}>{label}</Text></View>)}
+            </View>
+          </View>}
+          <FadeSlideIn key={mode+':'+signupStep}>
           <Text style={styles.title} accessibilityRole="header">
             {mode === 'signup'
-              ? 'Create your account'
+              ? ['How will you use Tradar?','Tell us about yourself','Secure your account'][signupStep]
               : mode === 'verify'
                 ? 'Verify your email'
                 : 'Welcome back'}
@@ -268,7 +293,7 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
 
           <Text style={styles.sub}>
             {mode === 'signup'
-              ? 'Find a tradesperson, run your trade business or join a local Crew.'
+              ? ['Choose the workspace that suits you.','Use your real contact details to keep your account connected.','Choose a password and review the account information.'][signupStep]
               : mode === 'verify'
                 ? `Use the confirmation link for ${pendingEmail}.`
                 : 'Sign in to continue to Tradar.'}
@@ -276,7 +301,7 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
 
           {mode === 'verify' ? (
             <>
-              <View style={styles.verifyCard}>
+              <View style={styles.verifyCard}><View style={styles.roleIcon}><Mail size={24} color={theme.colors.teal}/></View>
                 <Text style={styles.verifyCardTitle}>Check your email</Text>
                 <Text style={styles.verifyCardText}>
                   Open the verification email for {pendingEmail}, confirm your address, then return to Tradar. Check your spam folder if you can’t see it.
@@ -315,6 +340,7 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
                   setPassword('');
                   setConfirmPassword('');
                   showMode('signup');
+                  moveStep(1);
                 }}
               >
                 <Text style={styles.switchText}>Use a different email</Text>
@@ -322,39 +348,21 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
             </>
           ) : mode === 'signup' ? (
             <>
-              <Text style={styles.segmentLabel}>I'M JOINING AS</Text>
-              <View style={[styles.segment,layout.stackRoles&&{flexDirection:"column"}]}>
-                <MotionPressable
-                  style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'customer' && styles.segmentActive]}
-                  disabled={loading}
-                  accessibilityState={{selected:accountType === 'customer',disabled:loading}}
-                  onPress={() => setAccountType('customer')}
-                >
-                  <Text style={[styles.segmentText, accountType === 'customer' && styles.segmentTextActive]}>
-                    Customer
-                  </Text>
-                </MotionPressable>
-                <MotionPressable
-                  style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'tradesperson' && styles.segmentActive]}
-                  disabled={loading}
-                  accessibilityState={{selected:accountType === 'tradesperson',disabled:loading}}
-                  onPress={() => setAccountType('tradesperson')}
-                >
-                  <Text style={[styles.segmentText, accountType === 'tradesperson' && styles.segmentTextActive]}>
-                    Tradesperson
-                  </Text>
-                </MotionPressable>
-                <MotionPressable
-                  style={[styles.segmentButton, layout.stackRoles&&{flex:0,paddingVertical:8}, accountType === 'crew' && styles.segmentActive]}
-                  disabled={loading}
-                  accessibilityState={{selected:accountType === 'crew',disabled:loading}}
-                  onPress={() => setAccountType('crew')}
-                  accessibilityRole="button" accessibilityLabel="Join as Crew helper or apprentice"
-                >
-                  <Text style={[styles.segmentText, accountType === 'crew' && styles.segmentTextActive]}>
-                    Crew
-                  </Text>
-                </MotionPressable>
+              {signupStep===0&&<>
+              <View style={styles.roleList} accessibilityRole="radiogroup">
+                {([
+                  {value:'customer',title:'Customer',detail:'Find local trades and manage your home jobs.',Icon:UserRound},
+                  {value:'tradesperson',title:'Tradesperson',detail:'Find work, manage bookings and run your business.',Icon:Wrench},
+                  {value:'crew',title:'Crew',detail:'Find work as a helper, mate or apprentice.',Icon:Users},
+                ] as const).map(({value,title,detail,Icon})=>{
+                  const selected=accountType===value;
+                  return <MotionPressable key={value} style={[styles.roleCard,selected&&styles.roleSelected]} disabled={loading}
+                    accessibilityRole="radio" accessibilityState={{checked:selected,disabled:loading}} onPress={()=>setAccountType(value)}>
+                    <View style={[styles.roleIcon,selected&&styles.roleIconSelected]}><Icon size={23} color={selected?'#FFFFFF':theme.colors.teal}/></View>
+                    <View style={styles.roleCopy}><Text style={styles.roleTitle}>{title}</Text><Text style={styles.roleDetail}>{detail}</Text></View>
+                    <View style={[styles.roleCheck,selected&&styles.roleCheckSelected]}>{selected&&<Check size={15} color="#FFFFFF" strokeWidth={3}/>}</View>
+                  </MotionPressable>;
+                })}
               </View>
               {accountType === 'crew' ? <>
                 <Text style={styles.crewHint}>Looking for work as a helper, mate or apprentice? This account is for finding opportunities and will not create a public tradesperson listing.</Text>
@@ -371,25 +379,28 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
               {accountType === 'tradesperson' ? (
                 <>
                   <Text style={styles.label}>Primary trade</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tradeRow}>
+                  <MotionPressable style={styles.tradePicker} disabled={loading} accessibilityRole="button" accessibilityLabel={'Primary trade: '+primaryTrade} accessibilityState={{expanded:tradePickerOpen}} onPress={()=>setTradePickerOpen(v=>!v)}><Text style={styles.roleTitle}>{primaryTrade}</Text><ChevronDown size={20} color={theme.colors.teal}/></MotionPressable>
+                  {tradePickerOpen&&<View style={styles.tradeRow}>
                     {trades.map(item => (
                       <MotionPressable
                         key={item}
                         style={[styles.tradeChip, primaryTrade === item && styles.tradeChipActive]}
                         disabled={loading}
                         accessibilityState={{selected:primaryTrade === item,disabled:loading}}
-                        onPress={() => setPrimaryTrade(item)}
+                        onPress={() => {setPrimaryTrade(item);setTradePickerOpen(false);}}
                       >
                         <Text style={[styles.tradeChipText, primaryTrade === item && styles.tradeChipTextActive]}>
                           {item}
                         </Text>
                       </MotionPressable>
                     ))}
-                  </ScrollView>
+                  </View>}
                   {primaryTrade==='Multi-trade'&&<><Text style={styles.label}>Trades offered (choose at least two)</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{trades.filter(item=>item!=='Multi-trade').map(item=><MotionPressable key={item} disabled={loading} accessibilityRole="button" accessibilityState={{selected:secondaryTrades.includes(item)}} style={[styles.tradeChip,secondaryTrades.includes(item)&&styles.tradeChipActive]} onPress={()=>setSecondaryTrades(prev=>prev.includes(item)?prev.filter(value=>value!==item):[...prev,item])}><Text style={[styles.tradeChipText,secondaryTrades.includes(item)&&styles.tradeChipTextActive]}>{item}</Text></MotionPressable>)}</View></>}
                 </>
               ) : null}
 
+              </>}
+              {signupStep===1&&<>
               <View style={[styles.twoCol,layout.stackFields&&{flexDirection:"column",gap:0}]}>
                 <View style={[styles.half,layout.stackFields&&{flex:0}]}>
                   <Text style={styles.label}>First name</Text>
@@ -433,11 +444,13 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
                 placeholderTextColor="#91A19A"
               />
               <Text style={styles.privatePhoneHint}>Your signup phone stays private. You can publish a separate business contact number from your trade profile later.</Text>
+              </>}
             </>
           ) : null}
 
           {mode !== 'verify' ? (
             <>
+              {(mode==='signin'||signupStep===1)&&<>
               <Text style={styles.label}>Email</Text>
               <TextInput
                 accessibilityLabel="Email"
@@ -452,6 +465,9 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
                 textContentType="emailAddress"
               />
 
+              </>}
+              {(mode==='signin'||signupStep===2)&&<>
+              {mode==='signup'&&<View style={styles.identity}><ShieldCheck size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={styles.roleTitle}>{firstName.trim()} {lastName.trim()}</Text><Text style={styles.roleDetail}>{email.trim()}</Text></View></View>}
               <Text style={styles.label}>Password</Text>
               <View style={styles.passwordInputWrap}>
                 <TextInput
@@ -527,14 +543,16 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
                 </>
               ) : null}
 
+              </>}
+              {mode==='signup'&&signupStep>0&&<MotionPressable style={styles.backButton} disabled={loading} accessibilityRole="button" onPress={()=>moveStep(signupStep-1)}><ArrowLeft size={19} color={theme.colors.teal}/><Text style={styles.switchText}>Back</Text></MotionPressable>}
               <MotionPressable
                 style={[styles.primaryButton, loading && styles.disabled]}
                 disabled={loading}
                 accessibilityState={{busy:loading,disabled:loading}}
-                onPress={mode === 'signup' ? signUp : signIn}
+                onPress={mode === 'signup' ? (signupStep<2?nextRegistrationStep:signUp) : signIn}
               >
                 <Text style={styles.primaryButtonText}>
-                  {loading ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+                  {loading ? 'Please wait…' : mode === 'signup' ? (signupStep<2?'Continue':'Create account') : 'Sign in'}
                 </Text>
                 {!loading ? <ArrowRight color="#FFFFFF" size={19} strokeWidth={2.2} /> : null}
               </MotionPressable>
@@ -567,15 +585,15 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
 const DISPLAY_FONT = theme.font.heading;
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.colors.customerBackground },
+  safe: { flex: 1, backgroundColor: theme.colors.proBackground },
   page: { width:"100%",alignSelf:"center",paddingHorizontal:25,paddingTop:27,paddingBottom:65 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 39, gap: 11 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 27, gap: 11 },
   logo: { width:47,height:47,flexShrink:0,borderRadius:15, backgroundColor: theme.colors.coral, alignItems: 'center', justifyContent: 'center' },
   logoText: { color: '#FFFFFF', fontSize: 23, fontWeight: '800' },
   brand: { color: theme.colors.ink, fontFamily: theme.font.heading, fontSize: 29, fontWeight: '800', letterSpacing: -1.15 },
   brandBlue: { color: theme.colors.coralDark },
   brandCaption: { fontFamily: theme.font.heading, marginTop: 1, color: theme.colors.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1.6 },
-  title: { color: theme.colors.ink, fontFamily: theme.font.editorial, fontSize: 34, lineHeight: 42, fontWeight: '800', letterSpacing: -1.15 },
+  title: { color: theme.colors.ink, fontFamily: theme.font.editorial, fontSize: 34, lineHeight: 42, fontWeight: '800', letterSpacing: -0.8 },
   sub: { color: theme.colors.muted, fontSize: 15, lineHeight: 23, marginTop: 8, marginBottom: 26 },
   label: { color: theme.colors.ink, fontSize: 13, fontWeight: '700', marginTop: 15, marginBottom: 8 },
   segmentLabel: { color: theme.colors.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1.1, marginTop: 7, marginBottom: 10 },
@@ -585,18 +603,19 @@ const styles = StyleSheet.create({
   segmentText: { color: theme.colors.muted, fontSize:12,fontWeight:'800',textAlign:'center',flexShrink:1 },
   crewHint: {fontSize:12,lineHeight:19,color:theme.colors.muted,marginTop:12,marginBottom:3},
   segmentTextActive: { color: '#FFFFFF' },
-  tradeRow: { paddingRight: 15, paddingVertical: 2 },
-  tradeChip: { minHeight:48,justifyContent:"center",paddingHorizontal: 15, paddingVertical: 12, backgroundColor: '#FFFFFF', borderRadius: 21, marginRight: 8 },
+  tradePicker:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:10,backgroundColor:'#FFFFFF',borderRadius:16,borderWidth:1,borderColor:theme.colors.line,minHeight:52,paddingHorizontal:15,paddingVertical:12},
+  tradeRow: { flexDirection: "row", flexWrap:"wrap", gap:8, paddingVertical:2 },
+  tradeChip: { minHeight:48,justifyContent:"center",paddingHorizontal: 15, paddingVertical: 12, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth:1,borderColor:theme.colors.line },
   tradeChipActive: { backgroundColor: theme.colors.tealTint, borderWidth: 1, borderColor: theme.colors.teal },
   tradeChipText: { color: theme.colors.muted, fontSize: 13, fontWeight: '700' },
   tradeChipTextActive: { color: theme.colors.teal },
-  input: { minHeight: 56, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2DFD7', color: theme.colors.ink, paddingHorizontal: 16, fontSize: 16 },
-  passwordInputWrap: { minHeight: 56, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2DFD7', borderRadius: 20 },
+  input: { minHeight: 56, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: theme.colors.line, color: theme.colors.ink, paddingHorizontal: 16, fontSize: 16 },
+  passwordInputWrap: { minHeight: 56, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: theme.colors.line, borderRadius: 16 },
   passwordInput: { flex:1,minWidth:0,minHeight:54, color: theme.colors.ink, fontSize: 16, paddingHorizontal: 16 },
   eyeButton: { width: 48, minHeight: 54, alignItems: 'center', justifyContent: 'center' },
   twoCol: { flexDirection: 'row', gap: 12 },
   half: { flex:1,minWidth:0 },
-  primaryButton: { minHeight: 56, borderRadius: 28, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap:13,paddingHorizontal:14,paddingVertical:8,marginTop:27, ...theme.shadow },
+  primaryButton: { minHeight: 56, borderRadius: 28, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap:13,paddingHorizontal:14,paddingVertical:8,marginTop:20 },
   primaryButtonText: { fontFamily: theme.font.heading, color: '#FFFFFF', fontSize:16,fontWeight:'800',flexShrink:1,textAlign:'center' },
   disabled: { opacity: 0.5 },
   switchButton: { minHeight: 44, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
@@ -605,7 +624,7 @@ const styles = StyleSheet.create({
   forgotPasswordButton: { alignSelf: 'flex-end', minHeight: 44, paddingVertical: 12, paddingLeft: 12 },
   forgotPasswordText: { color: theme.colors.teal, fontSize: 13, fontWeight: '700' },
   verifyCard: { backgroundColor: '#FFFFFF', borderRadius: 25, padding: 20, marginBottom: 10, ...theme.shadow },
-  verifyCardTitle: { color: theme.colors.ink, fontFamily: theme.font.heading, fontSize: 19, fontWeight: '800' },
+  verifyCardTitle: { marginTop:12, color: theme.colors.ink, fontFamily: theme.font.heading, fontSize: 19, fontWeight: '800' },
   verifyCardText: { color: theme.colors.muted, fontSize: 14, lineHeight: 22, marginTop: 7 },
   passwordRules: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 9, gap: 10 },
   ruleText: { color: theme.colors.muted, fontSize: 12, fontWeight: '600' },
@@ -615,5 +634,21 @@ const styles = StyleSheet.create({
   checkboxActive: { backgroundColor: theme.colors.teal, borderColor: theme.colors.teal },
   checkboxTick: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   termsText: { flex: 1, color: theme.colors.muted, fontSize: 13, lineHeight: 18 },
+  progress:{marginBottom:24,gap:12},
+  progressTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'},
+  progressLabel:{fontSize:14,fontWeight:'700',color:theme.colors.ink},progressCount:{fontSize:13,color:theme.colors.muted},
+  progressTrack:{flexDirection:'row',gap:7},progressBar:{height:5,borderRadius:5,backgroundColor:'#DCE5E1'},progressFilled:{backgroundColor:theme.colors.teal},
+  progressName:{fontSize:12,color:theme.colors.muted},progressNameActive:{fontWeight:'800',color:theme.colors.darkTeal},
+  roleList:{gap:10},
+  roleCard:{flexDirection:'row',gap:12,padding:14,minHeight:86,alignItems:'center',borderRadius:20,borderWidth:1.5,borderColor:theme.colors.line,backgroundColor:'#FFFFFF'},
+  roleSelected:{borderColor:theme.colors.teal,backgroundColor:'#F5FAF8'},
+  roleIcon:{width:47,height:47,borderRadius:15,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center',marginBottom:0},
+  roleIconSelected:{backgroundColor:theme.colors.darkTeal},roleCopy:{flex:1,minWidth:0,gap:4},
+  roleTitle:{fontWeight:'800',fontSize:16,color:theme.colors.ink},
+  roleDetail:{fontSize:13,lineHeight:19,color:theme.colors.muted},
+  roleCheck:{width:23,height:23,borderRadius:12,borderWidth:1.5,borderColor:'#BCCBC7',alignItems:'center',justifyContent:'center'},
+  roleCheckSelected:{backgroundColor:theme.colors.teal,borderColor:theme.colors.teal},
+  identity:{flexDirection:'row',alignItems:'center',gap:12,padding:14,borderRadius:17,backgroundColor:theme.colors.tealTint},
+  backButton:{flexDirection:'row',gap:7,alignItems:'center',alignSelf:'flex-start',minHeight:44,marginTop:10,paddingHorizontal:5},
   privatePhoneHint: {fontFamily:theme.font.body,color:theme.colors.muted,fontSize:11,lineHeight:17,marginTop:8,marginBottom:5},
 });
