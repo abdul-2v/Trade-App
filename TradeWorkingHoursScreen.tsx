@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarClock,CheckCircle2,ChevronDown,Clock3,Copy,Save} from 'lucide-react-native';
@@ -204,21 +205,21 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard,openAvailabil
 }
 const s=StyleSheet.create({
  root:{flex:1,backgroundColor:C.proBackground},flex:{flex:1,minWidth:0},
- header:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:16,paddingVertical:12},
- back:{height:46,width:46,borderRadius:16,backgroundColor:C.white,alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.1,color:C.teal},
- title:{fontSize:26,fontWeight:'800',color:C.ink},page:{padding:15,paddingBottom:30,gap:10,width:'100%',maxWidth:710,alignSelf:'center'},
- hero:{borderRadius:22,backgroundColor:C.darkTeal,padding:15,gap:10},
+ header:{flexDirection:'row',alignItems:'center',paddingVertical:12,...toolInterface.header},
+ back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},
+ title:{color:C.ink,...toolInterface.title},page:{padding:15,paddingBottom:30,gap:10,width:'100%',maxWidth:710,alignSelf:'center',...toolInterface.content},
+ hero:{backgroundColor:C.darkTeal,padding:15,gap:10,...toolInterface.hero},
  heroHead:{flexDirection:'row',alignItems:'center',gap:11},
  heroTitle:{fontSize:17,fontWeight:'800',color:C.white},
  heroNote:{fontSize:12,color:'#C4D8D6',marginTop:2},
  metrics:{flexDirection:'row',flexWrap:'wrap',gap:6},
  metric:{color:'#EFFAF8',fontSize:12,fontWeight:'700',paddingHorizontal:9,paddingVertical:5,borderRadius:10,backgroundColor:'#25454B'},
  presets:{flexDirection:'row',flexWrap:'wrap',gap:7},
- secondary:{alignSelf:'flex-start',minHeight:44,paddingHorizontal:11,paddingVertical:7,borderRadius:12,backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',gap:7,maxWidth:'100%'},
+ secondary:{alignSelf:'flex-start',paddingHorizontal:11,paddingVertical:7,backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',gap:7,maxWidth:'100%',...toolInterface.secondary},
  buttonText:{color:C.teal,fontSize:12,fontWeight:'800',flexShrink:1},
- card:{backgroundColor:C.white,paddingHorizontal:13,paddingVertical:11,borderRadius:19,borderColor:C.line,borderWidth:1,gap:3},
- cardTitle:{color:C.ink,fontSize:15,fontWeight:'800'},
+ card:{backgroundColor:C.white,paddingHorizontal:13,paddingVertical:11,gap:3,...toolInterface.panel},
+ cardTitle:{color:C.ink,...toolInterface.section},
  note:{color:C.muted,fontSize:12,lineHeight:18},
  day:{paddingVertical:4,paddingHorizontal:9,borderRadius:12,marginTop:4},line:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:C.line},
  dayHead:{flexDirection:'row',alignItems:'center',gap:7},
@@ -228,13 +229,13 @@ const s=StyleSheet.create({
  dayTime:{fontSize:12,color:C.muted,marginTop:2},
  editor:{backgroundColor:'#F5F8F7',borderRadius:13,padding:9,gap:8,marginTop:4,marginBottom:3},
  inputs:{flexDirection:'row',gap:8},
- label:{fontSize:12,fontWeight:'700',color:C.teal,marginBottom:4},
- input:{minHeight:46,padding:8,borderRadius:11,color:C.ink,borderWidth:1,borderColor:C.line,backgroundColor:C.white,fontSize:15},
+ label:{color:C.teal,marginBottom:4,...toolInterface.label},
+ input:{padding:8,color:C.ink,...toolInterface.input},
  help:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#E8F0EF',padding:10,borderRadius:13},
  error:{fontSize:12,color:C.coralText,fontWeight:'700'},
  notice:{color:C.teal,fontSize:12,fontWeight:'700'},
- primary:{minHeight:50,backgroundColor:C.coral,borderRadius:16,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,padding:10},
- primaryText:{color:C.white,fontWeight:'800',fontSize:14,flexShrink:1},
+ primary:{backgroundColor:C.coral,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,padding:10,...toolInterface.primary},
+ primaryText:{color:C.white,flexShrink:1,...toolInterface.primaryText},
  availabilityCard:{flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:17,backgroundColor:'#E2E8ED'},availabilityAction:{flexDirection:'row',alignItems:'center',gap:4,backgroundColor:C.white,padding:8,borderRadius:14},metricCard:{flex:1,minWidth:85,padding:9,borderRadius:12,gap:3},metricValue:{fontSize:15,fontWeight:'900',color:C.ink},metricCaption:{fontSize:10,color:C.muted,lineHeight:14},presetTile:{flex:1,minWidth:85,padding:9,borderRadius:14,gap:4},presetTitle:{fontSize:12,fontWeight:'800',color:C.ink},timeField:{flexDirection:'row',alignItems:'center',backgroundColor:C.white,borderRadius:11,borderWidth:1,borderColor:C.line},timeInput:{flex:1,minWidth:0,borderWidth:0,backgroundColor:'transparent'},pickerButton:{width:36,minHeight:44,justifyContent:'center',alignItems:'center'},hourPicker:{backgroundColor:C.white,padding:8,borderRadius:12},hourGrid:{flexDirection:'row',flexWrap:'wrap',gap:5},hourChoice:{minWidth:61,minHeight:38,borderRadius:9,backgroundColor:C.soft,justifyContent:'center',alignItems:'center',padding:7},
  disabled:{opacity:.5},
 });

@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -233,34 +234,33 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:C.customerBackground},head:{padding:17,flexDirection:'row',alignItems:'center',gap:12},
- back:{width:44,height:44,borderRadius:23,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.5,color:C.teal},
- heading:{fontSize:25,fontWeight:'800',color:C.ink,marginTop:4},page:{padding:19,paddingBottom:42},
- hero:{backgroundColor:C.darkTeal,borderRadius:25,padding:22,gap:9},
+ root:{flex:1,backgroundColor:C.customerBackground},head:{padding:17,flexDirection:'row',alignItems:'center',...toolInterface.header},
+ back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},
+ heading:{color:C.ink,marginTop:4,...toolInterface.title},page:{padding:19,paddingBottom:42,...toolInterface.content},
+ hero:{backgroundColor:C.darkTeal,padding:22,gap:9,...toolInterface.hero},
  heroTitle:{fontSize:22,fontWeight:'800',color:'#FFFFFF',lineHeight:28},
  heroSub:{fontSize:12,color:'#DBEBE8',lineHeight:19},
- section:{fontSize:18,fontWeight:'800',color:C.ink,marginTop:23,marginBottom:12},
- input:{backgroundColor:'#FFFFFF',borderColor:C.line,borderWidth:1,borderRadius:15,minHeight:49,
-  paddingHorizontal:13,color:C.ink,fontSize:14},
+ section:{color:C.ink,marginTop:23,marginBottom:12,...toolInterface.section},
+ input:{color:C.ink,...toolInterface.input},
  chips:{flexDirection:'row',flexWrap:'wrap',gap:7,paddingVertical:12},
  chip:{minHeight:44,maxWidth:'100%',justifyContent:'center',borderRadius:20,borderWidth:1,borderColor:C.line,backgroundColor:'#FFFFFF',paddingVertical:9,paddingHorizontal:14},
  chipOn:{backgroundColor:C.tealTint,borderColor:C.teal},
  chipText:{fontSize:12,fontWeight:'800',color:C.muted},chipTextOn:{color:C.teal},
- slot:{backgroundColor:'#FFFFFF',borderRadius:21,padding:15,marginBottom:11,flexDirection:'row',alignItems:'center',gap:12,...theme.shadow},
+ slot:{backgroundColor:'#FFFFFF',padding:15,marginBottom:11,flexDirection:'row',alignItems:'center',gap:12,...theme.shadow,...toolInterface.panel},
  slotIcon:{width:45,height:45,backgroundColor:C.tealTint,borderRadius:15,alignItems:'center',justifyContent:'center'},
  slotTitle:{fontSize:15,fontWeight:'800',color:C.ink},slotMeta:{fontSize:12,color:C.muted,lineHeight:17,marginTop:6},
  status:{fontSize:12,fontWeight:'800',color:C.teal,marginTop:11},
- card:{backgroundColor:'#FFFFFF',borderRadius:24,padding:19,marginTop:17,...theme.shadow},
- cardTitle:{fontSize:18,fontWeight:'800',color:C.ink},
+ card:{backgroundColor:'#FFFFFF',padding:19,marginTop:17,...theme.shadow,...toolInterface.panel},
+ cardTitle:{color:C.ink,...toolInterface.section},
  info:{fontSize:12,color:C.muted,lineHeight:20,marginTop:10},
  textarea:{marginTop:16,minHeight:125,borderRadius:14,backgroundColor:'#F7FAF9',borderWidth:1,borderColor:C.line,
   padding:13,color:C.ink,fontSize:14,textAlignVertical:'top'},
- primary:{minHeight:55,borderRadius:27,backgroundColor:C.darkTeal,alignItems:'center',justifyContent:'center',
-  gap:9,flexDirection:'row',marginTop:16},primaryText:{color:'#FFFFFF',fontWeight:'800',fontSize:14},
+ primary:{backgroundColor:C.darkTeal,alignItems:'center',justifyContent:'center',
+  gap:9,flexDirection:'row',marginTop:16,...toolInterface.primary},primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
  secondary:{padding:14,alignItems:'center',backgroundColor:C.tealTint,borderRadius:22,marginTop:17},
  secondaryText:{color:C.teal,fontWeight:'800',fontSize:12},
- empty:{padding:25,borderRadius:22,alignItems:'center',gap:8,backgroundColor:'#FFFFFF',marginTop:12},
+ empty:{padding:25,alignItems:'center',gap:8,backgroundColor:'#FFFFFF',marginTop:12,...toolInterface.panel},
  note:{flexDirection:'row',gap:10,alignItems:'center',padding:15,backgroundColor:C.tealTint,borderRadius:18,marginTop:16},
  noteText:{flex:1,fontSize:11,color:C.teal,lineHeight:17},
  error:{padding:12,fontSize:12,color:C.coralDark}

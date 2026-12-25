@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarDays,ChevronRight,Send,Users} from 'lucide-react-native';
@@ -227,35 +228,34 @@ export default function TradeCollectiveScreen({goBack}:{goBack:()=>void}){
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:C.proBackground},head:{padding:18,flexDirection:'row',alignItems:'center',gap:11},
- back:{width:43,height:43,borderRadius:23,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.3,color:C.teal},
+ root:{flex:1,backgroundColor:C.proBackground},head:{padding:18,flexDirection:'row',alignItems:'center',...toolInterface.header},
+ back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},
  eyebrowLight:{fontSize:10,letterSpacing:1.3,fontWeight:'800',color:'#C7E6DE'},
- heading:{fontSize:25,fontWeight:'800',color:C.ink,marginTop:4},
- page:{padding:19,paddingBottom:45},
- hero:{padding:23,borderRadius:25,backgroundColor:C.darkTeal,gap:10},
+ heading:{color:C.ink,marginTop:4,...toolInterface.title},
+ page:{padding:19,paddingBottom:45,...toolInterface.content},
+ hero:{padding:23,backgroundColor:C.darkTeal,gap:10,...toolInterface.hero},
  heroTitle:{fontSize:22,color:'#FFFFFF',fontWeight:'800',lineHeight:28},
  heroText:{fontSize:12,color:'#D7E7E4',lineHeight:19},
- section:{fontSize:19,fontWeight:'800',color:C.ink,marginTop:23,marginBottom:12},
- card:{backgroundColor:'#FFFFFF',borderRadius:23,padding:19,marginTop:15,...theme.shadow},
- cardTitle:{fontSize:17,fontWeight:'800',color:C.ink},
- input:{minHeight:49,borderWidth:1,borderColor:C.line,backgroundColor:'#FFFFFF',borderRadius:14,
-  paddingHorizontal:12,paddingVertical:11,fontSize:14,color:C.ink,marginBottom:12},
- label:{fontSize:12,fontWeight:'800',color:C.ink,marginTop:16,marginBottom:8},
+ section:{color:C.ink,marginTop:23,marginBottom:12,...toolInterface.section},
+ card:{backgroundColor:'#FFFFFF',padding:19,marginTop:15,...theme.shadow,...toolInterface.panel},
+ cardTitle:{color:C.ink,...toolInterface.section},
+ input:{color:C.ink,marginBottom:12,...toolInterface.input},
+ label:{color:C.ink,marginTop:16,marginBottom:8,...toolInterface.label},
  description:{fontSize:12,color:C.muted,lineHeight:19,marginTop:12},
  price:{fontSize:26,fontWeight:'800',color:C.teal,marginTop:15},
  meta:{fontSize:11,color:C.muted,lineHeight:18,marginTop:7},
  switchRow:{flexDirection:'row',alignItems:'center',gap:12,marginTop:12},
- primary:{minHeight:54,backgroundColor:C.darkTeal,borderRadius:27,marginTop:18,paddingHorizontal:13,
-  flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
- primaryText:{fontSize:13,fontWeight:'800',color:'#FFFFFF'},
- secondary:{minHeight:50,backgroundColor:C.tealTint,borderRadius:23,marginTop:15,alignItems:'center',justifyContent:'center'},
+ primary:{backgroundColor:C.darkTeal,marginTop:18,paddingHorizontal:13,
+  flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,...toolInterface.primary},
+ primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
+ secondary:{backgroundColor:C.tealTint,marginTop:15,alignItems:'center',justifyContent:'center',...toolInterface.secondary},
  secondaryText:{fontSize:12,color:C.teal,fontWeight:'800'},
- groupCard:{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:'#FFFFFF',borderRadius:21,
-  padding:15,marginTop:11,...theme.shadow},
+ groupCard:{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:'#FFFFFF',
+  padding:15,marginTop:11,...theme.shadow,...toolInterface.panel},
  groupIcon:{height:43,width:43,borderRadius:15,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
- groupTitle:{fontSize:15,fontWeight:'800',color:C.ink},count:{fontSize:11,color:C.teal,fontWeight:'800',marginTop:7},
+ groupTitle:{color:C.ink,...toolInterface.section},count:{fontSize:11,color:C.teal,fontWeight:'800',marginTop:7},
  info:{marginTop:16,backgroundColor:C.tealTint,borderRadius:19,padding:15,flexDirection:'row',gap:10},
  infoText:{flex:1,fontSize:11,color:C.teal,lineHeight:18},
- empty:{padding:24,borderRadius:23,backgroundColor:'#FFFFFF',alignItems:'center',marginTop:12,gap:9}
+ empty:{padding:24,backgroundColor:'#FFFFFF',alignItems:'center',marginTop:12,gap:9,...toolInterface.panel}
 });

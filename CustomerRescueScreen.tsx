@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import {WorkspaceSummary} from './ToolWorkspaceSummary';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
@@ -131,24 +132,24 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:C.customerBackground},header:{padding:18,flexDirection:'row',alignItems:'center',gap:12},
- back:{height:44,width:44,borderRadius:23,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.3,color:C.teal},heading:{fontSize:24,fontWeight:'800',color:C.ink,marginTop:4},
- page:{padding:19,paddingBottom:45},hero:{backgroundColor:C.darkTeal,padding:23,borderRadius:25,gap:11},
+ root:{flex:1,backgroundColor:C.customerBackground},header:{padding:18,flexDirection:'row',alignItems:'center',...toolInterface.header},
+ back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},heading:{color:C.ink,marginTop:4,...toolInterface.title},
+ page:{padding:19,paddingBottom:45,...toolInterface.content},hero:{backgroundColor:C.darkTeal,padding:23,gap:11,...toolInterface.hero},
  heroTitle:{fontSize:22,fontWeight:'800',color:'#FFFFFF',lineHeight:29},heroSub:{fontSize:12,lineHeight:20,color:'#D5E5E2'},
- section:{fontSize:19,fontWeight:'800',color:C.ink,marginTop:24,marginBottom:13},
+ section:{color:C.ink,marginTop:24,marginBottom:13,...toolInterface.section},
  row:{backgroundColor:'#FFFFFF',padding:16,borderRadius:22,marginBottom:10,flexDirection:'row',alignItems:'center',gap:12,...theme.shadow},
  icon:{width:43,height:43,borderRadius:14,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
  rowTitle:{fontSize:14,fontWeight:'800',color:C.ink},meta:{fontSize:11,lineHeight:18,color:C.muted,marginTop:6},
- card:{backgroundColor:'#FFFFFF',borderRadius:23,padding:20,marginTop:16,...theme.shadow},
- cardTitle:{fontSize:17,fontWeight:'800',color:C.ink},body:{fontSize:13,color:C.muted,lineHeight:21,marginTop:10},
- primary:{minHeight:54,backgroundColor:C.darkTeal,borderRadius:26,alignItems:'center',justifyContent:'center',
-  flexDirection:'row',gap:10,marginTop:17},
- primaryText:{fontSize:13,fontWeight:'800',color:'#FFFFFF'},
- outline:{minHeight:52,backgroundColor:C.tealTint,borderRadius:26,alignItems:'center',justifyContent:'center',
-  flexDirection:'row',gap:10,marginTop:9},outlineText:{fontSize:13,fontWeight:'800',color:C.teal},
+ card:{backgroundColor:'#FFFFFF',padding:20,marginTop:16,...theme.shadow,...toolInterface.panel},
+ cardTitle:{color:C.ink,...toolInterface.section},body:{fontSize:13,color:C.muted,lineHeight:21,marginTop:10},
+ primary:{backgroundColor:C.darkTeal,alignItems:'center',justifyContent:'center',
+  flexDirection:'row',gap:10,marginTop:17,...toolInterface.primary},
+ primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
+ outline:{backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center',
+  flexDirection:'row',gap:10,marginTop:9,...toolInterface.secondary},outlineText:{fontSize:13,fontWeight:'800',color:C.teal},
  fine:{fontSize:11,color:C.muted,lineHeight:18,marginTop:16,flex:1},
  hint:{flexDirection:'row',gap:10,alignItems:'flex-start',backgroundColor:C.tealTint,borderRadius:18,padding:15,marginTop:16},
- empty:{backgroundColor:'#FFFFFF',alignItems:'center',padding:26,borderRadius:22,gap:7},
+ empty:{backgroundColor:'#FFFFFF',alignItems:'center',padding:26,gap:7,...toolInterface.panel},
  error:{color:C.coralDark,fontSize:12,padding:11}
 });

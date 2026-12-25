@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import React,{useEffect,useRef,useState} from 'react';
 import {Image,Keyboard,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -131,15 +132,15 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  </ScrollView>;
 }
 const s=StyleSheet.create({
- base:{flex:1,backgroundColor:C.proBackground},scroll:{padding:16,paddingBottom:26},inner:{width:'100%',maxWidth:680,alignSelf:'center',gap:12},
- back:{minHeight:44,alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:8},
- hero:{backgroundColor:C.darkTeal,borderRadius:24,padding:20,gap:7},heroIcon:{width:46,height:46,borderRadius:14,alignItems:'center',justifyContent:'center',backgroundColor:'#235B55'},
+ base:{flex:1,backgroundColor:C.proBackground},scroll:{padding:16,paddingBottom:26,...toolInterface.content},inner:{width:'100%',maxWidth:680,alignSelf:'center',gap:12},
+ back:{flexDirection:'row',alignItems:'center',gap:8,...toolInterface.breadcrumb},
+ hero:{backgroundColor:C.darkTeal,padding:20,gap:7,...toolInterface.hero},heroIcon:{width:46,height:46,borderRadius:14,alignItems:'center',justifyContent:'center',backgroundColor:'#235B55'},
  kicker:{color:'#BDEFE6',fontWeight:'800',fontSize:11,letterSpacing:1.25},title:{color:'white',fontSize:32,fontWeight:'800',fontFamily:theme.font.heading},heroCopy:{color:'#E0F2EF',fontSize:15,lineHeight:22},
- panel:{backgroundColor:C.white,borderRadius:20,borderWidth:1,borderColor:C.line,padding:14,gap:10},heading:{fontSize:17,fontWeight:'800',color:C.ink},body:{fontSize:14,lineHeight:20,color:C.muted,flexShrink:1},
+ panel:{backgroundColor:C.white,padding:14,gap:10,...toolInterface.panel},heading:{fontSize:17,fontWeight:'800',color:C.ink},body:{fontSize:14,lineHeight:20,color:C.muted,flexShrink:1},
  row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8},action:{minHeight:48,borderRadius:13,paddingHorizontal:12,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:7},
  link:{color:C.teal,fontWeight:'800',flexShrink:1},white:{color:'white',fontWeight:'800',flexShrink:1},primary:{backgroundColor:C.teal},secondary:{backgroundColor:C.tealTint},disabled:{opacity:0.5},
  canvas:{width:'100%',aspectRatio:1,alignSelf:'center',maxWidth:480,borderRadius:14,overflow:'hidden',backgroundColor:'#132630'},
- input:{minHeight:48,borderRadius:12,borderWidth:1,borderColor:C.line,paddingHorizontal:12,color:C.ink,fontSize:18},unit:{minHeight:44,minWidth:46,paddingHorizontal:9,alignItems:'center',justifyContent:'center',backgroundColor:C.tealTint,borderRadius:10},
+ input:{color:C.ink,...toolInterface.input},unit:{minHeight:44,minWidth:46,paddingHorizontal:9,alignItems:'center',justifyContent:'center',backgroundColor:C.tealTint,borderRadius:10},
  result:{backgroundColor:C.tealTint,borderRadius:16,padding:13,gap:4},number:{fontSize:29,fontWeight:'800',color:C.ink},foot:{fontSize:13,lineHeight:20,color:C.muted,paddingHorizontal:4},
  error:{color:'#9B2E24',fontWeight:'700',fontSize:13,lineHeight:19},
 });

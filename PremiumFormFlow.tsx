@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import React from 'react';
 import {Pressable,ScrollView,StyleSheet,Text,View,type StyleProp,type ViewStyle} from 'react-native';
 import {ArrowLeft,ArrowRight,Eye} from 'lucide-react-native';
@@ -71,7 +72,7 @@ export function FormFlowFloatingPreview({onPress,label='Preview'}:{onPress:()=>v
  </Pressable>;
 }
 const s=StyleSheet.create({
- wrap:{padding:14,paddingBottom:12,borderRadius:18,backgroundColor:'#FFFFFF',borderColor:C.line,borderWidth:1,marginBottom:16},
+ wrap:{padding:14,paddingBottom:12,backgroundColor:'#FFFFFF',marginBottom:16,...toolInterface.panel},
  captionRow:{flexDirection:'row',justifyContent:'space-between',gap:10,marginBottom:12},
  caption:{color:C.teal,fontSize:10,fontWeight:'800',letterSpacing:1.1},
  captionRight:{color:C.muted,fontSize:10,fontWeight:'700'},
@@ -88,18 +89,18 @@ const s=StyleSheet.create({
  stepNameActive:{color:C.teal,fontWeight:'800'},
  subtitle:{color:C.muted,fontSize:11.5,lineHeight:17,marginTop:10},
  previewRegion:{flexGrow:0,flexShrink:0,minHeight:0},
- footer:{paddingHorizontal:18,paddingTop:11,paddingBottom:13,borderTopWidth:1,borderTopColor:C.line,backgroundColor:'#FFFFFF'},
+ footer:{...toolInterface.footer},
  footerTotal:{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline',marginBottom:9},
  footerTotalStacked:{flexDirection:'column',alignItems:'flex-start',gap:4},
  totalLabel:{color:C.muted,fontSize:10,fontWeight:'800',letterSpacing:.7},
  totalAmount:{color:C.teal,fontSize:20,fontWeight:'800'},
  actions:{flexDirection:'row',gap:10,alignItems:'center'},
  actionsStacked:{flexDirection:'column',alignItems:'stretch'},
- back:{minHeight:49,minWidth:90,paddingHorizontal:17,backgroundColor:C.tealTint,borderRadius:16,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
+ back:{minWidth:90,paddingHorizontal:17,backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,...toolInterface.secondary},
  backText:{color:C.teal,fontSize:13,fontWeight:'800'},
- next:{flex:1,minHeight:49,paddingHorizontal:15,backgroundColor:C.darkTeal,borderRadius:17,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
+ next:{flex:1,paddingHorizontal:15,backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,...toolInterface.primary},
  nextStacked:{flex:0},
- nextText:{flexShrink:1,textAlign:'center',color:'#FFFFFF',fontWeight:'800',fontSize:14},
+ nextText:{flexShrink:1,textAlign:'center',color:'#FFFFFF',...toolInterface.primaryText},
  previewInline:{flexDirection:'row',alignItems:'center',alignSelf:'center',gap:7,padding:8,marginTop:5},
  previewInlineText:{flexShrink:1,fontSize:12,fontWeight:'800',color:C.teal},
  floating:{position:'absolute',right:19,bottom:112,zIndex:30,minHeight:43,paddingHorizontal:16,gap:8,alignItems:'center',justifyContent:'center',flexDirection:'row',

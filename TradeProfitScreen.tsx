@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,ChevronDown,Plus,Receipt,Trash2,Wallet,TrendingUp,AlertCircle} from 'lucide-react-native';
@@ -209,15 +210,15 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:20,paddingVertical:15},
- back:{width:45,height:45,borderRadius:23,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.4,color:C.teal},title:{fontSize:27,fontWeight:'800',color:C.ink,marginTop:3},
- page:{paddingHorizontal:20,paddingTop:8,paddingBottom:40},explain:{color:C.muted,lineHeight:20,fontSize:13,marginBottom:18},
- stats:{flexDirection:'row',gap:11,marginBottom:12},stat:{flex:1,backgroundColor:'#FFFFFF',borderRadius:22,padding:16,...theme.shadow},
+ root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',paddingVertical:15,...toolInterface.header},
+ back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},title:{color:C.ink,marginTop:3,...toolInterface.title},
+ page:{paddingTop:8,paddingBottom:40,...toolInterface.content},explain:{color:C.muted,lineHeight:20,fontSize:13,marginBottom:18},
+ stats:{flexDirection:'row',gap:11,marginBottom:12},stat:{flex:1,backgroundColor:'#FFFFFF',padding:16,...theme.shadow,...toolInterface.panel},
  statLabel:{fontSize:12,color:C.muted},statAmount:{fontWeight:'800',fontSize:20,color:C.ink,marginTop:8},
  collectNote:{flexDirection:'row',gap:11,alignItems:'center',backgroundColor:C.tealTint,padding:14,borderRadius:16},
  collectText:{fontSize:12,color:C.teal,lineHeight:18,flex:1},
- section:{fontWeight:'800',fontSize:19,color:C.ink,marginTop:23,marginBottom:12},
+ section:{color:C.ink,marginTop:23,marginBottom:12,...toolInterface.section},
  picker:{backgroundColor:'#FFFFFF',borderRadius:19,padding:16,flexDirection:'row',alignItems:'center',gap:10,...theme.shadow},
  pickerTitle:{color:C.ink,fontWeight:'800',fontSize:14},pickerSub:{color:C.muted,fontSize:12,marginTop:5},
  pickerList:{backgroundColor:'#FFFFFF',borderRadius:18,marginTop:5},
@@ -230,22 +231,22 @@ const s=StyleSheet.create({
  panelFoot:{fontSize:10,color:'#BAD0CF',lineHeight:16,marginTop:19},
  sectionRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},addSmall:{flexDirection:'row',gap:4,alignItems:'center',marginTop:17},
  addSmallText:{color:C.teal,fontWeight:'800',fontSize:13},
- card:{backgroundColor:'#FFFFFF',borderRadius:23,padding:18,marginBottom:13,...theme.shadow},
- cardTitle:{fontSize:16,fontWeight:'800',color:C.ink},
+ card:{backgroundColor:'#FFFFFF',padding:18,marginBottom:13,...theme.shadow,...toolInterface.panel},
+ cardTitle:{color:C.ink,...toolInterface.section},
  kinds:{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:16,marginBottom:15},
  kind:{borderRadius:17,paddingHorizontal:11,paddingVertical:9,borderColor:C.line,borderWidth:1},
  kindOn:{borderColor:C.teal,backgroundColor:C.tealTint},kindText:{color:C.muted,fontSize:11,fontWeight:'800'},kindTextOn:{color:C.teal},
- field:{marginBottom:12},label:{fontSize:12,fontWeight:'800',color:C.ink,marginBottom:7},
- input:{borderColor:C.line,borderWidth:1,borderRadius:12,backgroundColor:'#F8FAF9',minHeight:47,paddingHorizontal:12,color:C.ink,fontSize:14},
+ field:{marginBottom:12},label:{color:C.ink,marginBottom:7,...toolInterface.label},
+ input:{color:C.ink,...toolInterface.input},
  two:{flexDirection:'row',gap:10},helper:{fontSize:11,color:C.muted,lineHeight:18},
- primary:{backgroundColor:C.darkTeal,borderRadius:25,minHeight:53,marginTop:17,alignItems:'center',justifyContent:'center'},
- primaryText:{color:'#FFFFFF',fontWeight:'800',fontSize:14},
+ primary:{backgroundColor:C.darkTeal,marginTop:17,alignItems:'center',justifyContent:'center',...toolInterface.primary},
+ primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
  expense:{backgroundColor:'#FFFFFF',borderRadius:19,padding:14,marginBottom:9,flexDirection:'row',alignItems:'center',gap:9},
  expenseIcon:{width:38,height:38,borderRadius:13,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
  expenseTitle:{fontWeight:'800',color:C.ink,fontSize:13},expenseSub:{fontSize:11,color:C.muted,marginTop:4},
  expensePrice:{fontWeight:'800',color:C.ink,fontSize:13},
- empty:{alignItems:'center',padding:26,borderRadius:24,backgroundColor:'#FFFFFF',gap:10},
- emptyTitle:{fontSize:16,fontWeight:'800',textAlign:'center',color:C.ink},
+ empty:{alignItems:'center',padding:26,backgroundColor:'#FFFFFF',gap:10,...toolInterface.panel},
+ emptyTitle:{textAlign:'center',color:C.ink,...toolInterface.section},
  emptyText:{fontSize:12,lineHeight:19,textAlign:'center',color:C.muted},
  marginCard:{backgroundColor:C.tealTint,borderRadius:24,padding:17,marginTop:19},
  marginPrice:{fontWeight:'800',fontSize:23,color:C.teal,marginTop:4}

@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarDays,Check,Clock3,MapPin,Plus,Trash2,Users} from 'lucide-react-native';
@@ -177,28 +178,28 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
 }
 const s=StyleSheet.create({
  errorText:{color:C.ink,backgroundColor:'#FFEDE5',borderRadius:12,padding:10,fontSize:13,lineHeight:19},
- root:{flex:1,backgroundColor:C.proBackground},header:{padding:18,flexDirection:'row',alignItems:'center',gap:12},
- back:{width:43,height:43,borderRadius:23,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.4,color:C.teal},heading:{fontSize:25,fontWeight:'800',color:C.ink,marginTop:3},
- new:{backgroundColor:C.darkTeal,paddingHorizontal:15,minHeight:42,borderRadius:22,flexDirection:'row',alignItems:'center',gap:6},
- newText:{color:'#FFFFFF',fontSize:13,fontWeight:'800'},page:{padding:19,paddingBottom:40},
- hero:{backgroundColor:C.darkTeal,padding:22,borderRadius:24,gap:10},
+ root:{flex:1,backgroundColor:C.proBackground},header:{padding:18,flexDirection:'row',alignItems:'center',...toolInterface.header},
+ back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},heading:{color:C.ink,marginTop:3,...toolInterface.title},
+ new:{backgroundColor:C.darkTeal,paddingHorizontal:15,flexDirection:'row',alignItems:'center',gap:6,...toolInterface.smallAction},
+ newText:{color:'#FFFFFF',fontSize:13,fontWeight:'800'},page:{padding:19,paddingBottom:40,...toolInterface.content},
+ hero:{backgroundColor:C.darkTeal,padding:22,gap:10,...toolInterface.hero},
  heroTitle:{fontSize:21,fontWeight:'800',color:'#FFFFFF'},heroSub:{fontSize:12,lineHeight:20,color:'#D1E6E1'},
- card:{backgroundColor:'#FFFFFF',padding:18,borderRadius:22,marginTop:12,...theme.shadow},
- section:{fontSize:19,fontWeight:'800',color:C.ink,marginTop:22,marginBottom:11},
- field:{marginBottom:12},fieldLabel:{fontSize:12,fontWeight:'800',color:C.ink,marginBottom:7},
- input:{backgroundColor:'#F8FAF9',borderColor:C.line,borderWidth:1,borderRadius:13,paddingHorizontal:12,minHeight:48,
-  color:C.ink,fontSize:14},two:{flexDirection:'row',gap:9},durations:{flexDirection:'row',gap:7,marginBottom:14},
+ card:{backgroundColor:'#FFFFFF',padding:18,marginTop:12,...theme.shadow,...toolInterface.panel},
+ section:{color:C.ink,marginTop:22,marginBottom:11,...toolInterface.section},
+ field:{marginBottom:12},fieldLabel:{color:C.ink,marginBottom:7,...toolInterface.label},
+ input:{
+  color:C.ink,...toolInterface.input},two:{flexDirection:'row',gap:9},durations:{flexDirection:'row',gap:7,marginBottom:14},
  chip:{flex:1,backgroundColor:'#FFFFFF',borderColor:C.line,borderWidth:1,borderRadius:13,minHeight:39,alignItems:'center',justifyContent:'center'},
  chipOn:{backgroundColor:C.tealTint,borderColor:C.teal},
  chipText:{fontSize:12,fontWeight:'800',color:C.muted},chipTextOn:{color:C.teal},
- note:{fontSize:11,lineHeight:17,color:C.muted},primary:{backgroundColor:C.darkTeal,borderRadius:24,minHeight:53,
-  alignItems:'center',justifyContent:'center',marginTop:15},primaryText:{fontSize:13,color:'#FFFFFF',fontWeight:'800'},
- row:{flexDirection:'row',alignItems:'center',gap:9},cardTitle:{fontSize:15,fontWeight:'800',color:C.ink,flex:1},
+ note:{fontSize:11,lineHeight:17,color:C.muted},primary:{backgroundColor:C.darkTeal,
+  alignItems:'center',justifyContent:'center',marginTop:15,...toolInterface.primary},primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
+ row:{flexDirection:'row',alignItems:'center',gap:9},cardTitle:{color:C.ink,flex:1,...toolInterface.section},
  meta:{fontSize:12,color:C.muted,lineHeight:18,marginTop:6},summary:{fontSize:14,color:C.ink,lineHeight:21,marginTop:10},
  buttons:{flexDirection:'row',gap:9,marginTop:13},
  accept:{flex:1,minHeight:46,backgroundColor:C.darkTeal,borderRadius:19,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:7},
  reject:{minHeight:46,flex:1,backgroundColor:C.tealTint,borderRadius:19,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:7},
  rejectText:{fontSize:13,fontWeight:'800',color:C.teal},
- empty:{backgroundColor:'#FFFFFF',padding:22,borderRadius:22,marginTop:7,alignItems:'center',gap:8}
+ empty:{backgroundColor:'#FFFFFF',padding:22,marginTop:7,alignItems:'center',gap:8,...toolInterface.panel}
 });

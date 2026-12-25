@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import {WorkspaceSummary,type WorkspaceKind} from './ToolWorkspaceSummary';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -1110,26 +1111,25 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
 }
 
 const sx=StyleSheet.create({
- root:{flex:1,backgroundColor:C.customerBackground},
- header:{paddingTop:14,paddingBottom:17,paddingHorizontal:16,flexDirection:'row',alignItems:'center',gap:10},
- back:{width:42,height:42,borderRadius:15,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
- eyebrow:{fontSize:10,fontWeight:'900',color:C.teal,letterSpacing:1.3},
- title:{fontFamily:theme.font.editorial,fontSize:24,fontWeight:'900',color:C.ink,letterSpacing:-.6,marginTop:3,marginBottom:4},
- page:{paddingHorizontal:16,paddingBottom:120,gap:13},
- card:{backgroundColor:'#FFFFFF',borderRadius:23,padding:16,borderWidth:1,borderColor:'#E5EBE8',gap:11},
+ root:{flex:1,backgroundColor:C.proBackground},
+ header:{flexDirection:'row',alignItems:'center',...toolInterface.header},
+ back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},
+ title:{fontFamily:theme.font.editorial,color:C.ink,marginTop:3,marginBottom:4,...toolInterface.title},
+ page:{paddingBottom:120,gap:13,...toolInterface.content},
+ card:{backgroundColor:'#FFFFFF',padding:16,gap:11,...toolInterface.panel},
  heading:{fontSize:18,fontWeight:'900',color:C.ink},
- cardTitle:{fontSize:15,fontWeight:'800',color:C.ink},
+ cardTitle:{color:C.ink,...toolInterface.section},
  muted:{fontSize:12,lineHeight:19,color:C.muted},
  smallBody:{fontSize:13,lineHeight:20,color:C.ink},
  warning:{fontSize:12,color:'#9A4E34',lineHeight:19},
  field:{gap:6,marginBottom:3},
- label:{fontSize:12,fontWeight:'800',color:C.ink},
- input:{borderWidth:1,borderColor:'#DDE7E3',backgroundColor:'#FCFDFC',borderRadius:13,
- paddingHorizontal:13,paddingVertical:12,minHeight:45,fontSize:14,color:C.ink},
- button:{borderRadius:13,paddingHorizontal:14,paddingVertical:13,minHeight:44,backgroundColor:C.teal,
- justifyContent:'center',alignItems:'center',marginTop:3},
+ label:{color:C.ink,...toolInterface.label},
+ input:{color:C.ink,...toolInterface.input},
+ button:{paddingHorizontal:14,paddingVertical:13,backgroundColor:C.teal,
+ justifyContent:'center',alignItems:'center',marginTop:3,...toolInterface.primary},
  secondary:{backgroundColor:C.tealTint},
- buttonText:{fontWeight:'900',fontSize:13,color:'#FFFFFF',textAlign:'center'},
+ buttonText:{color:'#FFFFFF',textAlign:'center',...toolInterface.primaryText},
  pill:{borderRadius:30,paddingHorizontal:12,paddingVertical:9,backgroundColor:'#E9F0EE'},
  pillText:{fontSize:12,fontWeight:'700',color:C.teal},
  wrap:{flexDirection:'row',flexWrap:'wrap',gap:6,marginVertical:4},
@@ -1137,7 +1137,7 @@ const sx=StyleSheet.create({
    borderRadius:20,alignItems:'center',gap:7},
  emptyIcon:{height:45,width:45,borderRadius:15,backgroundColor:'#DCEBE6',
    alignItems:'center',justifyContent:'center',marginBottom:4},
- emptyTitle:{color:C.ink,fontSize:15,fontWeight:'900'},
+ emptyTitle:{color:C.ink,...toolInterface.section},
  bookingPreview:{backgroundColor:C.darkTeal,borderRadius:20,padding:18,gap:7},
  bookingPreviewEyebrow:{fontSize:10,color:'#B5DBD5',fontWeight:'900',letterSpacing:1.1},
  bookingPreviewName:{fontSize:20,fontWeight:'900',color:'#FFFFFF'},

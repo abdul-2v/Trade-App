@@ -1,3 +1,4 @@
+import {toolInterface} from './ToolInterface';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Linking,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarDays,Check,ChevronRight,MapPin,Navigation,Pause,Play,Plus,RefreshCw,Route,Users} from 'lucide-react-native';
@@ -695,16 +696,15 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',gap:12,
-  paddingHorizontal:18,paddingVertical:16},back:{width:44,height:44,borderRadius:22,backgroundColor:'#FFFFFF',
-  alignItems:'center',justifyContent:'center'},
- eyebrow:{color:C.teal,fontSize:10,fontWeight:'800',letterSpacing:1},
- title:{fontFamily:theme.font.editorial,color:C.ink,fontSize:25,fontWeight:'900'},
- page:{padding:18,paddingBottom:50},intro:{backgroundColor:C.tealTint,borderRadius:20,padding:16,
+ root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',paddingVertical:16,...toolInterface.header},back:{
+  alignItems:'center',justifyContent:'center',...toolInterface.back},
+ eyebrow:{color:C.teal,...toolInterface.kicker},
+ title:{fontFamily:theme.font.editorial,color:C.ink,...toolInterface.title},
+ page:{padding:18,paddingBottom:50,...toolInterface.content},intro:{backgroundColor:C.tealTint,borderRadius:20,padding:16,
   flexDirection:'row',gap:12,marginBottom:18},
- card:{borderRadius:21,padding:17,backgroundColor:'#FFFFFF',marginBottom:15,gap:12,...theme.shadow},
- cardTitle:{color:C.ink,fontSize:14,fontWeight:'800'},note:{color:C.muted,fontSize:12,lineHeight:19},
- section:{fontWeight:'800',color:C.ink,fontSize:13,marginTop:10,marginBottom:4},
+ card:{padding:17,backgroundColor:'#FFFFFF',marginBottom:15,gap:12,...theme.shadow,...toolInterface.panel},
+ cardTitle:{color:C.ink,...toolInterface.section},note:{color:C.muted,fontSize:12,lineHeight:19},
+ section:{color:C.ink,marginTop:10,marginBottom:4,...toolInterface.section},
  row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8},
  chip:{paddingHorizontal:13,minHeight:39,backgroundColor:'#EDF3F0',borderRadius:12,alignItems:'center',justifyContent:'center'},
  chipActive:{backgroundColor:C.darkTeal},chipText:{fontSize:12,fontWeight:'800',color:C.ink},
@@ -713,10 +713,10 @@ const s=StyleSheet.create({
  apptActive:{borderColor:C.teal,borderWidth:1.5},
  input:{borderRadius:12,borderWidth:1,borderColor:C.line,minHeight:48,paddingHorizontal:12,backgroundColor:'#FBFCFB',color:C.ink},
  hint:{padding:16,borderRadius:17,backgroundColor:'#F2F6F4',gap:8,alignItems:'flex-start'},
- primary:{borderRadius:15,backgroundColor:C.darkTeal,minHeight:51,paddingHorizontal:17,justifyContent:'center',alignItems:'center'},
+ primary:{backgroundColor:C.darkTeal,paddingHorizontal:17,justifyContent:'center',alignItems:'center',...toolInterface.primary},
  primarySmall:{borderRadius:15,backgroundColor:C.darkTeal,minHeight:43,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:7},
- primaryText:{color:'#FFFFFF',fontWeight:'800',fontSize:13},
- secondary:{borderRadius:12,minHeight:38,backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12},
+ primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
+ secondary:{backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12,...toolInterface.secondary},
  secondaryText:{color:C.teal,fontSize:12,fontWeight:'800'},
  pill:{backgroundColor:C.tealTint,borderRadius:15,paddingHorizontal:12,paddingVertical:8},
  pillText:{color:C.teal,fontWeight:'800',fontSize:12},
