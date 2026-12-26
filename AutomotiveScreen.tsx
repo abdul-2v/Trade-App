@@ -1,6 +1,6 @@
 import {toolInterface} from './ToolInterface';
 import React from 'react';
-import {Alert,Linking,Share,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,AppState,Linking,Share,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,ChevronRight,Plus,CarFront,Wrench,ClipboardCheck,Activity,Calculator,Package,CalendarDays,FileText,Wallet,Folder,KeyRound,RefreshCw,Share2,Paperclip} from 'lucide-react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import {File,Paths} from 'expo-file-system';
@@ -15,8 +15,9 @@ import {specialistTools} from './lib/specialistTools.mjs';
 type Role='mechanic'|'customer';
 const C=theme.colors;
 const groupIcons={mechanic:[ClipboardCheck,Activity,Calculator,Package,Wrench,CarFront,CalendarDays,KeyRound],customer:[Activity,ClipboardCheck,Wrench,Package,Wallet,CalendarDays,Folder,CarFront]};
+const automotiveActivity={isActive:()=>AppState.currentState!=='background'&&AppState.currentState!=='inactive',subscribe:(notify:()=>void)=>{const sub=AppState.addEventListener('change',state=>{if(state==='active')notify();});return ()=>sub.remove();}};
 export default function AutomotiveScreen({role,onBack,onAction,onLegacy,initialTool}:{role:Role;onBack:()=>void;onAction?:(action:string)=>void;onLegacy?:(id:string)=>void;initialTool?:string}){
- const a=useAutomotive(supabase,role,initialTool),tools=getTools(role),dashboard=role==='mechanic'?'Mechanic Toolkit':'My Garage';
+ const a=useAutomotive(supabase,role,initialTool,automotiveActivity),tools=getTools(role),dashboard=role==='mechanic'?'Mechanic Toolkit':'My Garage';
  const selectedGroup=groups[role].find(g=>g[0]===a.group);
  const sample=a.tool?.calc?automotiveExamples[a.tool.calc]:null;
  const quickIds=role==='mechanic'?['tyre','wheel','battery','compression','repair-cost','fault']:['journey','annual-cost','fuel','compare','tyres'];

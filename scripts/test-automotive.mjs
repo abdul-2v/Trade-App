@@ -32,3 +32,5 @@ test('journey',{distance:'100',mpg:'45.4609',price:'1.5'},'15 GBP');
 test('annual-cost',{miles:'10000',mpg:'45.4609',price:'1.5',insurance:'500',tax:'200',maintenance:'300'},'2500 GBP');
 for(const t of [...mechanicTools,...customerTools].filter(t=>t.calc)){const r=calc(t.calc,automotiveExamples[t.calc]);assert.equal(r.error,'',t.id);assert.ok(r.results.length);}
 console.log('Automotive toolkit: 15 mechanic and 17 customer tools, all live calculation examples, dates, reports and reminders passed.');
+
+import "./test-automotive-sync.mjs";
