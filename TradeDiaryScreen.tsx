@@ -279,7 +279,7 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  <Text style={s.label}>Customer (optional)</Text>
  {customerError&&<Text accessibilityRole="alert" style={s.explain}>Saved customers could not load. You can type a customer name instead.</Text>}
  <MotionPressable style={s.customerPick} onPress={()=>setPickCustomer(x=>!x)} disabled={customerError}>
- <Users size={18} color={C.teal}/><Text style={{flex:1,color:C.teal,fontSize:13,fontWeight:'800'}}>{customerId?customers.find(x=>x.id===customerId)?.name:'Choose saved customer'}</Text><ChevronRight size={18} color={C.teal}/>
+ <Users size={18} color={C.teal}/><Text style={{flex:1,color:C.teal,fontSize:13,fontWeight:'600'}}>{customerId?customers.find(x=>x.id===customerId)?.name:'Choose saved customer'}</Text><ChevronRight size={18} color={C.teal}/>
  </MotionPressable>
  {pickCustomer?<View style={s.pickList}>
  <MotionPressable style={s.pickOption} onPress={()=>setCustomer(null)}><Text style={s.pickText}>No saved customer</Text></MotionPressable>
@@ -371,34 +371,34 @@ const s=StyleSheet.create({
  root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',paddingVertical:15,...toolInterface.header},
  back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
  eyebrow:{color:C.teal,...toolInterface.kicker},title:{color:C.ink,marginTop:3,...toolInterface.title},
- new:{backgroundColor:C.darkTeal,paddingHorizontal:15,flexDirection:'row',alignItems:'center',gap:5,...toolInterface.smallAction},newText:{color:'#FFFFFF',fontWeight:'800'},
+ new:{backgroundColor:C.darkTeal,paddingHorizontal:15,flexDirection:'row',alignItems:'center',gap:5,...toolInterface.smallAction},newText:{color:'#FFFFFF',fontWeight:'600'},
  page:{paddingBottom:40,paddingTop:9,...toolInterface.content},
- reviewEyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.1,color:C.teal},
- reviewTitle:{fontSize:22,fontWeight:'800',color:C.ink,marginTop:9,marginBottom:16},
+ reviewEyebrow:{fontSize:10,fontWeight:'500',letterSpacing:.4,color:C.teal},
+ reviewTitle:{fontSize:22,fontWeight:'600',color:C.ink,marginTop:9,marginBottom:16},
  reviewLine:{fontSize:13,color:C.muted,lineHeight:22,marginBottom:5},explain:{color:C.muted,fontSize:13,lineHeight:21,marginBottom:18},
  card:{backgroundColor:'#FFFFFF',padding:18,marginBottom:14,...theme.shadow,...toolInterface.panel},
  field:{marginBottom:13},label:{color:C.ink,marginBottom:7,...toolInterface.label},
  input:{color:C.ink,...toolInterface.input},
  customerPick:{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,minHeight:49,backgroundColor:C.tealTint,borderRadius:13,marginBottom:13},
  pickList:{maxHeight:205,borderRadius:13,paddingHorizontal:10,backgroundColor:'#F7FAF8',marginBottom:12},
- pickOption:{paddingVertical:12,borderBottomWidth:1,borderColor:C.line},pickText:{color:C.ink,fontWeight:'700',fontSize:13},
+ pickOption:{paddingVertical:12,borderBottomWidth:1,borderColor:C.line},pickText:{color:C.ink,fontWeight:'600',fontSize:13},
  chips:{flexDirection:'row',gap:5,marginBottom:15},chip:{flex:1,minHeight:40,borderRadius:14,backgroundColor:'#F2F6F5',alignItems:'center',justifyContent:'center'},
- chipOn:{backgroundColor:C.darkTeal},chipText:{color:C.muted,fontSize:12,fontWeight:'800'},chipTextOn:{color:'#FFFFFF'},
+ chipOn:{backgroundColor:C.darkTeal},chipText:{color:C.muted,fontSize:12,fontWeight:'500'},chipTextOn:{color:'#FFFFFF'},
  primary:{paddingHorizontal:17,backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,marginTop:10,...toolInterface.primary},
  primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
  summary:{borderRadius:24,backgroundColor:'#DCEEE6',padding:19,flexDirection:'row',alignItems:'center',gap:15,...theme.shadow},
- summaryBig:{fontSize:19,fontWeight:'800',color:C.ink},summarySub:{fontSize:12,color:C.muted,marginTop:5},
+ summaryBig:{fontSize:19,fontWeight:'600',color:C.ink},summarySub:{fontSize:12,color:C.muted,marginTop:5},
  tabs:{flexDirection:'row',gap:5,padding:4,backgroundColor:'#E7EFED',borderRadius:18,marginVertical:18},
  tab:{flex:1,minHeight:46,borderRadius:15,alignItems:'center',justifyContent:'center'},tabOn:{backgroundColor:'#FFFFFF'},
  weekNav:{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:12},weekDays:{flexDirection:'row',flexWrap:'wrap',gap:5,marginVertical:12},
  weekDay:{flex:1,minWidth:0,minHeight:48,borderRadius:12,backgroundColor:'#E7EFED',paddingHorizontal:3,paddingVertical:5,alignItems:'center',justifyContent:'center'},
- tabText:{color:C.muted,fontWeight:'700',fontSize:13,textAlign:'center'},tabTextOn:{color:C.ink,fontWeight:'800'},
- entryHead:{flexDirection:'row',alignItems:'center'},date:{fontSize:12,fontWeight:'800',color:C.teal},
- entryTitle:{fontSize:17,fontWeight:'800',color:C.ink,marginTop:6},time:{fontSize:13,fontWeight:'800',color:C.teal,backgroundColor:C.tealTint,padding:9,borderRadius:12,overflow:'hidden'},
+ tabText:{color:C.muted,fontWeight:'600',fontSize:13,textAlign:'center'},tabTextOn:{color:C.ink,fontWeight:'600'},
+ entryHead:{flexDirection:'row',alignItems:'center'},date:{fontSize:12,fontWeight:'600',color:C.teal},
+ entryTitle:{fontSize:17,fontWeight:'600',color:C.ink,marginTop:6},time:{fontSize:13,fontWeight:'600',color:C.teal,backgroundColor:C.tealTint,padding:9,borderRadius:12,overflow:'hidden'},
  info:{flexDirection:'row',gap:8,alignItems:'center',marginTop:10},sub:{flex:1,fontSize:12,color:C.muted},
  note:{marginTop:12,padding:10,borderRadius:10,backgroundColor:'#F6FAF8',fontSize:12,color:C.ink},
  actions:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:7,borderTopWidth:1,borderTopColor:C.line,paddingTop:12,marginTop:15},
  smallBtn:{flexDirection:'row',alignItems:'center',gap:5,backgroundColor:C.tealTint,borderRadius:19,paddingHorizontal:12,minHeight:35},
- smallText:{fontSize:12,fontWeight:'800',color:C.teal},
+ smallText:{fontSize:12,fontWeight:'600',color:C.teal},
  empty:{backgroundColor:'#FFFFFF',alignItems:'center',gap:9,padding:26,...theme.shadow,...toolInterface.panel},emptyTitle:{color:C.ink,...toolInterface.section}
 });

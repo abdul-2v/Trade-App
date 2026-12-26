@@ -599,12 +599,12 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    if(screen==='new'&&stage!=='overview'){const i=swipeStages.indexOf(stage);setStage(i>0?swipeStages[i-1]:'overview');return;}back();},
   forward:screen==='new'?()=>{if(stage==='overview')setStage('scope');else{const i=swipeStages.indexOf(stage);if(i<2)setStage(swipeStages[i+1]);}}:undefined
  },20,screen==='preview'||screen==='draftPreview');
- const sectionFooter=<View style={{backgroundColor:'#FFFFFF',borderRadius:30,marginHorizontal:12,marginBottom:9,padding:9,flexDirection:'row',alignItems:'center',gap:8}}><View style={{flex:1,minWidth:0,paddingLeft:5}}><Text style={{fontSize:10,fontWeight:'800',color:C.muted,letterSpacing:.6}}>RUNNING TOTAL</Text><Text style={{fontSize:19,fontWeight:'900',color:C.ink}}>{money(total)}</Text></View><MotionPressable accessibilityRole="button" accessibilityLabel="Preview quotation" onPress={()=>setScreen('draftPreview')} style={{width:40,height:40,borderRadius:20,backgroundColor:'#EFF3F1',alignItems:'center',justifyContent:'center'}}><Eye size={18} color={C.teal}/></MotionPressable><MotionPressable accessibilityRole="button" disabled={saving} onPress={()=>{if(stage==='terms'){void saveQuote();return;}setStage(stage==='overview'?'scope':stage==='scope'?'pricing':'terms')}} style={{minHeight:44,borderRadius:25,backgroundColor:C.darkTeal,paddingHorizontal:14,flexDirection:'row',alignItems:'center',gap:6,opacity:saving ? .5 : 1}}><Text style={{color:'white',fontSize:13,fontWeight:'800'}}>{stage==='overview'?'Next: Work':stage==='scope'?'Next: Price':stage==='pricing'?'Next: Send':saving?'Saving…':'Save quote'}</Text><ArrowRight size={16} color="white"/></MotionPressable></View>;
+ const sectionFooter=<View style={{backgroundColor:'#FFFFFF',borderRadius:30,marginHorizontal:12,marginBottom:9,padding:9,flexDirection:'row',alignItems:'center',gap:8}}><View style={{flex:1,minWidth:0,paddingLeft:5}}><Text style={{fontSize:10,fontWeight:'600',color:C.muted,letterSpacing:.6}}>RUNNING TOTAL</Text><Text style={{fontSize:19,fontWeight:'600',color:C.ink}}>{money(total)}</Text></View><MotionPressable accessibilityRole="button" accessibilityLabel="Preview quotation" onPress={()=>setScreen('draftPreview')} style={{width:40,height:40,borderRadius:20,backgroundColor:'#EFF3F1',alignItems:'center',justifyContent:'center'}}><Eye size={18} color={C.teal}/></MotionPressable><MotionPressable accessibilityRole="button" disabled={saving} onPress={()=>{if(stage==='terms'){void saveQuote();return;}setStage(stage==='overview'?'scope':stage==='scope'?'pricing':'terms')}} style={{minHeight:44,borderRadius:25,backgroundColor:C.darkTeal,paddingHorizontal:14,flexDirection:'row',alignItems:'center',gap:6,opacity:saving ? .5 : 1}}><Text style={{color:'white',fontSize:13,fontWeight:'600'}}>{stage==='overview'?'Next: Work':stage==='scope'?'Next: Price':stage==='pricing'?'Next: Send':saving?'Saving…':'Save quote'}</Text><ArrowRight size={16} color="white"/></MotionPressable></View>;
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back}><ArrowLeft size={23} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text>
     <Text style={s.title}>{screen==='new'?(editingQuoteId?'Edit quote draft':'Plan the work'):screen==='draftPreview'?'Preview quotation':screen==='preview'?'Customer proposal':screen==='send'?'Attach quote to job':'Quotes'}</Text></View>
-   {screen==='new'?<Text style={{fontSize:12,color:C.muted,fontWeight:'700'}}>Step {stage==='overview'?1:stage==='scope'?2:stage==='pricing'?3:4}/4</Text>:null}
+   {screen==='new'?<Text style={{fontSize:12,color:C.muted,fontWeight:'600'}}>Step {stage==='overview'?1:stage==='scope'?2:stage==='pricing'?3:4}/4</Text>:null}
    {screen==='list'?<MotionPressable style={s.add} onPress={newQuote}><Plus size={19} color="#FFFFFF"/><Text style={s.addText}>New</Text></MotionPressable>:null}
   </View>
   {loading?<ActivityIndicator style={{marginTop:50}} color={C.teal} size="large"/>:
@@ -728,9 +728,9 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      automaticallyAdjustKeyboardInsets={Platform.OS==='ios'}
      keyboardDismissMode={Platform.OS==='ios'?'interactive':'on-drag'}
      keyboardShouldPersistTaps="handled">
-    <View style={{flexDirection:'row',alignItems:'center',backgroundColor:'white',borderRadius:25,paddingHorizontal:8,paddingVertical:8,marginBottom:12,gap:4}}>{(['overview','scope','pricing','terms'] as const).map((step,i)=><MotionPressable key={step} accessibilityRole="button" accessibilityState={{selected:stage===step}} onPress={()=>setStage(step)} style={{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4,minHeight:32}}><View style={{width:23,height:23,borderRadius:12,backgroundColor:stage===step?C.darkTeal:'#EFF3F1',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:11,fontWeight:'800',color:stage===step?'white':C.muted}}>{i+1}</Text></View><Text style={{fontSize:11,fontWeight:stage===step?'800':'500',color:stage===step?C.ink:C.muted}}>{['Customer','Work','Price','Send'][i]}</Text></MotionPressable>)}</View>
-    {stage==='overview'?<View style={[s.card,{padding:13,borderRadius:19}]}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6,marginBottom:12}}><Text style={{fontSize:17,fontWeight:'900',color:C.ink}}>Who's it for?</Text><MotionPressable accessibilityRole="button" onPress={()=>setShowPicker(x=>!x)} style={{flexDirection:'row',alignItems:'center',gap:4}}><Users size={14} color={C.teal}/><Text style={{fontSize:12,fontWeight:'800',color:C.teal}}>Customer book ›</Text></MotionPressable></View>
-     <View style={{flexDirection:'row',justifyContent:'space-between',gap:5,marginBottom:15}}>{customers.slice(0,4).map((x,i)=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,backgroundColor:customerId===x.id?'#C8E9D7':['#F7E1D7','#E4EBEF','#E1EFE6','#F5E6D6'][i],alignItems:'center',justifyContent:'center',borderWidth:customerId===x.id?1:0,borderColor:C.teal}}><Text style={{fontWeight:'900',color:C.teal}}>{x.name.split(' ').slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text></View><Text numberOfLines={1} style={{fontSize:10,color:C.ink}}>{x.name.split(' ')[0]}</Text></MotionPressable>)}<MotionPressable accessibilityRole="button" onPress={()=>{chooseCustomer(null);setCustomerName('');setCustomerAddress('');setCustomerEmail('');setCustomerPhone('')}} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,borderWidth:1,borderStyle:'dashed',borderColor:'#CFDBD5',alignItems:'center',justifyContent:'center'}}><Plus size={19} color={C.teal}/></View><Text style={{fontSize:10,color:C.ink}}>New</Text></MotionPressable></View>
+    <View style={{flexDirection:'row',alignItems:'center',backgroundColor:'white',borderRadius:25,paddingHorizontal:8,paddingVertical:8,marginBottom:12,gap:4}}>{(['overview','scope','pricing','terms'] as const).map((step,i)=><MotionPressable key={step} accessibilityRole="button" accessibilityState={{selected:stage===step}} onPress={()=>setStage(step)} style={{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4,minHeight:32}}><View style={{width:23,height:23,borderRadius:12,backgroundColor:stage===step?C.darkTeal:'#EFF3F1',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:11,fontWeight:'600',color:stage===step?'white':C.muted}}>{i+1}</Text></View><Text style={{fontSize:11,fontWeight:stage===step?'600':'500',color:stage===step?C.ink:C.muted}}>{['Customer','Work','Price','Send'][i]}</Text></MotionPressable>)}</View>
+    {stage==='overview'?<View style={[s.card,{padding:13,borderRadius:19}]}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6,marginBottom:12}}><Text style={{fontSize:17,fontWeight:'600',color:C.ink}}>Who's it for?</Text><MotionPressable accessibilityRole="button" onPress={()=>setShowPicker(x=>!x)} style={{flexDirection:'row',alignItems:'center',gap:4}}><Users size={14} color={C.teal}/><Text style={{fontSize:12,fontWeight:'600',color:C.teal}}>Customer book ›</Text></MotionPressable></View>
+     <View style={{flexDirection:'row',justifyContent:'space-between',gap:5,marginBottom:15}}>{customers.slice(0,4).map((x,i)=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,backgroundColor:customerId===x.id?'#C8E9D7':['#F7E1D7','#E4EBEF','#E1EFE6','#F5E6D6'][i],alignItems:'center',justifyContent:'center',borderWidth:customerId===x.id?1:0,borderColor:C.teal}}><Text style={{fontWeight:'600',color:C.teal}}>{x.name.split(' ').slice(0,2).map(v=>v[0]).join('').toUpperCase()}</Text></View><Text numberOfLines={1} style={{fontSize:10,color:C.ink}}>{x.name.split(' ')[0]}</Text></MotionPressable>)}<MotionPressable accessibilityRole="button" onPress={()=>{chooseCustomer(null);setCustomerName('');setCustomerAddress('');setCustomerEmail('');setCustomerPhone('')}} style={{flex:1,alignItems:'center',gap:5}}><View style={{width:40,height:40,borderRadius:20,borderWidth:1,borderStyle:'dashed',borderColor:'#CFDBD5',alignItems:'center',justifyContent:'center'}}><Plus size={19} color={C.teal}/></View><Text style={{fontSize:10,color:C.ink}}>New</Text></MotionPressable></View>
      {showPicker?<View style={s.options}>{customers.map(x=><MotionPressable key={x.id} onPress={()=>chooseCustomer(x)} style={s.option}><Text style={s.optionText}>{x.name}</Text></MotionPressable>)}</View>:null}
      <Field name="Customer name *" value={customerName} change={setCustomerName} placeholder="e.g. Sarah Williams"/>
      <Field name="Job address *" value={customerAddress} change={setCustomerAddress} placeholder="Street, town, postcode"/>
@@ -864,58 +864,58 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
 }
 const s=StyleSheet.create({
  sendJobCard:{minHeight:75,padding:16,backgroundColor:'#FFFFFF',borderRadius:20,marginBottom:10,flexDirection:'row',gap:11,alignItems:'center',...theme.shadow},
- sendJobTitle:{fontSize:14,fontWeight:'800',color:C.ink},
+ sendJobTitle:{fontSize:14,fontWeight:'600',color:C.ink},
  sendJobMeta:{color:C.muted,fontSize:11,marginTop:5,lineHeight:17},
  sendInApp:{backgroundColor:'#245758',paddingHorizontal:17,marginBottom:7,
   flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,...toolInterface.primary},
- sendInAppText:{fontWeight:'800',fontSize:13,color:'#FFFFFF'},
+ sendInAppText:{fontWeight:'600',fontSize:13,color:'#FFFFFF'},
  deliveryStatus:{padding:12,backgroundColor:C.tealTint,borderRadius:17,marginBottom:9},
- deliveryStatusTitle:{fontSize:12,fontWeight:'800',color:C.teal},
+ deliveryStatusTitle:{fontSize:12,fontWeight:'600',color:C.teal},
  deliveryStatusText:{fontSize:11,color:C.ink,lineHeight:16,marginTop:5},
 
  pipelineRow:{flexDirection:'row',flexWrap:'wrap',gap:11,marginTop:17,marginBottom:9},
  pipelineCard:{flexGrow:1,flexBasis:124,minWidth:0,padding:16,backgroundColor:'#FFFFFF',borderRadius:22,...theme.shadow},
  pipelineLabel:{fontSize:11,color:C.muted,lineHeight:17},
- pipelineValue:{fontSize:26,fontWeight:'800',color:C.ink,marginTop:7},
+ pipelineValue:{fontSize:26,fontWeight:'600',color:C.ink,marginTop:7},
  pipelineHint:{fontSize:11,color:C.muted,marginTop:5,lineHeight:16},
  partsAction:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,padding:10,marginTop:8},
- partsActionText:{fontSize:12,fontWeight:'800',color:C.teal},
+ partsActionText:{fontSize:12,fontWeight:'600',color:C.teal},
  unitWarning:{fontSize:11,lineHeight:17,color:C.coralDark,marginTop:9},
 
  compactUnit:{flexDirection:'row',alignItems:'center',gap:9,minHeight:44,paddingHorizontal:13,backgroundColor:C.tealTint,borderRadius:13,marginTop:9,marginBottom:10},
- compactUnitLabel:{fontSize:9,fontWeight:'800',color:C.muted,letterSpacing:.6},
- compactUnitName:{flex:1,textAlign:'right',color:C.teal,fontSize:12,fontWeight:'800'},
+ compactUnitLabel:{fontSize:10,fontWeight:'500',color:C.muted,letterSpacing:.6},
+ compactUnitName:{flex:1,textAlign:'right',color:C.teal,fontSize:12,fontWeight:'600'},
  stepBanner:{backgroundColor:C.darkTeal,borderRadius:25,padding:22,marginBottom:13},
- stepSmall:{fontSize:10,color:'#B4D6D2',letterSpacing:1.4,fontWeight:'800'},
- stepTitle:{fontSize:26,fontWeight:'800',color:'#FFFFFF',marginTop:9},
+ stepSmall:{fontSize:10,color:'#B4D6D2',letterSpacing:.4,fontWeight:'500'},
+ stepTitle:{fontSize:26,fontWeight:'600',color:'#FFFFFF',marginTop:9},
  stepDesc:{fontSize:13,color:'#D6E5E2',lineHeight:20,marginTop:8},
  stepTrack:{height:5,backgroundColor:'#476266',borderRadius:5,overflow:'hidden',marginTop:18},
  stepFill:{height:5,backgroundColor:'#B4DBCD',borderRadius:5},
  scopeHelper:{backgroundColor:C.tealTint,borderRadius:15,padding:14,marginBottom:16},
- scopeHelperTitle:{color:C.teal,fontSize:13,fontWeight:'800'},
+ scopeHelperTitle:{color:C.teal,fontSize:13,fontWeight:'600'},
  scopeHelperText:{color:C.muted,fontSize:11,lineHeight:18,marginTop:6},
  sectionSub:{fontSize:12,color:C.muted,lineHeight:19,marginTop:-4,marginBottom:15},
  projectSummary:{backgroundColor:'#F5E6D4',borderRadius:21,padding:17,...theme.shadow},
- projectSummaryTitle:{fontSize:18,fontWeight:'800',color:C.ink},
+ projectSummaryTitle:{fontSize:18,fontWeight:'600',color:C.ink},
  projectSummarySub:{fontSize:12,color:C.muted,marginTop:7,lineHeight:18},
  editScope:{flexDirection:'row',alignItems:'center',gap:5,marginTop:10,alignSelf:'flex-start'},
- editScopeText:{color:C.teal,fontSize:12,fontWeight:'800'},
+ editScopeText:{color:C.teal,fontSize:12,fontWeight:'600'},
  priceCoach:{backgroundColor:C.tealTint,borderRadius:25,padding:18,marginTop:13},
- priceCoachEyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.3,color:C.teal},
- priceCoachTitle:{fontSize:18,color:C.ink,fontWeight:'800',marginTop:8},
+ priceCoachEyebrow:{fontSize:10,fontWeight:'500',letterSpacing:.4,color:C.teal},
+ priceCoachTitle:{fontSize:18,color:C.ink,fontWeight:'600',marginTop:8},
  priceCoachDetail:{fontSize:12,lineHeight:19,color:C.muted,marginTop:8,marginBottom:16},
  priceCoachStats:{flexDirection:'row',gap:12,marginTop:7},
  priceCoachStatLabel:{fontSize:11,color:C.muted,lineHeight:17},
- priceCoachNumber:{fontSize:19,fontWeight:'800',color:C.teal,marginTop:8},
+ priceCoachNumber:{fontSize:19,fontWeight:'600',color:C.teal,marginTop:8},
  coachFine:{fontSize:10,color:C.muted,lineHeight:16,marginTop:15},
  extraEntry:{borderBottomColor:C.line,borderBottomWidth:1,marginBottom:15},
  addExtra:{minHeight:47,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.tealTint,borderRadius:16},
  businessToggle:{marginTop:18,marginBottom:11,backgroundColor:'#FFFFFF',borderRadius:21,padding:16,flexDirection:'row',alignItems:'center'},
- businessToggleTitle:{fontSize:15,color:C.ink,fontWeight:'800'},
+ businessToggleTitle:{fontSize:15,color:C.ink,fontWeight:'600'},
  businessToggleSub:{fontSize:11,color:C.muted,marginTop:4},
  proposalSummary:{backgroundColor:C.darkTeal,borderRadius:24,padding:22,marginTop:16,marginBottom:18},
- proposalSummaryCaption:{fontSize:10,fontWeight:'800',letterSpacing:1.2,color:'#B7D8D4'},
- proposalSummaryTotal:{fontSize:34,fontWeight:'800',color:'#FFFFFF',marginTop:7},
+ proposalSummaryCaption:{fontSize:10,fontWeight:'500',letterSpacing:.4,color:'#B7D8D4'},
+ proposalSummaryTotal:{fontSize:34,fontWeight:'600',color:'#FFFFFF',marginTop:7},
  proposalSummaryDetail:{fontSize:12,color:'#D7E6E4',marginTop:9,lineHeight:18},
  summaryDivider:{height:1,backgroundColor:'#456468',marginTop:16,marginBottom:6},
 
@@ -923,58 +923,58 @@ const s=StyleSheet.create({
  header:{flexDirection:'row',alignItems:'center',paddingVertical:15,...toolInterface.header},
  back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
  eyebrow:{color:C.teal,...toolInterface.kicker},title:{color:C.ink,marginTop:3,...toolInterface.title},
- add:{flexDirection:'row',paddingHorizontal:16,backgroundColor:C.darkTeal,gap:6,alignItems:'center',...toolInterface.smallAction},addText:{fontSize:13,color:'#FFFFFF',fontWeight:'800'},
+ add:{flexDirection:'row',paddingHorizontal:16,backgroundColor:C.darkTeal,gap:6,alignItems:'center',...toolInterface.smallAction},addText:{fontSize:13,color:'#FFFFFF',fontWeight:'600'},
  page:{paddingTop:9,paddingBottom:40,...toolInterface.content},intro:{fontSize:13,lineHeight:21,color:C.muted,marginBottom:17},
  workspaceHero:{backgroundColor:'#FFF1E9',borderColor:'#F0D4C6',borderWidth:1,padding:18,gap:10,...toolInterface.hero},
  workspaceKicker:{flexDirection:'row',alignItems:'center',gap:8},
- workspaceLabel:{flex:1,fontSize:11,color:C.coralText,fontWeight:'800',letterSpacing:1.3},
- workspaceTitle:{fontSize:24,fontWeight:'800',color:C.ink},workspaceCopy:{fontSize:14,lineHeight:21,color:C.muted},
+ workspaceLabel:{flex:1,fontSize:11,color:C.coralText,fontWeight:'500',letterSpacing:.4},
+ workspaceTitle:{fontSize:24,fontWeight:'600',color:C.ink},workspaceCopy:{fontSize:14,lineHeight:21,color:C.muted},
  section:{color:C.ink,marginTop:20,marginBottom:12,...toolInterface.section},
  primary:{backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,paddingHorizontal:18,marginBottom:8,...toolInterface.primary},
  primaryText:{color:'#FFFFFF',flex:1,textAlign:'center',...toolInterface.primaryText},
  quoteCard:{backgroundColor:'#FFFFFF',padding:17,marginBottom:12,...theme.shadow,...toolInterface.panel},
  quoteTop:{flexDirection:'row',gap:11,alignItems:'flex-start'},
- quoteNo:{fontSize:11,fontWeight:'800',color:C.teal},
- quoteName:{fontSize:16,fontWeight:'800',color:C.ink,marginTop:4},
- amount:{fontSize:17,fontWeight:'800',color:C.ink},
- status:{fontSize:9,fontWeight:'800',color:C.teal,backgroundColor:C.tealTint,overflow:'hidden',paddingVertical:6,paddingHorizontal:9,borderRadius:11},
+ quoteNo:{fontSize:11,fontWeight:'500',color:C.teal},
+ quoteName:{fontSize:16,fontWeight:'600',color:C.ink,marginTop:4},
+ amount:{fontSize:17,fontWeight:'600',color:C.ink},
+ status:{fontSize:10,fontWeight:'500',color:C.teal,backgroundColor:C.tealTint,overflow:'hidden',paddingVertical:6,paddingHorizontal:9,borderRadius:11},
  small:{fontSize:12,color:C.muted,lineHeight:18,marginTop:6},
  quoteActions:{flexDirection:'row',gap:9,marginTop:15,borderTopWidth:1,borderTopColor:C.line,paddingTop:12,flexWrap:'wrap'},
  action:{flexDirection:'row',paddingHorizontal:13,backgroundColor:C.tealTint,alignItems:'center',gap:7,...toolInterface.primary},
- actionText:{fontSize:12,fontWeight:'800',color:C.teal},
+ actionText:{fontSize:12,fontWeight:'600',color:C.teal},
  empty:{backgroundColor:'#FFFFFF',padding:26,alignItems:'center',gap:11,...theme.shadow,...toolInterface.panel},
  emptyTitle:{color:C.ink,...toolInterface.section},
  card:{backgroundColor:'#FFFFFF',padding:17,marginBottom:12,...theme.shadow,...toolInterface.panel},
  field:{marginBottom:13},label:{color:C.ink,marginBottom:7,...toolInterface.label},
  input:{color:C.ink,...toolInterface.input},
  picker:{flexDirection:'row',minHeight:46,alignItems:'center',gap:8,backgroundColor:C.tealTint,borderRadius:14,paddingHorizontal:12,marginBottom:14},
- pickerText:{color:C.teal,fontWeight:'800',fontSize:12,flex:1},
+ pickerText:{color:C.teal,fontWeight:'600',fontSize:12,flex:1},
  options:{maxHeight:235,backgroundColor:'#F6F9F8',paddingHorizontal:10,borderRadius:14,marginBottom:15},
  option:{paddingVertical:11,borderBottomWidth:1,borderBottomColor:C.line},
- optionText:{color:C.ink,fontSize:13,fontWeight:'700'},
+ optionText:{color:C.ink,fontSize:13,fontWeight:'600'},
  helper:{color:C.muted,fontSize:11,lineHeight:17},
  two:{flexDirection:'row',gap:11},twoButtons:{flexDirection:'row',gap:10,marginBottom:13},
  addLine:{flex:1,minHeight:49,backgroundColor:C.tealTint,borderRadius:16,borderWidth:1,borderColor:'#C6DCD8',flexDirection:'row',gap:5,alignItems:'center',justifyContent:'center'},
- addLineText:{fontSize:13,fontWeight:'800',color:C.teal},
+ addLineText:{fontSize:13,fontWeight:'600',color:C.teal},
  sectionRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:12},
- lineTitle:{color:C.ink,fontSize:15,fontWeight:'800'},
+ lineTitle:{color:C.ink,fontSize:15,fontWeight:'600'},
  pills:{flexDirection:'row',gap:8,flexWrap:'wrap',marginBottom:11},
  pill:{borderRadius:19,paddingHorizontal:13,paddingVertical:9,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:C.line},
  pillOn:{backgroundColor:C.tealTint,borderColor:C.teal},
- pillText:{fontSize:12,color:C.muted,fontWeight:'800'},pillTextOn:{color:C.teal},
- lineTotal:{textAlign:'right',fontSize:13,color:C.teal,fontWeight:'800'},
+ pillText:{fontSize:12,color:C.muted,fontWeight:'500'},pillTextOn:{color:C.teal},
+ lineTotal:{textAlign:'right',fontSize:13,color:C.teal,fontWeight:'600'},
  extraLine:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,padding:13},
- extraLineText:{color:C.teal,fontSize:12,fontWeight:'800'},
+ extraLineText:{color:C.teal,fontSize:12,fontWeight:'600'},
  totalCard:{backgroundColor:'#FFFFFF',padding:20,borderRadius:23,marginTop:8,marginBottom:20,...theme.shadow},
  totalRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:8},
- totalLabel:{fontSize:13,color:C.muted},totalTitle:{fontSize:17,fontWeight:'800',color:C.ink},
- totalAmount:{fontSize:23,color:C.teal,fontWeight:'800'},
+ totalLabel:{fontSize:13,color:C.muted},totalTitle:{fontSize:17,fontWeight:'600',color:C.ink},
+ totalAmount:{fontSize:23,color:C.teal,fontWeight:'600'},
  previewRoot:{flex:1,backgroundColor:C.proBackground},
  previewInfo:{flexDirection:'row',alignItems:'center',paddingHorizontal:19,paddingVertical:11,gap:12},
  previewPaper:{flex:1,marginHorizontal:12,backgroundColor:'#FFFFFF',borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:C.line,...theme.shadow},
  previewBottom:{paddingHorizontal:16,paddingVertical:10},
  statusRow:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,marginTop:5,flexWrap:'wrap'},
  convert:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,padding:11,marginTop:5},
- convertText:{fontSize:13,fontWeight:'800',color:C.teal},
+ convertText:{fontSize:13,fontWeight:'600',color:C.teal},
  previewHint:{color:C.muted,fontSize:10,textAlign:'center',marginTop:5,lineHeight:15}
 });

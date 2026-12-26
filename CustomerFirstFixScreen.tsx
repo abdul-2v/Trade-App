@@ -341,13 +341,13 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
 const s=StyleSheet.create({
  root:{flex:1,backgroundColor:C.customerBackground},
  extraToggle:{flexDirection:'row',alignItems:'center',padding:13,gap:10,backgroundColor:C.tealTint,borderRadius:15,marginBottom:14},
- extraToggleTitle:{fontSize:13,fontWeight:'800',color:C.teal},
+ extraToggleTitle:{fontSize:13,fontWeight:'600',color:C.teal},
  extraToggleSub:{fontSize:11,lineHeight:17,color:C.muted,marginTop:4},head:{flexDirection:'row',alignItems:'center',padding:18,...toolInterface.header},
  back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
  eyebrow:{color:C.teal,...toolInterface.kicker},heading:{color:C.ink,marginTop:4,...toolInterface.title},
  page:{padding:19,paddingBottom:45,...toolInterface.content},hero:{backgroundColor:C.darkTeal,padding:22,gap:10,...toolInterface.hero},
  overline:{color:'#C4E4DD',...toolInterface.kicker},
- heroTitle:{fontSize:22,color:'#FFFFFF',fontWeight:'800',lineHeight:29},
+ heroTitle:{fontSize:22,color:'#FFFFFF',fontWeight:'600',lineHeight:29},
  heroText:{fontSize:12,color:'#D3E5E0',lineHeight:20},
  section:{color:C.ink,marginTop:24,marginBottom:12,...toolInterface.section},
  primary:{paddingHorizontal:15,marginTop:17,backgroundColor:C.darkTeal,
@@ -356,7 +356,7 @@ const s=StyleSheet.create({
  tradeChips:{flexDirection:'row',flexWrap:'wrap',gap:7,marginVertical:10},
  chip:{minHeight:44,justifyContent:'center',paddingHorizontal:13,paddingVertical:10,borderRadius:18,borderWidth:1,borderColor:C.line,backgroundColor:'#FFFFFF'},
  chipOn:{backgroundColor:C.tealTint,borderColor:C.teal},
- chipText:{fontSize:12,fontWeight:'800',color:C.muted},chipTextOn:{color:C.teal},
+ chipText:{fontSize:12,fontWeight:'500',color:C.muted},chipTextOn:{color:C.teal},
  intro:{fontSize:12,lineHeight:19,color:C.muted,marginBottom:13},
  card:{backgroundColor:'#FFFFFF',padding:18,marginTop:13,...theme.shadow,...toolInterface.panel},
  field:{marginBottom:15},label:{color:C.ink,marginBottom:7,...toolInterface.label},
@@ -373,7 +373,7 @@ const s=StyleSheet.create({
  photoImage:{width:88,height:88},photoDelete:{position:'absolute',right:0,top:0,backgroundColor:'#FFFFFF',padding:7,borderBottomLeftRadius:10},
  outline:{flexDirection:'row',gap:8,alignItems:'center',justifyContent:'center',
   backgroundColor:C.tealTint,marginTop:11,...toolInterface.secondary},
- outlineText:{fontSize:12,fontWeight:'800',color:C.teal},disabled:{opacity:.5},errorText:{color:C.coralDark,fontSize:13,lineHeight:20,marginVertical:12},
+ outlineText:{fontSize:12,fontWeight:'600',color:C.teal},disabled:{opacity:.5},errorText:{color:C.coralDark,fontSize:13,lineHeight:20,marginVertical:12},
  delete:{padding:15,alignSelf:'center',flexDirection:'row',gap:8,alignItems:'center',marginTop:12},
- deleteText:{color:C.coralDark,fontWeight:'800',fontSize:12}
+ deleteText:{color:C.coralDark,fontWeight:'600',fontSize:12}
 });

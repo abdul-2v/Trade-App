@@ -239,7 +239,7 @@ export default function TradeCustomersScreen({goBack,onOpenHistory,leaveGuard,in
           <View style={s.avatar}><Text style={s.avatarText}>{item.name.slice(0,1).toUpperCase()}</Text></View>
           <View style={{ flex: 1 }}>
             <Text style={s.cardTitle}>{item.name}</Text>
-            <Text style={s.cardSub} numberOfLines={2}>{item.address || 'No property address recorded'}</Text><Text style={{color:C.teal,fontSize:11,fontWeight:'700',marginTop:4}}>{[item.phone?'Phone':null,item.email?'Email':null].filter(Boolean).join(' · ')||'No phone or email recorded'}</Text>
+            <Text style={s.cardSub} numberOfLines={2}>{item.address || 'No property address recorded'}</Text><Text style={{color:C.teal,fontSize:11,fontWeight:'600',marginTop:4}}>{[item.phone?'Phone':null,item.email?'Email':null].filter(Boolean).join(' · ')||'No phone or email recorded'}</Text>
           </View><ChevronRight color={C.teal} size={20}/>
         </MotionPressable>) :
           <View style={s.empty}><Users size={33} color={C.teal}/>
@@ -319,21 +319,21 @@ const s=StyleSheet.create({
   flex:{flex:1,minWidth:0},
   root:{ flex:1,backgroundColor:theme.colors.proBackground },
   extraToggle:{flexDirection:'row',alignItems:'center',gap:10,minHeight:65,padding:14,backgroundColor:theme.colors.tealTint,borderRadius:16,marginBottom:14},
-  extraToggleTitle:{fontSize:13,fontWeight:'800',color:theme.colors.teal},
+  extraToggleTitle:{fontSize:13,fontWeight:'600',color:theme.colors.teal},
   extraToggleNote:{fontSize:11,color:theme.colors.muted,lineHeight:17,marginTop:4},
   header:{flexDirection:'row',alignItems:'center',...toolInterface.header},
   back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
   eyebrow:{color:theme.colors.teal,...toolInterface.kicker},
   title:{color:theme.colors.ink,marginTop:3,...toolInterface.title},
   new:{backgroundColor:theme.colors.darkTeal,paddingHorizontal:15,flexDirection:'row',gap:5,alignItems:'center',...toolInterface.smallAction},
-  newText:{color:'#FFFFFF',fontSize:14,fontWeight:'800'},
+  newText:{color:'#FFFFFF',fontSize:14,fontWeight:'600'},
   page:{paddingTop:8,paddingBottom:36,...toolInterface.content},
   intro:{color:theme.colors.muted,fontSize:13,lineHeight:21,marginBottom:17},
   searchRow:{flexDirection:'row',alignItems:'center',gap:9,borderRadius:16,backgroundColor:'#FFFFFF',paddingHorizontal:15,minHeight:50,marginBottom:17},
   searchInput:{flex:1,color:theme.colors.ink,fontSize:14},
   customerCard:{backgroundColor:'#FFFFFF',minHeight:83,flexDirection:'row',alignItems:'center',gap:13,padding:16,marginBottom:11,...theme.shadow,...toolInterface.panel},
   avatar:{width:49,height:49,borderRadius:17,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
-  avatarText:{fontWeight:'800',fontSize:21,color:theme.colors.teal},
+  avatarText:{fontWeight:'600',fontSize:21,color:theme.colors.teal},
   cardTitle:{color:theme.colors.ink,...toolInterface.section},
   cardSub:{fontSize:12,color:theme.colors.muted,marginTop:5,lineHeight:18},
   empty:{backgroundColor:'#FFFFFF',padding:25,alignItems:'center',gap:11,...theme.shadow,...toolInterface.panel},
@@ -347,19 +347,19 @@ const s=StyleSheet.create({
   input:{color:theme.colors.ink,...toolInterface.input},
   detailCard:{backgroundColor:'#FFFFFF',padding:20,...theme.shadow,...toolInterface.panel},
   detailTop:{flexDirection:'row',alignItems:'center',gap:13,marginBottom:18},
-  detailName:{fontSize:20,fontWeight:'800',color:theme.colors.ink},
+  detailName:{fontSize:20,fontWeight:'600',color:theme.colors.ink},
   editButton:{width:43,height:43,borderRadius:15,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
   privateNote:{backgroundColor:C.tealTint,borderRadius:12,padding:11,gap:7,marginTop:5},privateHead:{flexDirection:'row',alignItems:'center',gap:6},
-  contactActions:{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:9},contactButton:{minHeight:44,paddingHorizontal:11,flexDirection:'row',alignItems:'center',gap:6,borderRadius:12,backgroundColor:C.tealTint,alignSelf:'flex-start'},contactText:{fontSize:13,fontWeight:'800',color:C.teal},
+  contactActions:{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:9},contactButton:{minHeight:44,paddingHorizontal:11,flexDirection:'row',alignItems:'center',gap:6,borderRadius:12,backgroundColor:C.tealTint,alignSelf:'flex-start'},contactText:{fontSize:13,fontWeight:'600',color:C.teal},
   detailLine:{paddingVertical:11,borderTopWidth:1,borderColor:theme.colors.line,gap:5},
-  detailLabel:{fontSize:11,fontWeight:'800',color:theme.colors.muted},
+  detailLabel:{fontSize:11,fontWeight:'500',color:theme.colors.muted},
   detailValue:{fontSize:14,color:theme.colors.ink,lineHeight:21},
   section:{color:theme.colors.ink,marginTop:23,marginBottom:13,...toolInterface.section},
   stats:{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:8},
   stat:{flex:1,minWidth:66,backgroundColor:'#FFFFFF',padding:8,alignItems:'center',gap:5,...toolInterface.panel},
   statSelected:{backgroundColor:C.tealTint,borderColor:'#9AB8B2'},
   historyRow:{flexDirection:'row',alignItems:'center',gap:7},
-  statN:{fontSize:19,fontWeight:'800',color:theme.colors.ink},
+  statN:{fontSize:19,fontWeight:'600',color:theme.colors.ink},
   statLabel:{fontSize:11,color:theme.colors.muted},
   helper:{fontSize:11,color:theme.colors.muted,lineHeight:17,marginTop:12,marginBottom:10},
   history:{backgroundColor:'#FFFFFF',borderRadius:16,padding:15,marginBottom:8},
@@ -368,5 +368,5 @@ const s=StyleSheet.create({
   warning:{fontSize:12,color:theme.colors.coralDark,backgroundColor:'#FFF1E9',
     borderRadius:14,padding:12,lineHeight:19,marginBottom:13},
   delete:{alignSelf:'center',padding:14,flexDirection:'row',alignItems:'center',gap:7,marginTop:15},
-  deleteText:{color:theme.colors.coralDark,fontWeight:'800',fontSize:12},
+  deleteText:{color:theme.colors.coralDark,fontWeight:'600',fontSize:12},
 });

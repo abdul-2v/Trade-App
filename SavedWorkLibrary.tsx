@@ -173,7 +173,7 @@ export function SaveWorkPreset({ownerId,line}:{ownerId:string;line:WorkLine}){
     <MotionPressable onPress={()=>setOpen(false)} style={s.cancel}><Text style={s.saveText}>Cancel</Text></MotionPressable>
     <MotionPressable onPress={()=>void save()} disabled={busy} style={s.confirm}>
      {busy?<ActivityIndicator color="#FFFFFF"/>:<Check color="#FFFFFF" size={16}/>}
-     <Text style={{color:'#FFFFFF',fontSize:12,fontWeight:'800'}}>Save price</Text>
+     <Text style={{color:'#FFFFFF',fontSize:12,fontWeight:'600'}}>Save price</Text>
     </MotionPressable>
    </View>
   </View>}
@@ -231,7 +231,7 @@ export function DocumentPresetBar({ownerId,scope,documentKind='',snapshot,onAppl
     {saving?<><TextInput style={s.saveInput} placeholder="Preset name" value={name} onChangeText={setName} maxLength={120}/>
       <View style={{flexDirection:'row',gap:8}}>
        <Pressable style={s.cancel} onPress={()=>setSaving(false)}><Text style={s.saveText}>Cancel</Text></Pressable>
-       <Pressable style={s.confirm} onPress={()=>void save()} disabled={busy}><Text style={{color:'white',fontWeight:'800'}}>Save setup</Text></Pressable>
+       <Pressable style={s.confirm} onPress={()=>void save()} disabled={busy}><Text style={{color:'white',fontWeight:'600'}}>Save setup</Text></Pressable>
       </View></>:
       <Pressable style={s.saveButton} onPress={()=>setSaving(true)} accessibilityRole="button">
        <Plus color={C.teal} size={17}/><Text style={s.saveText}>Save current fields as preset</Text></Pressable>}
@@ -242,22 +242,22 @@ const s=StyleSheet.create({
  categoryRow:{gap:7,paddingVertical:7,paddingRight:10},
  categoryChip:{paddingHorizontal:13,paddingVertical:9,borderRadius:20,backgroundColor:'#F0F5F1'},
  categoryChipOn:{backgroundColor:C.darkTeal},
- categoryText:{fontSize:11,fontWeight:'800',color:C.teal},
+ categoryText:{fontSize:11,fontWeight:'600',color:C.teal},
  categoryTextOn:{color:'#FFFFFF'},
  shell:{backgroundColor:'#FFFFFF',borderRadius:18,borderWidth:1,borderColor:C.line,marginVertical:10,overflow:'hidden'},
  header:{flexDirection:'row',alignItems:'center',gap:11,padding:13,minHeight:69},
  symbol:{backgroundColor:C.tealTint,width:39,height:39,borderRadius:13,alignItems:'center',justifyContent:'center'},
- heading:{fontSize:13,fontWeight:'800',color:C.ink},
+ heading:{fontSize:13,fontWeight:'600',color:C.ink},
  subheading:{fontSize:11,lineHeight:16,color:C.muted,marginTop:4},
  body:{padding:13,paddingTop:4,borderTopColor:C.line,borderTopWidth:1,gap:8},
  searchRow:{flexDirection:'row',gap:9,alignItems:'center',paddingHorizontal:12,borderRadius:13,backgroundColor:'#F6F9F7'},
  input:{flex:1,minHeight:44,color:C.ink,fontSize:13},
- group:{color:C.teal,fontWeight:'800',fontSize:10,letterSpacing:.7,marginTop:10,marginBottom:3},
+ group:{color:C.teal,fontWeight:'500',fontSize:10,letterSpacing:.7,marginTop:10,marginBottom:3},
  row:{flexDirection:'row',gap:10,alignItems:'center',padding:11,borderRadius:12,backgroundColor:'#F7FAF8'},
- name:{fontSize:13,fontWeight:'700',color:C.ink},detail:{color:C.muted,fontSize:10,marginTop:4},
+ name:{fontSize:13,fontWeight:'600',color:C.ink},detail:{color:C.muted,fontSize:10,marginTop:4},
  delete:{padding:8},error:{color:'#A6473D',fontSize:12},empty:{fontSize:12,color:C.muted,lineHeight:18,paddingVertical:9},
  saveButton:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:10,paddingHorizontal:8},
- saveText:{fontSize:12,fontWeight:'800',color:C.teal},
+ saveText:{fontSize:12,fontWeight:'600',color:C.teal},
  saveEditor:{gap:8,padding:10,backgroundColor:C.tealTint,borderRadius:14},
  saveInput:{borderWidth:1,borderColor:'#C7D9D2',borderRadius:11,padding:11,backgroundColor:'#FFFFFF',fontSize:13,color:C.ink},
  cancel:{padding:11,backgroundColor:'#FFFFFF',borderRadius:11},confirm:{paddingHorizontal:17,paddingVertical:10,borderRadius:11,backgroundColor:C.darkTeal,flexDirection:'row',alignItems:'center',gap:7}

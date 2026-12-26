@@ -182,9 +182,9 @@ const s=StyleSheet.create({
  back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
  eyebrow:{color:C.teal,...toolInterface.kicker},heading:{color:C.ink,marginTop:3,...toolInterface.title},
  new:{backgroundColor:C.darkTeal,paddingHorizontal:15,flexDirection:'row',alignItems:'center',gap:6,...toolInterface.smallAction},
- newText:{color:'#FFFFFF',fontSize:13,fontWeight:'800'},page:{padding:19,paddingBottom:40,...toolInterface.content},
+ newText:{color:'#FFFFFF',fontSize:13,fontWeight:'600'},page:{padding:19,paddingBottom:40,...toolInterface.content},
  hero:{backgroundColor:C.darkTeal,padding:22,gap:10,...toolInterface.hero},
- heroTitle:{fontSize:21,fontWeight:'800',color:'#FFFFFF'},heroSub:{fontSize:12,lineHeight:20,color:'#D1E6E1'},
+ heroTitle:{fontSize:21,fontWeight:'600',color:'#FFFFFF'},heroSub:{fontSize:12,lineHeight:20,color:'#D1E6E1'},
  card:{backgroundColor:'#FFFFFF',padding:18,marginTop:12,...theme.shadow,...toolInterface.panel},
  section:{color:C.ink,marginTop:22,marginBottom:11,...toolInterface.section},
  field:{marginBottom:12},fieldLabel:{color:C.ink,marginBottom:7,...toolInterface.label},
@@ -192,7 +192,7 @@ const s=StyleSheet.create({
   color:C.ink,...toolInterface.input},two:{flexDirection:'row',gap:9},durations:{flexDirection:'row',gap:7,marginBottom:14},
  chip:{flex:1,backgroundColor:'#FFFFFF',borderColor:C.line,borderWidth:1,borderRadius:13,minHeight:39,alignItems:'center',justifyContent:'center'},
  chipOn:{backgroundColor:C.tealTint,borderColor:C.teal},
- chipText:{fontSize:12,fontWeight:'800',color:C.muted},chipTextOn:{color:C.teal},
+ chipText:{fontSize:12,fontWeight:'500',color:C.muted},chipTextOn:{color:C.teal},
  note:{fontSize:11,lineHeight:17,color:C.muted},primary:{backgroundColor:C.darkTeal,
   alignItems:'center',justifyContent:'center',marginTop:15,...toolInterface.primary},primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
  row:{flexDirection:'row',alignItems:'center',gap:9},cardTitle:{color:C.ink,flex:1,...toolInterface.section},
@@ -200,6 +200,6 @@ const s=StyleSheet.create({
  buttons:{flexDirection:'row',gap:9,marginTop:13},
  accept:{flex:1,minHeight:46,backgroundColor:C.darkTeal,borderRadius:19,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:7},
  reject:{minHeight:46,flex:1,backgroundColor:C.tealTint,borderRadius:19,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:7},
- rejectText:{fontSize:13,fontWeight:'800',color:C.teal},
+ rejectText:{fontSize:13,fontWeight:'600',color:C.teal},
  empty:{backgroundColor:'#FFFFFF',padding:22,marginTop:7,alignItems:'center',gap:8,...toolInterface.panel}
 });

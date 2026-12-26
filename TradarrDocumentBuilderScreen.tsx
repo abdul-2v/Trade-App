@@ -263,7 +263,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
   </View>:null}
   {!selected&&showDrafts?<View style={sx.tiles}><Text style={sx.eyebrow}>RECENT SAVED DRAFTS · UP TO 100</Text>{!authChecked||ownerId&&!draftsLoaded?<ActivityIndicator color={theme.colors.teal} accessibilityLabel="Loading saved drafts"/>:null}{authChecked&&!ownerId?<Text style={sx.noticeText}>Sign in to access private drafts.</Text>:null}{draftNotice?<Text style={sx.noticeText}>{draftNotice}</Text>:null}
    {draftLoadFailed?<View style={sx.validation}><Text accessibilityRole="alert" style={sx.error}>Could not load private drafts. Check your connection and retry.</Text><Pressable onPress={()=>{setDraftLoadFailed(false);setDraftsLoaded(false);setDraftRetry(retry=>retry+1);}} style={sx.secondary} accessibilityRole="button"><Text style={sx.secondaryText}>Retry loading drafts</Text></Pressable></View>:null}
-   {drafts.map(row=><View key={row.id} style={sx.tile}><Pressable disabled={draftBusy} style={{flex:1}} onPress={()=>void reopen(row)} accessibilityRole="button"><Text style={sx.tileTitle}>{row.title}</Text><Text style={sx.tileSubtitle}>{available.find(t=>t.id===row.template_id)?.title||row.template_id} · Revision {row.revision}</Text></Pressable><Pressable disabled={draftBusy} onPress={()=>removeDraft(row)} accessibilityRole="button" accessibilityLabel={'Delete '+row.title}><Text style={{color:theme.colors.coralDark,fontWeight:'800',padding:8}}>Delete</Text></Pressable></View>)}{draftsLoaded&&ownerId&&!draftLoadFailed&&!draftNotice&&!drafts.length?<Text style={sx.noticeText}>No saved drafts yet. Create a document and choose Save private draft.</Text>:null}</View>:!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category&&!searching?documentCategories.map(name=><Pressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></Pressable>):(category||!searching?visible:matches).map(template=><Pressable key={template.id} onPress={()=>open(template.id)}
+   {drafts.map(row=><View key={row.id} style={sx.tile}><Pressable disabled={draftBusy} style={{flex:1}} onPress={()=>void reopen(row)} accessibilityRole="button"><Text style={sx.tileTitle}>{row.title}</Text><Text style={sx.tileSubtitle}>{available.find(t=>t.id===row.template_id)?.title||row.template_id} · Revision {row.revision}</Text></Pressable><Pressable disabled={draftBusy} onPress={()=>removeDraft(row)} accessibilityRole="button" accessibilityLabel={'Delete '+row.title}><Text style={{color:theme.colors.coralDark,fontWeight:'600',padding:8}}>Delete</Text></Pressable></View>)}{draftsLoaded&&ownerId&&!draftLoadFailed&&!draftNotice&&!drafts.length?<Text style={sx.noticeText}>No saved drafts yet. Create a document and choose Save private draft.</Text>:null}</View>:!selected?<View style={sx.tiles}>{role==='tradesperson'&&!category&&!searching?documentCategories.map(name=><Pressable key={name} onPress={()=>setCategory(name)} accessibilityRole="button" style={sx.tile}><View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View><View style={{flex:1}}><Text style={sx.tileTitle}>{name}</Text><Text style={sx.tileSubtitle}>{available.filter(t=>documentCategory(t.id)===name).length} specialist documents</Text></View><ArrowRight color={theme.colors.teal} size={18}/></Pressable>):(category||!searching?visible:matches).map(template=><Pressable key={template.id} onPress={()=>open(template.id)}
    accessibilityRole="button" accessibilityLabel={'Create '+template.title} style={sx.tile}>
    <View style={sx.tileIcon}><FileText color={theme.colors.teal} size={22}/></View>
    <View style={{flex:1}}><Text style={sx.tileTitle}>{template.title}</Text><Text style={sx.tileSubtitle}>{template.subtitle}</Text></View>
@@ -299,7 +299,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
     {selected.groups.length>5?<Text style={sx.sectionHint}>{documentGuide(selected,fieldStep).section}</Text>:null}
     {group.fields.map(field=>{const columns=documentEntryColumns(selected,field);return <View style={sx.field} key={field.key}>
      <Text style={sx.fieldLabel}>{field.label}{field.required?' *':''}</Text>
-     {field.options?<View style={{gap:7}}>{field.options.map(option=><Pressable key={option} accessibilityRole="button" accessibilityState={{selected:values[field.key]===option}} onPress={()=>update(field.key,option)} style={[sx.input,{justifyContent:'center'},values[field.key]===option&&{borderColor:theme.colors.teal,backgroundColor:theme.colors.tealTint}]}><Text style={{color:theme.colors.ink,fontWeight:values[field.key]===option?'800':'500'}}>{option}</Text></Pressable>)}
+     {field.options?<View style={{gap:7}}>{field.options.map(option=><Pressable key={option} accessibilityRole="button" accessibilityState={{selected:values[field.key]===option}} onPress={()=>update(field.key,option)} style={[sx.input,{justifyContent:'center'},values[field.key]===option&&{borderColor:theme.colors.teal,backgroundColor:theme.colors.tealTint}]}><Text style={{color:theme.colors.ink,fontWeight:values[field.key]===option?'600':'500'}}>{option}</Text></Pressable>)}
      {!field.required&&values[field.key]?<Pressable accessibilityRole="button" accessibilityLabel={'Clear '+field.label} onPress={()=>update(field.key,'')} style={sx.edit}><Text style={sx.editText}>Clear selection</Text></Pressable>:null}
      </View>:<TextInput style={[sx.input,field.multi&&sx.multi]} accessibilityLabel={field.label+(field.required?', required':'')} value={values[field.key]||''}
       onChangeText={v=>update(field.key,v)} placeholder={documentPrompt(selected,field)}
@@ -322,11 +322,11 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
 }
 const sx=StyleSheet.create({
  searchPanel:{backgroundColor:'#FFFFFF',padding:12,marginBottom:12,gap:7,...toolInterface.panel},
- searchHeading:{fontFamily:theme.font.heading,fontWeight:'800',fontSize:14,color:theme.colors.ink},
+ searchHeading:{fontFamily:theme.font.heading,fontWeight:'600',fontSize:14,color:theme.colors.ink},
  searchRow:{flexDirection:'row',alignItems:'center',gap:9,paddingHorizontal:11,borderRadius:12,backgroundColor:theme.colors.proBackground},
  searchInput:{flex:1,minWidth:0,minHeight:48,paddingVertical:9,paddingHorizontal:0,fontFamily:theme.font.body,fontSize:14,color:theme.colors.ink},
  searchReset:{minHeight:48,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:5,paddingVertical:5},
- resultCount:{color:theme.colors.teal,fontWeight:'700',marginVertical:8},
+ resultCount:{color:theme.colors.teal,fontWeight:'600',marginVertical:8},
  emptySearch:{backgroundColor:'#FFFFFF',padding:15,borderWidth:1,borderColor:theme.colors.line,borderRadius:18},
  exportNotice:{fontSize:12,lineHeight:17,color:theme.colors.ink},
  validation:{backgroundColor:'#FFF3F1',padding:13,borderRadius:12,gap:7},
@@ -338,32 +338,32 @@ const sx=StyleSheet.create({
  top:{flexDirection:'row',alignItems:'center',padding:17,backgroundColor:theme.colors.proBackground,...toolInterface.header},
  back:{alignItems:'center',justifyContent:'center',...toolInterface.back},
  backLabel:{flexDirection:'row',gap:8,alignItems:'center',paddingVertical:8,marginBottom:4,...toolInterface.breadcrumb},
- backText:{fontFamily:theme.font.heading,color:theme.colors.teal,fontSize:13,fontWeight:'800'},
- eyebrow:{fontFamily:theme.font.heading,color:theme.colors.teal,...toolInterface.kicker},
- heading:{fontFamily:theme.font.heading,color:theme.colors.ink,marginTop:6,...toolInterface.title},
- topTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,marginTop:3,...toolInterface.title},
+ backText:{fontFamily:theme.font.heading,color:theme.colors.teal,fontSize:13,fontWeight:'600'},
+ eyebrow:{color:theme.colors.teal,...toolInterface.kicker},
+ heading:{color:theme.colors.ink,marginTop:6,...toolInterface.title},
+ topTitle:{color:theme.colors.ink,marginTop:3,...toolInterface.title},
  lead:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:12,lineHeight:17,marginTop:6,marginBottom:10},
  tiles:{gap:12},
  tile:{flexDirection:'row',alignItems:'center',gap:13,minHeight:76,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:theme.colors.line,borderRadius:20,padding:12},
  tileIcon:{width:44,height:44,borderRadius:14,backgroundColor:'#F5E6D4',alignItems:'center',justifyContent:'center'},
- tileTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:14,fontWeight:'800'},
+ tileTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:14,fontWeight:'600'},
  tileSubtitle:{fontFamily:theme.font.body,color:theme.colors.muted,fontSize:12,lineHeight:18,marginTop:5},
  group:{backgroundColor:'#FFFFFF',padding:17,...toolInterface.panel},
  groupHead:{flexDirection:'row',gap:9,alignItems:'center',marginBottom:20},
- groupIndex:{paddingHorizontal:10,paddingVertical:7,backgroundColor:theme.colors.tealTint,color:theme.colors.teal,borderRadius:9,fontSize:11,fontWeight:'800'},
- groupTitle:{fontFamily:theme.font.heading,color:theme.colors.ink,...toolInterface.section},
+ groupIndex:{paddingHorizontal:10,paddingVertical:7,backgroundColor:theme.colors.tealTint,color:theme.colors.teal,borderRadius:9,fontSize:11,fontWeight:'500'},
+ groupTitle:{color:theme.colors.ink,...toolInterface.section},
  field:{marginBottom:14},fieldLabel:{color:theme.colors.ink,marginBottom:8,...toolInterface.label},
  input:{
-  fontFamily:theme.font.body,color:theme.colors.ink,...toolInterface.input},
+  color:theme.colors.ink,...toolInterface.input},
  multi:{minHeight:95},error:{color:'#AB493B',fontSize:12,lineHeight:18,marginBottom:9},
  primary:{backgroundColor:theme.colors.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,paddingHorizontal:15,...toolInterface.primary},
- primaryText:{fontFamily:theme.font.heading,color:'#FFFFFF',...toolInterface.primaryText},
+ primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
  secondary:{backgroundColor:theme.colors.tealTint,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,paddingHorizontal:15,...toolInterface.secondary},
- secondaryText:{fontFamily:theme.font.heading,color:theme.colors.teal,fontWeight:'800',fontSize:13},
+ secondaryText:{fontFamily:theme.font.heading,color:theme.colors.teal,fontWeight:'600',fontSize:13},
  notice:{flexDirection:'row',gap:10,alignItems:'flex-start',borderRadius:15,backgroundColor:theme.colors.tealTint,padding:14,marginTop:23},
  noticeText:{flex:1,fontSize:11,lineHeight:17,color:theme.colors.muted},
  paper:{flex:1,marginHorizontal:13,backgroundColor:'#FFFFFF',borderRadius:15,overflow:'hidden',borderWidth:1,borderColor:theme.colors.line,...theme.shadow},
  bottom:{paddingHorizontal:18,paddingTop:13,paddingBottom:14,gap:8},
- edit:{padding:8,alignItems:'center'},editText:{color:theme.colors.teal,fontSize:13,fontWeight:'800'},
+ edit:{padding:8,alignItems:'center'},editText:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},
  fine:{fontSize:10,textAlign:'center',color:theme.colors.muted}
 });

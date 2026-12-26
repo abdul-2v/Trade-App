@@ -42,14 +42,14 @@ export default function NativeDocumentEntry({label,value,columns,onChange,onEdit
  </View>;
 }
 const s=StyleSheet.create({
- intro:{gap:4},title:{fontFamily:theme.font.heading,fontWeight:'800',fontSize:15,color:theme.colors.ink},
+ intro:{gap:4},title:{fontFamily:theme.font.heading,fontWeight:'600',fontSize:15,color:theme.colors.ink},
  guidance:{fontSize:12,color:theme.colors.muted},pending:{color:theme.colors.ink,fontSize:12,paddingHorizontal:10},
  wrapper:{marginTop:5,gap:5},editor:{borderColor:theme.colors.line,borderWidth:1,borderRadius:16,padding:12,gap:12,backgroundColor:theme.colors.proBackground},
  toggle:{flexDirection:'row',alignItems:'center',gap:6,minHeight:48,alignSelf:'flex-start',paddingHorizontal:10,borderRadius:10},
  actions:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',gap:5},
- action:{fontWeight:'800',color:theme.colors.teal,fontSize:13,flexShrink:1},
- submit:{backgroundColor:theme.colors.darkTeal},submitText:{color:'#fff',fontWeight:'800',fontSize:12},
- label:{fontSize:12,fontWeight:'700',color:theme.colors.ink,marginBottom:4},
+ action:{fontWeight:'600',color:theme.colors.teal,fontSize:13,flexShrink:1},
+ submit:{backgroundColor:theme.colors.darkTeal},submitText:{color:'#fff',fontWeight:'600',fontSize:12},
+ label:{fontSize:12,fontWeight:'500',color:theme.colors.ink,marginBottom:4},
  input:{color:theme.colors.ink,paddingHorizontal:10,paddingVertical:9,borderColor:theme.colors.line,borderWidth:1,borderRadius:10,minHeight:48,backgroundColor:'#FFFFFF'},
  error:{color:'#AB493B',fontSize:12,lineHeight:17},
 });

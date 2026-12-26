@@ -147,7 +147,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
   <View style={[s.stat,{backgroundColor:"#DCEEE6"}]}><Text style={s.statLabel}>Issued invoices ex VAT</Text><Text style={s.statAmount}>{pounds(totals.invoiced)}</Text></View>
   <View style={[s.stat,{backgroundColor:"#FBE7DF"}]}><Text style={s.statLabel}>Recorded costs</Text><Text style={s.statAmount}>{pounds(totals.recorded)}</Text></View>
  </View>
- <View style={s.collectNote}><Wallet size={20} color={C.teal}/><Text style={s.collectText}>Marked paid (ex VAT): <Text style={{fontWeight:'800'}}>{pounds(totals.collected)}</Text>. Invoice status only. This is not a payment-ledger cash total.</Text></View>
+ <View style={s.collectNote}><Wallet size={20} color={C.teal}/><Text style={s.collectText}>Marked paid (ex VAT): <Text style={{fontWeight:'600'}}>{pounds(totals.collected)}</Text>. Invoice status only. This is not a payment-ledger cash total.</Text></View>
  {unassigned.length?<><Text style={s.section}>Unassigned expenses</Text>
  <Text style={[s.helper,{marginBottom:10}]}>Business costs not assigned to a particular quote or invoice, including scanned receipts.</Text>
  {unassigned.slice(0,visibleUnassigned).map(row=><View style={s.expense} key={row.id}>
@@ -215,27 +215,27 @@ const s=StyleSheet.create({
  eyebrow:{color:C.teal,...toolInterface.kicker},title:{color:C.ink,marginTop:3,...toolInterface.title},
  page:{paddingTop:8,paddingBottom:40,...toolInterface.content},explain:{color:C.muted,lineHeight:20,fontSize:13,marginBottom:18},
  stats:{flexDirection:'row',gap:11,marginBottom:12},stat:{flex:1,backgroundColor:'#FFFFFF',padding:16,...theme.shadow,...toolInterface.panel},
- statLabel:{fontSize:12,color:C.muted},statAmount:{fontWeight:'800',fontSize:20,color:C.ink,marginTop:8},
+ statLabel:{fontSize:12,color:C.muted},statAmount:{fontWeight:'600',fontSize:20,color:C.ink,marginTop:8},
  collectNote:{flexDirection:'row',gap:11,alignItems:'center',backgroundColor:C.tealTint,padding:14,borderRadius:16},
  collectText:{fontSize:12,color:C.teal,lineHeight:18,flex:1},
  section:{color:C.ink,marginTop:23,marginBottom:12,...toolInterface.section},
  picker:{backgroundColor:'#FFFFFF',borderRadius:19,padding:16,flexDirection:'row',alignItems:'center',gap:10,...theme.shadow},
- pickerTitle:{color:C.ink,fontWeight:'800',fontSize:14},pickerSub:{color:C.muted,fontSize:12,marginTop:5},
+ pickerTitle:{color:C.ink,fontWeight:'600',fontSize:14},pickerSub:{color:C.muted,fontSize:12,marginTop:5},
  pickerList:{backgroundColor:'#FFFFFF',borderRadius:18,marginTop:5},
  pickerRow:{padding:13,borderBottomWidth:1,borderColor:C.line},
  profitPanel:{backgroundColor:C.darkTeal,borderRadius:27,marginTop:16,padding:21},
- panelOver:{color:'#B7DAD6',fontSize:10,fontWeight:'800',letterSpacing:1.2},
- heroValue:{color:'#FFFFFF',fontSize:28,fontWeight:'800',marginTop:9},
+ panelOver:{color:'#B7DAD6',fontSize:10,fontWeight:'500',letterSpacing:.4},
+ heroValue:{color:'#FFFFFF',fontSize:28,fontWeight:'600',marginTop:9},
  profitSplit:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:9,marginTop:19},
- miniLabel:{color:C.muted,fontSize:11},miniValue:{color:'#FFFFFF',fontSize:14,fontWeight:'800',marginTop:5},
+ miniLabel:{color:C.muted,fontSize:11},miniValue:{color:'#FFFFFF',fontSize:14,fontWeight:'600',marginTop:5},
  panelFoot:{fontSize:10,color:'#BAD0CF',lineHeight:16,marginTop:19},
  sectionRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},addSmall:{flexDirection:'row',gap:4,alignItems:'center',marginTop:17},
- addSmallText:{color:C.teal,fontWeight:'800',fontSize:13},
+ addSmallText:{color:C.teal,fontWeight:'600',fontSize:13},
  card:{backgroundColor:'#FFFFFF',padding:18,marginBottom:13,...theme.shadow,...toolInterface.panel},
  cardTitle:{color:C.ink,...toolInterface.section},
  kinds:{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:16,marginBottom:15},
  kind:{borderRadius:17,paddingHorizontal:11,paddingVertical:9,borderColor:C.line,borderWidth:1},
- kindOn:{borderColor:C.teal,backgroundColor:C.tealTint},kindText:{color:C.muted,fontSize:11,fontWeight:'800'},kindTextOn:{color:C.teal},
+ kindOn:{borderColor:C.teal,backgroundColor:C.tealTint},kindText:{color:C.muted,fontSize:11,fontWeight:'600'},kindTextOn:{color:C.teal},
  field:{marginBottom:12},label:{color:C.ink,marginBottom:7,...toolInterface.label},
  input:{color:C.ink,...toolInterface.input},
  two:{flexDirection:'row',gap:10},helper:{fontSize:11,color:C.muted,lineHeight:18},
@@ -243,11 +243,11 @@ const s=StyleSheet.create({
  primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
  expense:{backgroundColor:'#FFFFFF',borderRadius:19,padding:14,marginBottom:9,flexDirection:'row',alignItems:'center',gap:9},
  expenseIcon:{width:38,height:38,borderRadius:13,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
- expenseTitle:{fontWeight:'800',color:C.ink,fontSize:13},expenseSub:{fontSize:11,color:C.muted,marginTop:4},
- expensePrice:{fontWeight:'800',color:C.ink,fontSize:13},
+ expenseTitle:{fontWeight:'600',color:C.ink,fontSize:13},expenseSub:{fontSize:11,color:C.muted,marginTop:4},
+ expensePrice:{fontWeight:'600',color:C.ink,fontSize:13},
  empty:{alignItems:'center',padding:26,backgroundColor:'#FFFFFF',gap:10,...toolInterface.panel},
  emptyTitle:{textAlign:'center',color:C.ink,...toolInterface.section},
  emptyText:{fontSize:12,lineHeight:19,textAlign:'center',color:C.muted},
  marginCard:{backgroundColor:C.tealTint,borderRadius:24,padding:17,marginTop:19},
- marginPrice:{fontWeight:'800',fontSize:23,color:C.teal,marginTop:4}
+ marginPrice:{fontWeight:'600',fontSize:23,color:C.teal,marginTop:4}
 });

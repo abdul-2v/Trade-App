@@ -93,11 +93,11 @@ const s=StyleSheet.create({
  overlay:{backgroundColor:'#0C1F2477'},
  position:{flexGrow:1,justifyContent:'center',padding:20},
  card:{alignSelf:'center',width:'100%',maxWidth:420,padding:19,gap:12,borderRadius:22,backgroundColor:'#FFFFFF',...theme.shadow},
- title:{fontSize:18,color:C.ink,fontWeight:'800'},
+ title:{fontSize:18,color:C.ink,fontWeight:'600'},
  body:{color:C.muted,fontSize:13,lineHeight:20},
  error:{color:C.ink,backgroundColor:'#FFF0E9',borderRadius:12,padding:10,fontSize:13,lineHeight:20},
  primary:{minHeight:48,paddingHorizontal:12,paddingVertical:8,borderRadius:20,backgroundColor:C.darkTeal,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8},
- primaryText:{color:'#FFFFFF',fontSize:14,fontWeight:'800',flexShrink:1,textAlign:'center'},
+ primaryText:{color:'#FFFFFF',fontSize:14,fontWeight:'600',flexShrink:1,textAlign:'center'},
  secondary:{minHeight:44,padding:8,borderRadius:16,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center'},
- secondaryText:{color:C.teal,fontSize:13,fontWeight:'800',textAlign:'center'}
+ secondaryText:{color:C.teal,fontSize:13,fontWeight:'600',textAlign:'center'}
 });

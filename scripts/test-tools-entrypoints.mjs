@@ -1,6 +1,7 @@
 /* Execute the actual Tool/Discover menu JSX callbacks with minimal host components.
  * This is deterministic routing and overflow-state QA, not a device layout render. */
 import assert from 'node:assert/strict';
+import './test-tool-interface-typography.cjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
@@ -164,9 +165,22 @@ for(const profile of profiles){
  for(const [term,target] of suggestions){
   control(trade(),'Find '+term).props.onPress();
   const index=hits.length;
-  for(const row of descendants(trade()).filter(x=>x.props.onPress&&String(x.props.accessibilityLabel).startsWith('Open ')))row.props.onPress();
+  // Ordinary catalog results call onOpen; specialist results intentionally
+  // enter their own screen and no longer expose the search controls.
+  // Exercise those separately instead of pressing stale controls after a
+  // real screen transition.
+  const results=descendants(trade()).filter(x=>x.props.onPress&&String(x.props.accessibilityLabel).startsWith('Open '));
+  for(const row of results.filter(x=>x.props.accessibilityHint))row.props.onPress();
   assert.ok(hits.slice(index).some(item=>destinationId(item)===target),term+' should reach '+target);
-  control(trade(),'Clear tool search').props.onPress();
+  assert.equal(hub.view.section,'search');
+  const specialist=results.find(x=>!x.props.accessibilityHint);
+  if(specialist){
+   specialist.props.onPress();
+   assert.equal(hub.view.section,'specialist','A specialist result opens its own tool');
+   assert.ok(hub.view.specialist?.tool||hub.view.specialist?.automotiveTool);
+   trade().props.onBack();
+   control(trade(),'Find a tool').props.onPress();
+  }else control(trade(),'Clear tool search').props.onPress();
  }
  const search=descendants(trade()).find(n=>n.props.accessibilityLabel==='Search tools');
  search.props.onChangeText('no-real-tool-matches-zzq');

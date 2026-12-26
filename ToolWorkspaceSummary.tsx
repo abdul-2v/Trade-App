@@ -8,11 +8,10 @@ const colours:Record<WorkspaceKind,{background:string;accent:string}>={
 type Metric={label:string;value:string|number};
 export function WorkspaceSummary({kind,kicker,title,description,metrics=[]}:{kind:WorkspaceKind;kicker:string;title:string;description:string;metrics?:Metric[]}){
  const Icon=icons[kind],palette=colours[kind];
- return <View style={[s.hero,{backgroundColor:palette.background}]}>
-  <View pointerEvents="none" style={[s.ring,{borderColor:palette.accent+'20'}]}/><View pointerEvents="none" style={[s.ring,s.innerRing,{borderColor:palette.accent+'20'}]}/>
-  <View style={s.top}><View style={[s.icon,{backgroundColor:palette.accent+'25'}]}><Icon color={palette.accent} size={23}/></View><Text style={[s.kicker,{color:palette.accent}]}>{kicker.toUpperCase()}</Text></View>
+ return <View style={s.hero}>
+  <View style={s.top}><View style={[s.icon,{backgroundColor:palette.accent+'80'}]}><Icon color={palette.background} size={23}/></View><Text style={[s.kicker,{color:palette.background}]}>{kicker}</Text></View>
   <Text accessibilityRole="header" style={s.title}>{title}</Text><Text style={s.description}>{description}</Text>
-  {metrics.length>0?<View style={s.metrics}>{metrics.map(m=><View key={m.label} style={s.metric}><Text style={[s.value,{color:palette.accent}]}>{m.value}</Text><Text style={s.label}>{m.label}</Text></View>)}</View>:null}
+  {metrics.length>0?<View style={s.metrics}>{metrics.map(m=><View key={m.label} style={s.metric}><Text style={[s.value,{color:palette.background}]}>{m.value}</Text><Text style={s.label}>{m.label}</Text></View>)}</View>:null}
  </View>
 }
 export function RecordProgress({done,total,tone='#26816C'}:{done:number;total:number;tone?:string}){
@@ -20,7 +19,16 @@ export function RecordProgress({done,total,tone='#26816C'}:{done:number;total:nu
  return <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{min:0,max:Math.max(1,total),now:Math.min(Math.max(0,done),Math.max(1,total))}}><View style={[s.fill,{backgroundColor:tone,width:(progress+'%') as `${number}%`}]}/></View>
 }
 const s=StyleSheet.create({
- hero:{borderRadius:22,padding:15,gap:9,overflow:'hidden',marginBottom:6},ring:{position:'absolute',width:180,height:180,borderRadius:90,borderWidth:1,right:-62,top:-75},innerRing:{width:124,height:124,borderRadius:62,right:-34,top:-47},
- top:{flexDirection:'row',alignItems:'center',gap:9},icon:{width:40,height:40,borderRadius:13,alignItems:'center',justifyContent:'center'},kicker:{fontSize:10,letterSpacing:1,fontWeight:'800',flex:1},title:{color:'#FFFFFF',fontSize:23,lineHeight:28,fontWeight:'900',letterSpacing:-.5},description:{color:'#DBE7E5',fontSize:13,lineHeight:19},
- metrics:{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:4},metric:{flex:1,minWidth:86,padding:9,borderRadius:11,backgroundColor:'#FFFFFF0F',borderWidth:1,borderColor:'#FFFFFF24',gap:3},value:{fontSize:21,lineHeight:25,fontWeight:'900'},label:{color:'#E0E8E6',fontSize:11,lineHeight:15,fontWeight:'600'},progress:{height:5,borderRadius:4,overflow:'hidden',backgroundColor:'#E2E9E5',marginTop:5},fill:{height:5,borderRadius:4}
+ hero:{borderRadius:20,padding:17,gap:8,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#E4EAE8',marginBottom:8},
+ top:{flexDirection:'row',alignItems:'center',gap:10},
+ icon:{width:42,height:42,borderRadius:14,alignItems:'center',justifyContent:'center'},
+ kicker:{fontSize:12,lineHeight:17,fontWeight:'500',flex:1},
+ title:{color:'#0C1F24',fontSize:24,lineHeight:30,fontWeight:'600',letterSpacing:-.35},
+ description:{color:'#52646A',fontSize:14,lineHeight:21},
+ metrics:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:6},
+ metric:{flex:1,minWidth:86,padding:11,borderRadius:12,backgroundColor:'#F5F8F7',borderWidth:1,borderColor:'#E4EAE8',gap:4},
+ value:{fontSize:21,lineHeight:26,fontWeight:'600'},
+ label:{color:'#52646A',fontSize:12,lineHeight:17,fontWeight:'400'},
+ progress:{height:5,borderRadius:4,overflow:'hidden',backgroundColor:'#E2E9E5',marginTop:5},
+ fill:{height:5,borderRadius:4}
 });

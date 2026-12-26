@@ -567,7 +567,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
         <Text style={s.cardTitle}>{assigned.length}/{j.max_extra_visits} accepted extra visits</Text>
         {assigned.map((stop,index)=><View key={stop.jobId}
           style={{borderRadius:13,backgroundColor:'#F5F8F6',padding:12,gap:6}}>
-          <Text style={{fontWeight:'800',color:C.ink,fontSize:12}}>
+          <Text style={{fontWeight:'600',color:C.ink,fontSize:12}}>
             {index+1}. {stop.issue}</Text>
           <Text style={s.note}>{stop.appointmentId&&stop.requestedStart
             ? 'Confirmed · '+formatUKDateTime(stop.requestedStart)
@@ -699,7 +699,7 @@ const s=StyleSheet.create({
  root:{flex:1,backgroundColor:C.proBackground},header:{flexDirection:'row',alignItems:'center',paddingVertical:16,...toolInterface.header},back:{
   alignItems:'center',justifyContent:'center',...toolInterface.back},
  eyebrow:{color:C.teal,...toolInterface.kicker},
- title:{fontFamily:theme.font.editorial,color:C.ink,...toolInterface.title},
+ title:{color:C.ink,...toolInterface.title},
  page:{padding:18,paddingBottom:50,...toolInterface.content},intro:{backgroundColor:C.tealTint,borderRadius:20,padding:16,
   flexDirection:'row',gap:12,marginBottom:18},
  card:{padding:17,backgroundColor:'#FFFFFF',marginBottom:15,gap:12,...theme.shadow,...toolInterface.panel},
@@ -707,7 +707,7 @@ const s=StyleSheet.create({
  section:{color:C.ink,marginTop:10,marginBottom:4,...toolInterface.section},
  row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8},
  chip:{paddingHorizontal:13,minHeight:39,backgroundColor:'#EDF3F0',borderRadius:12,alignItems:'center',justifyContent:'center'},
- chipActive:{backgroundColor:C.darkTeal},chipText:{fontSize:12,fontWeight:'800',color:C.ink},
+ chipActive:{backgroundColor:C.darkTeal},chipText:{fontSize:12,fontWeight:'500',color:C.ink},
  chipTextActive:{color:'#FFFFFF'},
  appt:{borderRadius:14,minHeight:65,backgroundColor:'#F4F8F6',padding:12,flexDirection:'row',alignItems:'center',gap:9},
  apptActive:{borderColor:C.teal,borderWidth:1.5},
@@ -717,8 +717,8 @@ const s=StyleSheet.create({
  primarySmall:{borderRadius:15,backgroundColor:C.darkTeal,minHeight:43,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:7},
  primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
  secondary:{backgroundColor:C.tealTint,flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12,...toolInterface.secondary},
- secondaryText:{color:C.teal,fontSize:12,fontWeight:'800'},
+ secondaryText:{color:C.teal,fontSize:12,fontWeight:'600'},
  pill:{backgroundColor:C.tealTint,borderRadius:15,paddingHorizontal:12,paddingVertical:8},
- pillText:{color:C.teal,fontWeight:'800',fontSize:12},
+ pillText:{color:C.teal,fontWeight:'500',fontSize:12},
  buttons:{flexDirection:'row',gap:9},detailRow:{flexDirection:'row',alignItems:'center',gap:8}
 });

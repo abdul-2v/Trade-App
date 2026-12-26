@@ -103,7 +103,7 @@ export default function CustomerInvoicesScreen({goBack,openActivity,jobTarget}:{
        <Text style={s.primaryText}>{sharing?'Preparing PDF…':'Save or share PDF'}</Text>
       </MotionPressable>
       <MotionPressable onPress={()=>setPdfPreview(false)} accessibilityRole="button"
-        style={{padding:12,alignItems:'center'}}><Text style={{color:C.teal,fontWeight:'800'}}>Back to invoice details</Text></MotionPressable>
+        style={{padding:12,alignItems:'center'}}><Text style={{color:C.teal,fontWeight:'600'}}>Back to invoice details</Text></MotionPressable>
      </DocumentPreviewRegion>
     </View>:
    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
@@ -204,37 +204,37 @@ const s=StyleSheet.create({
  page:{paddingTop:8,paddingBottom:100,gap:13,...toolInterface.content},
  loading:{paddingTop:85,alignItems:'center',gap:14},
  hero:{backgroundColor:C.darkTeal,padding:22,gap:10,...toolInterface.hero},
- heroTitle:{fontSize:20,fontWeight:'900',color:'#FFFFFF'},
+ heroTitle:{fontSize:20,fontWeight:'600',color:'#FFFFFF'},
  heroSub:{fontSize:12,lineHeight:19,color:'#D5E9E4'},
  muted:{fontSize:12,lineHeight:19,color:C.muted},
  section:{color:C.ink,marginBottom:4,...toolInterface.section},
  stats:{flexDirection:'row',gap:9},
  stat:{flex:1,backgroundColor:'#FFFFFF',padding:15,gap:6,...toolInterface.panel},
- statNumber:{fontSize:19,fontWeight:'900',color:C.teal},
+ statNumber:{fontSize:19,fontWeight:'600',color:C.teal},
  statLabel:{fontSize:11,color:C.muted},
  card:{backgroundColor:'#FFFFFF',padding:17,flexDirection:'row',gap:12,justifyContent:'space-between',alignItems:'flex-start',...theme.shadow,...toolInterface.panel},
  cardTitle:{color:C.ink,...toolInterface.section},
- amount:{fontSize:18,fontWeight:'900',color:C.ink},
- status:{fontSize:11,fontWeight:'900',color:'#9A6210',backgroundColor:'#FFF5E4',
+ amount:{fontSize:18,fontWeight:'600',color:C.ink},
+ status:{fontSize:11,fontWeight:'500',color:'#9A6210',backgroundColor:'#FFF5E4',
   paddingHorizontal:10,paddingVertical:7,overflow:'hidden',borderRadius:12,alignSelf:'flex-start'},
  statusPaid:{color:'#14744B',backgroundColor:'#E5F5ED'},
  empty:{alignItems:'center',backgroundColor:'#FFFFFF',padding:25,gap:12,...toolInterface.panel},
  primary:{backgroundColor:C.darkTeal,paddingHorizontal:22,
   flexDirection:'row',gap:8,alignItems:'center',justifyContent:'center',...toolInterface.primary},
  primaryText:{color:'#FFFFFF',...toolInterface.primaryText},
- bigTotal:{fontSize:31,fontWeight:'900',color:C.ink,marginVertical:13},
- bigTotalSmall:{fontSize:19,fontWeight:'900',color:C.ink},
+ bigTotal:{fontSize:31,fontWeight:'600',color:C.ink,marginVertical:13},
+ bigTotalSmall:{fontSize:19,fontWeight:'600',color:C.ink},
  metaRow:{flexDirection:'row',alignItems:'center',gap:9},
  divider:{height:1,backgroundColor:'#E7EFEB',marginVertical:14},
  line:{flexDirection:'row',gap:12,paddingVertical:11,borderBottomWidth:1,borderBottomColor:'#E7EFEB'},
- lineName:{fontSize:12,fontWeight:'800',color:C.ink,flexWrap:'wrap'},
- lineAmount:{fontSize:12,fontWeight:'900',color:C.ink},
+ lineName:{fontSize:12,fontWeight:'600',color:C.ink,flexWrap:'wrap'},
+ lineAmount:{fontSize:12,fontWeight:'600',color:C.ink},
  totals:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:11},
- totalLabel:{fontSize:15,fontWeight:'900',color:C.ink},
+ totalLabel:{fontSize:15,fontWeight:'500',color:C.ink},
  payment:{marginTop:12,padding:14,borderRadius:14,backgroundColor:'#EFF6F3',gap:7},
  footer:{flexDirection:'row',gap:9,padding:12,alignItems:'flex-start'},
  error:{borderRadius:14,backgroundColor:'#FFF2E7',padding:14,gap:8},
  errorText:{fontSize:12,color:'#8C4C22'},
  retry:{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:5},
- link:{fontSize:12,color:C.teal,fontWeight:'800'}
+ link:{fontSize:12,color:C.teal,fontWeight:'600'}
 });
