@@ -6540,7 +6540,7 @@ function TradeShell({
     { label: 'Tools', Icon: ClipboardList, route: 'tradeTools' as TradeScreen },
     { label: 'Profile', Icon: UserRound, route: 'tradeProfile' as TradeScreen },
   ];
-  const backgroundColor=hideNavigation?theme.colors.white:theme.colors.proBackground;
+  const backgroundColor=hideNavigation||current==='tradeHome'?theme.colors.white:theme.colors.proBackground;
   const darkAndroidHeader=ANDROID_TRADE_UI&&androidHeader&&!hideNavigation;
   const headerBackground=darkAndroidHeader?theme.colors.darkTeal:topBackgroundColor??(current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor);
   return (
@@ -7088,7 +7088,7 @@ function TradeHomeScreen({
 
   return (
     <TradeShell current="tradeHome" navigate={navigate} androidHeader onTabReselect={()=>{setShowHomeMore(false);setShowHomeExtras(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false)}}>
-      <CompactDashboardFrame onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage,ANDROID_TRADE_UI&&styles.androidHomePage]}>
+      <CompactDashboardFrame backgroundColor={theme.colors.white} onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage,ANDROID_TRADE_UI&&styles.androidHomePage]}>
         <View style={[styles.premiumTopRow,styles.refinedHomeHeader,ANDROID_TRADE_UI&&styles.androidHomeHeader]}>
           <MotionPressable style={[styles.premiumHeaderAvatar,styles.referenceHomeAvatar,ANDROID_TRADE_UI&&styles.androidHomeAvatar]} onPress={() => navigate('tradeProfile')}
             accessibilityRole="button" accessibilityLabel="Open your profile">
@@ -11335,7 +11335,7 @@ const styles = StyleSheet.create({
   // Compact tradesperson dashboard overrides. Existing detail screens keep their original styles.
   // Map-led Home: the main six actions fit the measured safe-area viewport.
   // Secondary controls live in a separate sheet, not additional dashboard rows.
-  refinedHomePage:{paddingHorizontal:16,paddingTop:6,paddingBottom:14,flexGrow:1,gap:9},
+  refinedHomePage:{paddingHorizontal:16,paddingTop:6,paddingBottom:14,flexGrow:1,gap:9,backgroundColor:theme.colors.white},
   refinedHomeShortPage:{paddingTop:5,paddingBottom:10,gap:8},
   refinedHomeHeader:{marginBottom:3,gap:10},
   referenceHomeAvatar:{width:47,height:47,borderRadius:25,borderWidth:2,borderColor:theme.colors.white,overflow:'hidden',backgroundColor:'#2C494F',shadowOpacity:0,elevation:0},
@@ -11384,7 +11384,7 @@ const styles = StyleSheet.create({
   referenceOfferHint:{fontSize:12,color:'#D3E3E1',marginTop:2,lineHeight:16},
   referenceOfferArrow:{width:36,height:36,borderRadius:19,backgroundColor:theme.colors.coralDark,alignItems:'center',justifyContent:'center'},
   referenceHomeQuickGrid:{flexDirection:'row',gap:9},
-  referenceHomeQuickTile:{flex:1,minWidth:0,minHeight:103,paddingHorizontal:5,paddingVertical:10,borderRadius:20,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',gap:7},
+  referenceHomeQuickTile:{flex:1,minWidth:0,minHeight:103,paddingHorizontal:5,paddingVertical:10,borderRadius:20,backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,alignItems:'center',justifyContent:'center',gap:7},
   referenceQuickGlyph:{width:42,height:42,borderRadius:13,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
   referenceQuickLabel:{fontFamily:theme.font.heading,fontSize:12,lineHeight:16,fontWeight:'700',color:theme.colors.ink,textAlign:'center'},
   referenceActiveJobs:{minHeight:57,borderRadius:21,backgroundColor:theme.colors.tealTint,padding:8,flexDirection:'row',alignItems:'center',gap:11},

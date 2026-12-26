@@ -2,6 +2,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typ
 const a=fs.readFileSync('App.tsx','utf8');const parsed=ts.createSourceFile('App.tsx',a,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);assert.equal(parsed.parseDiagnostics.length,0,parsed.parseDiagnostics.map(d=>d.messageText).join('\n'));
 const screen=n=>{const i=a.indexOf('function '+n+'(');assert(i>=0);return a.slice(i,a.indexOf('\nfunction ',i+10))};
 const home=screen('TradeHomeScreen'),jobs=screen('TradeJobsScreen'),frame=screen('CompactDashboardFrame');
+// White Home canvas must cover content, the scroll viewport and the outer
+// safe area behind the floating tab bar, without changing other trade tabs.
+const tradeShell=screen('TradeShell');
+const shellBackground=tradeShell.match(/const backgroundColor=([^;]+);/)[1];
+const theme={colors:{white:'#FFFFFF',proBackground:'#F3F5F4'}};
+const resolveBackground=new Function('theme','hideNavigation','current','return '+shellBackground);
+for(const route of ['tradeHome','tradeJobs','tradeMap','tradeMessages','tradeTools','tradeProfile']){
+ assert.equal(resolveBackground(theme,false,route),route==='tradeHome'?theme.colors.white:theme.colors.proBackground);
+ assert.equal(resolveBackground(theme,true,route),theme.colors.white);
+}
+assert(tradeShell.includes('WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground}'));
+assert(tradeShell.includes('darkAndroidHeader?theme.colors.darkTeal:'),'Preserve the approved dark Android header');
+assert(home.includes('<CompactDashboardFrame backgroundColor={theme.colors.white} onViewport={setHomeViewport}'));
+assert(frame.includes('style={{flex:1,minHeight:0,backgroundColor}}'),'White viewport extends beyond short content');
+assert(a.includes('refinedHomePage:{paddingHorizontal:16,paddingTop:6,paddingBottom:14,flexGrow:1,gap:9,backgroundColor:theme.colors.white}'));
+assert(/referenceHomeQuickTile:\{[^}]*backgroundColor:theme\.colors\.white,borderWidth:1,borderColor:theme\.colors\.line/.test(a),'White shortcut cards retain their outlines');
+assert(/premiumTabBar: \{[^}]*backgroundColor: theme\.colors\.darkTeal/.test(a),'Keep the dark floating tab bar');
+console.log('Trade Home white background, safe area, shortcut outlines and other tabs passed');
+if(process.argv.includes('--home-background-only'))process.exit(0);
+
 assert(home.includes('showHomePulse&&<TradarrPulse')&&home.includes('showHomeMore&&<>'));
 const homeSheet=home.indexOf('<Modal visible={showHomeExtras}');
 assert(homeSheet>0&&home.includes('onViewport={setHomeViewport}'));
@@ -14,7 +34,6 @@ assert(mainHome.includes('WorkAreaMapPreview')&&mainHome.includes('onToggle={()=
 assert(mainHome.includes('setShowHomeExtras(true)')&&moreHome.includes('setShowHomeExtras(false)'));
 assert(mainHome.includes('incomingOffers.length')&&moreHome.includes('setOffersRefreshKey'),'Urgent matches and refresh remain accessible');
 assert(mainHome.includes('setShowHomeOffers(true)')&&mainHome.includes("openJobs('offers',offer.source==='urgent'?'urgent':'flexible',offer.source+':'+offer.offerId)")&&mainHome.includes("openJobs('offers', 'urgent')")&&mainHome.includes("openJobs('offers', 'flexible')")&&mainHome.includes("openJobs('active', 'all')")&&mainHome.includes("navigate('tradeMap')"));
-assert(a.includes("refinedHomePage:{paddingHorizontal:16,paddingTop:6,paddingBottom:14,flexGrow:1,gap:9}"));
 assert(mainHome.includes('<HomeAvailabilityButton online={homeOnline} busy={savingAvailability}')&&availability.includes('onPress={onToggle} disabled={disabled}'),'Keep the single-press availability button on the map');
 assert(mainHome.includes('styles.referenceHomeQuickGrid')&&mainHome.includes('styles.referenceActiveJobs')&&mainHome.includes('onPress={openActivity}'),'Home shortcuts, active jobs and notification action must be present');
 assert(mainHome.indexOf('styles.referenceHomeMapCard')<mainHome.indexOf('Find your next job')&&mainHome.indexOf('styles.referenceHomeQuickGrid')<mainHome.indexOf('styles.referenceActiveJobs'),'Reference home layout order');
