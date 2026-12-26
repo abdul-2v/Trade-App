@@ -34,3 +34,5 @@ for(const t of [...mechanicTools,...customerTools].filter(t=>t.calc)){const r=ca
 console.log('Automotive toolkit: 15 mechanic and 17 customer tools, all live calculation examples, dates, reports and reminders passed.');
 
 import "./test-automotive-sync.mjs";
+
+import "./test-automotive-hook.mjs";
