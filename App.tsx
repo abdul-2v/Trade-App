@@ -54,6 +54,7 @@ import {splitPromotedNearby} from './lib/featuredVisibility';
 import {lookupUkPostcode} from './lib/postcodeLookup';
 import TradarrAccountSafetyScreen from './TradarrAccountSafetyScreen';
 import {SettingsHeader,SettingsGroup,SettingsRow} from './AccountSettingsUI';
+import {TradeProfileOverview,TradeWorkPreferences} from './TradeProfileUI';
 import CustomerHomePassportScreen from './CustomerHomePassportScreen';
 import CustomerGridScreen from './CustomerGridScreen';
 import TradeGridScreen from './TradeGridScreen';
@@ -795,17 +796,18 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   // The tool Back action restores the user's category, search or playbook.
   // The bottom Tools tab is the explicit reset to the workspace root.
   const [tradeHub,setTradeHub]=useState<HubView>(overviewHub);
-  const accountSettingsReturn=useRef(false);
-  const accountSettingsEntry=useRef(false);
+  const accountSettingsReturn=useRef<TradeProfileReturnPage|null>(null);
+  const accountSettingsEntry=useRef<TradeProfileReturnPage|null>(null);
+  const profileFromHome=useRef(false);
   const [proFromTools,setProFromTools]=useState(false);
   const [hoursFromTools,setHoursFromTools]=useState(false);
   const [toolDocument,setToolDocument]=useState<NativeDocumentKind|undefined>();
   const [smartGridDraft,setSmartGridDraft]=useState<SmartGridDraft|null>(null);
   const [returnInvoiceToCustomer,setReturnInvoiceToCustomer]=useState<string|null>(null);
   const [restoreCustomerBook,setRestoreCustomerBook]=useState<string|null>(null);
-  useEffect(()=>{accountSettingsReturn.current=false;accountSettingsEntry.current=false;setTradeHub(overviewHub);setProFromTools(false);setHoursFromTools(false);setToolDocument(undefined);setReturnInvoiceToCustomer(null);setRestoreCustomerBook(null);setSmartGridDraft(null);},[session?.user.id,mode]);
+  useEffect(()=>{accountSettingsReturn.current=null;accountSettingsEntry.current=null;profileFromHome.current=false;setTradeHub(overviewHub);setProFromTools(false);setHoursFromTools(false);setToolDocument(undefined);setReturnInvoiceToCustomer(null);setRestoreCustomerBook(null);setSmartGridDraft(null);},[session?.user.id,mode]);
   const navigateTrade = (screen: TradeScreen, startCreate=false, toolEntry=false) => {
-    accountSettingsReturn.current=false;accountSettingsEntry.current=false;
+    accountSettingsReturn.current=null;accountSettingsEntry.current=null;profileFromHome.current=false;
     setTradeJobLink(null);
     if(screen==='tradeTools')setTradeHub(overviewHub);
     if(screen==='tradePro')setProFromTools(toolEntry);
@@ -822,8 +824,9 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     if (screen === 'tradeMaterials') setMaterialKitPreviewId(null);
     setTradeScreen(screen);
   };
-  const navigateFromAccountSettings=(screen:TradeScreen)=>{navigateTrade(screen);accountSettingsReturn.current=true;};
-  const returnToTradeProfile=()=>{const fromSettings=accountSettingsReturn.current;navigateTrade('tradeProfile');accountSettingsEntry.current=fromSettings;};
+  const navigateFromAccountSettings=(screen:TradeScreen,returnPage:TradeProfileReturnPage='account')=>{const home=profileFromHome.current;navigateTrade(screen);accountSettingsReturn.current=returnPage;profileFromHome.current=home;};
+  const returnToTradeProfile=()=>{const fromSettings=accountSettingsReturn.current;const home=profileFromHome.current;navigateTrade('tradeProfile');accountSettingsEntry.current=fromSettings;profileFromHome.current=home;};
+  const openTradeWorkPreferences=()=>{navigateTrade('tradeProfile');accountSettingsEntry.current='preferences';profileFromHome.current=true;};
   const returnToTradeTools=()=>{
     if(accountSettingsReturn.current){returnToTradeProfile();return;}
     setTradeCreateEntry(null);
@@ -1356,11 +1359,13 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       onOpenLinkedJob={id=>{setTradeJobLink(null);setTradeJobsEntry({view:'offers',filter:'all',notificationJobId:id});setTradeScreen('tradeJobs');}}
       onNativeIntentConsumed={consumeNativeInbox}/>;
     if (tradeScreen === 'tradeProfile') return <TradeSettingsScreen {...tradeProps}
-      initialAccountSettings={accountSettingsEntry.current} navigateFromSettings={navigateFromAccountSettings}
+      initialProfilePage={accountSettingsEntry.current??'overview'} navigateFromSettings={navigateFromAccountSettings}
+      preferencesBackHome={profileFromHome.current?()=>navigateTrade('tradeHome'):undefined}
+      clearHomePreferenceEntry={()=>{profileFromHome.current=false;}}
       staffAccess={session?.user.app_metadata?.tradarr_staff===true}
       onTradeProfileActivated={()=>setAccountType('tradesperson')}
       signOut={() => signOutFromTradarr()} />;
-    return <TradeHomeScreen {...tradeProps} openActivity={()=>{setNativeActivity(true);navigateTrade('tradeMessages');}} />;
+    return <TradeHomeScreen {...tradeProps} openWorkPreferences={openTradeWorkPreferences} openActivity={()=>{setNativeActivity(true);navigateTrade('tradeMessages');}} />;
   }
 
   if (customerScreen === 'map') {
@@ -6647,12 +6652,14 @@ function TradeHomeScreen({
   switchToCustomer,
   openJobs,
   openActivity,
+  openWorkPreferences,
 }: {
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
   openJobs: (view: TradeJobsEntry['view'], filter?: TradeJobsEntry['filter'], detailKey?:string) => void;
   openActivity:()=>void;
+  openWorkPreferences:()=>void;
 }) {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [availableUntil,setAvailableUntil]=useState<string|null>(null);
@@ -7272,6 +7279,12 @@ function TradeHomeScreen({
         </MotionPressable>
 
         <View style={styles.proReferenceSettingsList}>
+        <MotionPressable style={styles.proV3DetailsToggle} onPress={()=>{setShowHomeExtras(false);openWorkPreferences()}}
+          accessibilityRole="button" accessibilityLabel="Open work preferences">
+          <View style={styles.proV3DetailsIcon}><SlidersHorizontal size={19} color={theme.colors.teal}/></View>
+          <View style={{flex:1}}><Text style={styles.proV3DetailsTitle}>Work Preferences</Text><Text style={styles.proV3DetailsSub}>Service area, map privacy and working hours</Text></View>
+          <ChevronRight size={19} color={theme.colors.teal}/>
+        </MotionPressable>
         <MotionPressable
           style={styles.proV3DetailsToggle}
           onPress={() => setShowWorkSettings(value => !value)}
@@ -7282,7 +7295,7 @@ function TradeHomeScreen({
             <AppIcon icon={{ ios: 'slider.horizontal.3', android: 'tune' }} size={19} color="#456A82" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.proV3DetailsTitle}>Work Preferences</Text>
+            <Text style={styles.proV3DetailsTitle}>Live job matching</Text>
             <Text style={styles.proV3DetailsSub}>{duration} · {radius} mi</Text>
           </View>
           <AppIcon icon={{ ios: showWorkSettings ? 'chevron.up' : 'chevron.down', android: showWorkSettings ? 'expand_less' : 'expand_more' }} size={18} color="#9EB0C2" />
@@ -8374,10 +8387,15 @@ function TradeMessagesScreen({navigate,initialConversationId,openActivity,onNati
  </TradeShell>;
 }
 
+type TradeProfileReturnPage='overview'|'account'|'preferences'|'setup'|'preview'|'insights';
+type TradeProfilePage=TradeProfileReturnPage|'edit'|'location';
+
 function TradeSettingsScreen({
   navigate,
   navigateFromSettings,
-  initialAccountSettings=false,
+  initialProfilePage='overview',
+  preferencesBackHome,
+  clearHomePreferenceEntry,
   switchToCustomer,
   signOut,
   staffAccess,
@@ -8385,8 +8403,10 @@ function TradeSettingsScreen({
 }: {
   screen: TradeScreen;
   navigate: (screen: TradeScreen) => void;
-  navigateFromSettings:(screen:TradeScreen)=>void;
-  initialAccountSettings?:boolean;
+  navigateFromSettings:(screen:TradeScreen,returnPage?:TradeProfileReturnPage)=>void;
+  initialProfilePage?:TradeProfileReturnPage;
+  preferencesBackHome?:()=>void;
+  clearHomePreferenceEntry:()=>void;
   switchToCustomer: () => void;
   signOut: () => void;
   staffAccess:boolean;
@@ -8429,8 +8449,13 @@ function TradeSettingsScreen({
       setSavingNotifications(false);
     }
   };
-  // Presentation-only subpages. All saved profile/location logic remains unchanged.
-  const [profilePage, setProfilePage] = useState<'overview' | 'setup' | 'edit' | 'account' | 'location' | 'preview'>(initialAccountSettings?'account':'overview');
+  // Public identity and private work preferences have separate destinations.
+  const [profilePage, setProfilePage] = useState<TradeProfilePage>(initialProfilePage);
+  const [preferencesReturnHome,setPreferencesReturnHome]=useState(Boolean(preferencesBackHome));
+  const [locationBackPage,setLocationBackPage]=useState<'preferences'|'setup'>('preferences');
+  const [editBackPage,setEditBackPage]=useState<'overview'|'setup'|'preview'>('overview');
+  const openLocation=(from:'preferences'|'setup')=>{setLocationBackPage(from);setProfilePage('location');};
+  const openEdit=(from:'overview'|'setup'|'preview')=>{setEditBackPage(from);setProfilePage('edit');};
   const profileSteps = [
     !!displayName.trim() && displayName !== 'Your trade profile',
     customerCategoryOrder.includes(primaryTrade as TradeCategory),
@@ -8823,150 +8848,33 @@ function TradeSettingsScreen({
   };
 
   return (
-    <TradeShell current="tradeProfile" navigate={navigate} onTabReselect={()=>{if(!savingProfile&&!uploadingAvatar&&!savingCoverage&&!savingLocation)setProfilePage('overview')}}>
-      <ScrollView key={profilePage} contentContainerStyle={styles.premiumPage} showsVerticalScrollIndicator={false}>
+    <TradeShell current="tradeProfile" navigate={next=>{if(!savingProfile&&!uploadingAvatar&&!savingCoverage&&!savingLocation&&!savingNotifications)navigate(next)}} onTabReselect={()=>{if(!savingProfile&&!uploadingAvatar&&!savingCoverage&&!savingLocation&&!savingNotifications){clearHomePreferenceEntry();setPreferencesReturnHome(false);setProfilePage('overview')}}}>
+      <ScrollView key={profilePage} contentContainerStyle={styles.tradeProfilePage} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {profilePage === 'overview' ? (
+          <TradeProfileOverview displayName={displayName} primaryTrade={primaryTrade} avatarUrl={avatarUrl}
+            progress={profileProgress} completed={completedProfileSteps} total={profileSteps.length}
+            missing={missingProfileStepLabels.length} workAreaSaved={workAreaSaved} workAreaLabel={workAreaLabel} serviceRadius={serviceRadius}
+            guide={<GuideButton role="tradesperson" topic="all"/>}
+            onEdit={()=>openEdit('overview')} onPreview={()=>setProfilePage('preview')} onSetup={()=>setProfilePage('setup')}
+            onPreferences={()=>{clearHomePreferenceEntry();setPreferencesReturnHome(false);setProfilePage('preferences')}} onVerification={()=>navigateFromSettings('tradeTrust','overview')}
+            onInsights={()=>setProfilePage('insights')} onAccount={()=>setProfilePage('account')} onSwitch={switchToCustomer}/>
+        ) : profilePage === 'preferences' ? (
           <>
-            <View style={styles.premiumScreenHeading}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.premiumEyebrow}>Your business</Text>
-                <Text style={styles.premiumPageTitle}>Profile</Text>
-              </View>
-              <GuideButton role="tradesperson" topic="all"/>
-              <MotionPressable style={styles.premiumPreviewButton} onPress={() => setProfilePage('preview')}
-                accessibilityRole="button" accessibilityLabel="Preview public trade profile">
-                <UserRound size={18} strokeWidth={2} color={theme.colors.ink} />
-                <Text style={styles.premiumPreviewText}>Preview</Text>
-              </MotionPressable>
-            </View>
-            <View style={styles.premiumProfileHero}>
-              <View style={styles.premiumProfileHeroTop}>
-                {avatarUrl
-                  ? <Image source={{ uri: avatarUrl }} style={styles.premiumProfileAvatar} />
-                  : <View style={styles.premiumProfileAvatar}><Text style={styles.premiumProfileAvatarLetter}>{displayName.charAt(0).toUpperCase()}</Text></View>}
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.premiumProfileHeroName}>{displayName}</Text>
-                  <Text style={styles.premiumProfileHeroTrade}>{primaryTrade}</Text>
-                  <Text style={styles.premiumProfileHeroNote}>Your public trade profile</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Edit business profile" onPress={()=>setProfilePage('edit')} style={{alignSelf:'flex-start',backgroundColor:'#FFFFFF20',borderRadius:16,paddingHorizontal:12,paddingVertical:8,marginTop:10,flexDirection:'row',alignItems:'center',gap:6}}><Pencil size={14} color="white"/><Text style={{fontSize:12,fontWeight:'800',color:'white'}}>Edit profile</Text></MotionPressable>
-                </View>
-              </View>
-            </View>
-            <SettingsGroup title="Manage your account"><SettingsRow icon={<LockKeyhole size={21} color={theme.colors.teal}/>} title="Account & settings" detail="Notifications, work preferences, privacy and support" onPress={()=>setProfilePage('account')} last/></SettingsGroup>
-            <MotionPressable style={styles.tradeViewSwitchCard}
-              onPress={switchToCustomer} accessibilityRole="button"
-              accessibilityLabel="Switch to customer view using this signed-in account">
-              <View style={styles.tradeViewSwitchIcon}><UserRound color={theme.colors.teal} size={23}/></View>
-              <View style={{flex:1}}>
-                <Text style={styles.tradeViewSwitchTitle}>Switch to customer view</Text>
-                <Text style={styles.tradeViewSwitchSub}>Same login · your business account stays intact</Text>
-              </View>
-              <ArrowRight size={20} color={theme.colors.teal}/>
-            </MotionPressable>
-            <MotionPressable onPress={()=>navigate('tradePro')}
-              accessibilityRole="button" accessibilityLabel="View Tradar Pro plans and membership status"
-              style={{backgroundColor:theme.colors.darkTeal,borderRadius:18,
-                paddingVertical:16,paddingHorizontal:17,marginTop:14,marginBottom:12,
-                flexDirection:'row',gap:12,alignItems:'center'}}>
-              <View style={{width:43,height:43,borderRadius:14,backgroundColor:'#FFFFFF24',
-                alignItems:'center',justifyContent:'center'}}>
-                <Sparkles size={22} color="#F7CCAA"/>
-              </View>
-              <View style={{flex:1,gap:4}}>
-                <Text style={{color:'#FFFFFF',fontWeight:'900',fontSize:15}}>Tradar Pro</Text>
-                <Text style={{fontSize:11,lineHeight:17,color:'#D3E8DF'}}>See membership options and planned benefits</Text>
-              </View>
-              <ChevronRight size={20} color="#FFFFFF"/>
-            </MotionPressable>
-            <View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10,marginBottom:12}}>{[{label:'Main trade',value:primaryTrade,bg:'#FBE7DF',ink:'#AC4E32',Icon:Wrench,action:()=>setProfilePage('edit')},{label:'Work area',value:workAreaSaved?(workAreaLabel||'Saved'):'Not set',bg:'#DCEEE6',ink:'#176B56',Icon:MapPin,action:()=>setProfilePage('location')},{label:'Service radius',value:serviceRadius+' mi',bg:'#E2E8ED',ink:'#31545F',Icon:Compass,action:()=>setProfilePage('location')},{label:'Working hours',value:workingHoursConfigured?'Configured':'Not set',bg:'#F5E6D4',ink:'#926314',Icon:CalendarClock,action:()=>navigate('tradeHours')}].map(({label,value,bg,ink,Icon,action})=><MotionPressable key={label} accessibilityRole="button" accessibilityLabel={label+': '+value} onPress={action} style={{flexBasis:'48%',flexGrow:1,minWidth:0,backgroundColor:bg,borderRadius:17,padding:12,gap:6}}><Icon size={20} color={ink}/><Text style={{color:theme.colors.muted,fontSize:11}}>{label}</Text><Text style={{color:theme.colors.ink,fontSize:15,fontWeight:'800'}}>{value}</Text></MotionPressable>)}</View>
-            <View style={styles.premiumProfileChecklist}>
-              <MotionPressable style={styles.premiumProfileProgressRow}
-                onPress={()=>setProfilePage('setup')} accessibilityRole="button"
-                accessibilityLabel="Show incomplete profile setup steps">
-                <View style={styles.premiumProgressCircle}><Text style={styles.premiumProgressPercent}>{profileProgress}%</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.premiumProgressTitle}>
-                    {profileProgress===100?'Your profile setup is complete':'Complete your profile'}
-                  </Text>
-                  <Text style={styles.premiumProgressSub}>{completedProfileSteps} of {profileSteps.length} steps done
-                    {missingProfileStepLabels.length?' · '+missingProfileStepLabels.length+' remaining':''}
-                  </Text>
-                </View>
-              </MotionPressable>
-              <MotionPressable style={styles.premiumProfileCheckRow} onPress={() => setProfilePage('edit')}>
-                <View style={[styles.premiumChecklistIcon, { backgroundColor: theme.colors.coralTint }]}><Camera size={21} color={theme.colors.coralDark} /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.premiumChecklistTitle}>{avatarUrl ? 'Profile photo added' : 'Add a profile photo'}</Text>
-                  <Text style={styles.premiumChecklistSubtitle}>Help customers recognise you</Text>
-                </View>
-                <ChevronRight size={20} color={theme.colors.muted} />
-              </MotionPressable>
-              <MotionPressable style={styles.premiumProfileCheckRow} onPress={() => setProfilePage('edit')}>
-                <View style={[styles.premiumChecklistIcon, { backgroundColor: theme.colors.tealTint }]}><Pencil size={21} color={theme.colors.teal} /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.premiumChecklistTitle}>{bio.trim() ? 'Business bio added' : 'Write your business bio'}</Text>
-                  <Text style={styles.premiumChecklistSubtitle}>What you specialise in</Text>
-                </View>
-                <ChevronRight size={20} color={theme.colors.muted} />
-              </MotionPressable>
-              <MotionPressable style={styles.premiumProfileCheckRow} onPress={() => setProfilePage('location')}>
-                <View style={[styles.premiumChecklistIcon, { backgroundColor: '#E9EDF3' }]}><MapPin size={21} color="#365875" /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.premiumChecklistTitle}>{workAreaSaved ? 'Service area set' : 'Set your service area'}</Text>
-                  <Text style={styles.premiumChecklistSubtitle}>Where you take work</Text>
-                </View>
-                <ChevronRight size={20} color={theme.colors.muted} />
-              </MotionPressable>
-              <MotionPressable style={styles.premiumProfileCheckRow} onPress={() => setProfilePage('edit')}
-                accessibilityRole="button" accessibilityLabel="Edit trade and business details">
-                <View style={[styles.premiumChecklistIcon,{backgroundColor:theme.colors.tealTint}]}>
-                  <BriefcaseBusiness size={21} color={theme.colors.teal}/>
-                </View>
-                <View style={{flex:1}}>
-                  <Text style={styles.premiumChecklistTitle}>
-                    {profileSteps[0]&&profileSteps[1]?'Business identity ready':'Add business name and trade'}
-                  </Text>
-                  <Text style={styles.premiumChecklistSubtitle}>Show customers exactly who you are and what you do</Text>
-                </View>
-                <ChevronRight size={20} color={theme.colors.muted}/>
-              </MotionPressable>
-              <MotionPressable style={styles.premiumProfileCheckRow} onPress={() => navigate('tradeTrust')}
-                accessibilityRole="button" accessibilityLabel="Submit credentials and verification evidence">
-                <View style={[styles.premiumChecklistIcon,{backgroundColor:'#EAF4EE'}]}>
-                  <ShieldCheck size={21} color={theme.colors.teal}/>
-                </View>
-                <View style={{flex:1}}>
-                  <Text style={styles.premiumChecklistTitle}>Evidence & verification</Text>
-                  <Text style={styles.premiumChecklistSubtitle}>Submit insurance, identity and business evidence for review</Text>
-                </View>
-                <ChevronRight size={20} color={theme.colors.muted}/>
-              </MotionPressable>
-              <MotionPressable style={styles.premiumProfileCheckRow} onPress={() => navigate('tradeHours')}
-                accessibilityRole="button" accessibilityLabel="Set tradesperson working hours">
-                <View style={[styles.premiumChecklistIcon,{backgroundColor:'#EBEEF7'}]}>
-                  <CalendarClock size={21} color="#465C7F"/>
-                </View>
-                <View style={{flex:1}}>
-                  <Text style={styles.premiumChecklistTitle}>
-                    {workingHoursConfigured?'Working hours configured':'Set your working hours'}
-                  </Text>
-                  <Text style={styles.premiumChecklistSubtitle}>Let customers request times you actually work</Text>
-                </View>
-                <ChevronRight size={20} color={theme.colors.muted}/>
-              </MotionPressable>
-              <MotionPressable style={styles.premiumPrimaryButton} onPress={() => setProfilePage('setup')}
-                accessibilityRole="button" accessibilityLabel="See exactly what is left to complete">
-                <Text style={styles.premiumPrimaryText}>
-                  {profileProgress===100?'Review your completed setup':'See what is left · '+missingProfileStepLabels.length+' to do'}
-                </Text>
-              </MotionPressable>
-            </View>
-            
+            <SettingsHeader title="Work preferences" subtitle="Private settings for receiving work" onBack={()=>{if(!savingCoverage&&!savingLocation){if(preferencesReturnHome&&preferencesBackHome)preferencesBackHome();else setProfilePage('overview')}}}/>
+            <TradeWorkPreferences areaSaved={workAreaSaved} areaLabel={workAreaLabel} radius={serviceRadius} locationMode={locationMode}
+              hoursConfigured={workingHoursConfigured} emergency={emergencyOptIn} saving={savingCoverage}
+              onLocation={()=>{if(!savingCoverage)openLocation('preferences')}} onHours={()=>{if(!savingCoverage)navigateFromSettings('tradeHours','preferences')}}
+              onEmergency={value=>{void saveCoverage(serviceRadius,value)}}/>
+          </>
+        ) : profilePage === 'insights' ? (
+          <>
+            <SettingsHeader title="Business insights" subtitle="Understand how customers find and reach you" onBack={()=>setProfilePage('overview')}/>
             <TradarrPulse mode="reach" onProfile={()=>setProfilePage('overview')}/>
           </>
         ) : profilePage === 'edit' ? (
           <>
             <View style={styles.premiumProfileEditHeader}>
-              <MotionPressable style={styles.premiumBackButton} onPress={() => setProfilePage('overview')}
+              <MotionPressable style={styles.premiumBackButton} onPress={()=>{if(!savingProfile&&!uploadingAvatar)setProfilePage(editBackPage)}}
                 accessibilityRole="button" accessibilityLabel="Back to profile">
                 <ArrowLeft size={22} color={theme.colors.ink} strokeWidth={2} />
               </MotionPressable>
@@ -8997,19 +8905,12 @@ function TradeSettingsScreen({
               </Text>
             </MotionPressable>
         <View style={styles.tradeEditCard}>
-          <View style={styles.tradeEditHeader}>
-            <View style={styles.tradeEditIcon}>
-              <AppIcon icon={{ ios: 'person.crop.rectangle', android: 'badge' }} size={20} color="#B96750" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.tradeEditTitle}>Public profile</Text>
-              <Text style={styles.tradeEditSub}>These are the details customers see in Explore and after a match.</Text>
-            </View>
-          </View>
-
+          <Text style={styles.tradeEditTitle}>Business details</Text>
+          <Text style={styles.tradeEditSub}>Help customers understand what you do and how to contact you.</Text>
           <Text style={styles.tradeEditLabel}>Business / display name</Text>
           <TextInput
             value={displayName}
+            accessibilityLabel="Business / display name"
             onChangeText={setDisplayName}
             style={styles.tradeEditInput}
             placeholder="e.g. AJ Plumbing"
@@ -9023,7 +8924,7 @@ function TradeSettingsScreen({
               <MotionPressable
                 key={item}
                 style={[styles.tradeEditChip, primaryTrade === item && styles.tradeEditChipActive]}
-                onPress={() => setPrimaryTrade(item)}
+                onPress={() => setPrimaryTrade(item)} accessibilityRole="button" accessibilityState={{selected:primaryTrade===item}}
               >
                 <Text style={[styles.tradeEditChipText, primaryTrade === item && styles.tradeEditChipTextActive]}>{item}</Text>
               </MotionPressable>
@@ -9034,6 +8935,7 @@ function TradeSettingsScreen({
           <Text style={styles.tradeEditLabel}>Public phone (optional)</Text>
           <TextInput
             value={publicPhone}
+            accessibilityLabel="Public phone (optional)"
             onChangeText={setPublicPhone}
             style={styles.tradeEditInput}
             placeholder="07..."
@@ -9045,6 +8947,7 @@ function TradeSettingsScreen({
           <Text style={styles.tradeEditLabel}>About your business</Text>
           <TextInput
             value={bio}
+            accessibilityLabel="About your business"
             onChangeText={setBio}
             style={[styles.tradeEditInput, styles.tradeEditBio]}
             placeholder="What do you specialise in? What areas do you cover?"
@@ -9054,7 +8957,7 @@ function TradeSettingsScreen({
           />
 
           <MotionPressable
-            style={[styles.tradeEditSave, savingProfile && { opacity: 0.5 }]}
+            style={[styles.tradeEditSave, savingProfile && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel="Save changes"
             onPress={savePublicProfile}
             disabled={savingProfile}
           >
@@ -9083,7 +8986,7 @@ function TradeSettingsScreen({
               <View style={{width:44}}/>
             </View>
             <View style={styles.tradeSetupSummary}>
-              <Text style={styles.tradeSetupEyebrow}>YOUR BUSINESS PROFILE</Text>
+              <Text style={styles.tradeSetupEyebrow}>Your business profile</Text>
               <Text style={styles.tradeSetupNumber}>{completedProfileSteps} / {profileSteps.length} complete</Text>
               <Text style={styles.tradeSetupDetail}>
                 {missingProfileStepLabels.length
@@ -9103,7 +9006,7 @@ function TradeSettingsScreen({
               {name:'Working hours',hint:'Times customers can request appointments',done:profileSteps[5],target:'hours'},
             ].sort((a,b)=>Number(a.done)-Number(b.done)).map((step,index)=>
               <MotionPressable key={step.name} style={styles.tradeSetupStep}
-                onPress={()=>step.target==='hours'?navigate('tradeHours'):setProfilePage(step.target as 'edit'|'location')}
+                onPress={()=>step.target==='hours'?navigateFromSettings('tradeHours','setup'):step.target==='location'?openLocation('setup'):openEdit('setup')}
                 accessibilityRole="button"
                 accessibilityLabel={(step.done?'Completed: ':'Complete: ')+step.name}>
                 <View style={[styles.tradeSetupStepIcon,step.done&&styles.tradeSetupStepDone]}>
@@ -9135,7 +9038,7 @@ function TradeSettingsScreen({
               <View style={{width:44}}/>
             </View>
             <View style={styles.tradePublicPreviewHeader}>
-              <Text style={styles.tradePublicPreviewEyebrow}>YOUR PUBLIC BUSINESS PROFILE</Text>
+              <Text style={styles.tradePublicPreviewEyebrow}>Your public business profile</Text>
               <View style={styles.tradePublicPreviewPerson}>
                 {avatarUrl
                   ? <Image source={{uri:avatarUrl}} style={styles.tradePublicPreviewAvatar}/>
@@ -9162,7 +9065,7 @@ function TradeSettingsScreen({
               <Text style={styles.tradePublicPreviewBody}>
                 {bio.trim()||'You have not added your business description yet. Tell customers what you specialise in.'}
               </Text>
-              {!bio.trim()?<MotionPressable onPress={()=>setProfilePage('edit')}
+              {!bio.trim()?<MotionPressable onPress={()=>openEdit('preview')}
                 accessibilityRole="button" style={styles.tradePublicPreviewEdit}>
                 <Text style={{color:theme.colors.teal,fontWeight:'800'}}>Add your description</Text>
                 <ArrowRight size={16} color={theme.colors.teal}/>
@@ -9221,167 +9124,67 @@ function TradeSettingsScreen({
               <Text style={styles.tradePublicPreviewBody}>
                 Identity, insurance and qualification badges only appear to customers when actually reviewed and approved.
               </Text>
-              <MotionPressable onPress={()=>navigate('tradeTrust')} style={styles.tradePublicPreviewEdit}
+              <MotionPressable onPress={()=>navigateFromSettings('tradeTrust','preview')} style={styles.tradePublicPreviewEdit}
                 accessibilityRole="button" accessibilityLabel="Manage verification evidence">
                 <Text style={{color:theme.colors.teal,fontWeight:'800'}}>Manage verification</Text>
                 <ArrowRight size={16} color={theme.colors.teal}/>
               </MotionPressable>
             </View>
-            <MotionPressable style={styles.premiumPrimaryButton} onPress={()=>setProfilePage('edit')}
+            <MotionPressable style={styles.premiumPrimaryButton} onPress={()=>openEdit('preview')}
               accessibilityRole="button" accessibilityLabel="Edit your public trade profile">
               <Text style={styles.premiumPrimaryText}>Edit public profile</Text>
             </MotionPressable>
           </>
         ) : profilePage === 'location' ? (
           <>
-            <SettingsHeader title="Service area" subtitle="Choose where you work and which requests you receive." onBack={()=>{if(!savingLocation&&!savingCoverage)setProfilePage('account')}}/>
+            <SettingsHeader title="Service area & map" subtitle="Choose where customers can find you." onBack={()=>{if(!savingLocation&&!savingCoverage)setProfilePage(locationBackPage)}}/>
             <View style={styles.locationSettingsCard}>
-          <View style={styles.locationSettingsHeader}>
-            <View style={styles.locationSettingsIcon}>
-              <AppIcon icon={{ ios: 'location.fill', android: 'location_on' }} size={20} color="#3D777B" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.locationSettingsTitle}>Map location</Text>
-              <Text style={styles.locationSettingsSub}>Choose how customers discover where you work.</Text>
-            </View>
-          </View>
-
-          <MotionPressable
-            style={[styles.locationChoice, locationMode === 'work_area' && styles.locationChoiceActive]}
-            onPress={() => setModeOnly('work_area')} disabled={savingLocation} accessibilityRole="radio" accessibilityState={{selected:locationMode==='work_area',disabled:savingLocation}}
-          >
-            <View style={styles.locationChoiceRadio}>
-              {locationMode === 'work_area' ? <View style={styles.locationChoiceRadioInner} /> : null}
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.locationChoiceTitleRow}>
-                <Text style={styles.locationChoiceTitle}>Work area</Text>
-                <View style={styles.recommendedPill}><Text style={styles.recommendedText}>Recommended</Text></View>
+              <View style={styles.locationSettingsHeader}><View style={styles.locationSettingsIcon}><MapPin size={21} color={theme.colors.teal}/></View>
+                <View style={{flex:1,minWidth:0}}><Text style={styles.locationSettingsTitle}>Your main work area</Text><Text style={styles.locationSettingsSub}>{workAreaSaved?'Saved: '+(workAreaLabel||'Approximate work area'):'Set a postcode or use your current area. Your exact address is not shown.'}</Text></View>
               </View>
-              <Text style={styles.locationChoiceText}>
-                Show customers a general area you work in instead of your exact position.
-              </Text>
+              <Text style={styles.tradeEditLabel}>Work area postcode</Text>
+              <TextInput value={workPostcode} onChangeText={setWorkPostcode} accessibilityLabel="Work area postcode" placeholder="e.g. LE1 7RH" placeholderTextColor="#7F8A98" autoCapitalize="characters" autoCorrect={false} style={styles.tradeEditInput}/>
+              <MotionPressable style={styles.locationSaveButton} onPress={savePostcode} disabled={savingLocation||savingCoverage} accessibilityRole="button" accessibilityLabel="Save service area postcode"><Text style={styles.locationSaveButtonText}>{savingLocation?'Saving…':'Save postcode work area'}</Text></MotionPressable>
+              <MotionPressable onPress={()=>saveCurrentPosition('work_area')} disabled={savingLocation||savingCoverage} accessibilityRole="button" style={styles.tradeProfileSecondaryAction}><Crosshair size={17} color={theme.colors.teal}/><Text style={styles.tradeProfileSecondaryActionText}>{workAreaSaved?'Update area from my location':'Use my current area'}</Text></MotionPressable>
             </View>
-          </MotionPressable>
-
-          <View style={{marginTop:14,gap:8}}>
-            <Text style={styles.locationChoiceTitle}>Your main work area</Text>
-            <Text style={styles.locationChoiceText}>{workAreaSaved
-              ? 'Saved: ' + (workAreaLabel || 'Approximate work area')
-              : 'Set a postcode or use your current area. Your exact address is not shown.'}</Text>
-            <TextInput
-              value={workPostcode}
-              onChangeText={setWorkPostcode}
-              placeholder="Enter a UK postcode (e.g. LE1 7RH)"
-              placeholderTextColor="#7F8A98"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              style={{height:48,borderRadius:12,borderWidth:1,borderColor:'#DBE4E3',
-                backgroundColor:'#FFFFFF',paddingHorizontal:14,color:theme.colors.ink,fontSize:15}}
-            />
-            <MotionPressable style={styles.locationSaveButton} onPress={savePostcode}
-              disabled={savingLocation} accessibilityRole="button" accessibilityLabel="Save service area postcode">
-              <Text style={styles.locationSaveButtonText}>{savingLocation ? 'Saving…' : 'Save postcode work area'}</Text>
-            </MotionPressable>
-            <MotionPressable onPress={() => saveCurrentPosition('work_area')}
-              disabled={savingLocation} accessibilityRole="button"
-              style={{minHeight:44,justifyContent:'center',alignItems:'center'}}>
-              <Text style={{fontSize:13,color:theme.colors.teal,fontWeight:'800'}}>
-                {workAreaSaved ? 'Update area from my location' : 'Or use my current area'}
-              </Text>
-            </MotionPressable>
-          </View>
-          <Text style={[styles.locationChoiceTitle,{marginTop:14}]}>How far will you travel?</Text>
-          <View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:9,marginBottom:12}}>
-            {[5,10,20,30,50].map(miles => (
-              <MotionPressable key={miles} onPress={() => saveCoverage(miles,emergencyOptIn)}
-                disabled={savingCoverage} accessibilityRole="button" accessibilityState={{selected:serviceRadius===miles,disabled:savingCoverage}}
-                style={{paddingHorizontal:12,paddingVertical:11,borderRadius:12,
-                  backgroundColor:serviceRadius === miles ? theme.colors.darkTeal : '#FFFFFF',
-                  borderWidth:1,borderColor:serviceRadius === miles ? theme.colors.darkTeal : '#DDE4E3'}}>
-                <Text style={{fontSize:12,fontWeight:'800',
-                  color:serviceRadius === miles ? '#FFFFFF' : theme.colors.ink}}>{miles} mi</Text>
+            <View style={styles.locationSettingsCard}>
+              <Text style={styles.locationSettingsTitle}>Travel radius</Text><Text style={styles.locationSettingsSub}>How far you are happy to travel for customer work.</Text>
+              <View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:14}}>
+                {[5,10,20,30,50].map(miles=><MotionPressable key={miles} onPress={()=>saveCoverage(miles,emergencyOptIn)} disabled={savingCoverage||savingLocation} accessibilityRole="button" accessibilityLabel={miles+' miles'} accessibilityState={{selected:serviceRadius===miles,disabled:savingCoverage||savingLocation}} style={[styles.tradeProfileRadiusChip,serviceRadius===miles&&styles.tradeProfileRadiusSelected]}><Text style={[styles.tradeProfileRadiusText,serviceRadius===miles&&{color:theme.colors.white}]}>{miles} mi</Text></MotionPressable>)}
+              </View>
+            </View>
+            <View style={styles.locationSettingsCard}>
+              <View style={styles.locationSettingsHeader}><View style={styles.locationSettingsIcon}><Crosshair size={21} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={styles.locationSettingsTitle}>Map location sharing</Text><Text style={styles.locationSettingsSub}>Choose how your location appears to customers.</Text></View></View>
+              <MotionPressable style={[styles.locationChoice,locationMode==='work_area'&&styles.locationChoiceActive]} onPress={()=>setModeOnly('work_area')} disabled={savingLocation||savingCoverage} accessibilityRole="radio" accessibilityState={{selected:locationMode==='work_area',disabled:savingLocation||savingCoverage}}>
+                <View style={styles.locationChoiceRadio}>{locationMode==='work_area'?<View style={styles.locationChoiceRadioInner}/>:null}</View><View style={{flex:1,minWidth:0}}><View style={styles.locationChoiceTitleRow}><Text style={styles.locationChoiceTitle}>Work area</Text><View style={styles.recommendedPill}><Text style={styles.recommendedText}>Recommended</Text></View></View><Text style={styles.locationChoiceText}>Show a general service area instead of your exact position.</Text></View>
               </MotionPressable>
-            ))}
-          </View>
-          <MotionPressable onPress={() => saveCoverage(serviceRadius,!emergencyOptIn)}
-            disabled={savingCoverage} accessibilityRole="switch" accessibilityState={{checked:emergencyOptIn,disabled:savingCoverage}}
-            accessibilityLabel="Toggle emergency job requests"
-            style={{padding:14,borderRadius:13,backgroundColor:'#FFFFFF',borderWidth:1,
-              borderColor:'#E0E8E6',flexDirection:'row',alignItems:'center',gap:10}}>
-            <View style={{flex:1,gap:3}}>
-              <Text style={styles.locationChoiceTitle}>Accept emergency call-outs</Text>
-              <Text style={styles.locationChoiceText}>Show me in Emergency when I'm available.</Text>
+              <MotionPressable style={[styles.locationChoice,locationMode==='live'&&styles.locationChoiceActive,{marginTop:10}]} onPress={()=>setModeOnly('live')} disabled={savingLocation||savingCoverage} accessibilityRole="radio" accessibilityState={{selected:locationMode==='live',disabled:savingLocation||savingCoverage}}>
+                <View style={styles.locationChoiceRadio}>{locationMode==='live'?<View style={styles.locationChoiceRadioInner}/>:null}</View><View style={{flex:1,minWidth:0}}><Text style={styles.locationChoiceTitle}>Nearby Now</Text><Text style={styles.locationChoiceText}>Share an approximate nearby area only while available and using Tradar. Public updates expire after 10 minutes.</Text></View>
+              </MotionPressable>
+              {locationMode==='live'?<MotionPressable style={styles.locationSaveButton} onPress={()=>saveCurrentPosition('live')} disabled={savingLocation||savingCoverage} accessibilityRole="button" accessibilityLabel="Update live position now"><Text style={styles.locationSaveButtonText}>{savingLocation?'Updating…':'Update live position now'}</Text></MotionPressable>:null}
+              <Text style={styles.locationPrivacyNote}>Your saved work area remains listed when offline. Nearby Now never displays exact GPS coordinates.</Text>
             </View>
-            <View style={{width:42,height:25,borderRadius:13,padding:3,justifyContent:'center',
-              alignItems:emergencyOptIn ? 'flex-end' : 'flex-start',
-              backgroundColor:emergencyOptIn ? theme.colors.teal : '#B9C6C4'}}>
-              <View style={{width:19,height:19,borderRadius:10,backgroundColor:'#FFFFFF'}}/>
-            </View>
-          </MotionPressable>
-
-          <MotionPressable
-            style={[styles.locationChoice, locationMode === 'live' && styles.locationChoiceActive, { marginTop: 10 }]}
-            onPress={() => setModeOnly('live')} disabled={savingLocation} accessibilityRole="radio" accessibilityState={{selected:locationMode==='live',disabled:savingLocation}}
-          >
-            <View style={styles.locationChoiceRadio}>
-              {locationMode === 'live' ? <View style={styles.locationChoiceRadioInner} /> : null}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.locationChoiceTitle}>Live location while available</Text>
-              <Text style={styles.locationChoiceText}>
-                Share your approximate nearby area only while available and using Tradar. Public updates expire after 10 minutes. Turn this off any time.
-              </Text>
-            </View>
-          </MotionPressable>
-
-          {locationMode === 'live' ? (
-            <MotionPressable
-              style={styles.locationSaveButton}
-              onPress={() => saveCurrentPosition('live')}
-              disabled={savingLocation}
-            >
-              <Text style={styles.locationSaveButtonText}>
-                {savingLocation ? 'Updating…' : 'Update live position now'}
-              </Text>
-            </MotionPressable>
-          ) : null}
-
-          <Text style={styles.locationPrivacyNote}>
-            Your work area remains listed when offline. Nearby Now never displays exact GPS coordinates.
-          </Text>
-        </View>
           </>
         ) : (
           <>
-            <SettingsHeader title="Account & settings" subtitle="Manage your Tradar account" onBack={()=>setProfilePage('overview')}/>
+            <SettingsHeader title="Account & settings" subtitle="Manage your private Tradar account" onBack={()=>{if(!savingNotifications)setProfilePage('overview')}}/>
             <View style={styles.settingsIdentityCard}>
-              {avatarUrl?<Image source={{uri:avatarUrl}} style={styles.settingsIdentityAvatar}/>:<View style={styles.settingsIdentityAvatar}><Text style={{fontSize:22,fontWeight:'800',color:theme.colors.white}}>{displayName.charAt(0).toUpperCase()}</Text></View>}
+              {avatarUrl?<Image source={{uri:avatarUrl}} style={styles.settingsIdentityAvatar}/>:<View style={styles.settingsIdentityAvatar}><Text style={styles.tradeProfileAccountInitial}>{displayName.charAt(0).toUpperCase()}</Text></View>}
               <View style={{flex:1,minWidth:0,gap:4}}>
-                <Text style={{fontSize:18,fontWeight:'800',color:theme.colors.white}}>{displayName}</Text>
-                <Text style={{fontSize:13,color:'#C6DDDC'}}>{primaryTrade} · Tradesperson</Text>
-                {accountEmail?<Text style={{fontSize:12,color:'#C6DDDC'}}>{accountEmail}</Text>:null}
+                <Text style={styles.tradeProfileAccountName}>{displayName}</Text>
+                <Text style={styles.tradeProfileAccountDetail}>Tradesperson account</Text>
+                {accountEmail?<Text style={styles.tradeProfileAccountDetail}>{accountEmail}</Text>:null}
               </View>
             </View>
-            <SettingsGroup title="Your business">
-              <SettingsRow icon={<Pencil size={20} color={theme.colors.teal}/>} title="Public profile" detail="Business details and photo" onPress={()=>setProfilePage('edit')}/>
-              <SettingsRow icon={<MapPin size={20} color={theme.colors.teal}/>} title="Service area & travel radius" detail={workAreaSaved?(workAreaLabel||'Saved work area')+' · '+serviceRadius+' mi':'Choose where you take jobs'} onPress={()=>setProfilePage('location')}/>
-              <SettingsRow icon={<Clock3 size={20} color={theme.colors.teal}/>} title="Availability & working hours" status={workingHoursConfigured?'Set':'Not set'} onPress={()=>navigateFromSettings('tradeHours')}/>
-              <SettingsRow icon={<ShieldCheck size={20} color={theme.colors.teal}/>} title="Credentials & verification" detail="Submit private evidence for review" onPress={()=>navigateFromSettings('tradeTrust')} last/>
+            <SettingsGroup title="Notifications">
+              <SettingsRow icon={<Bell size={20} color={theme.colors.teal}/>} title="Job & message alerts" detail="Your Tradar notification preference" control={<Switch value={notificationPreference} onValueChange={changeNotificationPreference} disabled={savingNotifications} accessibilityLabel="Allow Tradar notification preferences" trackColor={{false:'#B7C1C0',true:theme.colors.success}}/>} last/>
             </SettingsGroup>
-            <SettingsGroup title="Preferences & membership">
-              <SettingsRow icon={<Bell size={20} color={theme.colors.teal}/>} title="Notifications" detail="Job and message alert preference" control={<Switch value={notificationPreference} onValueChange={changeNotificationPreference} disabled={savingNotifications} accessibilityLabel="Allow Tradar notification preferences" trackColor={{false:'#B7C1C0',true:theme.colors.success}}/>}/>
-              <Text style={{fontSize:12,color:theme.colors.muted,paddingHorizontal:14,paddingVertical:10,lineHeight:18}}>Push alerts require a compatible production build and notification delivery setup.</Text>
-              <SettingsRow icon={<Sparkles size={20} color={theme.colors.teal}/>} title="Tradar Pro membership" detail="Membership access and benefits" onPress={()=>navigateFromSettings('tradePro')} last/>
-            </SettingsGroup>
+            <Text style={styles.tradeProfileSettingsNote}>Push alerts require a compatible production build and notification delivery setup.</Text>
+            <SettingsGroup title="Membership"><SettingsRow icon={<Sparkles size={20} color={theme.colors.teal}/>} title="Tradar Pro" detail="Membership access and benefits" onPress={()=>navigateFromSettings('tradePro')} last/></SettingsGroup>
             <SettingsGroup title="Privacy & support">
               <SettingsRow icon={<LockKeyhole size={20} color={theme.colors.teal}/>} title="Privacy & account safety" detail="Blocks, reports, appeals and account deletion" onPress={()=>navigateFromSettings('tradeSafety')}/>
               <SettingsRow icon={<CircleHelp size={20} color={theme.colors.teal}/>} title="Help & support" detail="Get help and review support cases" onPress={()=>navigateFromSettings('tradeSupport')} last={!staffAccess}/>
               {staffAccess?<SettingsRow icon={<ShieldCheck size={20} color={theme.colors.teal}/>} title="Admin Gateway" detail="Secure staff access" onPress={()=>navigateFromSettings('tradeStaff')} last/>:null}
-            </SettingsGroup>
-            <SettingsGroup title="Business records">
-              <SettingsRow icon={<ClipboardList size={20} color={theme.colors.teal}/>} title="Invoices & PDFs" onPress={()=>navigateFromSettings('tradeInvoices')}/>
-              <SettingsRow icon={<HandCoins size={20} color={theme.colors.teal}/>} title="Income & job costs" detail="Review costs and estimated profit" onPress={()=>navigateFromSettings('tradeProfit')} last/>
             </SettingsGroup>
             <SettingsGroup title="Account actions">
               <SettingsRow icon={<UserRound size={20} color={theme.colors.teal}/>} title="Switch to customer view" detail="Use the same sign-in account" onPress={switchToCustomer}/>
@@ -9941,24 +9744,34 @@ const styles = StyleSheet.create({
   proProfileImage: { width: 66, height: 66, borderRadius: 20, marginRight: 14 },
   proProfileFallback: { width: 66, height: 66, borderRadius: 20, marginRight: 14, backgroundColor: '#3C7073', alignItems: 'center', justifyContent: 'center' },
   proProfileFallbackText: { color: '#FFFFFF', fontSize: 26, fontWeight: '900' },
-  settingsIdentityCard:{flexDirection:'row',alignItems:'center',gap:14,backgroundColor:theme.colors.darkTeal,borderRadius:23,padding:17,marginBottom:23},
-  settingsIdentityAvatar:{width:56,height:56,borderRadius:18,backgroundColor:theme.colors.tealMid,alignItems:'center',justifyContent:'center'},
+  tradeProfilePage:{paddingHorizontal:18,paddingTop:18,paddingBottom:24,flexGrow:1,backgroundColor:theme.colors.proBackground},
+  tradeProfileAccountInitial:{fontFamily:theme.font.heading,fontSize:22,fontWeight:'600',color:theme.colors.teal},
+  tradeProfileAccountName:{fontFamily:theme.font.heading,fontSize:18,fontWeight:'600',color:theme.colors.ink},
+  tradeProfileAccountDetail:{fontFamily:theme.font.body,fontSize:13,lineHeight:19,color:theme.colors.muted},
+  tradeProfileSettingsNote:{fontFamily:theme.font.body,fontSize:12,lineHeight:18,color:theme.colors.muted,marginTop:-8,marginBottom:20,paddingHorizontal:2},
+  settingsIdentityCard:{flexDirection:'row',alignItems:'center',gap:14,backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,borderRadius:20,padding:16,marginBottom:23},
+  settingsIdentityAvatar:{width:56,height:56,borderRadius:18,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
+  tradeProfileSecondaryAction:{minHeight:44,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:7,marginTop:6,paddingHorizontal:8},
+  tradeProfileSecondaryActionText:{fontSize:14,fontFamily:theme.font.body,color:theme.colors.teal,fontWeight:'600',flexShrink:1,textAlign:'center'},
+  tradeProfileRadiusChip:{minHeight:44,paddingHorizontal:13,justifyContent:'center',borderRadius:12,backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line},
+  tradeProfileRadiusSelected:{backgroundColor:theme.colors.darkTeal,borderColor:theme.colors.darkTeal},
+  tradeProfileRadiusText:{fontFamily:theme.font.body,fontSize:13,fontWeight:'600',color:theme.colors.ink},
   locationSettingsCard: { backgroundColor: theme.colors.white, borderRadius: 20, padding: 16, marginBottom: 20, borderWidth:1,borderColor:theme.colors.line },
   locationSettingsHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 17 },
   locationSettingsIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#E4F0F0', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  locationSettingsTitle: { color: theme.colors.ink, fontSize: 17, fontWeight: '800' },
+  locationSettingsTitle: { color: theme.colors.ink, fontSize: 17, fontWeight: '600' },
   locationSettingsSub: { color: theme.colors.muted, fontSize: 13, marginTop: 5, lineHeight: 19 },
   locationChoice: { flexDirection: 'row', alignItems: 'flex-start', padding: 15, borderRadius: 20, backgroundColor: theme.colors.proBackground, borderWidth: 1, borderColor: theme.colors.line },
   locationChoiceActive: { borderColor: theme.colors.teal, backgroundColor: theme.colors.tealTint },
   locationChoiceRadio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#9CAEB4', alignItems: 'center', justifyContent: 'center', marginRight: 12, marginTop: 1 },
   locationChoiceRadioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: theme.colors.teal },
   locationChoiceTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  locationChoiceTitle: { color: theme.colors.ink, fontSize: 14, fontWeight: '800' },
+  locationChoiceTitle: { color: theme.colors.ink, fontSize: 14, fontWeight: '600' },
   locationChoiceText: { color: theme.colors.muted, fontSize: 13, lineHeight: 19, marginTop: 6 },
   recommendedPill: { marginLeft: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#DCECE2' },
-  recommendedText: { color: '#3B7862', fontSize: 9, fontWeight: '900' },
+  recommendedText: { color: '#3B7862', fontSize: 9, fontWeight: '600' },
   locationSaveButton: { minHeight: 52, borderRadius: 26, backgroundColor: theme.colors.darkTeal, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  locationSaveButtonText: { color: theme.colors.white, fontSize: 14, fontWeight: '800' },
+  locationSaveButtonText: { color: theme.colors.white, fontSize: 14, fontWeight: '600' },
   locationPrivacyNote: { color: theme.colors.muted, fontSize: 12, lineHeight: 18, marginTop: 15 },
 
   proName: { color: '#FFFFFF', fontWeight: '900', fontSize: 19, letterSpacing: -0.3 },
@@ -11168,21 +10981,21 @@ const styles = StyleSheet.create({
   marketDataDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.green },
   marketDataBannerText: { color: C.muted, fontSize: 8.5, fontWeight: '700', flex: 1 },
 
-  tradeEditCard: { borderRadius: 28, backgroundColor: theme.colors.white, padding: 20, marginBottom: 18, ...theme.shadow },
+  tradeEditCard: {borderRadius:20,backgroundColor:theme.colors.white,padding:16,marginBottom:18,borderWidth:1,borderColor:theme.colors.line},
   tradeEditHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
   tradeEditIcon: { width: 44, height: 44, borderRadius: 15, backgroundColor: theme.colors.coralTint, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  tradeEditTitle: { color: theme.colors.ink, fontSize: 17, fontWeight: '800' },
+  tradeEditTitle: { color: theme.colors.ink, fontSize: 17, fontWeight: '600' },
   tradeEditSub: { color: theme.colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
-  tradeEditLabel: { color: theme.colors.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 17, marginBottom: 9 },
-  tradeEditInput: { minHeight: 56, borderRadius: 17, backgroundColor: theme.colors.proBackground, color: theme.colors.ink, paddingHorizontal: 16, fontSize: 15 },
+  tradeEditLabel: {color:theme.colors.ink,fontFamily:theme.font.body,fontSize:14,fontWeight:'500',marginTop:15,marginBottom:8},
+  tradeEditInput: {minHeight:50,borderRadius:12,borderWidth:1,borderColor:theme.colors.line,backgroundColor:theme.colors.white,color:theme.colors.ink,paddingHorizontal:14,fontFamily:theme.font.body,fontSize:15},
   tradeEditBio: { minHeight: 118, paddingTop: 15, paddingBottom: 14, textAlignVertical: 'top' },
   tradeEditTradeRow: { paddingRight: 10, paddingVertical: 2 },
   tradeEditChip: { minHeight: 43, borderRadius: 22, backgroundColor: theme.colors.proBackground, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   tradeEditChipActive: { backgroundColor: theme.colors.darkTeal },
-  tradeEditChipText: { color: theme.colors.muted, fontSize: 13, fontWeight: '700' },
-  tradeEditChipTextActive: { color: theme.colors.white, fontSize: 13, fontWeight: '800' },
+  tradeEditChipText: { color: theme.colors.muted, fontSize: 13, fontWeight: '600' },
+  tradeEditChipTextActive: { color: theme.colors.white, fontSize: 13, fontWeight: '600' },
   tradeEditSave: { minHeight: 56, borderRadius: 28, backgroundColor: theme.colors.darkTeal, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, marginTop: 22 },
-  tradeEditSaveText: { color: theme.colors.white, fontSize: 15, fontWeight: '800' },
+  tradeEditSaveText: { color: theme.colors.white, fontSize: 15, fontWeight: '600' },
 
   marketTradeActiveCard: { borderRadius: 28, backgroundColor: theme.colors.white, padding: 19, marginBottom: 15, ...theme.shadow },
   marketTradeOfferCard: { borderRadius: 28, backgroundColor: theme.colors.white, padding: 19, marginBottom: 15, ...theme.shadow },
@@ -11650,36 +11463,36 @@ const styles = StyleSheet.create({
   tradeViewSwitchTitle: {fontSize:15,fontWeight:'900',color:theme.colors.ink},
   tradeViewSwitchSub: {fontSize:11,color:theme.colors.muted,marginTop:4},
   tradeSetupSummary: {backgroundColor:theme.colors.darkTeal,padding:20,borderRadius:26,marginBottom:20,gap:8},
-  tradeSetupEyebrow: {fontSize:11,color:'#BDE0D9',letterSpacing:1.1,fontWeight:'900'},
-  tradeSetupNumber: {fontSize:28,fontWeight:'900',color:'#FFFFFF'},
+  tradeSetupEyebrow: {fontSize:11,color:'#BDE0D9',letterSpacing:1.1,fontWeight:'600'},
+  tradeSetupNumber: {fontSize:28,fontWeight:'600',color:'#FFFFFF'},
   tradeSetupDetail: {fontSize:13,lineHeight:20,color:'#D2E8E4'},
-  tradeSetupSectionHeading: {color:theme.colors.ink,fontSize:19,fontWeight:'900',marginBottom:13},
+  tradeSetupSectionHeading: {color:theme.colors.ink,fontSize:19,fontWeight:'600',marginBottom:13},
   tradeSetupStep: {backgroundColor:'#FFFFFF',borderRadius:19,padding:15,marginBottom:10,
     flexDirection:'row',alignItems:'center',gap:11,...theme.shadow},
   tradeSetupStepIcon: {width:43,height:43,borderRadius:15,backgroundColor:'#FFF0E8',
     alignItems:'center',justifyContent:'center'},
   tradeSetupStepDone: {backgroundColor:theme.colors.tealTint},
-  tradeSetupIndex: {fontWeight:'900',fontSize:15,color:theme.colors.coralDark},
-  tradeSetupStepName: {fontSize:15,fontWeight:'900',color:theme.colors.ink},
+  tradeSetupIndex: {fontWeight:'600',fontSize:15,color:theme.colors.coralDark},
+  tradeSetupStepName: {fontSize:15,fontWeight:'600',color:theme.colors.ink},
   tradeSetupStepHint: {fontSize:12,lineHeight:18,color:theme.colors.muted},
-  tradeSetupStepStatus: {fontSize:11,fontWeight:'800',color:theme.colors.coralDark},
+  tradeSetupStepStatus: {fontSize:11,fontWeight:'600',color:theme.colors.coralDark},
   tradePublicPreviewHeader: {backgroundColor:theme.colors.darkTeal,borderRadius:28,padding:19,
     marginBottom:14,...theme.shadow},
-  tradePublicPreviewEyebrow: {color:'#B6D6D0',fontSize:11,fontWeight:'900',letterSpacing:1.1,marginBottom:15},
+  tradePublicPreviewEyebrow: {color:'#B6D6D0',fontSize:11,fontWeight:'600',letterSpacing:1.1,marginBottom:15},
   tradePublicPreviewPerson: {flexDirection:'row',alignItems:'center',gap:14},
   tradePublicPreviewAvatar: {width:86,height:86,borderRadius:43},
-  tradePublicPreviewName: {fontFamily:theme.font.heading, color:'#FFFFFF',fontSize:24,fontWeight:'900'},
-  tradePublicPreviewTrade: {color:'#D1E6E2',fontSize:14,fontWeight:'700'},
+  tradePublicPreviewName: {fontFamily:theme.font.heading, color:'#FFFFFF',fontSize:24,fontWeight:'600'},
+  tradePublicPreviewTrade: {color:'#D1E6E2',fontSize:14,fontWeight:'600'},
   tradePublicPreviewBadge: {flexDirection:'row',alignItems:'center',gap:5,alignSelf:'flex-start',padding:6,
     backgroundColor:'#315052',borderRadius:13,maxWidth:'100%'},
   tradePublicPreviewCard: {backgroundColor:'#FFFFFF',borderRadius:23,padding:18,marginBottom:13,gap:12,...theme.shadow},
   tradePublicPreviewCardTitle: {flexDirection:'row',alignItems:'center',gap:10},
-  tradePublicPreviewSectionTitle: {fontSize:17,fontWeight:'900',color:theme.colors.ink},
+  tradePublicPreviewSectionTitle: {fontSize:17,fontWeight:'600',color:theme.colors.ink},
   tradePublicPreviewBody: {fontSize:13,lineHeight:21,color:theme.colors.muted},
   tradePublicPreviewDetailRow: {flexDirection:'row',justifyContent:'space-between',
     alignItems:'flex-start',gap:10,paddingVertical:10,borderBottomWidth:1,borderColor:theme.colors.line},
   tradePublicPreviewLabel: {fontSize:12,color:theme.colors.muted,flexShrink:1},
-  tradePublicPreviewValue: {fontSize:12,fontWeight:'800',color:theme.colors.ink,
+  tradePublicPreviewValue: {fontSize:12,fontWeight:'600',color:theme.colors.ink,
     flex:1,textAlign:'right'},
   tradePublicPreviewMockAction: {minHeight:52,borderRadius:25,backgroundColor:theme.colors.darkTeal,
     flexDirection:'row',gap:10,alignItems:'center',justifyContent:'center',opacity:.82},
@@ -11688,13 +11501,13 @@ const styles = StyleSheet.create({
   premiumProfileProgressRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 15 },
   premiumProfileCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 17, borderTopWidth: 1, borderTopColor: theme.colors.line },
   premiumChecklistIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: theme.colors.tealTint, alignItems: 'center', justifyContent: 'center' },
-  premiumChecklistTitle: { fontSize: 14, fontWeight: '800', color: theme.colors.ink },
+  premiumChecklistTitle: { fontSize: 14, fontWeight: '600', color: theme.colors.ink },
   premiumChecklistSubtitle: { fontSize: 12, lineHeight: 18, color: theme.colors.muted, marginTop: 3 },
   premiumProfileEditHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
   premiumBackButton: { backgroundColor: theme.colors.white, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...theme.shadow },
-  premiumProfileEditTitle: { fontSize: 16, fontWeight: '800', color: theme.colors.ink },
+  premiumProfileEditTitle: { fontSize: 16, fontWeight: '600', color: theme.colors.ink },
   premiumProfileSaveTop: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
-  premiumProfileSaveTopText: { fontSize: 15, fontWeight: '800', color: theme.colors.teal },
+  premiumProfileSaveTopText: { fontSize: 15, fontWeight: '600', color: theme.colors.teal },
   premiumProfileEditHint: { color: theme.colors.muted, fontSize: 14, lineHeight: 21, marginBottom: 18 },
   premiumPhotoCard: { borderRadius: 26, backgroundColor: theme.colors.white, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 14, ...theme.shadow },
   premiumPhotoFootnote: { color: theme.colors.teal, fontSize: 12, marginTop: 10 },
