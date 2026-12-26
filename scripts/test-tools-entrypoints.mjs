@@ -238,12 +238,13 @@ assert.ok(hoursStart>=0&&hoursEnd>hoursStart);
 let hoursFromTools=false;const hoursGuard={current:null};
 let documentKind=null,invoiceOrigin=null,invoiceFocus=null,restoredCustomer=null;
 let entry=null;
+const accountSettingsReturn={current:null},accountSettingsEntry={current:null},profileFromHome={current:false};
 let fromTools=false,screen='',hub={section:'search',query:'premium'};
 const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobLink=x;'+source.slice(routeStart,listener)+'\n'+
- 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;exports.openStoredInvoice=openStoredInvoice;exports.openTradeJobTool=openTradeJobTool;exports.returnToTradeTools=returnToTradeTools;exports.getTradeJobLink=()=>tradeJobLink;'+
+ 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;exports.openTradeWorkPreferences=openTradeWorkPreferences;exports.navigateFromAccountSettings=navigateFromAccountSettings;exports.openStoredInvoice=openStoredInvoice;exports.openTradeJobTool=openTradeJobTool;exports.returnToTradeTools=returnToTradeTools;exports.getTradeJobLink=()=>tradeJobLink;'+
  'exports.renderPro=(tradeScreen,proFromTools)=>{'+source.slice(proStart,proEnd)+'};'+
  'exports.renderHours=(tradeScreen,hoursFromTools)=>{'+source.slice(hoursStart,hoursEnd)+'};',{},[
- ['overviewHub',{section:'overview'}],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
+ ['overviewHub',{section:'overview'}],['accountSettingsReturn',accountSettingsReturn],['accountSettingsEntry',accountSettingsEntry],['profileFromHome',profileFromHome],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
  ['setHoursFromTools',x=>hoursFromTools=x],['setToolDocument',kind=>documentKind=kind],['session',{user:{id:'fixture'}}],
  ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',x=>entry=x],
  ['setInvoicePreviewId',id=>invoiceFocus=id],['setReturnInvoiceToCustomer',id=>invoiceOrigin=id],['setRestoreCustomerBook',id=>restoredCustomer=id],
@@ -285,6 +286,17 @@ leaveHours();assert.equal(screen,'tradeJobs');
 dispatch.navigateTrade('tradeHours');
 dispatch.renderHours(screen,hoursFromTools).children[0].props.goBack();assert.equal(screen,'tradeProfile');
 console.log('PASS native Working Hours preserves Tools vs Profile origin and honours the registered global tab leave guard');
+dispatch.openTradeWorkPreferences();
+assert.equal(screen,'tradeProfile');assert.equal(accountSettingsEntry.current,'preferences');assert.equal(profileFromHome.current,true);
+dispatch.navigateFromAccountSettings('tradeHours','preferences');assert.equal(screen,'tradeHours');
+dispatch.renderHours(screen,hoursFromTools).children[0].props.goBack();
+assert.equal(screen,'tradeProfile');assert.equal(accountSettingsEntry.current,'preferences');assert.equal(profileFromHome.current,true);
+dispatch.navigateTrade('tradeProfile');assert.equal(profileFromHome.current,false);assert.equal(accountSettingsEntry.current,null);
+dispatch.navigateFromAccountSettings('tradeHours','setup');
+dispatch.renderHours(screen,hoursFromTools).children[0].props.goBack();
+assert.equal(accountSettingsEntry.current,'setup');
+console.log('PASS dedicated preferences returns to the exact Home/Profile/setup route after Working Hours');
+
 
 dispatch.openTradeTool({document:'risk-assessment'});
 assert.equal(screen,'tradeDocuments');
