@@ -21,6 +21,7 @@ eq(resolve('customer','quote_update',{}).screen,'customerQuotes');
 eq(resolve('tradesperson','invoice_update',{screen:'customerInvoices',invoiceId:id}).mode,'customer');
 eq(resolve('tradesperson','payment_update',{screen:'customerInvoices',invoiceId:id}).screen,'customerInvoices');
 eq(resolve('customer','payment_update',{screen:'tradeInvoices',invoiceId:id}).mode,'tradesperson');
+eq(resolve('customer','payment_update',{screen:'tradeInvoices',referenceId:id}).mode,'tradesperson');
 eq(resolve('tradesperson','quote_update',{screen:'quotes',quoteId:id}).screen,'customerQuotes');
 eq(resolve('customer','quote_update',{screen:'tradeQuotes',quoteId:id}).mode,'tradesperson');
 eq(resolve('customer','quote_update',{screen:'tradeInvoices',quoteId:id}).screen,'customerQuotes');

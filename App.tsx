@@ -85,6 +85,7 @@ import TradarrInboxScreen from './TradarrInboxScreen';
 import {isNativePushBuild,notificationIdFromResponse,unregisterPhoneBeforeSignOut} from './lib/pushNotifications';
 import {resolveNotificationTarget} from './lib/notificationDestination';
 import {confirmedWrite,createLatestRequest,createSingleFlight,runOptionalWrite} from './lib/confirmedWrite.mjs';
+import {publicTradeDraft,tradeProfilePatch,type ProfileFields} from './lib/tradeProfilePatch.mjs';
 import {createUrgentObservation,freshUrgentLocation,urgentLiveMaxAge,urgentStatusCanTrack,type FreshUrgentLocation} from './lib/urgentObservation.mjs';
 import {APPOINTMENT_TIMES,APPOINTMENT_LENGTHS,nextUKDays,ukSlotToISO,advanceISOByMinutes,formatUKDateTime} from './lib/scheduling';
 import {rankPublishedRoutes} from './lib/routeMatching';
@@ -926,9 +927,9 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         const jobId=safeId(data.jobId)||safeId(data.requestId)||safeId(data.urgentRequestId);
         const quoteId=safeId(data.quoteId);
         setNativeQuoteRecord(quoteId&&notice.kind==='quote_update'?{owner:userId,id:quoteId}:null);
-        const customerInvoiceId=target.screen==='customerInvoices'?safeId(data.invoiceId):null;
+        const customerInvoiceId=target.screen==='customerInvoices'?(safeId(data.invoiceId)||(notice.kind==='payment_update'?safeId(data.referenceId):null)):null;
         setNativeInvoiceRecord(customerInvoiceId?{owner:userId,id:customerInvoiceId}:null);
-        if(target.mode==='tradesperson'&&['tradeInvoices','tradeQuotes'].includes(target.screen)){setTradeJobLink(null);setTradeCreateEntry(null);setBusinessQuoteDraft(null);if(target.screen==='tradeInvoices')setInvoicePreviewId(safeId(data.invoiceId));}
+        if(target.mode==='tradesperson'&&['tradeInvoices','tradeQuotes'].includes(target.screen)){setTradeJobLink(null);setTradeCreateEntry(null);setBusinessQuoteDraft(null);if(target.screen==='tradeInvoices')setInvoicePreviewId(safeId(data.invoiceId)||(notice.kind==='payment_update'?safeId(data.referenceId):null));}
         if(target.mode==='customer')setCustomerJobLink(null);
         if(target.mode==='tradesperson'&&target.screen==='tradeJobs')setTradeJobsEntry({view:'offers',filter:'all',notificationJobId:jobId||undefined});
         if(target.mode==='customer'&&target.screen==='requests'&&jobId)setNativeJobRequest({owner:userId,id:jobId});
@@ -6776,9 +6777,9 @@ function TradeHomeScreen({
           .single(),
         supabase
           .from('tradesperson_profiles')
-          .select('display_name, primary_trade, secondary_trades, avatar_url, bio, public_phone')
+          .select(profileFields)
           .eq('user_id', user.id)
-          .single(),
+          .maybeSingle(),
         supabase.from('trade_map_presence')
           .select('latitude, longitude, source_mode, updated_at')
           .eq('user_id', user.id)
@@ -8434,6 +8435,9 @@ function TradeSettingsScreen({
   const [bio, setBio] = useState('');
   const [publicPhone, setPublicPhone] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+  const publicProfileBaseline=useRef<{owner:string;value:ProfileFields|null}|null>(null);
+  const profileWrites=useRef(createSingleFlight()).current,coverageWrites=useRef(createSingleFlight()).current;
+  const profileFields='user_id,display_name,business_name,primary_trade,secondary_trades,avatar_url,bio,public_phone,updated_at';
   const [uploadingAvatar,setUploadingAvatar]=useState(false);
   const [workingHoursConfigured,setWorkingHoursConfigured]=useState(false);
   const [notificationPreference, setNotificationPreference] = useState(true);
@@ -8494,12 +8498,12 @@ function TradeSettingsScreen({
       if (!user || !active) return;
       setAccountEmail(user.email||'');
 
-      const [{ data: profile }, { data: availability }, { data: person }, { data: hours }] = await Promise.all([
+      const [{ data: profile,error:profileError }, { data: availability }, { data: person }, { data: hours }] = await Promise.all([
         supabase
           .from('tradesperson_profiles')
-          .select('display_name, primary_trade, secondary_trades, avatar_url, bio, public_phone')
+          .select(profileFields)
           .eq('user_id', user.id)
-          .single(),
+          .maybeSingle(),
         supabase
           .from('trade_availability')
           .select('location_mode, work_area_latitude, work_area_longitude, work_area_label, service_radius_miles, emergency_opt_in')
@@ -8513,8 +8517,9 @@ function TradeSettingsScreen({
       if (person) setNotificationPreference(person.notifications_enabled !== false);
       setWorkingHoursConfigured(Boolean(hours?.some(h=>h.enabled)));
 
+      if(!profileError)publicProfileBaseline.current={owner:user.id,value:profile as ProfileFields|null};
       if (profile) {
-        setDisplayName(profile.display_name || 'Your trade profile');
+        setDisplayName(publicTradeDraft(profile).name || 'Your trade profile');
         setPrimaryTrade(profile.primary_trade || 'Tradesperson');
         setSecondaryTrades(Array.isArray(profile.secondary_trades)?profile.secondary_trades:[]);
         setAvatarUrl(profile.avatar_url || null);
@@ -8599,100 +8604,77 @@ function TradeSettingsScreen({
   };
 
   const savePublicProfile = async () => {
-    const cleanName = displayName.trim();
-    const cleanPhone = publicPhone.replace(/\s/g, '');
-
-    if (!cleanName) {
-      Alert.alert('Business name needed', 'Add the name customers should see.');
-      return;
-    }
-
-    if (cleanPhone && !/^07\d{9}$/.test(cleanPhone)) {
-      Alert.alert('Check phone number', 'Use a UK mobile number beginning with 07, or leave it blank.');
-      return;
-    }
-
-    if (!customerCategoryOrder.includes(primaryTrade as TradeCategory)) {
-      Alert.alert('Choose your trade', 'Select the main trade customers should find you under.');
-      return;
-    }
-
+    const cleanName=displayName.trim(),cleanPhone=publicPhone.replace(/\s/g,'');
+    if(!cleanName||cleanName==='Your trade profile'){Alert.alert('Business name needed','Add the name customers should see.');return;}
+    if(cleanPhone&&!/^07\d{9}$/.test(cleanPhone)){Alert.alert('Check phone number','Use a UK mobile number beginning with 07, or leave it blank.');return;}
+    if(!customerCategoryOrder.includes(primaryTrade as TradeCategory)){Alert.alert('Choose your trade','Select the main trade customers should find you under.');return;}
     if(primaryTrade==='Multi-trade'&&secondaryTrades.length<2){Alert.alert('Choose your trades','Select at least two trades you offer.');return;}
+    const finish=profileWrites.start();if(!finish)return;
     setSavingProfile(true);
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      setSavingProfile(false);
-      return;
-    }
-
-    // The same signed-in account can be a customer and a real tradesperson.
-    // Do not create a fictional public business for a testing-only visit.
-    const {data:existing,error:readError}=await supabase
-      .from('tradesperson_profiles').select('user_id')
-      .eq('user_id',user.id).maybeSingle();
-    if(readError){
-      setSavingProfile(false);
-      Alert.alert('Could not check business profile',readError.message);
-      return;
-    }
-    const fields={
-      display_name:cleanName,
-      primary_trade:primaryTrade,
-      secondary_trades:primaryTrade==='Multi-trade'?secondaryTrades:[],
-      public_phone:cleanPhone||null,
-      bio:bio.trim()||null,
-      updated_at:new Date().toISOString(),
-    };
-    const profileWrite=existing
-      ?await supabase.from('tradesperson_profiles').update(fields)
-         .eq('user_id',user.id).select('user_id').maybeSingle()
-      :await supabase.from('tradesperson_profiles')
-         .insert({user_id:user.id,...fields}).select('user_id').maybeSingle();
-    if(profileWrite.error||!profileWrite.data){
-      setSavingProfile(false);
-      Alert.alert('Could not save trade profile',
-        /TRADARR_PHONE_IN_USE/.test(profileWrite.error?.message||'')?'This number is already in use. Use a different number or sign in to your existing account.':profileWrite.error?.message||'The business profile could not be confirmed.');
-      return;
-    }
-    // Once a real business profile exists, include professional access in
-    // ordinary logins. The customer side remains available through Switch.
-    const {data:roleSaved,error:roleError}=await supabase.from('profiles')
-      .update({account_type:'tradesperson',updated_at:new Date().toISOString()})
-      .eq('id',user.id).select('id').maybeSingle();
-    setSavingProfile(false);
-    if(roleError||!roleSaved){
-      Alert.alert('Trade profile saved, setup incomplete',
-        roleError?.message||'Your customer account still needs the tradesperson role. Try saving again.');
-      return;
-    }
-    onTradeProfileActivated();
-    Alert.alert('Tradesperson profile saved',
-      'Your account now supports both tradesperson and customer views. Switch between them in Account.');
+    try{
+      const {data:{user},error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not verify your account.');
+      if(authError||!user)throw Error('Sign in again before saving.');
+      const baseline=publicProfileBaseline.current;
+      if(!baseline||baseline.owner!==user.id)throw Error('Reopen your profile to check its latest saved details.');
+      const read=()=>withRequestDeadline(()=>supabase.from('tradesperson_profiles').select(profileFields)
+        .eq('user_id',user.id).maybeSingle(),12000,'Could not confirm your profile.');
+      const {data:existing,error:readError}=await read();
+      if(readError)throw readError;
+      const fields=tradeProfilePatch(baseline.value,existing as ProfileFields|null,{name:cleanName,primaryTrade,
+        secondaryTrades:primaryTrade==='Multi-trade'?secondaryTrades:[],phone:cleanPhone,bio:bio.trim()});
+      let persisted=existing;
+      if(!existing||Object.keys(fields).length){
+        const updated_at=new Date(Math.max(Date.now(),(Date.parse(existing?.updated_at||'')||0)+1)).toISOString();
+        const body={...fields,updated_at};
+        const matches=(row:any)=>!!row&&row.user_id===user.id&&Object.entries(fields).every(([key,value])=>JSON.stringify(row[key]??null)===JSON.stringify(value??null));
+        persisted=await confirmedWrite({
+          write:()=>withRequestDeadline(()=>{
+            if(!existing)return supabase.from('tradesperson_profiles').insert({user_id:user.id,...body}).select(profileFields).maybeSingle();
+            const q=supabase.from('tradesperson_profiles').update(body).eq('user_id',user.id);
+            return (existing.updated_at?q.eq('updated_at',existing.updated_at):q.is('updated_at',null)).select(profileFields).maybeSingle();
+          },15000,'Saving your profile took too long to confirm.'),
+          verify:read,matches,
+        });
+      }
+      if(!persisted)throw Error('Your profile could not be verified.');
+      publicProfileBaseline.current={owner:user.id,value:persisted as ProfileFields};
+      const latest=publicTradeDraft(persisted);
+      setDisplayName(latest.name);setPrimaryTrade(latest.primaryTrade);setSecondaryTrades(latest.secondaryTrades as TradeCategory[]);
+      setPublicPhone(latest.phone);setBio(latest.bio);
+      const {data:roleSaved,error:roleError}=await supabase.from('profiles')
+        .update({account_type:'tradesperson',updated_at:new Date().toISOString()}).eq('id',user.id).select('id').maybeSingle();
+      if(roleError||!roleSaved){Alert.alert('Trade profile saved, setup incomplete',roleError?.message||'Your customer account still needs the tradesperson role. Try saving again.');return;}
+      onTradeProfileActivated();
+      Alert.alert('Tradesperson profile saved','Your account now supports both tradesperson and customer views. Switch between them in Account.');
+    }catch(error:any){
+      Alert.alert('Could not save trade profile',/TRADARR_PHONE_IN_USE/.test(error?.message||'')?'This number is already in use. Use a different number or sign in to your existing account.':error?.message||'Reconnect and retry.');
+    }finally{finish();setSavingProfile(false);}
   };
 
-  const saveCoverage = async (nextRadius: number, nextEmergency: boolean) => {
-    if (savingCoverage) return;
+  const saveCoverage = async (patch:{service_radius_miles?:number;emergency_opt_in?:boolean}) => {
+    const finish=coverageWrites.start();if(!finish)return;
     setSavingCoverage(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { error } = await supabase.from('trade_availability').upsert({
-        user_id: user.id,
-        service_radius_miles: nextRadius,
-        emergency_opt_in: nextEmergency,
-        updated_at: new Date().toISOString(),
-      }, { onConflict:'user_id' });
-      if (error) throw error;
-      setServiceRadius(nextRadius);
-      setEmergencyOptIn(nextEmergency);
-    } catch (error: any) {
+      const {data:{user},error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not verify your account.');
+      if(authError||!user)throw Error('Sign in again before saving.');
+      // Changing radius never republishes the stale emergency flag, and
+      // toggling emergency availability never rewrites another client's radius.
+      const columns='user_id,service_radius_miles,emergency_opt_in';
+      const row=await confirmedWrite<{user_id:string;service_radius_miles:number;emergency_opt_in:boolean}>({
+        write:()=>withRequestDeadline(()=>supabase.from('trade_availability').upsert({
+          user_id:user.id,...patch,updated_at:new Date().toISOString()
+        },{onConflict:'user_id',defaultToNull:false}).select(columns).maybeSingle(),15000,'Saving work preferences took too long.'),
+        verify:()=>withRequestDeadline(()=>supabase.from('trade_availability').select(columns).eq('user_id',user.id).maybeSingle(),12000,'Could not confirm work preferences.'),
+        matches:row=>!!row&&row.user_id===user.id&&
+          (patch.service_radius_miles===undefined||Number(row.service_radius_miles)===patch.service_radius_miles)&&
+          (patch.emergency_opt_in===undefined||row.emergency_opt_in===patch.emergency_opt_in),
+      });
+      setServiceRadius(Number(row.service_radius_miles)||20);
+      setEmergencyOptIn(Boolean(row.emergency_opt_in));
+    } catch (error:any) {
       Alert.alert('Could not save work settings', error?.message || 'Please try again.');
     } finally {
-      setSavingCoverage(false);
+      finish();setSavingCoverage(false);
     }
   };
 
@@ -8870,7 +8852,7 @@ function TradeSettingsScreen({
             <TradeWorkPreferences areaSaved={workAreaSaved} areaLabel={workAreaLabel} radius={serviceRadius} locationMode={locationMode}
               hoursConfigured={workingHoursConfigured} emergency={emergencyOptIn} saving={savingCoverage}
               onLocation={()=>{if(!savingCoverage)openLocation('preferences')}} onHours={()=>{if(!savingCoverage)navigateFromSettings('tradeHours','preferences')}}
-              onEmergency={value=>{void saveCoverage(serviceRadius,value)}}/>
+              onEmergency={value=>{void saveCoverage({emergency_opt_in:value})}}/>
           </>
         ) : profilePage === 'insights' ? (
           <>
@@ -9156,7 +9138,7 @@ function TradeSettingsScreen({
             <View style={styles.locationSettingsCard}>
               <Text style={styles.locationSettingsTitle}>Travel radius</Text><Text style={styles.locationSettingsSub}>How far you are happy to travel for customer work.</Text>
               <View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:14}}>
-                {[5,10,20,30,50].map(miles=><MotionPressable key={miles} onPress={()=>saveCoverage(miles,emergencyOptIn)} disabled={savingCoverage||savingLocation} accessibilityRole="button" accessibilityLabel={miles+' miles'} accessibilityState={{selected:serviceRadius===miles,disabled:savingCoverage||savingLocation}} style={[styles.tradeProfileRadiusChip,serviceRadius===miles&&styles.tradeProfileRadiusSelected]}><Text style={[styles.tradeProfileRadiusText,serviceRadius===miles&&{color:theme.colors.white}]}>{miles} mi</Text></MotionPressable>)}
+                {[5,10,20,30,50].map(miles=><MotionPressable key={miles} onPress={()=>saveCoverage({service_radius_miles:miles})} disabled={savingCoverage||savingLocation} accessibilityRole="button" accessibilityLabel={miles+' miles'} accessibilityState={{selected:serviceRadius===miles,disabled:savingCoverage||savingLocation}} style={[styles.tradeProfileRadiusChip,serviceRadius===miles&&styles.tradeProfileRadiusSelected]}><Text style={[styles.tradeProfileRadiusText,serviceRadius===miles&&{color:theme.colors.white}]}>{miles} mi</Text></MotionPressable>)}
               </View>
             </View>
             <View style={styles.locationSettingsCard}>

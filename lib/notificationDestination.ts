@@ -21,7 +21,7 @@ export function resolveNotificationTarget(
   // Role-specific record notifications come from the authenticated user's
   // own notification row. Honor only the exact server-issued screen/kind pairs,
   // so a dual-role account can open its received invoice while in trade mode.
-  if((kind==='invoice_update'||kind==='payment_update')&&typeof fields.invoiceId==='string'&&uuid.test(fields.invoiceId)){
+  if((kind==='invoice_update'||kind==='payment_update')&&((typeof fields.invoiceId==='string'&&uuid.test(fields.invoiceId))||(kind==='payment_update'&&typeof fields.referenceId==='string'&&uuid.test(fields.referenceId)))){
     if(fields.screen==='customerInvoices')return {mode:'customer',screen:'customerInvoices',conversationId:null,activity:false};
     if(fields.screen==='tradeInvoices')return {mode:'tradesperson',screen:'tradeInvoices',conversationId:null,activity:false};
   }

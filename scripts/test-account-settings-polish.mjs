@@ -9,8 +9,8 @@ const home=app.slice(app.indexOf('function TradeHomeScreen('),app.indexOf('\nfun
 for(const name of ['Notifications','Membership','Privacy & support','Account actions'])assert.ok(profile.includes('<SettingsGroup title="'+name+'"'));
 for(const name of ['Manage your business','Your account','Where you work','When you work','Types of work'])assert.ok(redesigned.includes('<SettingsGroup title="'+name+'"'));
 for(const page of ['overview','location','preferences','insights','setup','edit','preview'])assert.ok(profile.includes("profilePage === '"+page+"'"));
-assert.ok(profile.includes('onPress={savePostcode}')&&profile.includes('saveCoverage(miles,emergencyOptIn)'));
-assert.ok(profile.includes('saveCoverage(serviceRadius,value)')&&redesigned.includes('accessibilityLabel="Toggle emergency job requests"'));
+assert.ok(profile.includes('onPress={savePostcode}')&&profile.includes('saveCoverage({service_radius_miles:miles})'));
+assert.ok(profile.includes('saveCoverage({emergency_opt_in:value})')&&redesigned.includes('accessibilityLabel="Toggle emergency job requests"'));
 assert.equal((redesigned.match(/Toggle emergency job requests/g)||[]).length,1);
 assert.ok(profile.includes('onValueChange={changeNotificationPreference}'));
 assert.ok(profile.includes('onPress={signOut}')&&profile.includes('onPress={switchToCustomer}'));
@@ -23,4 +23,14 @@ assert.ok(!profile.includes('title="Business records"'),'Operational records alr
 for(const section of ['contacts','reports','appeals','deletion'])assert.ok(safety.includes("section==='"+section+"'"));
 assert.ok(safety.includes("deleteConfirmation.trim()!=='DELETE'")&&safety.includes("style:'destructive'"));
 assert.ok(ui.includes('minHeight:68')&&ui.includes('accessibilityRole="button"'));
+import {publicTradeDraft,tradeProfilePatch} from '../lib/tradeProfilePatch.mjs';
+const initial={display_name:'Old',business_name:'Old',primary_trade:'Plumber',secondary_trades:[],public_phone:'07111111111',bio:'Original'};
+const edited={...publicTradeDraft(initial),name:'New business'};
+const website={...initial,bio:'Updated on the website',public_phone:'07222222222'};
+assert.deepEqual(tradeProfilePatch(initial,website,edited),{display_name:'New business',business_name:'New business'});
+assert.deepEqual(tradeProfilePatch(initial,website,publicTradeDraft(initial)),{});
+assert.throws(()=>tradeProfilePatch(initial,{...website,display_name:'Another',business_name:'Another'},edited),/changed on another device/);
+assert.throws(()=>tradeProfilePatch(initial,null,edited),/changed on another device/);
+assert.deepEqual(tradeProfilePatch(null,null,edited),{display_name:'New business',business_name:'New business',primary_trade:'Plumber',secondary_trades:[],public_phone:'07111111111',bio:'Original'});
+assert.ok(profile.includes("existing.updated_at?q.eq('updated_at',existing.updated_at)")&&profile.includes('user_id:user.id,...patch'),'Scoped profile/coverage updates use latest version and changed fields only');
 console.log('PASS dedicated profile and work preferences, real saves, Home/Profile/setup return routes and protected privacy controls');
