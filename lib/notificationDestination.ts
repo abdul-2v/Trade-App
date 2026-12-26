@@ -18,6 +18,17 @@ export function resolveNotificationTarget(
   const conversationId=typeof fields.conversationId==='string'&&uuid.test(fields.conversationId)?
     fields.conversationId:null;
   if(mode==='crew')return {mode,screen:'crew',conversationId:null,activity:false};
+  // Role-specific record notifications come from the authenticated user's
+  // own notification row. Honor only the exact server-issued screen/kind pairs,
+  // so a dual-role account can open its received invoice while in trade mode.
+  if((kind==='invoice_update'||kind==='payment_update')&&typeof fields.invoiceId==='string'&&uuid.test(fields.invoiceId)){
+    if(fields.screen==='customerInvoices')return {mode:'customer',screen:'customerInvoices',conversationId:null,activity:false};
+    if(fields.screen==='tradeInvoices')return {mode:'tradesperson',screen:'tradeInvoices',conversationId:null,activity:false};
+  }
+  if(kind==='quote_update'&&typeof fields.quoteId==='string'&&uuid.test(fields.quoteId)){
+    if(fields.screen==='quotes'||fields.screen==='customerQuotes')return {mode:'customer',screen:'customerQuotes',conversationId:null,activity:false};
+    if(fields.screen==='tradeQuotes')return {mode:'tradesperson',screen:'tradeQuotes',conversationId:null,activity:false};
+  }
   if(mode==='customer'){
     if(kind==='message')return {mode,screen:'messages',conversationId,activity:false};
     if(kind==='admin_notice')return {mode,screen:'messages',conversationId:null,activity:true};

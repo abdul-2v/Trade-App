@@ -757,6 +757,8 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   const [nativeActivity,setNativeActivity]=useState(false);
   const [nativeJobRequest,setNativeJobRequest]=useState<{owner:string;id:string}|null>(null);
   const [nativeQuoteRecord,setNativeQuoteRecord]=useState<{owner:string;id:string}|null>(null);
+  const [nativeInvoiceRecord,setNativeInvoiceRecord]=useState<{owner:string;id:string}|null>(null);
+  useEffect(()=>{if(mode!=='customer'||customerScreen!=='customerInvoices')setNativeInvoiceRecord(null);},[mode,customerScreen]);
   const consumeNativeInbox=()=>{
     setNativeConversationId(null);
     setNativeActivity(false);
@@ -911,6 +913,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         if(error||!notice)return;
         const currentMode=accountType==='crew'?'crew':mode;
         const target=resolveNotificationTarget(currentMode,notice.kind,notice.data);
+        if(target.mode==='tradesperson'&&currentMode==='customer'&&accountType!=='tradesperson')return;
         if(!notice.read_at){
           void runOptionalWrite(supabase.from('tradarr_notifications').update({read_at:new Date().toISOString()})
             .eq('id',notice.id).eq('recipient_id',userId).is('read_at',null));
@@ -923,6 +926,8 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         const jobId=safeId(data.jobId)||safeId(data.requestId)||safeId(data.urgentRequestId);
         const quoteId=safeId(data.quoteId);
         setNativeQuoteRecord(quoteId&&notice.kind==='quote_update'?{owner:userId,id:quoteId}:null);
+        const customerInvoiceId=target.screen==='customerInvoices'?safeId(data.invoiceId):null;
+        setNativeInvoiceRecord(customerInvoiceId?{owner:userId,id:customerInvoiceId}:null);
         if(target.mode==='tradesperson'&&['tradeInvoices','tradeQuotes'].includes(target.screen)){setTradeJobLink(null);setTradeCreateEntry(null);setBusinessQuoteDraft(null);if(target.screen==='tradeInvoices')setInvoicePreviewId(safeId(data.invoiceId));}
         if(target.mode==='customer')setCustomerJobLink(null);
         if(target.mode==='tradesperson'&&target.screen==='tradeJobs')setTradeJobsEntry({view:'offers',filter:'all',notificationJobId:jobId||undefined});
@@ -1017,11 +1022,12 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     if(row){setRequestSelection({owner:nativeJobRequest.owner,request:row});setNativeJobRequest(null);setCustomerScreen('requestDetail');}
   },[nativeJobRequest,requests,requestsOwner,session?.user.id,mode,customerScreen]);
   const [customerJobLink,setCustomerJobLink]=useState<{route:CustomerScreen;request:RequestItem;job:JobDocumentTarget}|null>(null);
-  const customerBack=()=>{setNativeQuoteRecord(null);setCustomerJobLink(null);setCustomerScreen(customerJobLink?.route===customerScreen?'requestDetail':'requests');};
-  const customerDocsNavigate=(screen:CustomerScreen)=>{setCustomerJobLink(null);setCustomerScreen(screen);};
+  const customerBack=()=>{setNativeQuoteRecord(null);setNativeInvoiceRecord(null);setCustomerJobLink(null);setCustomerScreen(customerJobLink?.route===customerScreen?'requestDetail':'requests');};
+  const customerDocsNavigate=(screen:CustomerScreen)=>{setNativeInvoiceRecord(null);setCustomerJobLink(null);setCustomerScreen(screen);};
   const openCustomerStageTool=(tool:StageTool,request:RequestItem)=>{
     const dest:Partial<Record<StageTool,CustomerScreen>>={firstFix:'firstFix',quotes:'customerQuotes',invoice:'customerInvoices',handover:'customerSnags'};
     const route=dest[tool];if(!route||request.source==='demo')return;
+    setNativeInvoiceRecord(null);
     setCustomerJobLink({route,request,job:{id:request.id,kind:request.source==='job'?'job':'urgent',title:request.issue}});
     setCustomerScreen(route);
   };
@@ -1640,14 +1646,14 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   if (customerScreen === 'customerQuotes') {
     const target=customerJobLink?.route==='customerQuotes'?customerJobLink.job:null;
     return <CustomerShell current="requests" navigate={customerDocsNavigate} swipeActions={{back:customerBack}} swipeEdgeOnly={false}>
-      <CustomerQuotesScreen key={target?.id||'all-quotes'} jobTarget={target} initialRecordId={nativeQuoteRecord&&nativeQuoteRecord.owner===session?.user.id?nativeQuoteRecord.id:null} goBack={customerBack}
+      <CustomerQuotesScreen key={(session?.user.id||'')+':'+(target?.kind||'')+':'+(target?.id||'all-quotes')} jobTarget={target} initialRecordId={nativeQuoteRecord&&nativeQuoteRecord.owner===session?.user.id?nativeQuoteRecord.id:null} goBack={customerBack}
         openActivity={customerBack}/>
     </CustomerShell>;
   }
   if (customerScreen === 'customerInvoices') {
     const target=customerJobLink?.route==='customerInvoices'?customerJobLink.job:null;
     return <CustomerShell current="requests" navigate={customerDocsNavigate} swipeActions={{back:customerBack}} swipeEdgeOnly={false}>
-      <CustomerInvoicesScreen key={target?.id||'all-invoices'} jobTarget={target} goBack={customerBack}
+      <CustomerInvoicesScreen key={(session?.user.id||'')+':'+(target?.kind||'')+':'+(target?.id||'all-invoices')} jobTarget={target} initialRecordId={nativeInvoiceRecord&&nativeInvoiceRecord.owner===session?.user.id?nativeInvoiceRecord.id:null} goBack={customerBack}
         openActivity={customerBack}/>
     </CustomerShell>;
   }

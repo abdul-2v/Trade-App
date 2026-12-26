@@ -7,6 +7,7 @@ import type {ScrollViewInstance} from 'react-native';
 import {ArrowLeft,CalendarDays,ChevronRight,Check,Clock3,MapPin,Plus,Pencil,Users,Trash2} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
+import {watchWorkspace} from './lib/workspaceSync';
 import {theme} from './theme';
 import BookingReschedulePanel from './BookingReschedulePanel';
 import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
@@ -101,14 +102,26 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
   })();
   return ()=>{refreshRequests.invalidate();};
  },[reload,refreshRequests]);
- const refreshAppointments=async()=>{
-  if(!uid)return;
+ const refreshAppointments=async(isActive:()=>boolean=()=>true,includeCustomers=false)=>{
+  if(!uid||writes.busy()||diaryOwner.current!==uid||!isActive())return;
   const current=refreshRequests.start();
+  const mayApply=()=>isActive()&&current()&&!writes.busy()&&diaryOwner.current===uid;
   try{
-   const data=await fetchAppointments(uid);
-   if(current()){setItems(data);setLoadError('');setHasLoaded(true);}
-  }catch{if(current())setLoadError('Could not refresh the diary. You may be seeing older bookings.');}
+   const [data,people]=await Promise.all([fetchAppointments(uid),
+    includeCustomers?Promise.resolve(supabase.from('trade_customers').select('id,name,address').eq('tradesperson_id',uid).order('name')).catch(()=>null):Promise.resolve(null)]);
+   if(mayApply()){
+    setItems(data);setLoadError('');setHasLoaded(true);
+    if(includeCustomers){
+     if(people&&!people.error){setCustomers((people.data||[]) as Customer[]);setCustomerError(false);}
+     else setCustomerError(true);
+    }
+   }
+  }catch{if(mayApply())setLoadError('Could not refresh the diary. You may be seeing older bookings.');}
  };
+ useEffect(()=>{
+  if(!uid||loading)return;
+  return watchWorkspace(uid,active=>refreshAppointments(active,true),{appointments:true});
+ },[uid,loading,refreshRequests,writes]);
  const startNew=(preferredDay?:string)=>{
   if(writes.busy()||!uid||!hasLoaded)return;
   const today=ukDayOf(new Date());
@@ -180,10 +193,9 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
   }catch(e:any){
    if(snapshot){
     // Reload, but retain the user's unsaved draft until they choose to leave it.
-    void refreshAppointments();
     Alert.alert('Could not confirm the update',noticeFor(e)+' If it changed elsewhere, reopen the latest booking.');
    }else Alert.alert('Could not confirm the booking',e?.code?noticeFor(e):'Reconnect and tap Save again without changing the draft to check the same booking.');
-  }finally{finish();setSaving(false);}
+  }finally{finish();setSaving(false);void refreshAppointments();}
  };
  const mutatePrivate=async(v:Appointment,action:'completed'|'cancelled'|'delete')=>{
   if(!uid||v.job_id||v.grid_request_id)return;
@@ -212,8 +224,8 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
     matches:row=>!!row&&row.tradesperson_id===uid&&row.id===v.id&&!row.job_id&&!row.grid_request_id&&row.status===action,
    });
    remember(row);
-  }catch(e:any){Alert.alert('Could not update your diary',noticeFor(e));void refreshAppointments();}
-  finally{finish();setPrivateBusy(false);}
+  }catch(e:any){Alert.alert('Could not update your diary',noticeFor(e));}
+  finally{finish();setPrivateBusy(false);void refreshAppointments();}
  };
  const remove=(v:Appointment)=>Alert.alert('Delete booking?',v.title,[{text:'Cancel',style:'cancel'},
   {text:'Delete',style:'destructive',onPress:()=>void mutatePrivate(v,'delete')}]);

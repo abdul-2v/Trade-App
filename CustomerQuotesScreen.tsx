@@ -8,6 +8,7 @@ import {ArrowLeft,CheckCircle2,ChevronRight,FileText,MessageSquare,Scale,ShieldC
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {watchWorkspace} from './lib/workspaceSync';
 import {formatTradeQuantity} from './lib/documentUnits';
 
 const C=theme.colors;
@@ -43,6 +44,7 @@ export default function CustomerQuotesScreen({goBack,openActivity,jobTarget,init
  const openedRecord=useRef<string|null>(null);
  useEffect(()=>{if(!initialRecordId||openedRecord.current===initialRecordId)return;const row=rows.find(x=>x.id===initialRecordId||x.quote_id===initialRecordId);if(row){openedRecord.current=initialRecordId;setSelected(row.id);}},[initialRecordId,rows]);
  const live=useRef(true),owner=useRef<string|null>(null),selectedRef=useRef(selected);
+ const [workspaceOwner,setWorkspaceOwner]=useState<string|null>(null);
  selectedRef.current=selected;
  const reads=useRef(createLatestRequest()),writes=useRef(createSingleFlight()),prompt=useRef(false);
  const load=useCallback(async(refresh=false)=>{
@@ -53,37 +55,47 @@ export default function CustomerQuotesScreen({goBack,openActivity,jobTarget,init
    const {data:auth,error:authError}=await withQuoteDeadline(()=>supabase.auth.getUser());
    if(!mayApply())return;
    if(!auth.user&&(!authError||authError.name==='AuthSessionMissingError')){
-    owner.current=null;setRows([]);setSelected(null);setError('Please sign in again to view your quotes.');return;
+    owner.current=null;setWorkspaceOwner(null);setRows([]);setSelected(null);setError('Please sign in again to view your quotes.');return;
    }
    if(authError||!auth.user)throw authError??new Error('Please sign in again to view your quotes.');
    const customerId=auth.user.id;
    if(owner.current!==customerId){
-    owner.current=customerId;
+    owner.current=customerId;setWorkspaceOwner(customerId);openedRecord.current=null;
     setRows([]);setSelected(null);setFeedback('');setShowCompare(false);
    }
-   const result=await withQuoteDeadline(()=>{
+   const scoped=()=>{
     const query=supabase.from('trade_customer_proposals').select(quoteFields).eq('customer_id',customerId);
-    return (jobTarget?query.eq(jobTarget.kind==='job'?'job_id':'urgent_request_id',jobTarget.id):query)
-     .order('delivered_at',{ascending:false}).limit(100);
-   });
+    return jobTarget?query.eq(jobTarget.kind==='job'?'job_id':'urgent_request_id',jobTarget.id):query;
+   };
+   const [result,exact]=await withQuoteDeadline(()=>Promise.all([
+    scoped().order('delivered_at',{ascending:false}).order('id',{ascending:false}).limit(100),
+    initialRecordId?scoped().eq('quote_id',initialRecordId).maybeSingle():Promise.resolve(null)
+   ]));
    if(!mayApply())return;
    if(result.error)throw result.error;
    const next=(result.data||[]) as Delivered[];
+   const focused=exact&&!exact.error?exact.data as Delivered|null:null;
+   if(focused&&!next.some(row=>row.id===focused.id))next.push(focused);
    setRows(next);
    setSelected(previous=>previous&&next.some(item=>item.id===previous)?previous:null);
-   setError('');
+   setError(initialRecordId&&!next.some(row=>row.id===initialRecordId||row.quote_id===initialRecordId)
+    ?'That quotation is no longer available or could not be checked. Pull down to retry.':'');
   }catch(cause){
    if(mayApply())setError(cause&&typeof cause==='object'&&'message' in cause
     ?String(cause.message):'Could not load your quotes. Check your connection and retry.');
   }finally{
    if(mayApply()){setLoading(false);setRefreshing(false);}
   }
- },[jobTarget?.kind,jobTarget?.id]);
+ },[jobTarget?.kind,jobTarget?.id,initialRecordId]);
  useEffect(()=>{
   live.current=true;void load();
-  const listener=AppState.addEventListener('change',state=>{if(state==='active')void load(true);});
+  const listener=AppState.addEventListener('change',state=>{if(state==='active'&&!owner.current)void load(true);});
   return()=>{live.current=false;reads.current.invalidate();listener.remove();};
  },[load]);
+ useEffect(()=>{
+  if(!workspaceOwner)return;
+  return watchWorkspace(workspaceOwner,async(active)=>{if(active())await load(true);});
+ },[workspaceOwner,load]);
  const comparable=useMemo(()=>chosen?rows.filter(x=>x.id!==chosen.id&&
   (chosen.job_id&&x.job_id===chosen.job_id||chosen.urgent_request_id&&x.urgent_request_id===chosen.urgent_request_id)
  ):[],[rows,chosen]);

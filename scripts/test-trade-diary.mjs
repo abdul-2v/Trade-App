@@ -29,7 +29,7 @@ const base={tradesperson_id:'owner',customer_id:null,customer_name:null,address:
 const rows=[{...base,id:'negotiated',job_id:'job',grid_request_id:null,title:'Accepted job'},{
  ...base,id:'grid',job_id:null,grid_request_id:'slot',title:'Grid job'}];
 let authReject=true,readReject=false,readbackReject=false,createMode='lost',updateMode='normal';
-const logs=[], alerts=[];
+const logs=[], alerts=[];let workspaceRefresh;
 const from=table=>{
  const row={table,action:'read',clauses:[],payload:null};
  const returns=async single=>{
@@ -68,6 +68,7 @@ const deps={
  './SwipeNavigation':{useSwipeActions(){}},'./BookingReschedulePanel':{__esModule:true,default:'ReschedulePanel'},
  './PremiumFormFlow':{FormFlowSteps:'Steps',FormFlowFooter:'Footer'},'./SavedWorkLibrary':{DocumentPresetBar:'Presets'},
  './lib/scheduling':scheduling,'./lib/tradeDiary.mjs':diary,'./lib/confirmedWrite.mjs':writes,
+ './lib/workspaceSync':{watchWorkspace(id,refresh,options){assert.equal(id,'owner');assert.equal(options.appointments,true);workspaceRefresh=refresh;return ()=>{workspaceRefresh=undefined;};}},
  './lib/supabase':{supabase:{auth:{getUser:async()=>{if(authReject)throw Error('expired login');return {data:{user:{id:'owner'}}};}},from}},
 };
 deps['./ToolWorkspaceSummary']=loadToolWorkspace(deps);
@@ -95,6 +96,19 @@ assert.match(textual(tree),/Accepted job/);
 assert.match(textual(tree),/Grid booking/);
 assert.equal([...nodes(tree)].filter(n=>n.type==='ReschedulePanel').length,1);
 assert.equal([...nodes(tree)].some(n=>n.type==='Button'&&textual(n)==='Edit'),false);
+assert.equal(typeof workspaceRefresh,'function');
+const websiteBooking={...base,id:'website-booking',title:'Synced website appointment',job_id:null,grid_request_id:null,starts_at:futureDay(12)+'T10:00:00Z',ends_at:futureDay(12)+'T11:00:00Z'};
+rows.push(websiteBooking);
+await workspaceRefresh(()=>true);tree=render();
+assert.match(textual(tree),/Synced website appointment/);
+rows.splice(rows.indexOf(websiteBooking),1);
+await workspaceRefresh(()=>true);tree=render();
+assert.doesNotMatch(textual(tree),/Synced website appointment/);
+readReject=true;await workspaceRefresh(()=>true);tree=render();readReject=false;
+assert.match(textual(tree),/Accepted job/);
+assert.match(textual(tree),/Could not refresh the diary/);
+await workspaceRefresh(()=>true);tree=render();
+assert.doesNotMatch(textual(tree),/Could not refresh the diary/);
 
 button(tree,'Add').props.onPress();tree=render();
 field(tree,p=>p.placeholder==='e.g. Replace radiator valves','Private repair');

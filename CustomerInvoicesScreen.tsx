@@ -1,5 +1,5 @@
 import {toolInterface} from './ToolInterface';
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {lineAmount} from './lib/documentMoney.mjs';
 import {DocumentPreviewRegion} from './PremiumFormFlow';
 import {ActivityIndicator,Alert,AppState,Platform,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
@@ -11,6 +11,9 @@ import {invoiceHtml} from './lib/tradarrInvoicePdf';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
+import {createLatestRequest} from './lib/confirmedWrite.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
+import {watchWorkspace} from './lib/workspaceSync';
 
 type Line={kind?:string;description:string;quantity:number;unit_price:number;unit?:string};
 type Invoice={
@@ -28,8 +31,8 @@ const money=(value:number)=>'£'+Number(value||0).toFixed(2);
 const date=(value:string|null)=>value?new Date(value+'T12:00:00').toLocaleDateString('en-GB',
  {day:'numeric',month:'short',year:'numeric'}):'—';
 const invNo=(n:number)=>'INV-'+String(n).padStart(5,'0');
-export default function CustomerInvoicesScreen({goBack,openActivity,jobTarget}:{
- goBack:()=>void;openActivity:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null
+export default function CustomerInvoicesScreen({goBack,openActivity,jobTarget,initialRecordId}:{
+ goBack:()=>void;openActivity:()=>void;jobTarget?:import('./lib/jobStageTools').JobDocumentTarget|null;initialRecordId?:string|null
 }){
  const [rows,setRows]=useState<Invoice[]>([]);
  const [loading,setLoading]=useState(true);
@@ -39,28 +42,60 @@ export default function CustomerInvoicesScreen({goBack,openActivity,jobTarget}:{
  const [sharing,setSharing]=useState(false);
  const [pdfPreview,setPdfPreview]=useState(false);
  const chosen=rows.find(x=>x.id===selectedId)||null;
+ const reads=useRef(createLatestRequest()).current,live=useRef(true);
+ const owner=useRef<string|null>(null),[workspaceOwner,setWorkspaceOwner]=useState<string|null>(null);
+ const openedRecord=useRef<string|null>(null);
  const load=useCallback(async(refresh=false)=>{
+  const latest=reads.start(),mayApply=()=>live.current&&latest();
   if(refresh)setRefreshing(true);else setLoading(true);
   try{
-   const {data:auth,error:authError}=await supabase.auth.getUser();
-   if(authError||!auth.user)throw new Error('Sign in to view your issued invoices.');
-   const query=supabase.from('trade_invoices').select('*').eq('source','app').in('status',['sent','paid']);
-   const result=await Promise.race([
-    (jobTarget?query.eq(jobTarget.kind==='job'?'app_job_id':'urgent_request_id',jobTarget.id):query)
-     .order('created_at',{ascending:false}).limit(100),
-    new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error('Connection timed out. Pull down to retry.')),15000))
-   ]);
+   const {data:auth,error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not verify your sign-in.');
+   if(!mayApply())return;
+   if(!auth.user&&(!authError||authError.name==='AuthSessionMissingError')){
+    owner.current=null;setWorkspaceOwner(null);setRows([]);setSelectedId(null);setPdfPreview(false);
+    setError('Sign in to view your issued invoices.');return;
+   }
+   if(authError||!auth.user)throw authError??new Error('Sign in to view your issued invoices.');
+   const customerId=auth.user.id;
+   if(owner.current!==customerId){
+    owner.current=customerId;setWorkspaceOwner(customerId);setRows([]);setSelectedId(null);setPdfPreview(false);openedRecord.current=null;
+   }
+   // RLS permits both our own outgoing invoices and invoices for our assigned
+   // customer jobs. Exclude the sender's own rows in the customer workspace.
+   // Never filter trade_invoices.customer_id: it identifies a private address-book row.
+   const scoped=()=>{
+    const query=supabase.from('trade_invoices').select('*').eq('source','app').in('status',['sent','paid']).neq('tradesperson_id',customerId);
+    return jobTarget?query.eq(jobTarget.kind==='job'?'app_job_id':'urgent_request_id',jobTarget.id):query;
+   };
+   const [result,exact]=await withRequestDeadline(()=>Promise.all([
+    scoped().order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100),
+    initialRecordId?scoped().eq('id',initialRecordId).maybeSingle():Promise.resolve(null)
+   ]),15000,'Connection timed out. Pull down to retry.');
+   if(!mayApply())return;
    if(result.error)throw result.error;
-   setRows((result.data||[]) as Invoice[]);
+   const next=(result.data||[]) as Invoice[];
+   // A notification can refer to an older document beyond the bounded list.
+   const focused=exact&&!exact.error?exact.data as Invoice|null:null;
+   if(focused&&!next.some(row=>row.id===focused.id))next.push(focused);
+   setRows(next);setSelectedId(previous=>previous&&next.some(row=>row.id===previous)?previous:null);
+   if(initialRecordId&&openedRecord.current!==initialRecordId){
+    const target=next.find(row=>row.id===initialRecordId);
+    if(target){openedRecord.current=initialRecordId;setSelectedId(target.id);setPdfPreview(false);}
+    else{setError('That invoice is no longer available or could not be checked. Pull down to retry.');return;}
+   }
    setError('');
-  }catch(e:any){setError(e?.message||'Could not load invoices. Check your connection and retry.');}
-  finally{setLoading(false);setRefreshing(false);}
- },[jobTarget?.kind,jobTarget?.id]);
+  }catch(e:any){if(mayApply())setError(e?.message||'Could not load invoices. Check your connection and retry.');}
+  finally{if(mayApply()){setLoading(false);setRefreshing(false);}}
+ },[jobTarget?.kind,jobTarget?.id,initialRecordId,reads]);
  useEffect(()=>{
-  void load();
-  const listener=AppState.addEventListener('change',state=>{if(state==='active')void load(true);});
-  return()=>listener.remove();
- },[load]);
+  live.current=true;void load();
+  const listener=AppState.addEventListener('change',state=>{if(state==='active'&&!owner.current)void load(true);});
+  return()=>{live.current=false;reads.invalidate();listener.remove();};
+ },[load,reads]);
+ useEffect(()=>{
+  if(!workspaceOwner)return;
+  return watchWorkspace(workspaceOwner,async(active)=>{if(active())await load(true);});
+ },[workspaceOwner,load]);
  const totalDue=useMemo(()=>rows.filter(x=>x.status==='sent').reduce((n,x)=>n+Number(x.total),0),[rows]);
  const share=async(doc:Invoice)=>{
   if(sharing)return;
@@ -151,7 +186,7 @@ export default function CustomerInvoicesScreen({goBack,openActivity,jobTarget}:{
      <View style={s.card}>
       <Text style={s.overline}>{invNo(chosen.invoice_no)}</Text>
       <Text style={s.cardTitle}>{chosen.business_name}</Text>
-      <Text style={s.muted}>{chosen.status==='paid'?'Tradesperson marked this invoice paid':'Issued · payment not yet recorded'}</Text>
+      <Text style={s.muted}>{chosen.status==='paid'?'Tradesperson marked this invoice paid':'Issued · not marked paid; partial payments may have been recorded'}</Text>
       <Text style={s.bigTotal}>{money(chosen.total)}</Text>
       <View style={s.metaRow}><CalendarDays size={16} color={C.teal}/>
        <Text style={s.muted}>Issued {date(chosen.invoice_date)} · Due {date(chosen.due_date)}</Text>
