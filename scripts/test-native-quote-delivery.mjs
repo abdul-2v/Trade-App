@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import loadToolInterface from './load-tool-interface.cjs';
 import fs from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
@@ -16,7 +17,7 @@ const draft={id:quote,tradesperson_id:trader,quote_no:1,status:'draft',invoice_i
  items:[{kind:'material',description:'Copper fittings',quantity:1.5,unit_price:19.95,unit:'item'}],total:29.93,vat_rate:0,subtotal:29.93};
 const assignment={id:regular,customer_id:customer,accepted_tradesperson_id:trader,trade:'Plumber',issue:'Scheduled fitting',status:'accepted'};
 const urgency={...assignment,id:urgent,issue:'Urgent repair',status:'matched'};
-let authId=trader,delivery,invoiceRow,quoteRow,readFails=false,retired=false,stolen=false,mutations=[],alerts=[],opened=[],conversions=0,watcher,workspaceBlock,workspaceReads=0;
+let authId=trader,delivery,invoiceRow,quoteRow,readFails=false,retired=false,stolen=false,mutations=[],alerts=[],opened=[],conversions=0,watcher,workspaceBlock,workspaceReads=0,statusWrites=[];
 const supabase={
  auth:{async getUser(){return {data:{user:{id:authId}}};}},
  async rpc(name,input){
@@ -36,7 +37,7 @@ const supabase={
  from(table){
   let body;const filters={};
   const query={select(){return query;},eq(k,v){filters[k]=v;return query;},order(){return query;},limit(){return query;},in(k,v){filters[k]=v;return query;},
-   update(body){throw Error('unexpected client quote status write '+JSON.stringify(body));},
+   update(data){assert.equal(table,'trade_quotes');body=data;return query;},
    insert(data){body=data;return query;},
    async maybeSingle(){
     if(table==='jobs'||table==='urgent_requests'){
@@ -44,6 +45,10 @@ const supabase={
      return {data:retired?null:table==='jobs'?assignment:urgency,error:null};
     }
     if(table==='trade_quotes'){
+     if(body){
+      assert.deepEqual(filters,{id:quote,tradesperson_id:trader,status:'draft'});
+      statusWrites.push(body);quoteRow={...draft,...body};return {data:quoteRow,error:null};
+     }
      assert.deepEqual(filters,{id:quote,tradesperson_id:trader});return {data:quoteRow??draft,error:null};
     }
     if(table==='trade_invoices'){
@@ -88,6 +93,7 @@ const modules={react:React,'react-native':rn,'lucide-react-native':icons,
  './PremiumFormFlow':{FormFlowSteps:'Steps',FormFlowFooter:'Foot',DocumentPreviewRegion:'Preview',useInlineDocumentFooter:()=>true},
  './SavedWorkLibrary':{SavedWorkLibrary:'Library',SaveWorkPreset:'SavePreset',DocumentPresetBar:'PresetBar'},'./DocumentComposerOverview':{default:'Composer',__esModule:true},
 };
+modules['./ToolInterface']=loadToolInterface(modules);
 const src=fs.readFileSync(new URL('../TradeQuotesScreen.tsx',import.meta.url),'utf8');
 const {outputText}=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const out={};
@@ -148,3 +154,20 @@ for(const flag of ['retired','other quote','read failed','changed account','no l
 console.log('PASS real native trader quotes: exact normal/urgent recipient, no duplicate confirmations, lost acknowledgements, website approval not downgraded, linked invoice navigation, and no writes on failed preflight.');
 
 assert(src.includes('setCustomerName(data.customer_name)'));assert(src.includes('tradarr_attach_job_quote'));assert(!src.includes('What\'s NOT included?'));assert(fs.readFileSync(new URL('../QuickJobQuote.tsx',import.meta.url),'utf8').includes('tradarr_quick_job_quote'));
+
+for(const flag of ['website delivered pending','read failed','status changed','external']){
+ authId=trader;delivery=invoiceRow=quoteRow=undefined;readFails=retired=stolen=false;mutations=[];opened=[];alerts=[];conversions=0;workspaceBlock=null;workspaceReads=0;statusWrites=[];
+ await act(async()=>{tree=create(React.createElement(Screen,props));});
+ await click('View');
+ assert.ok(button('Mark accepted'),flag);
+ if(flag==='website delivered pending')delivery={id:id(7),quote_id:quote,tradesperson_id:trader,customer_id:customer,job_id:regular,urgent_request_id:null,decision:'pending',feedback:null};
+ if(flag==='read failed')readFails=true;
+ if(flag==='status changed')quoteRow={...draft,status:'declined'};
+ const control=button('Mark accepted');
+ await act(async()=>{await Promise.all([control.props.onPress(),control.props.onPress()]);});
+ assert.equal(statusWrites.length,flag==='external'?1:0,flag+' must not override customer approval or stale state');
+ if(flag==='website delivered pending'){assert.equal(alerts.at(-1)[0],'Customer response required');assert.ok(!button('Mark accepted'));assert.ok(!button('Convert to invoice'));}
+ if(flag==='external')assert.equal(quoteRow.status,'accepted');
+ await act(async()=>tree.unmount());
+}
+console.log('PASS native manual quote status exact delivery preflight, stale CAS, duplicate tap guard and external quote acceptance.');

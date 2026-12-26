@@ -1,7 +1,7 @@
 import {toolInterface} from './ToolInterface';
 import {useSwipeActions} from './SwipeNavigation';
 import {linePence as pennies} from './lib/documentMoney.mjs';
-import {createSingleFlight} from './lib/confirmedWrite.mjs';
+import {confirmedWrite,createSingleFlight} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {quoteMaterialsPence} from './lib/businessSuiteWorkflows.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -52,7 +52,9 @@ const safe=(v:unknown)=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;'
 const html=(v:unknown)=>safe(v).replace(/\n/g,'<br/>');
 const val=(v:string|number)=>Number(String(v).replace(',','.'));
 const label=(kind:Kind)=>kind==='labour'?'Labour':kind==='material'?'Materials':'Other charges';
-const statusName=(v:Quote['status'])=>v==='draft'?'READY TO SEND':v==='sent'?'SENT':v==='accepted'?'ACCEPTED (MANUAL)':v==='declined'?'DECLINED':'INVOICED';
+const statusName=(v:Quote['status'],delivery?:QuoteDelivery)=>v==='converted'?'INVOICED':delivery?
+ delivery.decision==='accepted'?'CUSTOMER ACCEPTED':delivery.decision==='declined'?'CUSTOMER DECLINED':delivery.decision==='changes_requested'?'CHANGES REQUESTED':'AWAITING CUSTOMER':
+ v==='draft'?'READY TO SEND':v==='sent'?'SENT':v==='accepted'?'ACCEPTED (MANUAL)':'DECLINED';
 function makeQuoteHtml(q:Quote){
  const groups=(['labour','material','other'] as const).map(kind=>{
   const list=(q.items||[]).filter(i=>i.kind===kind);
@@ -444,10 +446,44 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   const doc=data as Quote;setQuotes(old=>editingQuoteId?old.map(x=>x.id===doc.id?doc:x):[doc,...old]);setEditingQuoteId(null);setSelectedId(doc.id);setScreen('preview');
  };
  const setStatus=async(q:Quote,status:Quote['status'])=>{
-  const {data,error}=await supabase.from('trade_quotes').update({status,updated_at:new Date().toISOString()})
-   .eq('id',q.id).eq('tradesperson_id',uid).select('*').single();
-  if(error||!data){Alert.alert('Could not update quote',error?.message||'Please try again');return;}
-  setQuotes(old=>old.map(v=>v.id===q.id?data as Quote:v));
+  if(prompt.current||writes.current.busy()||!((q.status==='draft'&&['sent','accepted'].includes(status))||(q.status==='sent'&&['accepted','declined'].includes(status))))return;
+  const release=writes.current.start();if(!release)return;
+  setSaving(true);
+  const quoteRead=()=>quoteDeadline(()=>supabase.from('trade_quotes').select('*').eq('id',q.id).eq('tradesperson_id',uid).maybeSingle());
+  const readDelivery=async()=>{
+   const {data,error}=await quoteDeadline(()=>supabase.from('trade_customer_proposals').select(quoteDeliveryFields)
+    .eq('quote_id',q.id).eq('tradesperson_id',uid).maybeSingle());
+   if(error)throw Error('Could not check whether this quotation was delivered. Reconnect and retry.');
+   if(data&&(data.quote_id!==q.id||data.tradesperson_id!==uid))throw Error('Quotation delivery could not be verified.');
+   return data as QuoteDelivery|null;
+  };
+  const rememberDelivery=(delivery:QuoteDelivery)=>{
+   if(mounted.current){documentEpoch.current++;setDeliveries(old=>[...old.filter(d=>d.quote_id!==q.id),delivery]);}
+  };
+  try{
+   await signedTrade(q);
+   const [delivery,latest]=await Promise.all([readDelivery(),quoteRead()]);
+   if(!mounted.current||selectedRef.current!==q.id)return;
+   if(delivery){
+    rememberDelivery(delivery);
+    if(!latest.error&&latest.data?.id===q.id&&latest.data.tradesperson_id===uid)setQuotes(old=>old.map(v=>v.id===q.id?latest.data as Quote:v));
+    Alert.alert('Customer response required','This quotation was sent inside Tradarr. Its customer decision is authoritative.');return;
+   }
+   if(latest.error||!latest.data||latest.data.id!==q.id||latest.data.tradesperson_id!==uid||latest.data.status!==q.status)
+    throw Error('This quotation changed on another device. Refresh before retrying.');
+   const saved=await confirmedWrite<Quote>({
+    write:()=>quoteDeadline(()=>supabase.from('trade_quotes').update({status,updated_at:new Date().toISOString()})
+     .eq('id',q.id).eq('tradesperson_id',uid).eq('status',q.status).select('*').maybeSingle()),
+    verify:quoteRead,matches:row=>!!row&&row.id===q.id&&row.tradesperson_id===uid&&row.status===status,
+   });
+   if(!mounted.current)return;
+   documentEpoch.current++;setQuotes(old=>old.map(v=>v.id===q.id?saved:v));
+   // If web delivery raced the manual update, display its real decision rather
+   // than promising customer approval from a local status field.
+   const racedDelivery=await readDelivery();
+   if(racedDelivery){rememberDelivery(racedDelivery);Alert.alert('Quotation sent in Tradarr','Review the customer’s actual decision.');}
+  }catch(e:any){if(mounted.current)Alert.alert('Could not update quote',e?.message||'Reconnect and retry.');}
+  finally{release();if(mounted.current)setSaving(false);}
  };
  const share=async(q:Quote)=>{
   if(sharing)return;setSharing(true);
@@ -634,7 +670,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      <MotionPressable onPress={()=>{setSelectedId(q.id);setScreen('preview')}} style={s.quoteTop}>
       <View style={{flex:1}}><Text style={s.quoteNo}>{quoteNo(q.quote_no)}</Text><Text style={s.quoteName}>{q.customer_name}</Text>
        <Text style={s.small}>{q.title} · Valid to {q.valid_until}</Text></View>
-      <View style={{alignItems:'flex-end',gap:8}}><Text style={s.amount}>{money(q.total)}</Text><Text style={s.status}>{statusName(q.status)}</Text></View>
+      <View style={{alignItems:'flex-end',gap:8}}><Text style={s.amount}>{money(q.total)}</Text><Text style={s.status}>{statusName(q.status,deliveries.find(d=>d.quote_id===q.id))}</Text></View>
      </MotionPressable>
      <View style={s.quoteActions}><MotionPressable onPress={()=>{setSelectedId(q.id);setScreen('preview')}} style={s.action}>
       <FileText size={17} color={C.teal}/><Text style={s.actionText}>View</Text></MotionPressable>
@@ -681,7 +717,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
     <Text style={s.helper}>Only select a job belonging to the customer this proposal was prepared for. Sending creates a read-only customer-facing snapshot; your estimated costs and margin are not shared.</Text>
    </ScrollView>:
    screen==='preview'&&selected?<View style={s.previewRoot}>
-    <DocumentPreviewRegion kind="summary" style={s.previewInfo}><View style={{flex:1}}><Text style={s.quoteNo}>{quoteNo(selected.quote_no)} · {statusName(selected.status)}</Text>
+    <DocumentPreviewRegion kind="summary" style={s.previewInfo}><View style={{flex:1}}><Text style={s.quoteNo}>{quoteNo(selected.quote_no)} · {statusName(selected.status,selectedDelivery)}</Text>
       <Text style={s.quoteName}>{selected.customer_name}</Text></View><Text style={s.amount}>{money(selected.total)}</Text></DocumentPreviewRegion>
     <View style={s.previewPaper}><WebView source={{html:makeQuoteHtml(selected)}} originWhitelist={['*']}
       javaScriptEnabled={false} style={{flex:1,backgroundColor:'#FFFFFF'}}/></View>
@@ -699,10 +735,10 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
       <MotionPressable style={s.primary} onPress={()=>share(selected)} disabled={sharing}><Share2 size={19} color="#FFFFFF"/>
         <Text style={s.primaryText}>{sharing?'Preparing PDF…':'Share quote PDF'}</Text></MotionPressable>
       <View style={s.statusRow}>
-        {selected.status==='draft'?<MotionPressable style={s.action} onPress={()=>setStatus(selected,'sent')}><Check size={16} color={C.teal}/><Text style={s.actionText}>Mark sent</Text></MotionPressable>:null}
-        {!selectedDelivery&&(selected.status==='sent'||selected.status==='draft')?<MotionPressable style={s.action} onPress={()=>setStatus(selected,'accepted')}>
+        {!selectedDelivery&&selected.status==='draft'?<MotionPressable style={s.action} disabled={saving} onPress={()=>setStatus(selected,'sent')}><Check size={16} color={C.teal}/><Text style={s.actionText}>Mark sent</Text></MotionPressable>:null}
+        {!selectedDelivery&&(selected.status==='sent'||selected.status==='draft')?<MotionPressable style={s.action} disabled={saving} onPress={()=>setStatus(selected,'accepted')}>
          <Check size={16} color={C.teal}/><Text style={s.actionText}>Mark accepted</Text></MotionPressable>:null}
-        {!selectedDelivery&&selected.status==='sent'?<MotionPressable style={s.action} onPress={()=>setStatus(selected,'declined')}>
+        {!selectedDelivery&&selected.status==='sent'?<MotionPressable style={s.action} disabled={saving} onPress={()=>setStatus(selected,'declined')}>
          <Text style={s.actionText}>Mark declined</Text></MotionPressable>:null}
       </View>
       {selected.status!=='declined'&&(!selectedDelivery||selectedDelivery.decision==='accepted'||!!selected.invoice_id)?
