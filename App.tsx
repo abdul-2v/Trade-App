@@ -6777,9 +6777,9 @@ function TradeHomeScreen({
           .single(),
         supabase
           .from('tradesperson_profiles')
-          .select(profileFields)
+          .select('display_name, primary_trade, secondary_trades, avatar_url, bio, public_phone')
           .eq('user_id', user.id)
-          .maybeSingle(),
+          .single(),
         supabase.from('trade_map_presence')
           .select('latitude, longitude, source_mode, updated_at')
           .eq('user_id', user.id)
