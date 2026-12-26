@@ -1,3 +1,4 @@
+import loadToolInterface from './load-tool-interface.cjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -52,6 +53,7 @@ const mocks={
  './InvoicePaymentModal':{__esModule:true,default:'PaymentModal'},'expo-print':{},'expo-sharing':{},'react-native-webview':{WebView:'WebView'},
  './theme':{theme:{colors:{},font:{},shadow:{}}},
 };
+mocks['./ToolInterface']=loadToolInterface(mocks);
 const compiled=ts.transpileModule(readFileSync(new URL('../TradeInvoicesScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{
  module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true,
 }}).outputText;

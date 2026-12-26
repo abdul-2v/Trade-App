@@ -1,3 +1,4 @@
+import loadToolInterface from './load-tool-interface.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
@@ -35,6 +36,7 @@ const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'ex
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
 },'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>false}};
+mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
 const all=x=>x?.children?[x,...x.children.flatMap(all)]:[];

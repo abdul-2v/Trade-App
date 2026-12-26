@@ -1,3 +1,4 @@
+import loadToolInterface from './load-tool-interface.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -71,6 +72,7 @@ const deps={
   channel(){return {on(){return this;},subscribe(){return this;}};},removeChannel(){},from,
  }},
 };
+deps['./ToolInterface']=loadToolInterface(deps);
 const source=fs.readFileSync(new URL('../TradeRoutePlannerScreen.tsx',import.meta.url),'utf8');
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
 const context={exports:{},require:path=>{assert.ok(path in deps,path);return deps[path];},AbortController,setTimeout,clearTimeout,

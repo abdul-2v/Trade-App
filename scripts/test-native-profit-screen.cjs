@@ -50,6 +50,7 @@ const mocks={
  'lucide-react-native':new Proxy({}, {get:()=> 'Icon'}),
  './lib/supabase':{supabase:{from:makeQuery,auth:{getUser:async()=>({data:{user:user?{id:user}:null},error:null}),onAuthStateChange:fn=>{authEvent=fn;return {data:{subscription:{unsubscribe(){}}}}}}}},
 };
+mocks['./ToolInterface']=require('./load-tool-interface.cjs')(mocks);
 const filename=path.resolve(__dirname,'../TradeProfitScreen.tsx');
 const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 const mod={exports:{}};

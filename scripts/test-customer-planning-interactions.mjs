@@ -1,3 +1,4 @@
+import loadToolInterface from './load-tool-interface.cjs';
 /* Exercise the actual native planner with isolated in-memory device storage. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ function mount({mode,userId}){
  const comp=transpile('CustomerPlanningScreen.tsx',name=>({
   react:{__esModule:true,default:ctx,...ctx},'react-native':rn,
   'expo-sqlite/kv-store':fakeStorage,'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},
-  './theme':{theme:{colors:icons,font:icons}},'./lib/customerPlanning':domain
+  './theme':{theme:{colors:icons,font:icons}},'./ToolInterface':loadToolInterface({'./theme':{theme:{colors:icons,font:icons}}}),'./lib/customerPlanning':domain
  })[name]).default;
  function render(){
   pointer=0;

@@ -90,17 +90,25 @@ other.press('Saved templates');assert.match(other.text(),/No saved quote scopes 
 console.log('PASS Quote Workbench scope/pricing, share and builder handoff, lost-ACK exact reread, rapid-save guard, template round-trip, and account-isolated local drafts');
 
 const builder=mount(handoffs[1]);builder.nodes();await wait();builder.nodes();
-const overview=()=>builder.nodes().find(n=>n.type==='DocumentComposerOverview');
-assert.equal(overview().props.sections[0].label,'Fixture bathroom');
-assert.equal(overview().props.amount,'£133.20');
-overview().props.onEdit(0);
-for(const [key,value] of [['Project title *','Fixture bathroom'],['What does the customer need?','Customer to confirm: Parking access'],["What's included in the price?",'Fit sanitaryware'],["What's NOT included?",'Tiling']]){
+// The quote builder now uses four inline steps, rather than the retired
+// DocumentComposerOverview / FormFlowSteps shell. Drive the actual visible
+// buttons and verify the same handoff fields and private preview.
+const pressBuilderText=label=>{
+ const candidates=builder.nodes().filter(n=>n.type==='MotionPressable'&&n.props.onPress&&n.children.some(c=>c?.type==='Text'&&c.children.includes(label)));
+ assert.equal(candidates.length,1,'unique visible '+label);
+ candidates[0].props.onPress();
+};
+assert.match(builder.text(),/£133\.20/);
+pressBuilderText('Next: Work');
+for(const [key,value] of [['Project title *','Fixture bathroom'],['What does the customer need?','Customer to confirm: Parking access'],["What's included in the price?",'Fit sanitaryware']]){
  const input=builder.nodes().find(n=>n.props.name===key);assert.ok(input,key);assert.equal(input.props.value,value);
 }
-builder.nodes().find(n=>n.type==='FormFlowSteps').props.onSelect(1);
+pressBuilderText('Next: Price');
 assert.deepEqual(builder.nodes().filter(n=>n.props.name==='Price per unit (£)').map(n=>n.props.value),['100.25','32.95']);
-builder.nodes().find(n=>n.type==='FormFlowFooter').props.onNext();
-overview().props.onPreview();
+pressBuilderText('Next: Send');
+const preview=builder.nodes().find(n=>n.props.accessibilityLabel==='Preview quotation');
+assert.ok(preview,'visible preview action');
+preview.props.onPress();
 const webview=builder.nodes().find(n=>n.type==='WebView');
 assert.equal(webview.props.javaScriptEnabled,false);
 for(const expected of ['Fixture bathroom','Fit sanitaryware','Tiling','Parking access','£133.20','£32.95'])assert.ok(webview.props.source.html.includes(expected),'preview contains '+expected);
