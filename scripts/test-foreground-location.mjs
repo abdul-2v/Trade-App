@@ -86,3 +86,17 @@ assert.match(home,/saveAvailability\(\{available_until:durationToUntil\(value\)\
 assert.ok(!home.slice(home.indexOf('const workDemandArea='),home.indexOf('const hour = new Date')).includes('is_available'));
 assert.ok(inbox.includes('const receiveScale = flight.interpolate(')&&inbox.includes('isInteraction: false'));
 console.log('PASS Home availability confirmation and non-blocking animation/update contracts');
+
+// Home preview must use the same fresh-live contract as the marketplace map;
+// a work-area pin or future timestamp never represents a live position.
+const presenceBlock=app.match(/const presenceAge=Date\.now\(\)-Date\.parse\(mapPresence\?\.updated_at\|\|''\);[\s\S]*?const recentPresence\s*=[\s\S]*?;/)?.[0];
+assert.ok(presenceBlock);
+const isFresh=new Function('mapPresence','validCoordinates','Date',presenceBlock+'return recentPresence;');
+const now=Date.parse('2027-01-01T00:00:00Z'),clockDate={parse:Date.parse,now:()=>now};
+const position={source_mode:'live',latitude:52.6,longitude:-1.1,updated_at:new Date(now-60000).toISOString()};
+const valid=(lat,lon)=>Number.isFinite(lat)&&Number.isFinite(lon);
+assert.equal(isFresh(position,valid,clockDate),true);
+assert.equal(isFresh({...position,source_mode:'work_area'},valid,clockDate),false);
+assert.equal(isFresh({...position,updated_at:new Date(now+1000).toISOString()},valid,clockDate),false);
+assert.equal(isFresh({...position,updated_at:new Date(now-600001).toISOString()},valid,clockDate),false);
+console.log('PASS Home location preview rejects work-area, expired and future live pins');

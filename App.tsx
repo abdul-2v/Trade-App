@@ -6798,9 +6798,10 @@ function TradeHomeScreen({
           typeof latitude === 'number' && Number.isFinite(latitude) && Math.abs(latitude) <= 90
           && typeof longitude === 'number' && Number.isFinite(longitude) && Math.abs(longitude) <= 180;
         const hasSavedArea = validCoordinates(availability.work_area_latitude, availability.work_area_longitude);
-        const recentPresence = validCoordinates(mapPresence?.latitude, mapPresence?.longitude)
-          && Boolean(mapPresence?.updated_at)
-          && Date.now() - new Date(mapPresence?.updated_at || 0).getTime() < 15 * 60 * 1000;
+        const presenceAge=Date.now()-Date.parse(mapPresence?.updated_at||'');
+        const recentPresence = mapPresence?.source_mode==='live'
+          && validCoordinates(mapPresence.latitude,mapPresence.longitude)
+          && Number.isFinite(presenceAge) && presenceAge>=0 && presenceAge<10*60*1000;
 
         if (availability.location_mode === 'live' && recentPresence && mapPresence) {
           setPreviewArea({
