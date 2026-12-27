@@ -1,5 +1,5 @@
 import GuideButton from './TradarGuide';
-import React,{useMemo,useState} from 'react';
+import React,{useMemo,useRef,useState} from 'react';
 import {Keyboard,ScrollView,StyleSheet,Text,TextInput,View,type StyleProp,type ViewStyle} from 'react-native';
 import {
  ArrowLeft,ArrowRight,ArrowUpRight,BarChart3,Bell,Bot,BriefcaseBusiness,CalendarClock,CalendarDays,Check,ChevronRight,
@@ -38,7 +38,6 @@ const categoryDetails:Record<string,string>={
  profile:'Share your business details',collective:'Review group work nearby',crew:'Find local extra hands',
  crewops:'Record helper hours and rates',pro:'Explore your membership options',
 };
-const catalogTones=[{bg:'#E4EFEB',ink:'#245758'},{bg:'#FBE7DF',ink:'#B64B2E'}];
 const icons={
  invoice:ClipboardList,quote:FileText,money:HandCoins,profit:TrendingUp,insights:BarChart3,voice:MessageCircle,
  diary:CalendarDays,radar:Radar,tasks:ClipboardCheck,clock:Clock3,route:Route,compass:Compass,folder:FolderLock,
@@ -53,6 +52,8 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
 }){
  const {width,height,fontScale,pixelRatio,short}=usePhoneViewport();
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
+ const scrollRef=useRef<ScrollView>(null);
+ const wideCategory=width>=660&&fontScale<=1.15;
  const compact=width<355||fontScale>1.2;
  const stack=width<300||fontScale>1.45;
  const wrapQuick=width<307||fontScale>1.2;
@@ -75,12 +76,12 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
  const categoryMode=view.section==='category'&&!!group;
  const categoryQuery=categoryMode?query.trim().toLowerCase():'';
  const categoryTools=group?.tools.filter(item=>!categoryQuery||categoryQuery.split(/\s+/).every(word=>[item.title,item.detail,item.keywords].join(' ').toLowerCase().includes(word)))??[];
- // Two featured cards, then up to four compact rows. Fit smaller windows
- // through pagination; allow measured overflow for larger text sizes.
- const pageSize=stack||heightForPage<410?2:heightForPage<590||fontScale>1.2?4:6;
+ // Keep category entries readable rather than shrinking them to fit a page.
+ // Short screens and larger text use fewer entries; overflow stays scrollable.
+ const pageSize=stack||heightForPage<430?2:heightForPage<720||fontScale>1.2?4:6;
  const pageCount=Math.max(1,Math.ceil(categoryTools.length/pageSize));
  const currentPage=Math.min(Math.max(0,view.page??0),pageCount-1);
- const setPage=(page:number)=>{Keyboard.dismiss();onChange({...view,page});};
+ const setPage=(page:number)=>{Keyboard.dismiss();onChange({...view,page});scrollRef.current?.scrollTo({y:0,animated:false});};
  const shown=categoryTools.slice(currentPage*pageSize,(currentPage+1)*pageSize);
  const featured=currentPage===0&&!categoryQuery?shown.slice(0,2):[];
  const remaining=shown.slice(featured.length);
@@ -107,24 +108,24 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
   </MotionPressable>;
  };
  const categoryCard=(item:Tool,index:number,highlight:boolean)=>{
-  const Icon=icons[item.icon],palette=catalogTones[index%catalogTones.length];
+  const Icon=icons[item.icon];
   return <MotionPressable key={item.id} onPress={()=>open(item.destination)} accessibilityRole="button" accessibilityLabel={'Open '+item.title}
-   accessibilityHint={item.detail} pressScale={.98} style={highlight?[s.featureCard,stack&&s.featureStack]:[s.catalogRow,index>featured.length&&s.rowBorder]}>
-   {highlight?<View style={s.featureTop}><View style={[s.catalogGlyph,s.featureGlyph,{backgroundColor:palette.bg}]}><Icon size={25} color={palette.ink} strokeWidth={1.9}/></View><ArrowUpRight size={20} color="#D55B36"/></View>:<View style={[s.catalogGlyph,{backgroundColor:palette.bg}]}><Icon size={21} color={palette.ink} strokeWidth={1.9}/></View>}
-   <View style={highlight?s.featureCopy:s.rowText}><Text style={highlight?s.featureTitle:s.catalogTitle}>{item.title}</Text><Text style={s.catalogDetail}>{categoryDetails[item.id]??item.detail}</Text></View>
-   {!highlight&&<ChevronRight size={19} color={C.teal}/>}
+   accessibilityHint={item.detail} pressScale={.985} style={highlight?[s.featureCard,!wideCategory&&s.featureStack]:[s.catalogRow,index>featured.length&&s.rowBorder]}>
+   <View importantForAccessibility="no-hide-descendants" style={[s.catalogGlyph,highlight&&s.featureGlyph,{backgroundColor:groupPalette.bg}]}><Icon size={highlight?24:22} color={groupPalette.ink} strokeWidth={1.9}/></View>
+   <View style={s.featureCopy}><Text style={highlight?s.featureTitle:s.catalogTitle}>{item.title}</Text><Text style={s.catalogDetail}>{categoryDetails[item.id]??item.detail}</Text></View>
+   <View style={s.catalogArrow}>{highlight?<ArrowUpRight size={19} color={groupPalette.ink}/>:<ChevronRight size={19} color={C.teal}/>}</View>
   </MotionPressable>;
  };
  if(view.section==='specialist')return <SpecialistToolsScreen view={view.specialist??{}} onChange={specialist=>onChange({section:'specialist',specialist})} onBack={returnToOverview} onAutomotiveAction={onAutomotiveAction}/>;
- return <ScrollView key={categoryMode?'category-'+group?.id:view.section} style={s.base} contentContainerStyle={[s.content,(height<700||compact)&&s.tight,pocket&&{paddingBottom:7},overview&&s.restoredPage,categoryMode&&s.categoryPage]}
+ return <ScrollView ref={scrollRef} key={categoryMode?'category-'+group?.id:view.section} style={s.base} contentContainerStyle={[s.content,(height<700||compact)&&s.tight,pocket&&{paddingBottom:7},overview&&s.restoredPage,categoryMode&&s.categoryPage]}
    onLayout={e=>setViewport(e.nativeEvent.layout.height)} onContentSizeChange={(_,h)=>setContent(h)}
-   scrollEnabled={searchMode||dynamicScroll||categoryMode&&(stack||!!categoryQuery)} showsVerticalScrollIndicator={searchMode||dynamicScroll||categoryMode&&(stack||!!categoryQuery)}
+   scrollEnabled={searchMode||dynamicScroll||categoryMode} showsVerticalScrollIndicator={searchMode||dynamicScroll||categoryMode}
    bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
   <View style={s.inner}>
    {categoryMode?<View style={s.categoryHeader}>
-    <View style={s.categoryNav}><MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}><ArrowLeft size={19} color={C.teal}/><Text style={s.backText}>All tools</Text></MotionPressable><GuideButton role="tradesperson" topic="tools"/></View>
-    <View style={s.categoryHero}><View style={[s.categoryGlyph,{backgroundColor:groupPalette.bg}]}><GroupIcon size={30} color={groupPalette.ink} strokeWidth={1.9}/></View><View style={s.rowText}><Text accessibilityRole="header" style={s.categoryTitle}>{sectionTitle}</Text><Text style={s.categorySubtitle}>{sectionDescription}</Text></View></View>
-    <View style={[s.searchField,s.categorySearch]}><Search size={21} color={C.teal}/><TextInput accessibilityLabel="Search tools in this category" value={query} onChangeText={value=>onChange({...view,query:value,page:0})} placeholder="Search tools" placeholderTextColor={C.muted} style={s.input} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={()=>Keyboard.dismiss()}/>{!!query&&<MotionPressable accessibilityLabel="Clear category search" style={s.clear} onPress={()=>onChange({...view,query:'',page:0})}><X size={18} color={C.teal}/></MotionPressable>}</View>
+    <View style={s.categoryNav}><MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}><ArrowLeft size={19} color={C.teal}/><Text style={s.categoryBackText}>All tools</Text></MotionPressable><GuideButton role="tradesperson" topic="tools"/></View>
+    <View style={s.categoryHero}><View style={[s.categoryGlyph,{backgroundColor:groupPalette.bg}]}><GroupIcon size={27} color={groupPalette.ink} strokeWidth={1.9}/></View><View style={s.rowText}><Text accessibilityRole="header" style={s.categoryTitle}>{sectionTitle}</Text><Text style={s.categorySubtitle}>{sectionDescription}</Text><Text style={[s.categoryCount,{color:groupPalette.ink}]}>{group?.tools.length} tools</Text></View></View>
+    <View style={[s.searchField,s.categorySearch]}><Search size={21} color={C.teal}/><TextInput accessibilityLabel="Search tools in this category" value={query} onChangeText={value=>onChange({...view,query:value,page:0})} placeholder="Search tools" placeholderTextColor={C.muted} style={[s.input,s.categoryInput]} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={()=>Keyboard.dismiss()}/>{!!query&&<MotionPressable accessibilityLabel="Clear category search" style={s.clear} onPress={()=>onChange({...view,query:'',page:0})}><X size={18} color={C.teal}/></MotionPressable>}</View>
    </View>:<>
    {view.section!=='overview'&&<MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}>
     <ArrowLeft size={18} color={C.teal}/><Text style={s.backText}>All tools</Text>
@@ -188,12 +189,12 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
     </View>
    </FadeSlideIn>}
    {view.section==='category'&&group&&<FadeSlideIn key={group.id}>
-    {!!featured.length&&<><Text accessibilityRole="header" style={s.categorySectionTitle}>{headings[0]}</Text><View style={[s.featureGrid,stack&&s.featureGridStack]}>{featured.map((item,i)=>categoryCard(item,i,true))}</View></>}
-    <View style={s.catalogHeading}><Text accessibilityRole="header" style={s.categorySectionTitle}>{categoryQuery?'Search results':remaining.length?headings[1]:'All tools'}</Text><Text style={s.meta} accessibilityLiveRegion="polite">{categoryQuery?categoryTools.length+' found':group.tools.length+' tools'}</Text></View>
-    {!!remaining.length?<View style={s.catalogList}>{remaining.map((item,i)=>categoryCard(item,i+featured.length,false))}</View>:!categoryTools.length?<View style={s.empty}><Text style={s.rowTitle}>No matching tools</Text><Text style={s.detail}>Try a different name or task.</Text></View>:null}
+    {!!featured.length&&<><Text accessibilityRole="header" style={s.categorySectionTitle}>{headings[0]}</Text><View style={[s.featureGrid,!wideCategory&&s.featureGridStack]}>{featured.map((item,i)=>categoryCard(item,i,true))}</View></>}
+    {(remaining.length>0||!!categoryQuery||!categoryTools.length)&&<View style={s.catalogHeading}><Text accessibilityRole="header" style={s.categorySectionTitle}>{categoryQuery?'Search results':currentPage===0?headings[1]:'More tools'}</Text>{!!categoryQuery&&<Text style={s.categoryMeta} accessibilityLiveRegion="polite">{categoryTools.length} found</Text>}</View>}
+    {!!remaining.length?<View style={s.catalogList}>{remaining.map((item,i)=>categoryCard(item,i+featured.length,false))}</View>:!categoryTools.length?<View style={s.empty}><Text style={s.catalogTitle}>No matching tools</Text><Text style={s.catalogDetail}>Try a different name or task.</Text></View>:null}
     {pageCount>1&&<View style={s.pager}>
      <MotionPressable style={[s.pageButton,currentPage===0&&s.disabled]} disabled={currentPage===0} accessibilityState={{disabled:currentPage===0}} accessibilityLabel="Previous tools page" onPress={()=>setPage(currentPage-1)}><ArrowLeft size={19} color={C.teal}/></MotionPressable>
-     <Text style={s.meta} accessibilityLiveRegion="polite">Page {currentPage+1} of {pageCount}</Text>
+     <Text style={s.categoryMeta} accessibilityLiveRegion="polite">Page {currentPage+1} of {pageCount}</Text>
      <MotionPressable style={[s.pageButton,currentPage===pageCount-1&&s.disabled]} disabled={currentPage===pageCount-1} accessibilityState={{disabled:currentPage===pageCount-1}} accessibilityLabel="Next tools page" onPress={()=>setPage(currentPage+1)}><ArrowRight size={19} color={C.teal}/></MotionPressable>
     </View>}
    </FadeSlideIn>}
@@ -242,29 +243,33 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
 
 const s=StyleSheet.create({
  base:{flex:1,minHeight:0,backgroundColor:C.proBackground},
- categoryPage:{paddingTop:10,paddingBottom:12},
- categoryHeader:{gap:11,marginBottom:15},
+ categoryPage:{paddingTop:12,paddingBottom:20},
+ categoryHeader:{gap:14,marginBottom:20},
  categoryNav:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
- categoryHero:{flexDirection:'row',alignItems:'center',gap:12},
- categoryGlyph:{width:54,height:54,borderRadius:15,alignItems:'center',justifyContent:'center'},
- categoryTitle:{fontFamily:theme.font.heading,fontSize:27,fontWeight:'800',letterSpacing:-.7,color:C.ink},
- categorySubtitle:{fontSize:13,color:C.muted,marginTop:3},
- categorySearch:{minHeight:44},
- categorySectionTitle:{fontFamily:theme.font.heading,fontSize:17,fontWeight:'800',color:C.ink,flexShrink:1},
- featureGrid:{flexDirection:'row',gap:9,alignItems:'stretch',marginTop:8,marginBottom:12},
+ categoryBackText:{fontSize:15,fontWeight:'600',color:C.teal,flexShrink:1},
+ categoryHero:{flexDirection:'row',alignItems:'center',gap:14},
+ categoryGlyph:{width:52,height:52,borderRadius:16,alignItems:'center',justifyContent:'center',flexShrink:0},
+ categoryTitle:{fontFamily:theme.font.heading,fontSize:29,fontWeight:'700',letterSpacing:-.6,color:C.ink},
+ categorySubtitle:{fontFamily:theme.font.body,fontSize:15,color:C.muted,marginTop:4},
+ categoryCount:{fontSize:13,fontWeight:'600',marginTop:5},
+ categorySearch:{minHeight:50,borderRadius:16},
+ categoryInput:{fontSize:16},
+ categorySectionTitle:{fontFamily:theme.font.heading,fontSize:18,fontWeight:'700',color:C.ink,flexShrink:1},
+ featureGrid:{flexDirection:'row',gap:10,alignItems:'stretch',marginTop:10,marginBottom:22},
  featureGridStack:{flexDirection:'column'},
- featureCard:{flex:1,minWidth:0,backgroundColor:C.white,borderWidth:1,borderColor:C.line,borderRadius:16,padding:11,gap:7,minHeight:108},
+ featureCard:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',backgroundColor:C.white,borderWidth:1,borderColor:C.line,borderRadius:18,paddingHorizontal:13,paddingVertical:13,gap:12,minHeight:78},
  featureStack:{flex:0},
- featureTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',gap:5},
- catalogGlyph:{width:37,height:37,borderRadius:11,alignItems:'center',justifyContent:'center'},
- featureGlyph:{width:43,height:43,borderRadius:13},
- featureCopy:{gap:3},
- featureTitle:{fontFamily:theme.font.heading,fontSize:15,fontWeight:'800',color:C.ink},
- catalogTitle:{fontFamily:theme.font.heading,fontSize:14,fontWeight:'800',color:C.ink},
- catalogDetail:{fontSize:12.5,color:C.muted,marginTop:2},
- catalogHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8},
- catalogList:{backgroundColor:C.white,borderColor:C.line,borderWidth:1,borderRadius:16,paddingHorizontal:10},
- catalogRow:{minHeight:54,paddingVertical:8,paddingHorizontal:3,flexDirection:'row',alignItems:'center',gap:9},
+ catalogGlyph:{width:42,height:42,borderRadius:12,alignItems:'center',justifyContent:'center',flexShrink:0},
+ featureGlyph:{width:46,height:46,borderRadius:14},
+ featureCopy:{flex:1,minWidth:0,gap:4},
+ featureTitle:{fontFamily:theme.font.heading,fontSize:17,fontWeight:'700',color:C.ink},
+ catalogTitle:{fontFamily:theme.font.heading,fontSize:16,fontWeight:'600',color:C.ink},
+ catalogDetail:{fontFamily:theme.font.body,fontSize:14,color:C.muted,flexShrink:1},
+ catalogArrow:{width:24,alignItems:'center',justifyContent:'center',flexShrink:0},
+ catalogHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:10},
+ categoryMeta:{fontSize:14,color:C.muted,flexShrink:1},
+ catalogList:{backgroundColor:C.white,borderColor:C.line,borderWidth:1,borderRadius:18,paddingHorizontal:13},
+ catalogRow:{minHeight:76,paddingVertical:13,flexDirection:'row',alignItems:'center',gap:12},
  content:{flexGrow:1,paddingHorizontal:18,paddingTop:18,paddingBottom:16},
  tight:{paddingHorizontal:14,paddingTop:10},
  inner:{width:'100%',maxWidth:740,alignSelf:'center'},

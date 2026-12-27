@@ -69,7 +69,7 @@ const catalog=compile(read('lib/tradeToolsCatalog.ts'));
 function mountHub(screen,props){
  const state=[];let cursor=0;
  const runtime={createElement:(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity)}),
-  useMemo(f){return f();},useState(initial){
+  useRef(initial){return {current:initial};},useMemo(f){return f();},useState(initial){
    const i=cursor++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;
    return [state[i],next=>{state[i]=typeof next==='function'?next(state[i]):next;}];
   }};
@@ -126,7 +126,11 @@ for(const profile of profiles){
   categorySearch.props.onChangeText(tools[0].title);
   assert.ok(descendants(trade()).some(n=>n.props.accessibilityLabel==='Open '+tools[0].title));
   control(trade(),'Clear category search').props.onPress();
-  assert.ok(descendants(trade()).some(n=>Array.isArray(n.props.style)&&n.props.style[0]?.minHeight===108),'Featured card layout is visible');
+  const firstCards=descendants(trade()).filter(n=>n.props.onPress&&Array.isArray(n.props.style)&&n.props.style[0]?.minHeight===78);
+  assert.ok(firstCards.length,'Featured card layout is visible');
+  assert.ok(firstCards.every(n=>n.props.style[0].flexDirection==='row'),'Featured cards must use readable horizontal icon-and-copy layout');
+  assert.ok(descendants(trade()).some(n=>n.type==='Text'&&n.props.style?.fontSize===14&&n.children.some(x=>typeof x==='string')),'Category descriptions keep readable body size');
+  assert.equal(trade().props.scrollEnabled,true,'Category overflow remains accessible without shrinking text');
   const before=hits.length;let pages=0;
   for(let page=0;page<15;page++){
    const tree=trade();
