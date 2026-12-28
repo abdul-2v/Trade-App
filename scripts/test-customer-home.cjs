@@ -35,6 +35,10 @@ console.log('Customer compact Home, Discover, matching navigation and preserved 
 
 assert(home.includes('onContentHeight={fitMeasuredContent}')&&home.includes('fitCustomerHomeMap(heroMapHeight,customerViewport,contentHeight)'));
 assert(home.includes("mapFit?.key===fitKey")&&home.includes('mapHomeShortcutGlyphTight'));
+assert(home.includes('styles.mapHomeBottomActions,tightHome&&styles.mapHomeBottomActionsTight'));
+assert(app.includes("mapHomeBottomActions:{flexGrow:1,flexShrink:0,justifyContent:'space-evenly',gap:10}"));
+assert(app.includes('mapHomeBottomActionsTight:{gap:4}'));
+assert(home.indexOf('styles.mapHomeBottomActions')<home.indexOf('styles.mapHomeActionStrip')&&home.indexOf('styles.mapHomeActionStrip')<home.indexOf('styles.mapHomeShortcutRow'));
 assert(app.includes('mapHomePanelTight:{padding:8,gap:4}')&&app.includes('mapHomeRecentTight:{minHeight:56,padding:7}'));
 (async()=>{
  const {customerHomeLayout,fitCustomerHomeMap,phoneViewport,bottomTabLayout,overflowCanScroll}=await import('../lib/phoneLayout.mjs');

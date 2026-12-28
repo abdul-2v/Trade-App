@@ -2088,16 +2088,18 @@ function MarketplaceHomeScreen({
               <Text style={styles.mapHomeRecentSub} numberOfLines={2}>{currentRequest?currentRequest.trade+' · '+(syncError?'Last saved activity':currentRequest.status):syncError?'Open Activity to refresh your requests.':visibleTab==='active'?'Your ongoing jobs will appear here.':'Your posted jobs will appear here.'}</Text>
             </View><ChevronRight size={21} color={theme.colors.ink}/>
           </MotionPressable>
-          <View style={[styles.mapHomeActionStrip,compact&&{flexDirection:'column'}]}>
-            <MotionPressable style={styles.mapHomeAction} onPress={()=>beginFlow(undefined,true)} accessibilityRole="button" accessibilityLabel="Urgent callout"><Zap size={24} color={theme.colors.coralDark}/><Text style={styles.mapHomeActionText}>Urgent callout</Text></MotionPressable>
-            <View style={compact?styles.mapHomeActionDividerHorizontal:styles.mapHomeActionDivider}/>
-            <MotionPressable style={styles.mapHomeAction} onPress={onOpenRoute} accessibilityRole="button" accessibilityLabel="Book a visit"><CalendarDays size={24} color={theme.colors.teal}/><Text style={styles.mapHomeActionText}>Book a visit</Text></MotionPressable>
-          </View>
-          <View style={[styles.mapHomeShortcutRow,compact&&{flexWrap:'wrap'}]}>
-            {shortcuts.map(({label,Icon,action,tint,color,count,detail})=><MotionPressable key={label} style={[styles.mapHomeShortcut,tightHome&&styles.mapHomeShortcutTight,compact&&{flexBasis:'45%',flexGrow:1}]} onPress={action} accessibilityRole="button" accessibilityLabel={label+(detail?', '+detail:'')+(count?', '+count+' unread':'')}>
-              <View style={[styles.mapHomeShortcutGlyph,tightHome&&styles.mapHomeShortcutGlyphTight,{backgroundColor:tint}]}><Icon size={22} color={color}/>{count>0?<View style={styles.mapHomeCount}><Text style={styles.mapHomeCountText}>{count>99?'99+':count}</Text></View>:null}</View>
-              <Text style={styles.mapHomeShortcutTitle}>{label}</Text>
-            </MotionPressable>)}
+          <View style={[styles.mapHomeBottomActions,tightHome&&styles.mapHomeBottomActionsTight]}>
+            <View style={[styles.mapHomeActionStrip,compact&&{flexDirection:'column'}]}>
+              <MotionPressable style={styles.mapHomeAction} onPress={()=>beginFlow(undefined,true)} accessibilityRole="button" accessibilityLabel="Urgent callout"><Zap size={24} color={theme.colors.coralDark}/><Text style={styles.mapHomeActionText}>Urgent callout</Text></MotionPressable>
+              <View style={compact?styles.mapHomeActionDividerHorizontal:styles.mapHomeActionDivider}/>
+              <MotionPressable style={styles.mapHomeAction} onPress={onOpenRoute} accessibilityRole="button" accessibilityLabel="Book a visit"><CalendarDays size={24} color={theme.colors.teal}/><Text style={styles.mapHomeActionText}>Book a visit</Text></MotionPressable>
+            </View>
+            <View style={[styles.mapHomeShortcutRow,compact&&{flexWrap:'wrap'}]}>
+              {shortcuts.map(({label,Icon,action,tint,color,count,detail})=><MotionPressable key={label} style={[styles.mapHomeShortcut,tightHome&&styles.mapHomeShortcutTight,compact&&{flexBasis:'45%',flexGrow:1}]} onPress={action} accessibilityRole="button" accessibilityLabel={label+(detail?', '+detail:'')+(count?', '+count+' unread':'')}>
+                <View style={[styles.mapHomeShortcutGlyph,tightHome&&styles.mapHomeShortcutGlyphTight,{backgroundColor:tint}]}><Icon size={22} color={color}/>{count>0?<View style={styles.mapHomeCount}><Text style={styles.mapHomeCountText}>{count>99?'99+':count}</Text></View>:null}</View>
+                <Text style={styles.mapHomeShortcutTitle}>{label}</Text>
+              </MotionPressable>)}
+            </View>
           </View>
         </View>
       </CompactDashboardFrame>
@@ -11572,6 +11574,9 @@ const styles = StyleSheet.create({
   mapHomeGlyphTight:{width:38,height:38},
   mapHomeRecentTitle:{fontSize:16,fontWeight:'800',color:theme.colors.ink},
   mapHomeRecentSub:{fontSize:12,color:theme.colors.muted,marginTop:3},
+  // Fill only the panel's existing free space; minimum gaps stay unchanged.
+  mapHomeBottomActions:{flexGrow:1,flexShrink:0,justifyContent:'space-evenly',gap:10},
+  mapHomeBottomActionsTight:{gap:4},
   mapHomeActionStrip:{flexDirection:'row',alignItems:'stretch',borderWidth:1,borderColor:'#DCE4E2',borderRadius:13},
   mapHomeAction:{flex:1,minWidth:0,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,paddingHorizontal:7,paddingVertical:7},
   mapHomeActionText:{fontSize:13,fontWeight:'700',color:theme.colors.ink,flexShrink:1},
