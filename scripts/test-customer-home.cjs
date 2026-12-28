@@ -2,7 +2,7 @@ const fs=require('node:fs');const assert=require('node:assert/strict');const ts=
 const app=fs.readFileSync('App.tsx','utf8'),hero=fs.readFileSync('CustomerHomeMapHero.tsx','utf8');
 for(const [file,source] of [['App.tsx',app],['CustomerHomeMapHero.tsx',hero]])assert.equal(ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
 assert(app.includes('<CustomerHomeMapHero onPost={()=>beginFlow()}'));
-assert(app.includes("navigate('savedTrades')")&&app.includes("navigate('addressSettings')")&&app.includes('onOpenRequest(requests[0])'));
+assert(app.includes("navigate('savedTrades')")&&app.includes("navigate('addressSettings')")&&app.includes('onOpenRequest(currentRequest)'));
 assert(hero.includes('useReducedMotion()')&&hero.includes('anim.stop()')&&!hero.includes('Illustrated preview'));
 assert(app.includes("supabase.rpc('tradarr_unread_conversation_counts')"));
 console.log('Customer homepage design and action contract passed.');
@@ -19,9 +19,14 @@ console.log('Decorative network animation, scroll isolation and clear homepage a
 
 const extract=name=>{const start=app.indexOf('function '+name+'(');return app.slice(start,app.indexOf('\nfunction ',start+1));};
 const home=extract('MarketplaceHomeScreen'),nav=extract('CustomerNav'),map=extract('MapScreen'),discover=extract('CustomerDiscoverScreen');
-assert(home.includes('onViewport={setCustomerViewport}')&&home.includes('mapHeight={heroMapHeight}')&&home.includes('mapHomeRecentTight'));
+assert(home.includes('onViewport={setCustomerViewport}')&&home.includes('mapHeight={heroMapHeight}')&&home.includes('mapHomePanelTight'));
 assert(home.includes('CompactDashboardFrame')&&hero.includes('{height:mapHeight}'));
-for(const label of ['Help ASAP','Plan it around you','Saved trades','Messages','Recent activity','Track requests','No requests yet'])assert(home.includes(label));
+for(const label of ['Your requests','Active','Recent','Urgent callout','Book a visit','Saved trades','Messages','Activity','Tools','No requests yet'])assert(home.includes(label));
+assert(home.includes("setRequestTab(tab)")&&home.includes("visibleTab=requestTab??(activeRequests.length?'active':'recent')"));
+assert(home.includes("onPress={onOpenActivity}")&&app.includes("setNativeActivity(true);setCustomerScreen('messages')"));
+assert(home.includes('backgroundColor={CUSTOMER_HOME_BACKGROUND}')&&app.includes("CUSTOMER_HOME_BACKGROUND='#EDF3F2'"));
+assert(home.includes("navigate('discover')")&&home.includes('beginFlow(undefined,true)')&&home.includes('onPress={onOpenRoute}'));
+assert(home.includes("'Requests unavailable'")&&home.includes("'Paid / aftercare'"));
 assert(nav.includes('styles.premiumTabBar')&&nav.includes('styles.referenceTabActive')&&nav.includes('onTabReselect()'));
 assert(discover.includes('CompactDashboardFrame')&&discover.includes('minHeight:138'));
 assert(map.includes('styles.customerMapReferenceFrame')&&map.includes('styles.customerMapTradeChips')&&map.includes('Choose from all trades')&&map.includes('<MapMock trades={filtered}'));

@@ -1775,6 +1775,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       setSelectedCategory={setSelectedCategory}
       navigate={screen => {if(screen==='myHome')setHomeBackScreen('home');setCustomerScreen(screen);}}
       onOpenRoute={() => setCustomerScreen('route')}
+      onOpenActivity={()=>{setNativeActivity(true);setCustomerScreen('messages');}}
       onExploreTrade={trade=>{setServiceIntent(null);setSelectedCategory(trade||'All');setCustomerScreen('map')}}
       onStartIntent={(trade, service, timing) => {
         setSelectedCategory(trade);
@@ -1785,6 +1786,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   );
 }
 
+const CUSTOMER_HOME_BACKGROUND='#EDF3F2';
 const customerSwipeTabs:CustomerScreen[]=['home','map','discover','requests','messages','customerProfile'];
 const tradeSwipeTabs:TradeScreen[]=['tradeHome','tradeJobs','tradeMap','tradeMessages','tradeTools','tradeProfile'];
 function CustomerShell({
@@ -1805,7 +1807,7 @@ function CustomerShell({
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??(current&&navigate?adjacentTabs(customerSwipeTabs,current,navigate):{});
-  const backgroundColor=hideNavigation?theme.colors.white:theme.colors.customerBackground;
+  const backgroundColor=hideNavigation?theme.colors.white:current==='home'?CUSTOMER_HOME_BACKGROUND:theme.colors.customerBackground;
   return (
     <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={current==='messages'?theme.colors.white:backgroundColor}>
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
@@ -1824,13 +1826,15 @@ function CustomerNav({
   onTabReselect?:()=>void;
 }) {
   const {compactTabs,bar,tab,expandedTab,keyboardShown}=useResponsiveTabs();
+  const {width,fontScale}=usePhoneViewport();
+  const labelled=width>=360&&fontScale<=1.2&&!compactTabs;
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'home' as CustomerScreen },
-    { label: 'Explore', Icon: MapIcon, route: 'map' as CustomerScreen },
-    { label: 'Discover', Icon: Compass, route: 'discover' as CustomerScreen },
+    { label: 'Map', Icon: MapIcon, route: 'map' as CustomerScreen },
+    { label: 'Tools', Icon: Compass, route: 'discover' as CustomerScreen },
     { label: 'Activity', Icon: Clock3, route: 'requests' as CustomerScreen },
     { label: 'Inbox', Icon: MessageCircle, route: 'messages' as CustomerScreen },
-    { label: 'Account', Icon: UserRound, route: 'customerProfile' as CustomerScreen },
+    { label: 'Profile', Icon: UserRound, route: 'customerProfile' as CustomerScreen },
   ];
   if(keyboardShown)return null;
   return (
@@ -1838,11 +1842,11 @@ function CustomerNav({
       {items.map(({ label, Icon, route }) => {
         const active = current === route || (current === 'profile' && route === 'map');
         return (
-          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={[styles.premiumTab,tab,active&&styles.referenceTabActive,active&&!compactTabs&&styles.referenceTabExpanded,active&&!compactTabs&&expandedTab]}
+          <MotionPressable key={route} onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}} style={[styles.premiumTab,tab,active&&styles.referenceTabActive,labelled&&styles.customerLabelledTab,!labelled&&active&&!compactTabs&&styles.referenceTabExpanded,!labelled&&active&&!compactTabs&&expandedTab]}
             pressScale={0.985} disableFlash
             accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}>
-            <Icon size={22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
-            {active&&!compactTabs?<Text numberOfLines={1} style={styles.referenceTabLabel}>{label}</Text>:null}
+            <Icon size={labelled?20:22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
+            {labelled?<Text numberOfLines={1} style={[styles.customerTabLabel,active&&styles.customerTabLabelActive]}>{label}</Text>:active&&!compactTabs?<Text numberOfLines={1} style={styles.referenceTabLabel}>{label}</Text>:null}
           </MotionPressable>
         );
       })}
@@ -1947,6 +1951,7 @@ function MarketplaceHomeScreen({
   navigate,
   onStartIntent,
   onOpenRoute,
+  onOpenActivity,
 }: {
   requests:RequestItem[];syncError:boolean;onOpenRequest:(request:RequestItem)=>void;
   onExploreTrade:(trade?:TradeCategory)=>void;
@@ -1955,6 +1960,7 @@ function MarketplaceHomeScreen({
   navigate: (screen: CustomerScreen) => void;
   onStartIntent: (trade: TradeCategory, service: string, timing: string) => void;
   onOpenRoute: () => void;
+  onOpenActivity: () => void;
 }) {
   const {width,height,fontScale}=usePhoneViewport();
   const scrollWholeFlow=height<530||width<340||fontScale>1.5;
@@ -1969,6 +1975,7 @@ function MarketplaceHomeScreen({
   const [unreadCount,setUnreadCount]=useState<number|null>(null);
   const [firstName, setFirstName] = useState('');
   const [address, setAddress] = useState('');
+  const [requestTab,setRequestTab]=useState<'active'|'recent'|null>(null);
   const [flowOpen, setFlowOpen] = useState(false);
   const [flowStep, setFlowStep] = useState<1 | 2 | 3>(1);
   const [flowDirection,setFlowDirection]=useState<1|-1>(1);
@@ -2025,54 +2032,65 @@ function MarketplaceHomeScreen({
     onStartIntent(flowTrade, flowService, flowTiming);
   };
 
+  const activeRequests=requests.filter(item=>!['Completed','Cancelled','Expired','Paid / aftercare'].includes(item.status));
+  const visibleTab=requestTab??(activeRequests.length?'active':'recent');
+  const currentRequest=(visibleTab==='active'?activeRequests:requests)[0];
+  const RequestIcon=currentRequest&&/electric/i.test(currentRequest.trade)?PlugZap:currentRequest&&/build|carpent/i.test(currentRequest.trade)?Hammer:Wrench;
+  const hour=new Date().getHours();
+  const greeting=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
+  const shortcuts=[
+    {label:'Saved trades',Icon:Bookmark,tint:'#E2F0EA',color:theme.colors.teal,detail:savedCount===null?'':savedCount+' saved',action:()=>navigate('savedTrades'),count:0},
+    {label:'Messages',Icon:MessageCircle,tint:'#DFEFF5',color:'#175D73',detail:'',action:()=>navigate('messages'),count:unreadCount??0},
+    {label:'Activity',Icon:Clock3,tint:'#FCE8E0',color:theme.colors.coralDark,detail:'',action:()=>navigate('requests'),count:0},
+    {label:'Tools',Icon:BriefcaseBusiness,tint:'#EFEAF8',color:'#4D4265',detail:'',action:()=>navigate('discover'),count:0},
+  ];
   return (
-    <CustomerShell current="home" navigate={navigate} onTabReselect={()=>{setFlowOpen(false);setFlowStep(1)}}>
-      <CompactDashboardFrame backgroundColor={theme.colors.customerBackground} onViewport={setCustomerViewport} contentStyle={[styles.mapHomeContent,tightHome&&styles.mapHomeTight]}>
-        <View style={[styles.mapHomeHeader,tightHome&&{marginBottom:7}]}>
+    <CustomerShell current="home" navigate={navigate} onTabReselect={()=>{setFlowOpen(false);setFlowStep(1);setRequestTab(null)}}>
+      <CompactDashboardFrame backgroundColor={CUSTOMER_HOME_BACKGROUND} onViewport={setCustomerViewport} contentStyle={[styles.mapHomeContent,tightHome&&styles.mapHomeTight]}>
+        <View style={styles.mapHomeHeader}>
+          <MotionPressable style={styles.mapHomeAvatar} onPress={()=>navigate('customerProfile')} accessibilityRole="button" accessibilityLabel="Open account">
+            <Text style={styles.mapHomeAvatarText}>{(firstName||'T').charAt(0).toUpperCase()}</Text>
+          </MotionPressable>
           <View style={{flex:1,minWidth:0}}>
-            <Text style={styles.mapHomeGreeting}>{firstName?'Hi '+firstName:'Welcome to Tradar'}</Text>
-            <Text style={styles.mapHomeSubtitle}>Find the right help, without the hassle.</Text>
+            <Text style={styles.mapHomeSubtitle}>{greeting}</Text>
+            <Text style={styles.mapHomeGreeting} numberOfLines={compact?2:1} adjustsFontSizeToFit={!compact&&fontScale<=1.1} minimumFontScale={.8}>{firstName||'Welcome to Tradar'}</Text>
           </View>
           <GuideButton role="customer" topic="home"/>
-          <MotionPressable style={styles.mapHomeAvatar} onPress={()=>navigate('customerProfile')} accessibilityRole="button" accessibilityLabel="Open account">
-            <Text style={styles.customerHomeAvatarText}>{(firstName||'T').charAt(0).toUpperCase()}</Text>
-          </MotionPressable>
+          <MotionPressable style={styles.mapHomeBell} onPress={onOpenActivity} accessibilityRole="button" accessibilityLabel="Open notifications"><Bell size={23} strokeWidth={1.9} color={theme.colors.darkTeal}/></MotionPressable>
         </View>
-        <MotionPressable style={[styles.mapHomeAddress,tightHome&&{marginBottom:8,minHeight:48,paddingVertical:5}]} onPress={()=>navigate('addressSettings')} accessibilityRole="button" accessibilityLabel="Choose or update your address">
-          <View style={styles.mapHomeGlyph}><Navigation2 color={theme.colors.teal} size={22}/></View>
-          <View style={{flex:1,minWidth:0}}><Text style={styles.mapHomeEyebrow}>WHERE YOU NEED HELP</Text><Text style={styles.mapHomeAddressText} numberOfLines={2}>{address||'Choose an address'}</Text></View>
-          <ChevronRight size={19} color={theme.colors.muted}/>
+        <MotionPressable style={styles.mapHomeAddress} onPress={()=>navigate('addressSettings')} accessibilityRole="button" accessibilityLabel="Choose or update your address">
+          <MapPin color={theme.colors.ink} size={21} strokeWidth={2}/>
+          <Text style={styles.mapHomeAddressText} numberOfLines={2}>{address||'Choose your address'}</Text>
+          <ChevronRight size={19} color={theme.colors.ink}/>
         </MotionPressable>
         <CustomerHomeMapHero onPost={()=>beginFlow()} onExplore={value=>onExploreTrade(value as TradeCategory|undefined)} trades={customerCategoryOrder} compact={compact} mapHeight={heroMapHeight} tight={tightHome}/>
-        <Text style={[styles.mapHomeSection,tightHome&&styles.mapHomeSectionTight]}>Choose your route</Text>
-        <View style={[styles.mapHomeRouteRow,compact&&{flexDirection:'column'}]}>
-          <MotionPressable style={[styles.mapHomeRoute,styles.mapHomeUrgent,tightHome&&styles.mapHomeRouteTight]} onPress={()=>beginFlow(undefined,true)} accessibilityRole="button" accessibilityLabel="Help ASAP">
-            <View style={[styles.mapHomeGlyph,{backgroundColor:'#E77C58'}]}><Zap size={24} color="#fff"/></View>
-            <View style={{flex:1,minWidth:0}}><Text style={[styles.mapHomeRouteTitle,{color:'#fff'}]}>Help ASAP</Text><Text style={[styles.mapHomeRouteCopy,{color:'#FFF5EF'}]}>Get urgent help from available trades.</Text></View>
-            <ArrowRight size={17} color="#fff"/>
+        <View style={[styles.mapHomePanel,tightHome&&styles.mapHomePanelTight]}>
+          <View style={styles.mapHomePanelHeader}>
+            <Text style={styles.mapHomeSection}>Your requests</Text>
+            <MotionPressable style={styles.mapHomeViewAll} onPress={()=>navigate('requests')} accessibilityRole="button" accessibilityLabel="View all requests"><Text style={styles.mapHomeViewAllText}>View all</Text><ArrowRight size={17} color={theme.colors.teal}/></MotionPressable>
+          </View>
+          <View style={styles.mapHomeTabs}>
+            {(['active','recent'] as const).map(tab=><MotionPressable key={tab} style={[styles.mapHomeTab,visibleTab===tab&&styles.mapHomeTabActive]} onPress={()=>setRequestTab(tab)} accessibilityRole="tab" accessibilityState={{selected:visibleTab===tab}} accessibilityLabel={tab==='active'?'Active requests':'Recent requests'}><Text style={[styles.mapHomeTabText,visibleTab===tab&&styles.mapHomeTabTextActive]}>{tab==='active'?'Active':'Recent'}</Text></MotionPressable>)}
+          </View>
+          <MotionPressable style={styles.mapHomeRecent} onPress={()=>currentRequest?onOpenRequest(currentRequest):navigate('requests')} accessibilityRole="button" accessibilityLabel={currentRequest?'Open '+currentRequest.issue:'View your requests'}>
+            <View style={styles.mapHomeGlyph}><RequestIcon size={24} color={theme.colors.teal}/></View>
+            <View style={{flex:1,minWidth:0}}>
+              <Text style={styles.mapHomeRecentTitle} numberOfLines={2}>{currentRequest?homeRequestTitle(homeRequestDetail(currentRequest.issue)):syncError?'Requests unavailable':visibleTab==='active'?'No active requests':'No requests yet'}</Text>
+              <Text style={styles.mapHomeRecentSub} numberOfLines={2}>{currentRequest?currentRequest.trade+' · '+(syncError?'Last saved activity':currentRequest.status):syncError?'Open Activity to refresh your requests.':visibleTab==='active'?'Your ongoing jobs will appear here.':'Your posted jobs will appear here.'}</Text>
+            </View><ChevronRight size={21} color={theme.colors.ink}/>
           </MotionPressable>
-          <MotionPressable style={[styles.mapHomeRoute,{backgroundColor:'#DCECEB'},tightHome&&styles.mapHomeRouteTight]} onPress={onOpenRoute} accessibilityRole="button" accessibilityLabel="Plan it around you">
-            <View style={[styles.mapHomeGlyph,{backgroundColor:'#C9E0DE'}]}><CalendarDays size={23} color={theme.colors.teal}/></View>
-            <View style={{flex:1,minWidth:0}}><Text style={styles.mapHomeRouteTitle}>Plan it around you</Text><Text style={styles.mapHomeRouteCopy}>Find flexible local appointments.</Text></View>
-            <ArrowRight size={17} color={theme.colors.ink}/>
-          </MotionPressable>
+          <View style={[styles.mapHomeActionStrip,compact&&{flexDirection:'column'}]}>
+            <MotionPressable style={styles.mapHomeAction} onPress={()=>beginFlow(undefined,true)} accessibilityRole="button" accessibilityLabel="Urgent callout"><Zap size={24} color={theme.colors.coralDark}/><Text style={styles.mapHomeActionText}>Urgent callout</Text></MotionPressable>
+            <View style={compact?styles.mapHomeActionDividerHorizontal:styles.mapHomeActionDivider}/>
+            <MotionPressable style={styles.mapHomeAction} onPress={onOpenRoute} accessibilityRole="button" accessibilityLabel="Book a visit"><CalendarDays size={24} color={theme.colors.teal}/><Text style={styles.mapHomeActionText}>Book a visit</Text></MotionPressable>
+          </View>
+          <View style={[styles.mapHomeShortcutRow,compact&&{flexWrap:'wrap'}]}>
+            {shortcuts.map(({label,Icon,action,tint,color,count,detail})=><MotionPressable key={label} style={[styles.mapHomeShortcut,compact&&{flexBasis:'45%',flexGrow:1}]} onPress={action} accessibilityRole="button" accessibilityLabel={label+(detail?', '+detail:'')+(count?', '+count+' unread':'')}>
+              <View style={[styles.mapHomeShortcutGlyph,{backgroundColor:tint}]}><Icon size={22} color={color}/>{count>0?<View style={styles.mapHomeCount}><Text style={styles.mapHomeCountText}>{count>99?'99+':count}</Text></View>:null}</View>
+              <Text style={styles.mapHomeShortcutTitle}>{label}</Text>
+            </MotionPressable>)}
+          </View>
         </View>
-        <Text style={[styles.mapHomeSection,tightHome&&styles.mapHomeSectionTight]}>Quick access</Text>
-        {[
-          [{label:'Saved trades',sub:savedCount===null?'Your shortlist':savedCount+' saved',Icon:Bookmark,action:()=>navigate('savedTrades')},{label:'Messages',sub:'',Icon:MessageCircle,action:()=>navigate('messages'),count:unreadCount}],
-          [{label:'Recent activity',sub:'Your job history',Icon:Clock3,action:()=>navigate('requests')},{label:'Track requests',sub:syncError?'View requests':requests.filter(r=>!['Completed','Cancelled','Expired'].includes(r.status)).length+' active',Icon:Layers,action:()=>navigate('requests')}]
-        ].map((row,index)=><View key={index} style={[styles.mapHomeShortcutRow,compact&&{flexDirection:'column'}]}>{row.map(({label,sub,Icon,action,count})=><MotionPressable key={label} style={[styles.mapHomeShortcut,tightHome&&styles.mapHomeShortcutTight]} onPress={action} accessibilityRole="button" accessibilityLabel={label+(sub?', '+sub:'')}>
-          <View style={styles.mapHomeShortcutGlyph}><Icon size={21} color={theme.colors.teal}/></View>
-          <View style={{flex:1,minWidth:0}}><Text style={styles.mapHomeShortcutTitle}>{label}</Text>{sub?<Text style={styles.mapHomeShortcutCopy}>{sub}</Text>:null}</View>
-          {typeof count==='number'&&count>0?<View style={styles.mapHomeCount}><Text style={styles.mapHomeCountText}>{count>99?'99+':count}</Text></View>:null}
-          <ChevronRight size={17} color={theme.colors.muted}/>
-        </MotionPressable>)}</View>)}
-        <MotionPressable style={[styles.mapHomeRecent,tightHome&&styles.mapHomeRecentTight]} onPress={()=>requests[0]?onOpenRequest(requests[0]):navigate('requests')} accessibilityRole="button" accessibilityLabel={requests[0]?'Open recent request':'View your requests'}>
-          <View style={[styles.mapHomeGlyph,{backgroundColor:'#31565B'}]}><Wrench size={22} color="#fff"/></View>
-          <View style={{flex:1,minWidth:0}}><Text style={[styles.mapHomeEyebrow,{color:'#DCECEB',fontSize:9}]}>{requests[0]?'RECENT REQUEST':'YOUR REQUESTS'}</Text><Text style={styles.mapHomeRecentTitle} numberOfLines={2}>{requests[0]?requests[0].trade+' – '+requests[0].issue:'No requests yet'}</Text><Text style={styles.mapHomeRecentSub}>{syncError?'Last saved activity':requests[0]?.status||'Your posted jobs will appear here.'}</Text></View>
-          {requests[0]&&!['Completed','Cancelled','Expired'].includes(requests[0].status)?<View style={styles.mapHomeActive}><Text style={{color:'#DCECEB',fontWeight:'700',fontSize:10}}>Active</Text></View>:null}
-          <ChevronRight color="#fff" size={19}/>
-        </MotionPressable>
       </CompactDashboardFrame>
 
       <Modal visible={flowOpen} transparent animationType="slide" onRequestClose={() => setFlowOpen(false)}>
@@ -11512,42 +11530,50 @@ const styles = StyleSheet.create({
   customerNavText: { fontSize: 10, fontWeight: '600', color: theme.colors.muted, marginTop: 3 },
   customerNavTextActive: { fontWeight: '800', color: theme.colors.ink },
   customerHome: { flex: 1, backgroundColor: theme.colors.customerBackground },
-  mapHomeContent:{paddingHorizontal:15,paddingTop:12,paddingBottom:10,flexGrow:1,gap:0,justifyContent:'space-between'},
-  mapHomeTight:{paddingTop:7,paddingBottom:5},
-  mapHomeSectionTight:{fontSize:18,marginTop:8,marginBottom:6},
-  mapHomeRouteTight:{minHeight:65,padding:7,gap:5},
-  mapHomeShortcutTight:{minHeight:46,padding:6,gap:5},
-  mapHomeRecentTight:{minHeight:52,padding:8,marginTop:2},
+  mapHomeContent:{paddingHorizontal:12,paddingTop:12,paddingBottom:10,flexGrow:1,gap:12},
+  mapHomeTight:{paddingTop:8,paddingBottom:5,gap:8},
   customerMapTopReference:{paddingTop:3,paddingBottom:4,paddingHorizontal:8},
   customerMapTradeChips:{flexDirection:'row',flexWrap:'wrap',gap:5,marginTop:4},
   customerMapTradeChip:{minHeight:36,borderRadius:21,paddingHorizontal:10,paddingVertical:8,backgroundColor:'#fff',justifyContent:'center',alignItems:'center',flexGrow:1,minWidth:0},
   customerMapOtherTrade:{flexDirection:'row',gap:4,maxWidth:'100%'},
   customerMapReferenceFrame:{flex:1,minHeight:0,marginHorizontal:4,marginBottom:2,borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:theme.colors.line,backgroundColor:theme.colors.tealTint},
-  mapHomeHeader:{flexDirection:'row',alignItems:'center',gap:10,marginBottom:14},
-  mapHomeGreeting:{fontFamily:theme.font.heading,fontSize:27,fontWeight:'800',letterSpacing:-.8,color:theme.colors.ink},
-  mapHomeSubtitle:{fontSize:13,color:theme.colors.muted,marginTop:4,lineHeight:18},
-  mapHomeAvatar:{width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center',backgroundColor:theme.colors.darkTeal},
-  mapHomeAddress:{flexDirection:'row',alignItems:'center',gap:12,minHeight:51,borderRadius:19,paddingHorizontal:12,paddingVertical:7,backgroundColor:'#fff',marginBottom:12},
-  mapHomeGlyph:{width:38,height:38,borderRadius:12,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center',flexShrink:0},
-  mapHomeEyebrow:{fontSize:10,fontWeight:'800',letterSpacing:1.1,color:theme.colors.muted},
-  mapHomeAddressText:{fontSize:16,fontWeight:'800',color:theme.colors.ink,marginTop:2},
-  mapHomeSection:{fontSize:20,fontWeight:'800',letterSpacing:-.55,color:theme.colors.ink,marginTop:14,marginBottom:9},
-  mapHomeRouteRow:{flexDirection:'row',gap:8},
-  mapHomeRoute:{flex:1,minWidth:0,minHeight:72,borderRadius:17,flexDirection:'row',alignItems:'center',gap:6,padding:9},
-  mapHomeUrgent:{backgroundColor:'#C74D28'},
-  mapHomeRouteTitle:{fontSize:13,fontWeight:'800',letterSpacing:-.25,color:theme.colors.ink},
-  mapHomeRouteCopy:{fontSize:11,lineHeight:14,color:theme.colors.muted,marginTop:3},
-  mapHomeShortcutRow:{flexDirection:'row',gap:8,marginBottom:7},
-  mapHomeShortcut:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:7,minHeight:52,borderRadius:16,padding:9,backgroundColor:'#fff'},
-  mapHomeShortcutGlyph:{width:33,height:33,borderRadius:10,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center',flexShrink:0},
-  mapHomeShortcutTitle:{fontSize:13,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.15},
-  mapHomeShortcutCopy:{fontSize:10.5,color:theme.colors.muted,marginTop:3},
-  mapHomeCount:{backgroundColor:theme.colors.coralTint,borderRadius:10,paddingHorizontal:6,paddingVertical:3},
-  mapHomeCountText:{color:theme.colors.coralText,fontSize:11,fontWeight:'800'},
-  mapHomeRecent:{flexDirection:'row',alignItems:'center',gap:9,backgroundColor:theme.colors.darkTeal,borderRadius:18,padding:11,marginTop:5,minHeight:62},
-  mapHomeRecentTitle:{fontSize:14,fontWeight:'800',color:'#fff',marginTop:3},
-  mapHomeRecentSub:{fontSize:11,color:'#D2E2E1',marginTop:3},
-  mapHomeActive:{backgroundColor:'#426B67',borderRadius:15,paddingVertical:5,paddingHorizontal:9},
+  mapHomeHeader:{flexDirection:'row',alignItems:'center',gap:9,minHeight:48},
+  mapHomeGreeting:{fontFamily:theme.font.heading,fontSize:21,fontWeight:'800',letterSpacing:-.5,color:theme.colors.ink},
+  mapHomeSubtitle:{fontSize:13,color:theme.colors.muted,marginBottom:2},
+  mapHomeAvatar:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:'#DCEAE7'},
+  mapHomeAvatarText:{fontSize:19,fontWeight:'800',color:theme.colors.ink},
+  mapHomeBell:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  mapHomeAddress:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,borderRadius:15,paddingHorizontal:12,paddingVertical:8,backgroundColor:'#fff',borderWidth:1,borderColor:'#DCE4E2'},
+  mapHomeAddressText:{flex:1,minWidth:0,fontSize:15,fontWeight:'500',color:theme.colors.ink},
+  mapHomePanel:{borderRadius:19,backgroundColor:'#fff',borderWidth:1,borderColor:'#DCE4E2',padding:12,gap:10,flexGrow:1},
+  mapHomePanelTight:{padding:10,gap:7},
+  mapHomePanelHeader:{flexDirection:'row',alignItems:'center',gap:8,justifyContent:'space-between'},
+  mapHomeSection:{flex:1,minWidth:0,fontSize:20,fontWeight:'800',letterSpacing:-.5,color:theme.colors.ink},
+  mapHomeViewAll:{flexDirection:'row',alignItems:'center',gap:5,minHeight:44},
+  mapHomeViewAllText:{fontSize:13,fontWeight:'700',color:theme.colors.teal},
+  mapHomeTabs:{flexDirection:'row',gap:14,borderBottomColor:'#DCE4E2',borderBottomWidth:1},
+  mapHomeTab:{minHeight:44,justifyContent:'center',alignItems:'center',paddingHorizontal:9,borderBottomWidth:3,borderBottomColor:'transparent'},
+  mapHomeTabActive:{borderBottomColor:theme.colors.coral},
+  mapHomeTabText:{fontSize:14,fontWeight:'600',color:theme.colors.muted},
+  mapHomeTabTextActive:{fontWeight:'800',color:theme.colors.ink},
+  mapHomeRecent:{flexDirection:'row',alignItems:'center',gap:10,minHeight:62,borderRadius:13,borderWidth:1,borderColor:'#DCE4E2',padding:8},
+  mapHomeGlyph:{width:42,height:42,borderRadius:12,backgroundColor:'#E2F0EA',alignItems:'center',justifyContent:'center',flexShrink:0},
+  mapHomeRecentTitle:{fontSize:16,fontWeight:'800',color:theme.colors.ink},
+  mapHomeRecentSub:{fontSize:12,color:theme.colors.muted,marginTop:3},
+  mapHomeActionStrip:{flexDirection:'row',alignItems:'stretch',borderWidth:1,borderColor:'#DCE4E2',borderRadius:13},
+  mapHomeAction:{flex:1,minWidth:0,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,paddingHorizontal:7,paddingVertical:7},
+  mapHomeActionText:{fontSize:13,fontWeight:'700',color:theme.colors.ink,flexShrink:1},
+  mapHomeActionDivider:{width:1,backgroundColor:'#DCE4E2',marginVertical:10},
+  mapHomeActionDividerHorizontal:{height:1,backgroundColor:'#DCE4E2',marginHorizontal:10},
+  mapHomeShortcutRow:{flexDirection:'row',justifyContent:'space-between',gap:4},
+  mapHomeShortcut:{flex:1,minWidth:0,alignItems:'center',justifyContent:'flex-start',paddingVertical:4,gap:5,minHeight:66},
+  mapHomeShortcutGlyph:{width:43,height:43,borderRadius:12,alignItems:'center',justifyContent:'center'},
+  mapHomeShortcutTitle:{fontSize:11,fontWeight:'600',color:theme.colors.ink,textAlign:'center'},
+  mapHomeCount:{position:'absolute',top:-5,right:-7,backgroundColor:theme.colors.teal,borderRadius:12,minWidth:18,paddingHorizontal:4,minHeight:18,alignItems:'center',justifyContent:'center'},
+  mapHomeCountText:{color:'#fff',fontSize:10,fontWeight:'800'},
+  customerLabelledTab:{flexDirection:'column',gap:2},
+  customerTabLabel:{fontSize:10,fontWeight:'500',color:'#E3EEED',textAlign:'center'},
+  customerTabLabelActive:{fontWeight:'800',color:theme.colors.ink},
   customerHomeContent: { paddingHorizontal: 23, paddingTop: 27, paddingBottom: 40 },
   customerHomeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 22 },
   customerHomeGreeting: {fontFamily:theme.font.editorial,  color: theme.colors.ink, fontSize: 29, fontWeight: '800', letterSpacing: -0.9 },
