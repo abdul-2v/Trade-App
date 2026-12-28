@@ -12,3 +12,6 @@ export function authLayout(viewport:Pick<PhoneViewport,'width'|'height'|'fontSca
 export function overflowCanScroll(viewport:number,content:number,pixelRatio?:number,compactFallback?:boolean):boolean;
 export function chatAttachmentLayout(width:number):{width:number;height:number};
 export function keyboardOffset(measuredTop:number):number;
+
+export function customerHomeLayout(viewport:Pick<PhoneViewport,'width'|'height'|'fontScale'>,measuredHeight?:number):{compact:boolean;tight:boolean;mapHeight:number};
+export function fitCustomerHomeMap(mapHeight:number,viewport:number,content:number):number;

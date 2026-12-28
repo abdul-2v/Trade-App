@@ -32,3 +32,25 @@ assert(discover.includes('CompactDashboardFrame')&&discover.includes('minHeight:
 assert(map.includes('styles.customerMapReferenceFrame')&&map.includes('styles.customerMapTradeChips')&&map.includes('Choose from all trades')&&map.includes('<MapMock trades={filtered}'));
 assert(!map.includes('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>'));
 console.log('Customer compact Home, Discover, matching navigation and preserved Explore map contract passed.');
+
+assert(home.includes('onContentHeight={fitMeasuredContent}')&&home.includes('fitCustomerHomeMap(heroMapHeight,customerViewport,contentHeight)'));
+assert(home.includes("mapFit?.key===fitKey")&&home.includes('mapHomeShortcutGlyphTight'));
+assert(app.includes('mapHomePanelTight:{padding:8,gap:4}')&&app.includes('mapHomeRecentTight:{minHeight:56,padding:7}'));
+(async()=>{
+ const {customerHomeLayout,fitCustomerHomeMap,phoneViewport,bottomTabLayout,overflowCanScroll}=await import('../lib/phoneLayout.mjs');
+ const viewport=phoneViewport({width:390,height:844,insets:{top:47,bottom:34},fontScale:1,pixelRatio:3});
+ const visible=viewport.height-bottomTabLayout(viewport).barHeight-13;
+ const fit=customerHomeLayout(viewport,visible);
+ assert.equal(visible,686);
+ assert.equal(fit.tight,true);
+ assert.equal(fit.mapHeight,132);
+ assert.equal(fitCustomerHomeMap(fit.mapHeight,visible,visible),132);
+ assert.equal(fitCustomerHomeMap(fit.mapHeight,visible,visible+18),112);
+ assert.equal(fitCustomerHomeMap(fit.mapHeight,visible,visible+60),100);
+ assert.equal(overflowCanScroll(visible,visible,3),false);
+ assert.equal(overflowCanScroll(visible,visible+12,3),true,'Preserve scrolling if minimum map cannot fit');
+ assert.equal(customerHomeLayout({...viewport,fontScale:1.6},visible).compact,true);
+ assert.equal(customerHomeLayout({...viewport,width:320},visible).compact,true);
+ assert.deepEqual(customerHomeLayout({...viewport,height:900},823),{compact:false,tight:false,mapHeight:154});
+ console.log('Customer home single-screen sizing, measured overflow and accessible fallback passed.');
+})().catch(error=>{console.error(error);process.exitCode=1});

@@ -3,7 +3,7 @@ import TradarMark from './TradarMark';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
 import {ModalSafeArea,PhoneKeyboardFrame,WorkspaceSafeArea,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
-import {overflowCanScroll} from './lib/phoneLayout.mjs';
+import {customerHomeLayout,fitCustomerHomeMap,overflowCanScroll} from './lib/phoneLayout.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {usePendingJobQuotes} from './lib/usePendingJobQuotes';
 import {jobQuoteCopy,canShowJobQuote} from './lib/jobQuoteSignals.mjs';
@@ -1967,10 +1967,19 @@ function MarketplaceHomeScreen({
   const FlowContents=scrollWholeFlow?ScrollView:View;
   const FlowOptions=scrollWholeFlow?View:ScrollView;
   const flowOptionProps=scrollWholeFlow?{}:{style:styles.marketFlowList,showsVerticalScrollIndicator:false};
-  const compact=width<350||fontScale>1.25;
   const [customerViewport,setCustomerViewport]=useState(0);
-  const tightHome=!compact&&(customerViewport||660)<690;
-  const heroMapHeight=compact?154:Math.max(105,Math.min(154,Math.round((customerViewport||660)*.21)));
+  const homeLayout=customerHomeLayout({width,height,fontScale},customerViewport);
+  const {compact,tight:tightHome,mapHeight:baseMapHeight}=homeLayout;
+  // If real text/font metrics still exceed the estimate, trim only the
+  // decorative illustration. Reset the correction when the device area changes.
+  const fitKey=width+':'+height+':'+fontScale+':'+customerViewport;
+  const [mapFit,setMapFit]=useState<{key:string;height:number}|null>(null);
+  const heroMapHeight=mapFit?.key===fitKey?Math.min(baseMapHeight,mapFit.height):baseMapHeight;
+  const fitMeasuredContent=(contentHeight:number)=>{
+    if(!tightHome||customerViewport<=0)return;
+    const nextHeight=fitCustomerHomeMap(heroMapHeight,customerViewport,contentHeight);
+    if(nextHeight<heroMapHeight)setMapFit(previous=>previous?.key===fitKey&&previous.height<=nextHeight?previous:{key:fitKey,height:nextHeight});
+  };
   const [savedCount,setSavedCount]=useState<number|null>(null);
   const [unreadCount,setUnreadCount]=useState<number|null>(null);
   const [firstName, setFirstName] = useState('');
@@ -2046,8 +2055,8 @@ function MarketplaceHomeScreen({
   ];
   return (
     <CustomerShell current="home" navigate={navigate} onTabReselect={()=>{setFlowOpen(false);setFlowStep(1);setRequestTab(null)}}>
-      <CompactDashboardFrame backgroundColor={CUSTOMER_HOME_BACKGROUND} onViewport={setCustomerViewport} contentStyle={[styles.mapHomeContent,tightHome&&styles.mapHomeTight]}>
-        <View style={styles.mapHomeHeader}>
+      <CompactDashboardFrame backgroundColor={CUSTOMER_HOME_BACKGROUND} onViewport={setCustomerViewport} onContentHeight={fitMeasuredContent} contentStyle={[styles.mapHomeContent,tightHome&&styles.mapHomeTight]}>
+        <View style={[styles.mapHomeHeader,tightHome&&styles.mapHomeHeaderTight]}>
           <MotionPressable style={styles.mapHomeAvatar} onPress={()=>navigate('customerProfile')} accessibilityRole="button" accessibilityLabel="Open account">
             <Text style={styles.mapHomeAvatarText}>{(firstName||'T').charAt(0).toUpperCase()}</Text>
           </MotionPressable>
@@ -2072,8 +2081,8 @@ function MarketplaceHomeScreen({
           <View style={styles.mapHomeTabs}>
             {(['active','recent'] as const).map(tab=><MotionPressable key={tab} style={[styles.mapHomeTab,visibleTab===tab&&styles.mapHomeTabActive]} onPress={()=>setRequestTab(tab)} accessibilityRole="tab" accessibilityState={{selected:visibleTab===tab}} accessibilityLabel={tab==='active'?'Active requests':'Recent requests'}><Text style={[styles.mapHomeTabText,visibleTab===tab&&styles.mapHomeTabTextActive]}>{tab==='active'?'Active':'Recent'}</Text></MotionPressable>)}
           </View>
-          <MotionPressable style={styles.mapHomeRecent} onPress={()=>currentRequest?onOpenRequest(currentRequest):navigate('requests')} accessibilityRole="button" accessibilityLabel={currentRequest?'Open '+currentRequest.issue:'View your requests'}>
-            <View style={styles.mapHomeGlyph}><RequestIcon size={24} color={theme.colors.teal}/></View>
+          <MotionPressable style={[styles.mapHomeRecent,tightHome&&styles.mapHomeRecentTight]} onPress={()=>currentRequest?onOpenRequest(currentRequest):navigate('requests')} accessibilityRole="button" accessibilityLabel={currentRequest?'Open '+currentRequest.issue:'View your requests'}>
+            <View style={[styles.mapHomeGlyph,tightHome&&styles.mapHomeGlyphTight]}><RequestIcon size={24} color={theme.colors.teal}/></View>
             <View style={{flex:1,minWidth:0}}>
               <Text style={styles.mapHomeRecentTitle} numberOfLines={2}>{currentRequest?homeRequestTitle(homeRequestDetail(currentRequest.issue)):syncError?'Requests unavailable':visibleTab==='active'?'No active requests':'No requests yet'}</Text>
               <Text style={styles.mapHomeRecentSub} numberOfLines={2}>{currentRequest?currentRequest.trade+' · '+(syncError?'Last saved activity':currentRequest.status):syncError?'Open Activity to refresh your requests.':visibleTab==='active'?'Your ongoing jobs will appear here.':'Your posted jobs will appear here.'}</Text>
@@ -2085,8 +2094,8 @@ function MarketplaceHomeScreen({
             <MotionPressable style={styles.mapHomeAction} onPress={onOpenRoute} accessibilityRole="button" accessibilityLabel="Book a visit"><CalendarDays size={24} color={theme.colors.teal}/><Text style={styles.mapHomeActionText}>Book a visit</Text></MotionPressable>
           </View>
           <View style={[styles.mapHomeShortcutRow,compact&&{flexWrap:'wrap'}]}>
-            {shortcuts.map(({label,Icon,action,tint,color,count,detail})=><MotionPressable key={label} style={[styles.mapHomeShortcut,compact&&{flexBasis:'45%',flexGrow:1}]} onPress={action} accessibilityRole="button" accessibilityLabel={label+(detail?', '+detail:'')+(count?', '+count+' unread':'')}>
-              <View style={[styles.mapHomeShortcutGlyph,{backgroundColor:tint}]}><Icon size={22} color={color}/>{count>0?<View style={styles.mapHomeCount}><Text style={styles.mapHomeCountText}>{count>99?'99+':count}</Text></View>:null}</View>
+            {shortcuts.map(({label,Icon,action,tint,color,count,detail})=><MotionPressable key={label} style={[styles.mapHomeShortcut,tightHome&&styles.mapHomeShortcutTight,compact&&{flexBasis:'45%',flexGrow:1}]} onPress={action} accessibilityRole="button" accessibilityLabel={label+(detail?', '+detail:'')+(count?', '+count+' unread':'')}>
+              <View style={[styles.mapHomeShortcutGlyph,tightHome&&styles.mapHomeShortcutGlyphTight,{backgroundColor:tint}]}><Icon size={22} color={color}/>{count>0?<View style={styles.mapHomeCount}><Text style={styles.mapHomeCountText}>{count>99?'99+':count}</Text></View>:null}</View>
               <Text style={styles.mapHomeShortcutTitle}>{label}</Text>
             </MotionPressable>)}
           </View>
@@ -6643,7 +6652,7 @@ function TradeToolsOrbit({customer=false}:{customer?:boolean}={}){
  </View>;
 }
 
-function CompactDashboardFrame({children,contentStyle,onViewport,backgroundColor=theme.colors.proBackground}:{children:React.ReactNode;contentStyle:any;onViewport?:(height:number)=>void;backgroundColor?:string}){
+function CompactDashboardFrame({children,contentStyle,onViewport,onContentHeight,backgroundColor=theme.colors.proBackground}:{children:React.ReactNode;contentStyle:any;onViewport?:(height:number)=>void;onContentHeight?:(height:number)=>void;backgroundColor?:string}){
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
  const device=usePhoneViewport();
  const overflow=overflowCanScroll(viewport,content,device.pixelRatio,device.compact||device.short||device.fontScale>1.2);
@@ -6651,7 +6660,7 @@ function CompactDashboardFrame({children,contentStyle,onViewport,backgroundColor
   contentContainerStyle={contentStyle} scrollEnabled={overflow} bounces={false}
   keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
   showsVerticalScrollIndicator={overflow} onLayout={e=>{const h=e.nativeEvent.layout.height;setViewport(h);onViewport?.(h)}}
-  onContentSizeChange={(_,h)=>setContent(h)}>{children}</ScrollView>;
+  onContentSizeChange={(_,h)=>{setContent(h);onContentHeight?.(h)}}>{children}</ScrollView>;
 }
 
 /** UI-only radar; artwork does not represent detected jobs or live locations. */
@@ -11531,13 +11540,14 @@ const styles = StyleSheet.create({
   customerNavTextActive: { fontWeight: '800', color: theme.colors.ink },
   customerHome: { flex: 1, backgroundColor: theme.colors.customerBackground },
   mapHomeContent:{paddingHorizontal:12,paddingTop:12,paddingBottom:10,flexGrow:1,gap:12},
-  mapHomeTight:{paddingTop:8,paddingBottom:5,gap:8},
+  mapHomeTight:{paddingTop:6,paddingBottom:4,gap:6},
   customerMapTopReference:{paddingTop:3,paddingBottom:4,paddingHorizontal:8},
   customerMapTradeChips:{flexDirection:'row',flexWrap:'wrap',gap:5,marginTop:4},
   customerMapTradeChip:{minHeight:36,borderRadius:21,paddingHorizontal:10,paddingVertical:8,backgroundColor:'#fff',justifyContent:'center',alignItems:'center',flexGrow:1,minWidth:0},
   customerMapOtherTrade:{flexDirection:'row',gap:4,maxWidth:'100%'},
   customerMapReferenceFrame:{flex:1,minHeight:0,marginHorizontal:4,marginBottom:2,borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:theme.colors.line,backgroundColor:theme.colors.tealTint},
   mapHomeHeader:{flexDirection:'row',alignItems:'center',gap:9,minHeight:48},
+  mapHomeHeaderTight:{minHeight:44},
   mapHomeGreeting:{fontFamily:theme.font.heading,fontSize:21,fontWeight:'800',letterSpacing:-.5,color:theme.colors.ink},
   mapHomeSubtitle:{fontSize:13,color:theme.colors.muted,marginBottom:2},
   mapHomeAvatar:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:'#DCEAE7'},
@@ -11546,7 +11556,7 @@ const styles = StyleSheet.create({
   mapHomeAddress:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,borderRadius:15,paddingHorizontal:12,paddingVertical:8,backgroundColor:'#fff',borderWidth:1,borderColor:'#DCE4E2'},
   mapHomeAddressText:{flex:1,minWidth:0,fontSize:15,fontWeight:'500',color:theme.colors.ink},
   mapHomePanel:{borderRadius:19,backgroundColor:'#fff',borderWidth:1,borderColor:'#DCE4E2',padding:12,gap:10,flexGrow:1},
-  mapHomePanelTight:{padding:10,gap:7},
+  mapHomePanelTight:{padding:8,gap:4},
   mapHomePanelHeader:{flexDirection:'row',alignItems:'center',gap:8,justifyContent:'space-between'},
   mapHomeSection:{flex:1,minWidth:0,fontSize:20,fontWeight:'800',letterSpacing:-.5,color:theme.colors.ink},
   mapHomeViewAll:{flexDirection:'row',alignItems:'center',gap:5,minHeight:44},
@@ -11557,7 +11567,9 @@ const styles = StyleSheet.create({
   mapHomeTabText:{fontSize:14,fontWeight:'600',color:theme.colors.muted},
   mapHomeTabTextActive:{fontWeight:'800',color:theme.colors.ink},
   mapHomeRecent:{flexDirection:'row',alignItems:'center',gap:10,minHeight:62,borderRadius:13,borderWidth:1,borderColor:'#DCE4E2',padding:8},
+  mapHomeRecentTight:{minHeight:56,padding:7},
   mapHomeGlyph:{width:42,height:42,borderRadius:12,backgroundColor:'#E2F0EA',alignItems:'center',justifyContent:'center',flexShrink:0},
+  mapHomeGlyphTight:{width:38,height:38},
   mapHomeRecentTitle:{fontSize:16,fontWeight:'800',color:theme.colors.ink},
   mapHomeRecentSub:{fontSize:12,color:theme.colors.muted,marginTop:3},
   mapHomeActionStrip:{flexDirection:'row',alignItems:'stretch',borderWidth:1,borderColor:'#DCE4E2',borderRadius:13},
@@ -11567,7 +11579,9 @@ const styles = StyleSheet.create({
   mapHomeActionDividerHorizontal:{height:1,backgroundColor:'#DCE4E2',marginHorizontal:10},
   mapHomeShortcutRow:{flexDirection:'row',justifyContent:'space-between',gap:4},
   mapHomeShortcut:{flex:1,minWidth:0,alignItems:'center',justifyContent:'flex-start',paddingVertical:4,gap:5,minHeight:66},
+  mapHomeShortcutTight:{minHeight:56,paddingVertical:2,gap:3},
   mapHomeShortcutGlyph:{width:43,height:43,borderRadius:12,alignItems:'center',justifyContent:'center'},
+  mapHomeShortcutGlyphTight:{width:37,height:37},
   mapHomeShortcutTitle:{fontSize:11,fontWeight:'600',color:theme.colors.ink,textAlign:'center'},
   mapHomeCount:{position:'absolute',top:-5,right:-7,backgroundColor:theme.colors.teal,borderRadius:12,minWidth:18,paddingHorizontal:4,minHeight:18,alignItems:'center',justifyContent:'center'},
   mapHomeCountText:{color:'#fff',fontSize:10,fontWeight:'800'},
