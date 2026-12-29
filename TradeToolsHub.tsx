@@ -64,11 +64,11 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
  const showOrbit=width>=320&&fontScale<=1.2;
  const heightForPage=viewport>0?viewport:Math.max(0,height-78);
  const shortLayout=heightForPage<650;
- const heroHeight=showOrbit?(shortLayout?98:118):66;
+ const heroHeight=showOrbit?(shortLayout?94:112):66;
  // Fit the entire six-category overview in the measured usable viewport, not the physical screen.
  // Allow natural overflow for accessibility text and very small devices instead of clipping controls.
- const tileHeight=Math.max(116,Math.floor((heightForPage-heroHeight-176)/3));
- const artHeight=tileHeight<130?38:47;
+ const tileHeight=Math.max(112,Math.floor((heightForPage-heroHeight-184)/3));
+ const artHeight=tileHeight<124?36:42;
  const pocket=height<=585&&fontScale<=1.1;
  const overviewCopy:Record<string,string>={finance:'Price jobs and get paid',jobs:'Plan visits and manage work',paperwork:'Create and find paperwork',materials:'Build lists and compare prices',people:'Manage contacts and helpers',specialist:'Tools for your trade'};
  const group=toolGroups.find(g=>g.id===view.group);
@@ -269,26 +269,26 @@ const s=StyleSheet.create({
  tight:{paddingHorizontal:14,paddingTop:10},
  inner:{width:'100%',maxWidth:740,alignSelf:'center'},
  restoredPage:{paddingHorizontal:17,paddingTop:7,paddingBottom:6},
- restoredHeading:{marginBottom:8,gap:4},
+ restoredHeading:{marginBottom:6,gap:4},
  restoredTitle:{fontFamily:theme.font.heading,fontSize:32,lineHeight:38,letterSpacing:-1,fontWeight:'700'},
  restoredSubtitle:{fontSize:14,lineHeight:19,marginTop:4},
- orbitFrame:{position:'relative',flexShrink:0,marginRight:13},
- overviewHelp:{position:'absolute',right:-2,top:0,zIndex:2},
- restoredSheet:{backgroundColor:C.white,borderTopLeftRadius:22,borderTopRightRadius:22,marginHorizontal:-17,marginTop:10,paddingHorizontal:17,paddingTop:7,paddingBottom:3},
+ orbitFrame:{position:'relative',flexShrink:0,marginRight:19},
+ overviewHelp:{position:'absolute',right:-7,top:0,zIndex:2},
+ restoredSheet:{backgroundColor:C.white,borderTopLeftRadius:22,borderTopRightRadius:22,marginHorizontal:-17,marginTop:8,paddingHorizontal:17,paddingTop:6,paddingBottom:3},
  restoredIndex:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:4,marginBottom:3},
  restoredIndexTitle:{fontFamily:theme.font.heading,fontSize:22,fontWeight:'700',letterSpacing:-.6,color:C.ink},
  indexActions:{flexDirection:'row',alignItems:'center',gap:9,flexShrink:1},
  restoredIndexMeta:{fontSize:12,color:C.muted,fontWeight:'400',flexShrink:1},
  indexSearch:{width:44,height:44,alignItems:'center',justifyContent:'center',borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:C.line},
  restoredGrid:{flexDirection:'row',flexWrap:'wrap',alignItems:'stretch'},
- restoredTile:{width:'50%',backgroundColor:C.white,paddingHorizontal:10,paddingTop:7,paddingBottom:8,position:'relative',gap:3},
+ restoredTile:{width:'50%',backgroundColor:C.white,paddingHorizontal:10,paddingTop:5,paddingBottom:5,position:'relative',gap:2},
  restoredTileWide:{width:'100%'},
  restoredColumnRule:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:C.line},
  restoredRowRule:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},
  restoredBody:{flex:1,minWidth:0},
  restoredTileTitle:{fontFamily:theme.font.heading,fontSize:15,lineHeight:18,fontWeight:'700',color:C.ink,letterSpacing:-.3},
- restoredDetail:{fontSize:12.5,lineHeight:16,color:C.muted,marginTop:3},
- restoredCount:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:5},
+ restoredDetail:{fontSize:12.5,lineHeight:16,color:C.muted,marginTop:2},
+ restoredCount:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:3},
  restoredCountText:{fontSize:12,fontWeight:'600',color:C.teal},
  heading:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:13},
  title:{fontSize:34,fontWeight:'800',letterSpacing:-.7,color:C.ink},
@@ -297,8 +297,8 @@ const s=StyleSheet.create({
  back:{minHeight:44,alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:7,paddingRight:10},
  backText:{fontSize:13,fontWeight:'700',color:C.teal,flexShrink:1},
  searchIcon:{height:46,width:46,borderRadius:17,borderWidth:1,borderColor:C.line,backgroundColor:C.white,alignItems:'center',justifyContent:'center'},
- launchDeck:{backgroundColor:'#103F40',borderRadius:15,paddingVertical:8,paddingHorizontal:3},
- deckTitle:{fontFamily:theme.font.heading,fontSize:17,fontWeight:'700',color:C.ink,marginBottom:7},
+ launchDeck:{backgroundColor:'#103F40',borderRadius:15,paddingVertical:7,paddingHorizontal:3},
+ deckTitle:{fontFamily:theme.font.heading,fontSize:17,fontWeight:'700',color:C.ink,marginBottom:6},
  quickGrid:{flexDirection:'row',flexWrap:'wrap'},
  quickItem:{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:3,paddingVertical:4,minHeight:46,gap:4},
  quickDivider:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:'#71938F'},
