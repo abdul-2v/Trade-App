@@ -1352,6 +1352,8 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         openTool={route=>{const routes:Record<string,TradeScreen>={invoices:'tradeInvoices',quotes:'tradeQuotes',customers:'tradeCustomers',bookings:'tradeDiary',jobs:'tradeJobs',materials:'tradeMaterials',routes:'tradeRoutes',suppliers:'tradeMap',profit:'tradeProfit',documents:'tradeDocuments',credentials:'tradeTrust'};if(route==='reminders'){setBusinessFeature('repeatEngine');navigateTrade('tradeBusinessSuite');}else if(routes[route])navigateTrade(routes[route]);}}/>
       </TradeShell>;
     if (tradeScreen === 'tradeTools') return <TradeShell current="tradeTools" navigate={navigateTrade}
+      bottomBackgroundColor={tradeHub.section==='overview'?theme.colors.white:undefined}
+      topBackgroundColor={tradeHub.section==='overview'?theme.colors.proBackground:undefined}
       onTabReselect={()=>setTradeHub(overviewHub)} swipeActions={tradeHub.section!=='overview'?{back:()=>setTradeHub(overviewHub)}:undefined}>
       <TradeToolsHub key={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool} headerArt={<TradeToolsOrbit/>} onAutomotiveAction={action=>{if(action==='approval')navigateTrade('tradeQuotes');else if(action==='jobs')navigateTrade('tradeJobs');}}/>
     </TradeShell>;
@@ -6599,11 +6601,13 @@ function TradeShell({
   onTabReselect,
   hideNavigation=false,
   topBackgroundColor,
+  bottomBackgroundColor,
   androidHeader=false,
 }: {
   children: React.ReactNode;
   hideNavigation?:boolean;
   topBackgroundColor?:string;
+  bottomBackgroundColor?:string;
   androidHeader?:boolean;
   current: TradeScreen;
   navigate: (screen: TradeScreen) => void;
@@ -6619,7 +6623,7 @@ function TradeShell({
     { label: 'Tools', Icon: ClipboardList, route: 'tradeTools' as TradeScreen },
     { label: 'Profile', Icon: UserRound, route: 'tradeProfile' as TradeScreen },
   ];
-  const backgroundColor=hideNavigation||current==='tradeHome'?theme.colors.white:theme.colors.proBackground;
+  const backgroundColor=bottomBackgroundColor??(hideNavigation||current==='tradeHome'?theme.colors.white:theme.colors.proBackground);
   const darkAndroidHeader=ANDROID_TRADE_UI&&androidHeader&&!hideNavigation;
   const headerBackground=darkAndroidHeader?theme.colors.darkTeal:topBackgroundColor??(current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor);
   return (
