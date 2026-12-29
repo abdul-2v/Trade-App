@@ -453,8 +453,8 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
     </MotionPressable>)}
    </>:null}
    {!loading&&tab==='profile'?<>
-    <Text style={s.sectionTitle}>My Crew profile</Text>
-    <Text style={[s.muted,{marginBottom:15}]}>Separate from your customer-facing tradesperson listing. Set visibility yourself.</Text>
+    <Text style={s.sectionTitle}>My availability</Text>
+    <Text style={[s.muted,{marginBottom:15}]}>Tell other traders what help you can offer and when. Enable visibility and publish when you are ready.</Text>
     <View style={s.card}>
      <Field label="Display name" value={name} onChange={setName} placeholder="Your name"/>
      <Field label="Headline" value={headline} onChange={setHeadline} placeholder="Reliable plumber's mate with site experience"/>
@@ -472,7 +472,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
       <View style={[s.square,visible&&s.squareChecked]}>{visible?<Check size={14} color="#FFFFFF"/>:null}</View>
       <Text style={s.switchText}>Show my profile to tradespeople looking for Crew members.</Text></MotionPressable>
      <Text style={s.notice}>Please do not share your full address, date of birth, right-to-work documents or identity numbers in this public profile. Tradar has not verified the experience entered here.</Text>
-     <MainButton label={busy?'Saving…':'Save Crew profile'} onPress={saveProfile} disabled={busy}/>
+     <MainButton label={busy?'Saving…':visible?'Publish availability':'Save private profile'} onPress={saveProfile} disabled={busy}/>
     </View>
    </>:null}
    </>}

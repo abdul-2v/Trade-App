@@ -144,7 +144,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
   goBack();
  };
  const groupsToShow=groups.filter(g=>collectiveOpen(g)&&(!areaFilter.trim()||(g.area_label+' '+g.service+' '+g.trade).toLowerCase().includes(areaFilter.trim().toLowerCase())));
- if(creating)return <NewGroupOfferScreen goBack={()=>setCreating(false)} onPublished={()=>{setCreating(false);void load(true)}}/>;
+ if(creating)return <NewGroupOfferScreen goBack={()=>setCreating(false)} onPublished={()=>{setCreating(false);setNotice('Group offer published.');void load(true)}}/>;
  return <View style={s.root}><View style={s.head}>
   <MotionPressable style={s.back} accessibilityLabel="Back" disabled={saving} onPress={back}>
    <ArrowLeft color={C.ink} size={22}/></MotionPressable>
@@ -200,6 +200,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
    </>:<>
     <View style={s.hero}><Users color="#D0E8E1" size={27}/><Text style={s.heroTitle}>One local route. Several customers.</Text>
      <Text style={s.heroText}>Find groups of nearby homeowners requesting the same service. Publish your actual per-home offer and arrange work directly with each customer.</Text></View>
+    {notice?<Text accessibilityLiveRegion="polite" style={s.meta}>{notice}</Text>:null}
     <MotionPressable style={s.primary} onPress={()=>setCreating(true)}><Text style={s.primaryText}>+ Post a group offer</Text></MotionPressable>
     <Text style={s.section}>Browse service groups</Text>
     <TextInput value={areaFilter} onChangeText={setAreaFilter} style={s.input}
