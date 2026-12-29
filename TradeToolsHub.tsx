@@ -23,7 +23,7 @@ const categorySections:Record<string,[string,string]>={
  jobs:['Plan & find work','Manage your jobs'],
  paperwork:['Create & store documents','Manage your records'],
  materials:['Measure & plan materials','Suppliers & business tools'],
- people:['Manage customers','Grow & manage your team'],
+ people:['Crew & opportunities','Manage customers'],
 };
 const categoryDetails:Record<string,string>={
  invoices:'Create invoices & record payments',quotes:'Price and share quotes',money:'Review balances and money due',
@@ -82,7 +82,7 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
  const categoryTools=group?.tools.filter(item=>!categoryQuery||categoryQuery.split(/\s+/).every(word=>[item.title,item.detail,item.keywords].join(' ').toLowerCase().includes(word)))??[];
  // Keep category entries readable rather than shrinking them to fit a page.
  // Short screens and larger text use fewer entries; overflow stays scrollable.
- const pageSize=stack||heightForPage<430?2:heightForPage<720||fontScale>1.2?4:6;
+ const pageSize=group?.id==='people'&&!categoryQuery?4:stack||heightForPage<430?2:heightForPage<720||fontScale>1.2?4:6;
  const pageCount=Math.max(1,Math.ceil(categoryTools.length/pageSize));
  const currentPage=Math.min(Math.max(0,view.page??0),pageCount-1);
  const setPage=(page:number)=>{Keyboard.dismiss();onChange({...view,page});scrollRef.current?.scrollTo({y:0,animated:false});};
@@ -130,6 +130,12 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
     <View style={s.categoryNav}><MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}><ArrowLeft size={19} color={C.teal}/><Text style={s.categoryBackText}>All tools</Text></MotionPressable><GuideButton role="tradesperson" topic="tools"/></View>
     <View style={s.categoryHero}><View style={[s.categoryGlyph,{backgroundColor:groupPalette.bg}]}><GroupIcon size={27} color={groupPalette.ink} strokeWidth={1.9}/></View><View style={s.rowText}><Text accessibilityRole="header" style={s.categoryTitle}>{sectionTitle}</Text><Text style={s.categorySubtitle}>{sectionDescription}</Text><Text style={[s.categoryCount,{color:groupPalette.ink}]}>{group?.tools.length} tools</Text></View></View>
     <View style={[s.searchField,s.categorySearch]}><Search size={21} color={C.teal}/><TextInput accessibilityLabel="Search tools in this category" value={query} onChangeText={value=>onChange({...view,query:value,page:0})} placeholder="Search tools" placeholderTextColor={C.muted} style={[s.input,s.categoryInput]} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={()=>Keyboard.dismiss()}/>{!!query&&<MotionPressable accessibilityLabel="Clear category search" style={s.clear} onPress={()=>onChange({...view,query:'',page:0})}><X size={18} color={C.teal}/></MotionPressable>}</View>
+    {group?.id==='people'&&currentPage===0&&!categoryQuery&&<View style={{backgroundColor:'#103B3D',borderRadius:14,padding:12,gap:8,marginTop:12}}>
+     <Text style={{color:'#fff',fontWeight:'700',fontSize:16}}>Post & manage work</Text>
+     <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{([
+       ['Hire help',{route:'tradeCrew',create:true}],["I'm available",{route:'tradeCrew',crewEntry:'available'}],['Post group offer',{route:'tradeCollective',create:true}],['Assign crew work',{route:'tradeCrewManager',create:true}]
+     ] as [string,ToolDestination][]).map(([label,destination])=><MotionPressable key={label} accessibilityRole="button" onPress={()=>open(destination)} style={{backgroundColor:'#E5F1ED',paddingHorizontal:11,paddingVertical:10,borderRadius:9,flexGrow:1,minHeight:42,justifyContent:'center'}}><Text style={{color:'#10383C',fontSize:13,fontWeight:'600',textAlign:'center'}}>{label}</Text></MotionPressable>)}</View>
+    </View>}
    </View>:<>
    {view.section!=='overview'&&<MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}>
     <ArrowLeft size={18} color={C.teal}/><Text style={s.backText}>All tools</Text>

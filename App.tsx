@@ -68,6 +68,7 @@ import CustomerCollectiveScreen from './CustomerCollectiveScreen';
 import CustomerPlanningScreen from './CustomerPlanningScreen';
 import TradeCollectiveScreen from './TradeCollectiveScreen';
 import TradarrCrewScreen from './TradarrCrewScreen';
+import CrewManagerScreen from './CrewManagerScreen';
 import TradeBusinessSuiteScreen from './TradeBusinessSuiteScreen';
 import TradeToolsHub,{overviewHub,type HubView} from './TradeToolsHub';
 import AutomotiveScreen from './AutomotiveScreen';
@@ -218,7 +219,7 @@ type CustomerScreen =
   | 'assurance'
   | 'homeHealth' | 'warranties' | 'timeline' | 'quoteIntelligence';
 
-type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeReceiptScanner' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
+type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeReceiptScanner' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeCrewManager' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
 type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string; notificationJobId?:string };
 
@@ -793,6 +794,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   const [businessQuoteDraft,setBusinessQuoteDraft]=useState<QuoteDraftFromSuite|null>(null);
   const [invoicePreviewId,setInvoicePreviewId]=useState<string|null>(null);
   const [tradeCreateEntry,setTradeCreateEntry]=useState<TradeScreen|null>(null);
+  const [crewEntry,setCrewEntry]=useState<'browse'|'post'|'available'>('browse');
   const [materialKitPreviewId,setMaterialKitPreviewId]=useState<string|null>(null);
   const [tradeJobLink,setTradeJobLink]=useState<{job:JobDocumentTarget;origin:TradeJobsEntry}|null>(null);
   const [tradeJobsEntry, setTradeJobsEntry] = useState<TradeJobsEntry>({ view: 'offers', filter: 'all' });
@@ -819,7 +821,8 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     if(screen==='tradeGrid')setSmartGridDraft(null);
     if(screen==='tradeCustomers')setRestoreCustomerBook(null);
     if(screen!=='tradeInvoices')setReturnInvoiceToCustomer(null);
-    const create=startCreate&&(screen==='tradeInvoices'||screen==='tradeQuotes'||screen==='tradeDiary');
+    setCrewEntry(screen==='tradeCrew'&&startCreate?'post':'browse');
+    const create=startCreate&&(screen==='tradeInvoices'||screen==='tradeQuotes'||screen==='tradeDiary'||screen==='tradeCollective'||screen==='tradeCrewManager');
     setTradeCreateEntry(create?screen:null);
     if(create&&screen==='tradeQuotes')setBusinessQuoteDraft(null);
     if (screen === 'tradeJobs') setTradeJobsEntry({ view: 'offers', filter: 'all' });
@@ -862,6 +865,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     if('route' in destination){
       if(destination.route==='tradeQuotes')setBusinessQuoteDraft(null);
       navigateTrade(destination.route,destination.create,true);
+      if(destination.route==='tradeCrew'&&destination.crewEntry)setCrewEntry(destination.crewEntry);
     }else if('document' in destination){
       navigateTrade('tradeDocuments');setToolDocument(destination.document);
     }else if('suite' in destination){
@@ -1305,10 +1309,13 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         openQuoteDraft={draft=>{setBusinessQuoteDraft(draft);navigateTrade('tradeQuotes');}} />
     </TradeShell>;
     if (tradeScreen === 'tradeCrew') return <TradeShell current="tradeCrew" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
-      <TradarrCrewScreen viewerRole="tradesperson" goBack={returnToTradeTools}/>
+      <TradarrCrewScreen viewerRole="tradesperson" initialEntry={crewEntry} openManager={()=>navigateTrade('tradeCrewManager')} goBack={returnToTradeTools}/>
+    </TradeShell>;
+    if (tradeScreen === 'tradeCrewManager') return <TradeShell current="tradeCrewManager" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
+      <CrewManagerScreen initialCreate={tradeCreateEntry==='tradeCrewManager'} goBack={returnToTradeTools} openCrew={()=>navigateTrade('tradeCrew')} openCollective={()=>navigateTrade('tradeCollective')} openOperations={()=>{setBusinessFeature('crewOps');navigateTrade('tradeBusinessSuite')}}/>
     </TradeShell>;
     if (tradeScreen === 'tradeCollective') return <TradeShell current="tradeCollective" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
-      <TradeCollectiveScreen goBack={returnToTradeTools}/>
+      <TradeCollectiveScreen initialCreate={tradeCreateEntry==='tradeCollective'} goBack={returnToTradeTools}/>
     </TradeShell>;
     if (tradeScreen === 'tradeTrust') return <TradeShell current="tradeProfile" navigate={navigateTrade} swipeActions={{back:returnToTradeProfile}} swipeEdgeOnly={false}>
       <TradeTrustScreen goBack={returnToTradeProfile}/>
@@ -6631,7 +6638,7 @@ function TradeShell({
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
       {!keyboardShown&&!hideNavigation?<View style={[styles.premiumTabBar,bar,androidLabelled&&androidBar]}>
         {items.map(({ label, Icon, route }) => {
-          const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeNext','tradePro'].includes(current));
+          const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeCrewManager','tradeBusinessSuite','tradeNext','tradePro'].includes(current));
           return (
             <MotionPressable
               key={route}

@@ -2,9 +2,9 @@ import type {BusinessFeature} from '../TradeBusinessSuiteScreen';
 import type {NextFeature} from '../NextWorkflowScreen';
 import type {NativeDocumentKind} from '../TradarrDocumentBuilderScreen';
 
-export type ToolRoute='tradeInvoices'|'tradeQuotes'|'tradeProfit'|'tradeReceiptScanner'|'tradeDiary'|'tradeHours'|'tradeRoutes'|'tradeGrid'|'tradeDocuments'|'tradeMaterials'|'tradeCameraMeasure'|'tradeCustomers'|'tradeCollective'|'tradeCrew'|'tradePro';
+export type ToolRoute='tradeInvoices'|'tradeQuotes'|'tradeProfit'|'tradeReceiptScanner'|'tradeDiary'|'tradeHours'|'tradeRoutes'|'tradeGrid'|'tradeDocuments'|'tradeMaterials'|'tradeCameraMeasure'|'tradeCustomers'|'tradeCollective'|'tradeCrew'|'tradeCrewManager'|'tradePro';
 type IconKey='invoice'|'quote'|'money'|'profit'|'insights'|'voice'|'diary'|'radar'|'tasks'|'clock'|'route'|'compass'|'folder'|'messages'|'search'|'box'|'assistant'|'spark'|'people'|'repeat'|'bell'|'profile'|'crew'|'ruler'|'receipt';
-export type ToolDestination={route:ToolRoute;create?:boolean}|{suite:BusinessFeature}|{next:NextFeature}|{document:NativeDocumentKind};
+export type ToolDestination={route:ToolRoute;create?:boolean;crewEntry?:'browse'|'post'|'available'}|{suite:BusinessFeature}|{next:NextFeature}|{document:NativeDocumentKind};
 export type Tool={id:string;title:string;detail:string;icon:IconKey;keywords:string;destination:ToolDestination};
 export type ToolGroup={id:string;title:string;detail:string;icon:IconKey;tools:Tool[]};
 const tool=(id:string,title:string,detail:string,icon:IconKey,keywords:string,destination:ToolDestination):Tool=>({id,title,detail,icon,keywords,destination});
@@ -44,13 +44,14 @@ export const toolGroups:ToolGroup[]=[
   tool('memory','Business Memory','Review learned prices and typical planned durations.','spark','history past jobs labour estimator smart defaults time',{next:'memory'})
  ]},
  {id:'people',title:'Customers & crew',detail:'Manage contacts, helpers and repeat work.',icon:'people',tools:[
+  tool('crew','Tradar Crew','Hire help or publish your availability.','crew','subcontractor apprentice hiring team workers labourer',{route:'tradeCrew'}),
+  tool('collective','Collective group offers','Post a group offer or review local enquiries.','people','neighbourhood team group buying nearby',{route:'tradeCollective'}),
+  tool('crewops','Crew Operations','Record agreed helper hours and rates.','clock','timesheets payroll time wages staff contractor',{suite:'crewOps'}),
+  tool('crewmanager','Crew manager','Manage your team, work assignments and apprentice training.','people','team staff apprentice planning dashboard roster task training hours',{route:'tradeCrewManager'}),
   tool('customers','Customer book','Find contact details and keep job history together.','people','CRM address phone client email notes contacts',{route:'tradeCustomers'}),
   tool('repeat','Repeat Customer Engine','Set reminders for repeat services and follow-ups.','repeat','recurring service annual maintenance reminders retention',{suite:'repeatEngine'}),
   tool('followups','Autopilot review','Review due invoices, reminders and renewals before acting.','bell','chaser unpaid overdue review collections follow up renewals',{next:'followUps'}),
   tool('profile','Business Booking Profile','Prepare your business and booking details to share.','profile','website page booking link public share profile contact',{suite:'bookingProfile'}),
-  tool('collective','Collective group offers','Review grouped local enquiries and offers.','people','neighbourhood team group buying nearby',{route:'tradeCollective'}),
-  tool('crew','Tradarr Crew','Find local extra hands or review helper requests.','crew','subcontractor apprentice hiring team workers labourer',{route:'tradeCrew'}),
-  tool('crewops','Crew Operations','Record agreed helper hours and rates.','clock','timesheets payroll time wages staff contractor',{suite:'crewOps'}),
   tool('pro','Tradarr Pro','See membership and available upgrades.','spark','subscriptions premium membership plan',{route:'tradePro'})
  ]}
 ];

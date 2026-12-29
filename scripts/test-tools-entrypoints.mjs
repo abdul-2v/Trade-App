@@ -88,7 +88,7 @@ const knownTraderDestinations=[
  ['tradeDiary','radar','commandCentre','smartDiary','tradeHours','tradeRoutes','tradeGrid','smartDay'],
  ['tradeDocuments','documentVault','quoteStudio','growthKit','search'],
  ['tradeCameraMeasure','tradeMaterials','assistant','supply','memory'],
- ['tradeCustomers','repeatEngine','followUps','bookingProfile','tradeCollective','tradeCrew','crewOps','tradePro']
+ ['tradeCrew','tradeCollective','crewOps','tradeCrewManager','tradeCustomers','repeatEngine','followUps','bookingProfile','tradePro']
 ];
 const destinationId=v=>v.route??v.suite??v.next??v.document;
 const customer={

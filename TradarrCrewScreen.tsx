@@ -43,8 +43,8 @@ function MainButton({label,onPress,disabled=false,secondary=false}:{label:string
  <Text style={[s.actionText,secondary&&{color:C.teal}]}>{label}</Text>
  </MotionPressable>;
 }
-export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{goBack:()=>void;viewerRole?:'tradesperson'|'crew'}){
- const [tab,setTab]=useState<Tab>(viewerRole==='crew'?'work':'hire');
+export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',initialEntry='browse',openManager}:{goBack:()=>void;viewerRole?:'tradesperson'|'crew';initialEntry?:'browse'|'post'|'available';openManager?:()=>void}){
+ const [tab,setTab]=useState<Tab>(initialEntry==='available'?'profile':viewerRole==='crew'?'work':'hire');
  const [uid,setUid]=useState('');
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
@@ -53,11 +53,11 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
  const [requests,setRequests]=useState<CrewRequest[]>([]);
  const [applications,setApplications]=useState<CrewApplication[]>([]);
  const [saved,setSaved]=useState<string[]>([]);
- const [posting,setPosting]=useState(false);
+ const [posting,setPosting]=useState(initialEntry==='post');
  const [postKind,setPostKind]=useState<Kind>('helper');
  const [postTitle,setPostTitle]=useState('');
- const [postTrade,setPostTrade]=useState('Plumbing');
- const [postArea,setPostArea]=useState('Leicester');
+ const [postTrade,setPostTrade]=useState('');
+ const [postArea,setPostArea]=useState('');
  const [postDescription,setPostDescription]=useState('');
  const [postStart,setPostStart]=useState('');
  const [postEnd,setPostEnd]=useState('');
@@ -74,8 +74,8 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
  const [messageDraft,setMessageDraft]=useState('');
  const [name,setName]=useState('');
  const [headline,setHeadline]=useState('');
- const [profileTrade,setProfileTrade]=useState('Plumbing');
- const [profileArea,setProfileArea]=useState('Leicester');
+ const [profileTrade,setProfileTrade]=useState('');
+ const [profileArea,setProfileArea]=useState('');
  const [profileLevel,setProfileLevel]=useState<Kind>('helper');
  const [years,setYears]=useState('0');
  const [about,setAbout]=useState('');
@@ -283,6 +283,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson'}:{go
      <MainButton label={busy?'Sending…':'Send message'} onPress={sendMessage} disabled={busy||!messageDraft.trim()}/>
     </View>
    </>:<>
+   {viewerRole==='tradesperson'&&<View style={s.card}><Text style={s.sectionTitle}>Quick actions</Text><MainButton label="+ Post a Crew request" onPress={()=>{setTab('hire');setPosting(true)}}/><MainButton secondary label="I'm available for work" onPress={()=>{setTab('profile');setPosting(false)}}/>{openManager&&<MainButton secondary label="Open Crew manager" onPress={openManager}/>}</View>}
    <View style={s.tabs} accessibilityLabel="Crew sections">
     {tabItems.map(t=><Chip key={t.key} label={t.label} selected={tab===t.key}
       onPress={()=>{setTab(t.key);setPosting(false);setApplicationFor(null);}}/>)}

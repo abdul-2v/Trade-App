@@ -1,4 +1,5 @@
 import {toolInterface} from './ToolInterface';
+import {NewGroupOfferScreen} from './CrewManagerScreen';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarDays,ChevronRight,Send,Users} from 'lucide-react-native';
@@ -17,7 +18,8 @@ const GROUP_FIELDS='id,trade,service,area_label,desired_window,target_homes,memb
 const OFFER_FIELDS='id,collective_id,tradesperson_id,price_per_home,includes_vat,terms,earliest_date,status';
 const vatText=(value:boolean)=>value?'Price includes any applicable VAT':'VAT not included; confirm if it applies';
 type Operation={kind:'publish'|'status';value:Offer;previous?:string};
-export default function TradeCollectiveScreen({goBack}:{goBack:()=>void}){
+export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBack:()=>void;initialCreate?:boolean}){
+ const [creating,setCreating]=useState(initialCreate);
  const [uid,setUid]=useState(''),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false);
  const [groups,setGroups]=useState<Group[]>([]),[offers,setOffers]=useState<Offer[]>([]);
  const [selectedId,setSelectedId]=useState<string|null>(null),[saving,setSaving]=useState(false),[areaFilter,setAreaFilter]=useState('');
@@ -142,6 +144,7 @@ export default function TradeCollectiveScreen({goBack}:{goBack:()=>void}){
   goBack();
  };
  const groupsToShow=groups.filter(g=>collectiveOpen(g)&&(!areaFilter.trim()||(g.area_label+' '+g.service+' '+g.trade).toLowerCase().includes(areaFilter.trim().toLowerCase())));
+ if(creating)return <NewGroupOfferScreen goBack={()=>setCreating(false)} onPublished={()=>{setCreating(false);void load(true)}}/>;
  return <View style={s.root}><View style={s.head}>
   <MotionPressable style={s.back} accessibilityLabel="Back" disabled={saving} onPress={back}>
    <ArrowLeft color={C.ink} size={22}/></MotionPressable>
@@ -197,6 +200,7 @@ export default function TradeCollectiveScreen({goBack}:{goBack:()=>void}){
    </>:<>
     <View style={s.hero}><Users color="#D0E8E1" size={27}/><Text style={s.heroTitle}>One local route. Several customers.</Text>
      <Text style={s.heroText}>Find groups of nearby homeowners requesting the same service. Publish your actual per-home offer and arrange work directly with each customer.</Text></View>
+    <MotionPressable style={s.primary} onPress={()=>setCreating(true)}><Text style={s.primaryText}>+ Post a group offer</Text></MotionPressable>
     <Text style={s.section}>Browse service groups</Text>
     <TextInput value={areaFilter} onChangeText={setAreaFilter} style={s.input}
       placeholder="Filter by local area or service" placeholderTextColor="#95A2A2"/>
