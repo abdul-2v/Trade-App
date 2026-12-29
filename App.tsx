@@ -1798,16 +1798,18 @@ function CustomerShell({
   onTabReselect,
   dark = false,
   hideNavigation=false,
+  surfaceColor,
 }: {
   children: React.ReactNode;
   current?: CustomerScreen;
   navigate?: (screen: CustomerScreen) => void;
   dark?: boolean;
   hideNavigation?:boolean;
+  surfaceColor?:string;
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??(current&&navigate?adjacentTabs(customerSwipeTabs,current,navigate):{});
-  const backgroundColor=hideNavigation?theme.colors.white:current==='home'?CUSTOMER_HOME_BACKGROUND:theme.colors.customerBackground;
+  const backgroundColor=surfaceColor??(hideNavigation?theme.colors.white:current==='home'?CUSTOMER_HOME_BACKGROUND:theme.colors.customerBackground);
   return (
     <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={current==='messages'?theme.colors.white:backgroundColor}>
       <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['home','map','customerProfile'].includes(current||'')}><ScreenReveal route={current||''} scope="customer">{children}</ScreenReveal></SwipeNavigation>
@@ -1855,12 +1857,35 @@ function CustomerNav({
 }
 
 
+function CustomerDiscoverArtwork({width}:{width:number}){
+ return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{width,flexShrink:0}}>
+  <Svg width="100%" height={width*0.64} viewBox="0 0 180 115">
+   <SvgPath d="M4 103H173" stroke="#08665B" strokeWidth={2} strokeLinecap="round"/>
+   <SvgPath d="M48 54L94 15L141 54H132V103H66V54Z" fill="white" stroke="#08665B" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"/>
+   <SvgPath d="M119 33V19H131V43M83 103V78a11 11 0 0 1 22 0v25" fill="#E8F4EF" stroke="#08665B" strokeWidth={3.1} strokeLinejoin="round"/>
+   <SvgPath d="M17 65H43Q48 65 48 71V98Q48 103 43 103H17Q12 103 12 98V71Q12 65 17 65ZM12 77H48M22 61V70M38 61V70" fill="white" stroke="#08665B" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"/>
+   {[23,31,39].flatMap(x=>[85,94].map(y=><SvgCircle key={x+'-'+y} cx={x} cy={y} r={1.8} fill="#08665B"/>))}
+   <SvgPath d="M138 65H153L167 79V98Q167 103 162 103H138Q133 103 133 98V70Q133 65 138 65ZM153 65V79H167M140 86H160M140 94H160" fill="white" stroke="#08665B" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"/>
+   <SvgPath d="M46 22L55 26M51 8L59 16M68 3L72 12" stroke="#EE784A" strokeWidth={3.4} strokeLinecap="round"/>
+   <SvgCircle cx={175} cy={100} r={4.6} fill="#EE784A"/>
+  </Svg>
+ </View>;
+}
+function CustomerGarageGlyph(){
+ return <Svg width={36} height={36} viewBox="0 0 44 44">
+  <SvgPath d="M5 19L9 10Q10 7 14 7H30Q34 7 35 10L39 19M5 19H39Q41 19 41 23V31H35M5 19Q3 19 3 23V33H10V29H24M11 23H16M28 23H33" stroke="#08665B" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+  <SvgPath d="M40 32L36 36L32 35L24 43L20 39L28 31L27 27L31 23L32 28L36 29L40 25Z" stroke="#E0704C" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="#FFFFFF"/>
+ </Svg>;
+}
+
 function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>void}){
  const [category,setCategory]=useState('');
- const {width,fontScale}=usePhoneViewport();
+ const {width,height,fontScale}=usePhoneViewport();
  const compact=width<350||fontScale>1.2;
  const [viewport,setViewport]=useState(0);
  const tight=!compact&&(viewport||650)<700;
+ const rootTight=(viewport||height-77)<720;
+ const showArtwork=width>=350&&fontScale<=1.2;
  const features=[
   {route:'grid' as CustomerScreen,Icon:Route,title:'Grid',subtitle:'Nearby appointment gaps',detail:'Request available appointments from local tradespeople.'},
   {route:'cameraMeasure' as CustomerScreen,Icon:Camera,title:'Camera Measure',subtitle:'Measure between two points',detail:'Use live camera tracking on supported phones or estimate from a photo.'},
@@ -1887,48 +1912,61 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  ];
  const selected=groups.find(g=>g.id===category);
  const shortcuts=[{route:'firstFix',Icon:Camera,label:'Repair brief'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
- return <CustomerShell current="discover" navigate={navigate} onTabReselect={()=>setCategory('')} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
- <CompactDashboardFrame key={category||'all'} backgroundColor={theme.colors.customerBackground} onViewport={setViewport} contentStyle={[styles.customerDiscoverPage,tight&&{paddingTop:12,paddingBottom:10}]}>
-   {selected?<MotionPressable onPress={()=>setCategory('')} accessibilityRole="button" accessibilityLabel="Back to tool categories"
+ return <CustomerShell current="discover" navigate={navigate} surfaceColor={!selected?'#FFFFFF':undefined} onTabReselect={()=>setCategory('')} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
+ <CompactDashboardFrame key={category||'all'} backgroundColor={selected?theme.colors.customerBackground:'#FFFFFF'} onViewport={setViewport}
+  contentStyle={selected?[styles.customerDiscoverPage,tight&&{paddingTop:12,paddingBottom:10}]:[styles.customerDiscoverLanding,rootTight&&{paddingTop:4,paddingBottom:8}]}>
+   {selected?<><MotionPressable onPress={()=>setCategory('')} accessibilityRole="button" accessibilityLabel="Back to tool categories"
       style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
      <ArrowLeft size={18} color={theme.colors.teal}/><Text style={{color:theme.colors.teal,fontSize:13,fontWeight:'800'}}>All categories</Text>
-    </MotionPressable>:null}
-   <View style={{flexDirection:'row',alignItems:'center',gap:7,marginBottom:13}}>
-    <View style={{flex:1,minWidth:0}}>
-     <Text style={styles.customerDiscoverEyebrow}>YOUR CUSTOMER TOOLKIT</Text>
-     <Text style={styles.customerDiscoverHeading}>{selected?selected.title:'Discover'}</Text>
-     <Text style={styles.customerDiscoverIntro}>{selected?selected.detail:'Plan, book and look after your home.'}</Text>
-    </View>
-    <GuideButton role="customer" topic="tools"/>
-    {!selected&&width>=365&&fontScale<=1.15?<TradeToolsOrbit customer/>:null}
-   </View>
+    </MotionPressable>
+    <View style={{flexDirection:'row',alignItems:'center',gap:7,marginBottom:13}}>
+     <View style={{flex:1,minWidth:0}}>
+      <Text style={styles.customerDiscoverEyebrow}>YOUR CUSTOMER TOOLKIT</Text>
+      <Text style={styles.customerDiscoverHeading}>{selected.title}</Text>
+      <Text style={styles.customerDiscoverIntro}>{selected.detail}</Text>
+     </View><GuideButton role="customer" topic="tools"/>
+    </View></>:null}
    {!selected?<FadeSlideIn>
-    <View style={[styles.tradeToolsShortcutBar,compact&&{flexWrap:'wrap'}]}>
+    <View style={styles.customerDiscoverHelp}><GuideButton role="customer" topic="tools"/></View>
+    <View style={[styles.customerDiscoverLandingHero,rootTight&&{paddingBottom:12,paddingTop:0,minHeight:86}]}>
+     <View style={styles.customerDiscoverHeroCopy}>
+      <Text accessibilityRole="header" style={[styles.customerDiscoverLandingTitle,rootTight&&{fontSize:29}]}>Discover</Text>
+      <Text style={styles.customerDiscoverLandingSubtitle}>Plan, book and look after your home.</Text>
+     </View>
+     {showArtwork?<CustomerDiscoverArtwork width={Math.min(152,Math.round(width*.39))}/>:null}
+    </View>
+    <View style={[styles.customerDiscoverShortcuts,rootTight&&{paddingBottom:12},compact&&{flexWrap:'wrap'}]}>
      {shortcuts.map(({route,Icon,label},index)=><MotionPressable key={route} onPress={()=>navigate(route)}
-      accessibilityRole="button" accessibilityLabel={label} pressScale={.96}
-      style={[styles.tradeToolsShortcutButton,compact&&{flexBasis:'48%',flexGrow:1},!compact&&index>0&&styles.tradeToolsShortcutDivider]}>
-      <View style={styles.tradeToolsShortcutGlyph}><Icon size={21} color={theme.colors.teal} strokeWidth={1.9}/></View>
-      <Text style={styles.tradeToolsShortcutLabel}>{label}</Text>
+      accessibilityRole="button" accessibilityLabel={label} pressScale={.97}
+      style={[styles.customerDiscoverShortcut,compact&&{flexBasis:'48%',flexGrow:1},(compact?index%2===1:index>0)&&styles.tradeToolsShortcutDivider]}>
+      <View style={[styles.customerDiscoverShortcutIcon,rootTight&&{width:40,height:40}]}><Icon size={23} color="#08665B" strokeWidth={1.8}/></View>
+      <Text style={styles.customerDiscoverShortcutText}>{label}</Text>
      </MotionPressable>)}
     </View>
-    <View style={styles.tradeToolsIndexRow}><Text style={styles.tradeToolsSectionTitleNew}>All tools</Text>
-     <Text style={styles.tradeToolsIndexMeta}>{features.length+17} tools · {groups.length+1} categories</Text></View>
-    <View style={styles.tradeToolsTileGrid}>
+    <View style={[styles.customerDiscoverIndex,rootTight&&{paddingVertical:10}]}>
+     <Text accessibilityRole="header" style={styles.customerDiscoverIndexTitle}>All tools</Text>
+     <Text style={styles.customerDiscoverIndexMeta}>{features.length+17} tools · {groups.length+1} categories</Text>
+    </View>
+    <View>
      {groups.map(group=><MotionPressable key={group.id} onPress={()=>setCategory(group.id)}
       accessibilityRole="button" accessibilityLabel={'Open '+group.title+', '+group.ids.length+' tools'}
-      style={[styles.tradeToolsTile,compact&&styles.tradeToolsTileWide,tight&&{minHeight:138,padding:11}]} pressScale={.975}>
-      <View pointerEvents="none" style={styles.tradeToolsTileAccent}/>
-      <View style={[styles.tradeToolsTileGlyph,compact&&{marginBottom:0}]}><group.Icon size={25} color={theme.colors.teal}/></View>
-      <View style={styles.tradeToolsTileBody}>
-       <View><Text style={styles.tradeToolsTileTitle}>{group.title}</Text><Text style={styles.tradeToolsTileDetail}>{group.detail}</Text></View>
-       <View style={styles.tradeToolsTileCount}><Text style={styles.tradeToolsTileCountText}>{group.ids.length} tools</Text></View>
+      style={[styles.customerDiscoverCategoryRow,rootTight&&styles.customerDiscoverCategoryRowTight]} pressScale={.99}>
+      <View style={styles.customerDiscoverCategoryGlyph}><group.Icon size={31} color="#08665B" strokeWidth={1.8}/></View>
+      <View style={styles.customerDiscoverCategoryCopy}>
+       <Text style={styles.customerDiscoverCategoryTitle}>{group.title}</Text>
+       <Text style={styles.customerDiscoverCategoryDetail}>{group.detail}</Text>
       </View>
-      <View style={compact?styles.tradeToolsTileArrowWide:styles.tradeToolsTileArrow}><ChevronRight size={17} color={theme.colors.teal}/></View>
+      <Text style={styles.customerDiscoverCategoryCount}>{group.ids.length} tools</Text>
+      <ChevronRight size={18} strokeWidth={2} color="#08665B"/>
      </MotionPressable>)}
-     <MotionPressable key="myGarage" onPress={()=>navigate('myGarage')} accessibilityRole="button" accessibilityLabel="Open My Garage, 17 tools" style={[styles.tradeToolsTile,compact&&styles.tradeToolsTileWide,tight&&{minHeight:138,padding:11}]} pressScale={.975}>
-      <View pointerEvents="none" style={styles.tradeToolsTileAccent}/><View style={[styles.tradeToolsTileGlyph,compact&&{marginBottom:0}]}><Wrench size={25} color={theme.colors.teal}/></View>
-      <View style={styles.tradeToolsTileBody}><View><Text style={styles.tradeToolsTileTitle}>My Garage</Text><Text style={styles.tradeToolsTileDetail}>Vehicle calculators, maintenance and repairs</Text></View><View style={styles.tradeToolsTileCount}><Text style={styles.tradeToolsTileCountText}>17 tools</Text></View></View>
-      <View style={compact?styles.tradeToolsTileArrowWide:styles.tradeToolsTileArrow}><ChevronRight size={17} color={theme.colors.teal}/></View>
+     <MotionPressable onPress={()=>navigate('myGarage')} accessibilityRole="button" accessibilityLabel="Open My Garage, 17 tools"
+      style={[styles.customerDiscoverCategoryRow,rootTight&&styles.customerDiscoverCategoryRowTight,{borderBottomWidth:0}]} pressScale={.99}>
+      <View style={styles.customerDiscoverCategoryGlyph}><CustomerGarageGlyph/></View>
+      <View style={styles.customerDiscoverCategoryCopy}>
+       <Text style={styles.customerDiscoverCategoryTitle}>My Garage</Text>
+       <Text style={styles.customerDiscoverCategoryDetail}>Vehicle calculators, maintenance and repairs</Text>
+      </View>
+      <Text style={styles.customerDiscoverCategoryCount}>17 tools</Text><ChevronRight size={18} strokeWidth={2} color="#08665B"/>
      </MotionPressable>
     </View>
    </FadeSlideIn>:<FadeSlideIn><View style={styles.tradeToolsUnifiedList}>
@@ -11702,6 +11740,26 @@ const styles = StyleSheet.create({
   customerActivityQuickRow:{flexDirection:'row',gap:8,marginBottom:12,marginTop:4},
   customerActivityTitle: {fontFamily:theme.font.editorial,  fontSize: 32, fontWeight: '800', letterSpacing: -0.95, color: theme.colors.ink },
   customerActivitySub: { fontSize: 14, color: theme.colors.muted, marginTop: 5, marginBottom: 18 },
+  customerDiscoverLanding:{paddingHorizontal:16,paddingTop:8,paddingBottom:12,flexGrow:1,maxWidth:620,width:'100%',alignSelf:'center'},
+  customerDiscoverHelp:{alignItems:'flex-end',justifyContent:'center',minHeight:44},
+  customerDiscoverLandingHero:{flexDirection:'row',alignItems:'center',gap:12,minHeight:102,paddingTop:4,paddingBottom:18},
+  customerDiscoverHeroCopy:{flex:1,minWidth:0,gap:7},
+  customerDiscoverLandingTitle:{fontFamily:theme.font.heading,fontSize:32,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.9},
+  customerDiscoverLandingSubtitle:{fontFamily:theme.font.body,fontSize:14,lineHeight:19,color:'#52646A',fontWeight:'400'},
+  customerDiscoverShortcuts:{flexDirection:'row',paddingTop:4,paddingBottom:18,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#D9DFDF'},
+  customerDiscoverShortcut:{flex:1,minWidth:0,minHeight:75,paddingHorizontal:4,paddingVertical:3,alignItems:'center',gap:6},
+  customerDiscoverShortcutIcon:{width:45,height:45,borderRadius:14,backgroundColor:'#E6F3EE',alignItems:'center',justifyContent:'center'},
+  customerDiscoverShortcutText:{fontFamily:theme.font.body,fontSize:12,fontWeight:'500',lineHeight:16,color:theme.colors.ink,textAlign:'center'},
+  customerDiscoverIndex:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',columnGap:8,rowGap:4,paddingVertical:15},
+  customerDiscoverIndexTitle:{fontFamily:theme.font.heading,fontSize:22,fontWeight:'700',letterSpacing:-.4,color:theme.colors.ink},
+  customerDiscoverIndexMeta:{fontFamily:theme.font.body,fontSize:12.5,fontWeight:'400',color:theme.colors.muted},
+  customerDiscoverCategoryRow:{flexDirection:'row',alignItems:'center',minHeight:76,gap:11,paddingVertical:11,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#D9DFDF'},
+  customerDiscoverCategoryRowTight:{minHeight:66,paddingVertical:7,gap:9},
+  customerDiscoverCategoryGlyph:{width:52,height:52,borderRadius:15,flexShrink:0,backgroundColor:'#E6F3EE',alignItems:'center',justifyContent:'center'},
+  customerDiscoverCategoryCopy:{flex:1,minWidth:0,gap:4},
+  customerDiscoverCategoryTitle:{fontFamily:theme.font.body,fontSize:15.5,fontWeight:'500',color:theme.colors.ink},
+  customerDiscoverCategoryDetail:{fontFamily:theme.font.body,fontSize:12.5,lineHeight:16.5,fontWeight:'400',color:theme.colors.muted},
+  customerDiscoverCategoryCount:{fontFamily:theme.font.body,fontSize:12.5,fontWeight:'400',color:theme.colors.muted,flexShrink:1,textAlign:'right'},
   customerDiscoverPage:{paddingHorizontal:18,paddingTop:20,paddingBottom:36},
   customerDiscoverToolRow:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:13,paddingVertical:14,minHeight:70,borderBottomWidth:1,borderBottomColor:theme.colors.line},
   customerDiscoverEyebrow:{fontSize:10,fontWeight:'800',color:theme.colors.teal,letterSpacing:1.6},

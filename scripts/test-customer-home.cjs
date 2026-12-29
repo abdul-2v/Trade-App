@@ -28,7 +28,10 @@ assert(home.includes('backgroundColor={CUSTOMER_HOME_BACKGROUND}')&&app.includes
 assert(home.includes("navigate('discover')")&&home.includes('beginFlow(undefined,true)')&&home.includes('onPress={onOpenRoute}'));
 assert(home.includes("'Requests unavailable'")&&home.includes("'Paid / aftercare'"));
 assert(nav.includes('styles.premiumTabBar')&&nav.includes('styles.referenceTabActive')&&nav.includes('onTabReselect()'));
-assert(discover.includes('CompactDashboardFrame')&&discover.includes('minHeight:138'));
+assert(discover.includes('CompactDashboardFrame')&&discover.includes('customerDiscoverCategoryRowTight'),'Discover preserves measured overflow and compact category rows');
+assert(discover.includes("surfaceColor={!selected?'#FFFFFF':undefined}")&&discover.includes("backgroundColor={selected?theme.colors.customerBackground:'#FFFFFF'}"),'White Discover landing covers scroll viewport and safe area');
+assert(/customerDiscoverCategoryTitle:\{[^}]*fontWeight:'500'/.test(app)&&/customerDiscoverCategoryDetail:\{[^}]*fontWeight:'400'/.test(app),'Use medium category titles and regular descriptions');
+assert(discover.includes('features.length+17')&&discover.includes('groups.length+1')&&discover.includes("navigate('myGarage')"),'All five category destinations and truthful counts remain available');
 assert(map.includes('styles.customerMapReferenceFrame')&&map.includes('styles.customerMapTradeChips')&&map.includes('Choose from all trades')&&map.includes('<MapMock trades={filtered}'));
 assert(!map.includes('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>'));
 console.log('Customer compact Home, Discover, matching navigation and preserved Explore map contract passed.');
