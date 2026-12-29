@@ -53,7 +53,7 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
 }){
  const {width,height,fontScale,pixelRatio,short}=usePhoneViewport();
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
- const scrollRef=useRef<ScrollView>(null);
+ const scrollRef=useRef<React.ComponentRef<typeof ScrollView>>(null);
  const wideCategory=width>=660&&fontScale<=1.15;
  const compact=width<355||fontScale>1.2;
  const stack=width<300||fontScale>1.45;

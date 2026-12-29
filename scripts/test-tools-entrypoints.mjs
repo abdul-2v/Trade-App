@@ -244,7 +244,7 @@ const hoursEnd=source.indexOf("    if (tradeScreen === 'tradeRoutes')",hoursStar
 assert.ok(hoursStart>=0&&hoursEnd>hoursStart);
 let hoursFromTools=false;const hoursGuard={current:null};
 let documentKind=null,invoiceOrigin=null,invoiceFocus=null,restoredCustomer=null;
-let entry=null;
+let entry=null,crewEntry='browse',createEntry=null;
 const accountSettingsReturn={current:null},accountSettingsEntry={current:null},profileFromHome={current:false};
 let fromTools=false,screen='',hub={section:'search',query:'premium'};
 const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobLink=x;'+source.slice(routeStart,listener)+'\n'+
@@ -253,12 +253,18 @@ const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobL
  'exports.renderHours=(tradeScreen,hoursFromTools)=>{'+source.slice(hoursStart,hoursEnd)+'};',{},[
  ['overviewHub',{section:'overview'}],['accountSettingsReturn',accountSettingsReturn],['accountSettingsEntry',accountSettingsEntry],['profileFromHome',profileFromHome],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
  ['setHoursFromTools',x=>hoursFromTools=x],['setToolDocument',kind=>documentKind=kind],['session',{user:{id:'fixture'}}],
- ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',()=>{}],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',x=>entry=x],
+ ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',x=>createEntry=x],['setCrewEntry',x=>crewEntry=x],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',x=>entry=x],
  ['setInvoicePreviewId',id=>invoiceFocus=id],['setReturnInvoiceToCustomer',id=>invoiceOrigin=id],['setRestoreCustomerBook',id=>restoredCustomer=id],
  ['setSmartGridDraft',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
  ['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
  ['React',{createElement:(type,props,...children)=>({type,props,children})}],
 ]);
+dispatch.openTradeTool({route:'tradeCrew',create:true});assert.equal(screen,'tradeCrew');assert.equal(crewEntry,'post');
+dispatch.openTradeTool({route:'tradeCrew',crewEntry:'available'});assert.equal(screen,'tradeCrew');assert.equal(crewEntry,'available');
+dispatch.openTradeTool({route:'tradeCollective',create:true});assert.equal(screen,'tradeCollective');assert.equal(createEntry,'tradeCollective');
+dispatch.openTradeTool({route:'tradeCrewManager',create:true});assert.equal(screen,'tradeCrewManager');assert.equal(createEntry,'tradeCrewManager');
+dispatch.returnToTradeTools();assert.equal(screen,'tradeTools');assert.equal(createEntry,null);
+console.log('PASS Crew posting, availability, group publishing and manager direct routes');
 dispatch.openTradeTool({route:'tradePro'});
 assert.equal(screen,'tradePro');assert.equal(fromTools,true);
 const viaTools=dispatch.renderPro(screen,fromTools);
