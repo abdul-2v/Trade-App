@@ -77,6 +77,7 @@ function mountHub(screen,props){
  Object.assign(hosts,{Keyboard:{dismiss(){}},StyleSheet:{create:x=>x,hairlineWidth:1}});
  const Hub=compile(read('TradeToolsHub.tsx'),{react:{__esModule:true,default:runtime,...runtime},
   'react-native':hosts,'lucide-react-native':icons,'./Motion':{FadeSlideIn:'FadeSlideIn',MotionPressable:'MotionPressable'},
+  './ToolMotionArt':{ToolMotionArt:'ToolMotionArt',ToolMotionProvider:'ToolMotionProvider'},
   './TradarGuide':{__esModule:true,default:'GuideButton'},'./PhoneLayout':{usePhoneViewport:()=>screen},'./lib/phoneLayout.mjs':{overflowCanScroll},
   './lib/tradeToolsCatalog':catalog,'./lib/specialistTools.mjs':specialistTools,'./lib/automotive.mjs':automotive,'./SpecialistToolsScreen':{__esModule:true,default:'SpecialistToolsScreen'},'./theme':{theme:{colors:icons,font:icons}}
  }).default;
@@ -108,6 +109,8 @@ for(const profile of profiles){
  const hits=[];
  const hub={view:{section:'overview'},onChange:next=>{hub.view=next;},onOpen:next=>hits.push(next)};
  const trade=mountHub(view,hub);
+ const arts=descendants(trade()).filter(n=>n.type==='ToolMotionArt');
+ assert.deepEqual(arts.filter(n=>n.props.kind!=='hero').map(n=>n.props.kind),['finance','jobs','paperwork','materials','people','specialist']);
  control(trade(),'Open Specialist tools, 145 tools').props.onPress();
  assert.equal(hub.view.section,'specialist');
  trade().props.onBack();

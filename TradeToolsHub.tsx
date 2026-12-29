@@ -1,4 +1,5 @@
 import GuideButton from './TradarGuide';
+import {ToolMotionArt,ToolMotionProvider} from './ToolMotionArt';
 import React,{useMemo,useRef,useState} from 'react';
 import {Keyboard,ScrollView,StyleSheet,Text,TextInput,View,type StyleProp,type ViewStyle} from 'react-native';
 import {
@@ -47,7 +48,7 @@ const icons={
 export type HubView={section:'overview'|'category'|'search'|'playbooks'|'specialist';group?:string;page?:number;query?:string;playbook?:string;specialist?:SpecialistView};
 export const overviewHub:HubView={section:'overview'};
 
-export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomotiveAction}:{
+export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:{
  view:HubView;onChange:(next:HubView)=>void;onOpen:(destination:ToolDestination)=>void;headerArt?:React.ReactNode;onAutomotiveAction?:(action:string)=>void;
 }){
  const {width,height,fontScale,pixelRatio,short}=usePhoneViewport();
@@ -59,20 +60,23 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
  const wrapQuick=width<307||fontScale>1.2;
  const dense=height<=700&&fontScale<=1.15;
  const overview=view.section==='overview';
- const oldCompact=width<350||fontScale>1.2;
- const showOrbit=width>=350&&fontScale<=1.2;
- const tall=viewport>=720;
- const shortLayout=viewport>0&&viewport<630;
- const tileHeight=tall?150:shortLayout?126:136;
- const wideHeight=tall?102:shortLayout?78:88;
+ const oldCompact=width<315||fontScale>1.2;
+ const showOrbit=width>=320&&fontScale<=1.2;
+ const heightForPage=viewport>0?viewport:Math.max(0,height-78);
+ const shortLayout=heightForPage<650;
+ const heroHeight=showOrbit?(shortLayout?98:118):66;
+ // Fit the entire six-category overview in the measured usable viewport, not the physical screen.
+ // Allow natural overflow for accessibility text and very small devices instead of clipping controls.
+ const tileHeight=Math.max(116,Math.floor((heightForPage-heroHeight-176)/3));
+ const artHeight=tileHeight<130?38:47;
  const pocket=height<=585&&fontScale<=1.1;
+ const overviewCopy:Record<string,string>={finance:'Price jobs and get paid',jobs:'Plan visits and manage work',paperwork:'Create and find paperwork',materials:'Build lists and compare prices',people:'Manage contacts and helpers',specialist:'Tools for your trade'};
  const group=toolGroups.find(g=>g.id===view.group);
  const playbook=playbooks.find(p=>p.id===view.playbook);
  const query=view.query??'';
  const hits=useMemo(()=>[...searchDocumentTemplates(query),...searchTradeTools(query)],[query]);
  const specialistHits=useMemo(()=>searchSpecialistTools(query),[query]);
  const automotiveHits=useMemo(()=>{const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);return words.length?mechanicTools.filter(t=>words.every(w=>(t.title+' '+t.description+' mechanic').toLowerCase().includes(w))):[];},[query]);
- const heightForPage=viewport>0?viewport:Math.max(0,height-78);
  const categoryMode=view.section==='category'&&!!group;
  const categoryQuery=categoryMode?query.trim().toLowerCase():'';
  const categoryTools=group?.tools.filter(item=>!categoryQuery||categoryQuery.split(/\s+/).every(word=>[item.title,item.detail,item.keywords].join(' ').toLowerCase().includes(word)))??[];
@@ -121,7 +125,7 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
    onLayout={e=>setViewport(e.nativeEvent.layout.height)} onContentSizeChange={(_,h)=>setContent(h)}
    scrollEnabled={searchMode||dynamicScroll||categoryMode} showsVerticalScrollIndicator={searchMode||dynamicScroll||categoryMode}
    bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-  <View style={s.inner}>
+  <ToolMotionProvider enabled={overview}><View style={s.inner}>
    {categoryMode?<View style={s.categoryHeader}>
     <View style={s.categoryNav}><MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}><ArrowLeft size={19} color={C.teal}/><Text style={s.categoryBackText}>All tools</Text></MotionPressable><GuideButton role="tradesperson" topic="tools"/></View>
     <View style={s.categoryHero}><View style={[s.categoryGlyph,{backgroundColor:groupPalette.bg}]}><GroupIcon size={27} color={groupPalette.ink} strokeWidth={1.9}/></View><View style={s.rowText}><Text accessibilityRole="header" style={s.categoryTitle}>{sectionTitle}</Text><Text style={s.categorySubtitle}>{sectionDescription}</Text><Text style={[s.categoryCount,{color:groupPalette.ink}]}>{group?.tools.length} tools</Text></View></View>
@@ -130,62 +134,53 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
    {view.section!=='overview'&&<MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}>
     <ArrowLeft size={18} color={C.teal}/><Text style={s.backText}>All tools</Text>
    </MotionPressable>}
-   <View style={[s.heading,dense&&{marginBottom:9},overview&&s.restoredHeading]}>
+   <View style={[s.heading,dense&&{marginBottom:9},overview&&s.restoredHeading,overview&&{minHeight:heroHeight}]}>
     <View style={s.rowText}>
-     {overview&&<Text style={s.restoredEyebrow}>Run your business</Text>}
      <Text accessibilityRole="header" style={[s.title,compact&&s.compactTitle,overview&&s.restoredTitle]}>{sectionTitle}</Text>
      {!(pocket&&overview)&&<Text style={[s.subtitle,overview&&s.restoredSubtitle]}>{overview?'Your business, all in one place.':sectionDescription}</Text>}
     </View>
-    <GuideButton role="tradesperson" topic="tools"/>
-    {overview&&showOrbit&&headerArt?<View style={[s.orbitFrame,shortLayout&&{width:100,height:88}]}><View style={[s.orbitInner,shortLayout&&{transform:[{scale:.76}],left:-16,top:-14}]}>{headerArt}</View></View>:null}
+    {overview&&showOrbit?<View style={[s.orbitFrame,{width:width<355?136:178,height:heroHeight}]}><ToolMotionArt kind="hero" height={heroHeight}/></View>:null}
+    {overview&&showOrbit?<View style={s.overviewHelp}><GuideButton role="tradesperson" topic="tools"/></View>:<GuideButton role="tradesperson" topic="tools"/>}
     {!searchMode&&!overview&&<MotionPressable style={s.searchIcon} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}>
      <Search size={22} color={C.teal}/>
     </MotionPressable>}
    </View></>}
    {view.section==='overview'&&<FadeSlideIn>
-    <View style={[s.launchDeck,pocket&&{paddingVertical:8}]}>
-     <View style={s.deckHeader}><Text style={s.deckTitle}>Quick start</Text><Text style={s.deckHint}>Your everyday actions</Text></View>
+    <Text accessibilityRole="header" style={s.deckTitle}>Quick start</Text>
+    <View style={[s.launchDeck,pocket&&{paddingVertical:6}]}>
      <View style={s.quickGrid}>
-      {quickTools.map(({id,label,create})=>{
+      {quickTools.map(({id,label,create},i)=>{
        const item=toolById[id],Icon=icons[item.icon];
        const destination=create&&'route' in item.destination?{route:item.destination.route,create:true}:item.destination;
        return <MotionPressable key={id} onPress={()=>open(destination)} accessibilityLabel={label} accessibilityHint={id==='vault'?'Opens the private Document Vault':undefined}
-        pressScale={.97} style={[s.quickItem,wrapQuick&&s.quickCompact,stack&&s.quickStack]}>
-        <View style={s.quickIcon}><Icon size={19} color="#BBE3DA" strokeWidth={2}/></View>
+        pressScale={.97} style={[s.quickItem,!wrapQuick&&i>0&&s.quickDivider,wrapQuick&&s.quickCompact,stack&&s.quickStack]}>
+        <View style={s.quickIcon}><Icon size={22} color={i===0?"#F49A7B":"#BBE3DA"} strokeWidth={1.9}/></View>
         <Text style={s.quickText}>{label}</Text>
        </MotionPressable>;
       })}
      </View>
     </View>
-    <View style={s.restoredIndex}>
-     <Text accessibilityRole="header" style={s.restoredIndexTitle}>All tools</Text>
-     <View style={s.indexActions}>
-      <Text style={s.restoredIndexMeta}>{allTools.length+specialistCount+15} tools · {toolGroups.length+1} categories</Text>
-      <MotionPressable style={s.indexSearch} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}><Search size={18} color={C.teal}/></MotionPressable>
+    <View style={s.restoredSheet}>
+     <View style={s.restoredIndex}>
+      <Text accessibilityRole="header" style={s.restoredIndexTitle}>All tools</Text>
+      <View style={s.indexActions}>
+       <Text style={s.restoredIndexMeta}>{allTools.length+specialistCount+15} tools</Text>
+       <MotionPressable style={s.indexSearch} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}><Search size={22} color={C.teal}/></MotionPressable>
+      </View>
      </View>
-    </View>
-    <View style={s.restoredGrid}>
-     {toolGroups.map((g,i)=>{
-      const Icon=icons[g.icon],palette=groupPalettes[i%groupPalettes.length];
-      const wide=oldCompact;
-      return <MotionPressable key={g.id} onPress={()=>onChange({section:'category',group:g.id,page:0})}
-       accessibilityRole="button" accessibilityLabel={'Open '+g.title+', '+g.tools.length+' tools'} accessibilityHint={g.detail} pressScale={.975}
-       style={[s.restoredTile,{minHeight:Math.max(116,tileHeight-14)},wide&&s.restoredTileWide,wide&&{minHeight:wideHeight}]}>
-       <View pointerEvents="none" style={[s.restoredAccent,{backgroundColor:palette.bg}]}/>
-       <View style={[s.restoredGlyph,{backgroundColor:palette.bg},wide&&{marginBottom:0}]}><Icon size={24} color={palette.ink} strokeWidth={1.9}/></View>
-       <View style={s.restoredBody}>
-        <View><Text style={s.restoredTileTitle}>{g.title}</Text><Text style={s.restoredDetail}>{g.detail}</Text></View>
-        <View style={[s.restoredCount,{backgroundColor:palette.bg}]}><Text style={[s.restoredCountText,{color:palette.ink}]}>{g.tools.length} tools</Text></View>
-       </View>
-       <View style={wide?s.restoredArrowWide:s.restoredArrow}><ChevronRight size={17} color={C.teal}/></View>
-      </MotionPressable>;
-     })}
-     <MotionPressable onPress={()=>onChange({section:'specialist'})} accessibilityRole="button" accessibilityLabel={'Open Specialist tools, '+(specialistCount+15)+' tools'} accessibilityHint="Choose one of 26 trades" pressScale={.975} style={[s.restoredTile,{minHeight:Math.max(116,tileHeight-14)},oldCompact&&s.restoredTileWide,oldCompact&&{minHeight:wideHeight}]}>
-      <View pointerEvents="none" style={[s.restoredAccent,{backgroundColor:'#DCEEE6'}]}/>
-      <View style={[s.restoredGlyph,{backgroundColor:'#DCEEE6'},oldCompact&&{marginBottom:0}]}><BriefcaseBusiness size={24} color="#176B56"/></View>
-      <View style={s.restoredBody}><View><Text style={s.restoredTileTitle}>Specialist tools</Text><Text style={s.restoredDetail}>Tools for your trade.</Text></View><View style={[s.restoredCount,{backgroundColor:'#DCEEE6'}]}><Text style={[s.restoredCountText,{color:'#176B56'}]}>{specialistCount+15} tools</Text></View></View>
-      <View style={oldCompact?s.restoredArrowWide:s.restoredArrow}><ChevronRight size={17} color={C.teal}/></View>
-     </MotionPressable>
+     <View style={s.restoredGrid}>
+      {[...toolGroups.map((g,i)=>({id:g.id,title:g.title,detail:g.detail,count:g.tools.length,ink:groupPalettes[i%groupPalettes.length].ink,onPress:()=>onChange({section:'category',group:g.id,page:0})})),
+        {id:'specialist',title:'Specialist tools',detail:'Tools for your trade',count:specialistCount+15,ink:'#176B56',onPress:()=>onChange({section:'specialist'})}].map((g,i)=>
+       <MotionPressable key={g.id} onPress={g.onPress} accessibilityRole="button" accessibilityLabel={'Open '+g.title+', '+g.count+' tools'} accessibilityHint={g.detail} pressScale={.985}
+        style={[s.restoredTile,{minHeight:oldCompact?120:tileHeight},oldCompact&&s.restoredTileWide,!oldCompact&&i%2===1&&s.restoredColumnRule,(oldCompact?i<toolGroups.length:i<4)&&s.restoredRowRule]}>
+        <ToolMotionArt kind={g.id} height={oldCompact?48:artHeight}/>
+        <View style={s.restoredBody}>
+         <Text style={s.restoredTileTitle}>{g.title}</Text>
+         <Text style={s.restoredDetail}>{overviewCopy[g.id]??g.detail}</Text>
+        </View>
+        <View style={s.restoredCount}><Text style={[s.restoredCountText,{color:g.ink}]}>{g.count} tools</Text><ChevronRight size={18} color={C.ink}/></View>
+       </MotionPressable>)}
+     </View>
     </View>
    </FadeSlideIn>}
    {view.section==='category'&&group&&<FadeSlideIn key={group.id}>
@@ -238,7 +233,7 @@ export default function TradeToolsHub({view,onChange,onOpen,headerArt,onAutomoti
     </View>}
    </FadeSlideIn>}
   </View>
- </ScrollView>;
+ </ToolMotionProvider></ScrollView>;
 }
 
 const s=StyleSheet.create({
@@ -273,30 +268,28 @@ const s=StyleSheet.create({
  content:{flexGrow:1,paddingHorizontal:18,paddingTop:18,paddingBottom:16},
  tight:{paddingHorizontal:14,paddingTop:10},
  inner:{width:'100%',maxWidth:740,alignSelf:'center'},
- restoredPage:{paddingHorizontal:18,paddingTop:24,paddingBottom:14},
- restoredHeading:{marginBottom:16,gap:9},
- restoredEyebrow:{color:C.muted,fontSize:16,fontWeight:'500'},
- restoredTitle:{fontFamily:theme.font.editorial,fontSize:34,lineHeight:40,letterSpacing:-1.3,fontWeight:'800'},
- restoredSubtitle:{fontSize:14,lineHeight:21,marginTop:4},
- orbitFrame:{width:116,height:101,position:'relative',flexShrink:0},
- orbitInner:{position:'absolute',left:-8,top:-7,transform:[{scale:.88}]},
- restoredIndex:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:4,marginTop:8,marginBottom:5},
- restoredIndexTitle:{fontFamily:theme.font.heading,fontSize:17,fontWeight:'800',color:C.ink},
- indexActions:{flexDirection:'row',alignItems:'center',gap:5,flexShrink:1},
- restoredIndexMeta:{fontSize:11,color:C.muted,fontWeight:'500',flexShrink:1},
- indexSearch:{width:44,height:44,alignItems:'center',justifyContent:'center'},
- restoredGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
- restoredTile:{width:'48.5%',backgroundColor:C.white,borderWidth:1,borderColor:C.line,borderRadius:21,padding:11,overflow:'hidden',position:'relative'},
- restoredTileWide:{width:'100%',flexDirection:'row',alignItems:'center',gap:11},
- restoredAccent:{position:'absolute',width:98,height:75,top:-24,left:-21,borderRadius:45,transform:[{rotate:'-22deg'}],backgroundColor:C.tealTint,opacity:.68},
- restoredGlyph:{width:35,height:35,borderRadius:11,backgroundColor:C.tealTint,alignItems:'center',justifyContent:'center',marginBottom:6},
- restoredBody:{flex:1,minWidth:0,justifyContent:'space-between'},
- restoredTileTitle:{fontFamily:theme.font.heading,fontSize:15,lineHeight:19,fontWeight:'800',color:C.ink,letterSpacing:-.2},
- restoredDetail:{fontSize:12,lineHeight:15,color:C.muted,marginTop:3},
- restoredCount:{alignSelf:'flex-start',borderRadius:10,backgroundColor:C.tealTint,paddingHorizontal:8,paddingVertical:2,marginTop:5},
- restoredCountText:{fontSize:10.5,fontWeight:'800',color:C.teal},
- restoredArrow:{position:'absolute',right:10,top:13,width:28,height:28,alignItems:'center',justifyContent:'center',borderRadius:14,backgroundColor:C.soft},
- restoredArrowWide:{width:28,height:28,alignItems:'center',justifyContent:'center',borderRadius:14,backgroundColor:C.soft},
+ restoredPage:{paddingHorizontal:17,paddingTop:7,paddingBottom:6},
+ restoredHeading:{marginBottom:8,gap:4},
+ restoredTitle:{fontFamily:theme.font.heading,fontSize:32,lineHeight:38,letterSpacing:-1,fontWeight:'700'},
+ restoredSubtitle:{fontSize:14,lineHeight:19,marginTop:4},
+ orbitFrame:{position:'relative',flexShrink:0,marginRight:13},
+ overviewHelp:{position:'absolute',right:-2,top:0,zIndex:2},
+ restoredSheet:{backgroundColor:C.white,borderTopLeftRadius:22,borderTopRightRadius:22,marginHorizontal:-17,marginTop:10,paddingHorizontal:17,paddingTop:7,paddingBottom:3},
+ restoredIndex:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:4,marginBottom:3},
+ restoredIndexTitle:{fontFamily:theme.font.heading,fontSize:22,fontWeight:'700',letterSpacing:-.6,color:C.ink},
+ indexActions:{flexDirection:'row',alignItems:'center',gap:9,flexShrink:1},
+ restoredIndexMeta:{fontSize:12,color:C.muted,fontWeight:'400',flexShrink:1},
+ indexSearch:{width:44,height:44,alignItems:'center',justifyContent:'center',borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:C.line},
+ restoredGrid:{flexDirection:'row',flexWrap:'wrap',alignItems:'stretch'},
+ restoredTile:{width:'50%',backgroundColor:C.white,paddingHorizontal:10,paddingTop:7,paddingBottom:8,position:'relative',gap:3},
+ restoredTileWide:{width:'100%'},
+ restoredColumnRule:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:C.line},
+ restoredRowRule:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line},
+ restoredBody:{flex:1,minWidth:0},
+ restoredTileTitle:{fontFamily:theme.font.heading,fontSize:15,lineHeight:18,fontWeight:'700',color:C.ink,letterSpacing:-.3},
+ restoredDetail:{fontSize:12.5,lineHeight:16,color:C.muted,marginTop:3},
+ restoredCount:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:5},
+ restoredCountText:{fontSize:12,fontWeight:'600',color:C.teal},
  heading:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:13},
  title:{fontSize:34,fontWeight:'800',letterSpacing:-.7,color:C.ink},
  compactTitle:{fontSize:29},
@@ -304,16 +297,15 @@ const s=StyleSheet.create({
  back:{minHeight:44,alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:7,paddingRight:10},
  backText:{fontSize:13,fontWeight:'700',color:C.teal,flexShrink:1},
  searchIcon:{height:46,width:46,borderRadius:17,borderWidth:1,borderColor:C.line,backgroundColor:C.white,alignItems:'center',justifyContent:'center'},
- launchDeck:{backgroundColor:C.darkTeal,borderRadius:20,paddingVertical:11,paddingHorizontal:11},
- deckHeader:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:6,paddingHorizontal:2,marginBottom:7},
- deckTitle:{fontSize:15,fontWeight:'800',color:C.white},
- deckHint:{fontSize:11,color:'#C4D8D6',alignSelf:'center'},
- quickGrid:{flexDirection:'row',flexWrap:'wrap',gap:5},
- quickItem:{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:4,minHeight:56,borderRadius:12,backgroundColor:'#234249',gap:2},
- quickCompact:{flexBasis:'47%',flexDirection:'row',minHeight:44,gap:7,paddingHorizontal:7},
+ launchDeck:{backgroundColor:'#103F40',borderRadius:15,paddingVertical:8,paddingHorizontal:3},
+ deckTitle:{fontFamily:theme.font.heading,fontSize:17,fontWeight:'700',color:C.ink,marginBottom:7},
+ quickGrid:{flexDirection:'row',flexWrap:'wrap'},
+ quickItem:{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:3,paddingVertical:4,minHeight:46,gap:4},
+ quickDivider:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:'#71938F'},
+ quickCompact:{flexBasis:'48%',flexDirection:'row',minHeight:44,gap:7,paddingHorizontal:7},
  quickStack:{flexBasis:'100%',justifyContent:'flex-start'},
- quickIcon:{width:23,height:22,alignItems:'center',justifyContent:'center'},
- quickText:{fontSize:11,fontWeight:'800',color:C.white,flexShrink:1,textAlign:'center'},
+ quickIcon:{width:25,height:24,alignItems:'center',justifyContent:'center'},
+ quickText:{fontSize:11,fontWeight:'700',color:C.white,flexShrink:1,textAlign:'center'},
  playbookTeaser:{minHeight:57,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:7,marginTop:10,borderRadius:17,backgroundColor:'#FDF7F1',borderColor:'#EEDDD0',borderWidth:1},
  sectionHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginTop:13,marginBottom:7},
  sectionHeading:{fontSize:14,fontWeight:'800',color:C.ink,flexShrink:1},
