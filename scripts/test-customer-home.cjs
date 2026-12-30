@@ -68,3 +68,27 @@ assert(app.includes('mapHomePanelTight:{padding:8,gap:4}')&&app.includes('mapHom
  assert.deepEqual(customerHomeLayout({...viewport,height:900},823),{compact:false,tight:false,mapHeight:154});
  console.log('Customer home single-screen sizing, measured overflow and accessible fallback passed.');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+ // The fixed-size decorative animation is native-driven, pauses when hidden,
+ // and preserves the Discover screen's measured fit and touch targets.
+ const discoverArtwork=fs.readFileSync('CustomerDiscoverArtwork.tsx','utf8');
+ assert.equal(ts.createSourceFile('CustomerDiscoverArtwork.tsx',discoverArtwork,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+ assert(app.includes("import CustomerDiscoverArtwork from './CustomerDiscoverArtwork'")&&discover.includes('width={Math.min(152,Math.round(width*.39))}'));
+ assert(discoverArtwork.includes('height:width*0.64,flexShrink:0')&&discoverArtwork.includes('pointerEvents="none"'));
+ assert(discoverArtwork.includes('useNativeDriver:true,isInteraction:false')&&discoverArtwork.includes('if(reduced||!foreground)')&&discoverArtwork.includes('return()=>loop.stop()'));
+ assert(!/setInterval\(|setTimeout\(|translateY|scale:/.test(discoverArtwork),'No timer-driven motion, vertical bounce or scale changes');
+ const motionModule=fs.readFileSync('lib/customerDiscoverMotion.mjs','utf8');
+ const motionBox={exports:{}};
+ vm.runInNewContext(ts.transpileModule(motionModule,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:motionBox.exports});
+ const {DISCOVER_CYCLE_MS,DISCOVER_REST_PHASE,DISCOVER_ROUTE_TIMES,DISCOVER_ROUTE_OFFSETS,DISCOVER_OPACITY}=motionBox.exports;
+ assert.equal(DISCOVER_CYCLE_MS,7200);
+ assert.equal(DISCOVER_REST_PHASE,.78);
+ assert(DISCOVER_ROUTE_TIMES.length===DISCOVER_ROUTE_OFFSETS.length&&DISCOVER_ROUTE_TIMES[0]===0&&DISCOVER_ROUTE_TIMES.at(-1)===1);
+ assert(DISCOVER_ROUTE_OFFSETS.every((x,i)=>x>=0&&x<=122&&(i===0||x>=DISCOVER_ROUTE_OFFSETS[i-1])));
+ for(const {inputRange,outputRange} of Object.values(DISCOVER_OPACITY)){
+  assert.equal(inputRange.length,outputRange.length);
+  assert.equal(inputRange[0],0);assert.equal(inputRange.at(-1),1);
+  assert.equal(outputRange[0],outputRange.at(-1),'Loop resets invisibly');
+ }
+ assert(DISCOVER_OPACITY.calendar.inputRange[2]<DISCOVER_OPACITY.home.inputRange[2]&&DISCOVER_OPACITY.home.inputRange[2]<DISCOVER_OPACITY.document.inputRange[2]&&DISCOVER_OPACITY.document.inputRange[2]<DISCOVER_OPACITY.check.inputRange[2]);
+ console.log('Discover artwork: sequenced highlights, seamless loop, fixed drawing bounds and accessibility motion lifecycle passed.');

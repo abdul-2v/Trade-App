@@ -56,6 +56,7 @@ import TradarrAccountSafetyScreen from './TradarrAccountSafetyScreen';
 import {SettingsHeader,SettingsGroup,SettingsRow} from './AccountSettingsUI';
 import {TradeProfileOverview,TradeWorkPreferences} from './TradeProfileUI';
 import CustomerHomePassportScreen from './CustomerHomePassportScreen';
+import CustomerDiscoverArtwork from './CustomerDiscoverArtwork';
 import CustomerGridScreen from './CustomerGridScreen';
 import TradeGridScreen from './TradeGridScreen';
 import TradeRoutePlannerScreen from './TradeRoutePlannerScreen';
@@ -1866,20 +1867,6 @@ function CustomerNav({
 }
 
 
-function CustomerDiscoverArtwork({width}:{width:number}){
- return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{width,flexShrink:0}}>
-  <Svg width="100%" height={width*0.64} viewBox="0 0 180 115">
-   <SvgPath d="M4 103H173" stroke="#08665B" strokeWidth={2} strokeLinecap="round"/>
-   <SvgPath d="M48 54L94 15L141 54H132V103H66V54Z" fill="white" stroke="#08665B" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"/>
-   <SvgPath d="M119 33V19H131V43M83 103V78a11 11 0 0 1 22 0v25" fill="#E8F4EF" stroke="#08665B" strokeWidth={3.1} strokeLinejoin="round"/>
-   <SvgPath d="M17 65H43Q48 65 48 71V98Q48 103 43 103H17Q12 103 12 98V71Q12 65 17 65ZM12 77H48M22 61V70M38 61V70" fill="white" stroke="#08665B" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"/>
-   {[23,31,39].flatMap(x=>[85,94].map(y=><SvgCircle key={x+'-'+y} cx={x} cy={y} r={1.8} fill="#08665B"/>))}
-   <SvgPath d="M138 65H153L167 79V98Q167 103 162 103H138Q133 103 133 98V70Q133 65 138 65ZM153 65V79H167M140 86H160M140 94H160" fill="white" stroke="#08665B" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"/>
-   <SvgPath d="M46 22L55 26M51 8L59 16M68 3L72 12" stroke="#EE784A" strokeWidth={3.4} strokeLinecap="round"/>
-   <SvgCircle cx={175} cy={100} r={4.6} fill="#EE784A"/>
-  </Svg>
- </View>;
-}
 function CustomerGarageGlyph(){
  return <Svg width={36} height={36} viewBox="0 0 44 44">
   <SvgPath d="M5 19L9 10Q10 7 14 7H30Q34 7 35 10L39 19M5 19H39Q41 19 41 23V31H35M5 19Q3 19 3 23V33H10V29H24M11 23H16M28 23H33" stroke="#08665B" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill="none"/>
