@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -12,7 +13,8 @@ import { theme } from './theme';
 import { MotionPressable,useReducedMotion } from './Motion';
 import {usePhoneViewport} from './PhoneLayout';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
-import { Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin, SlidersHorizontal, List } from 'lucide-react-native';
+import {merchantFields,merchantPhone,merchantEmail,safeMerchantWebsite,merchantCategories,merchantDelivery,merchantOsmId} from './lib/merchantProfile.mjs';
+import { Phone, Mail, Globe, Clock3, Bookmark, Truck, ExternalLink, Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin, SlidersHorizontal, List } from 'lucide-react-native';
 
 type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer' | 'Multi-trade' | 'Mechanic' | 'Engineer' | 'Gas Engineer' | 'Handyman' | 'Painter & Decorator' | 'Plasterer' | 'Tiler' | 'Bricklayer' | 'Landscaper' | 'Groundworker' | 'Glazier' | 'Flooring Fitter' | 'Drainage Engineer' | 'HVAC Engineer' | 'Welder' | 'Joiner' | 'Appliance Repair' | 'Other';
 type Coordinates = { latitude: number; longitude: number };
@@ -25,12 +27,15 @@ type Supplier = {
   phone?: string;
   website?: string;
   openingHours?: string;
+  email?: string;
+  description?: string;
+  delivery?: 'yes'|'no';
   distance: number;
   kinds: TradeName[];
   general: boolean;
   postcodeApproximate?: boolean;
 };
-type Filter = 'mine' | 'all' | 'general' | 'specialist' | TradeName;
+type Filter = 'mine' | 'all' | 'general' | 'specialist' | 'saved' | TradeName;
 
 const INK = theme.colors.ink;
 const LIGHT = theme.colors.white;
@@ -50,7 +55,7 @@ function supplierMatchesFilter(shop:Pick<Supplier,'general'|'kinds'>, filter:Fil
   return merchantMatches(shop.kinds,shop.general,filter,primaryTrade,secondaryTrades);
 }
 function supplierFilterLabel(filter:Filter, primaryTrade:TradeName|null):string {
-  return filter==='mine'?primaryTrade||'Choose trade':filter==='all'?'All shops':filter==='general'?'General':filter==='specialist'?'Specialist':filter;
+  return filter==='saved'?'Saved merchants':filter==='mine'?primaryTrade||'Choose trade':filter==='all'?'All shops':filter==='general'?'General':filter==='specialist'?'Specialist':filter;
 }
 const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?(?:\d[A-Z]{2})?$/;
 async function lookupUKArea(input: string): Promise<{point: Coordinates; label: string}> {
@@ -214,9 +219,7 @@ function convertResults(elements: OsmElement[], near: Coordinates, radiusMiles: 
       kinds: classification.kinds,
       general: classification.general,
       address: address || 'Address not listed',
-      phone: tags['contact:phone'] || tags.phone,
-      website: tags['contact:website'] || tags.website,
-      openingHours: tags.opening_hours,
+      ...merchantFields(tags),
     };
     seenIds.add(id);
     matches.push(supplier);byName.set(nameKey,matches);deduped.push(supplier);
@@ -575,7 +578,9 @@ if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringif
 </script></body></html>`;
 }
 
-export default function TradeSuppliersMap() {
+export default function TradeSuppliersMap({customer=false,savedOnly:externalSaved=false,listOnly=false,initialArea,onOpenViewMenu,onSearchAreaChange}:{
+ customer?:boolean;savedOnly?:boolean;listOnly?:boolean;initialArea?:{latitude:number;longitude:number;label:string}|null;onOpenViewMenu?:()=>void;onSearchAreaChange?:(area:{latitude:number;longitude:number;label:string}|null)=>void;
+}={}) {
   const mapRef = useRef<any>(null);
   const [mapReady,setMapReady]=useState(false);
   const reducedMotion=useReducedMotion();
@@ -593,7 +598,7 @@ export default function TradeSuppliersMap() {
     });});
     return()=>{active=false;cancelAnimationFrame(first);if(second)cancelAnimationFrame(second);};
   },[]);
-  const [centre, setCentre] = useState<Coordinates>(LEICESTER);
+  const [centre, setCentre] = useState<Coordinates>(initialArea||LEICESTER);
   const [positionReady, setPositionReady] = useState(false);
   const [positionName, setPositionName] = useState('Finding your position…');
   const [gpsPosition, setGpsPosition] = useState<Coordinates | null>(null);
@@ -602,7 +607,8 @@ export default function TradeSuppliersMap() {
   const [savedWorkArea, setSavedWorkArea] = useState<Coordinates | null>(null);
   const [primaryTrade, setPrimaryTrade] = useState<TradeName | null>(null);
   const [secondaryTrades,setSecondaryTrades]=useState<TradeName[]>([]);
-  const [filter, setFilter] = useState<Filter>('mine');
+  const [filter, setFilter] = useState<Filter>(customer?'all':'mine');
+  const savedOnly=externalSaved||filter==='saved';
   const [tradeMenuOpen,setTradeMenuOpen]=useState(false);
   const viewport=usePhoneViewport();
   const android=Platform.OS==='android';
@@ -613,7 +619,7 @@ export default function TradeSuppliersMap() {
   const menuWidth=Math.min(420,Math.max(0,windowWidth-32));
   const menuHeight=Math.min(600,Math.floor(windowHeight*.74));
   const openTradeMenu=()=>setTradeMenuOpen(true);
-  const chooseTrade=(choice:TradeName|'mine'|'specialist')=>{
+  const chooseTrade=(choice:TradeName|'mine'|'specialist'|'saved')=>{
     setFilter(choice);
     setTradeMenuOpen(false);
     setSelected(null);
@@ -630,6 +636,7 @@ export default function TradeSuppliersMap() {
   const [nameQuery,setNameQuery]=useState('');
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
   const [mapFocused,setMapFocused]=useState(false);
+  useEffect(()=>{if(listOnly)setMapFocused(false);},[listOnly]);
   const [mapPanelHeight,setMapPanelHeight]=useState(0);
   const [dragSheetHeight,setDragSheetHeight]=useState<number|null>(null);
   const availableHeight=mapPanelHeight||Math.max(230,windowHeight-280);
@@ -668,8 +675,46 @@ export default function TradeSuppliersMap() {
   const [postcodeInput, setPostcodeInput] = useState('');
   const [postcodeBusy, setPostcodeBusy] = useState(false);
   const [postcodeError, setPostcodeError] = useState('');
-  const [manualArea, setManualArea] = useState<Coordinates | null>(null);
-  const manualAreaActive = useRef(false);
+  const [manualArea, setManualArea] = useState<Coordinates | null>(initialArea||null);
+  const manualAreaActive = useRef(!!initialArea);
+  const [savedRows,setSavedRows]=useState<Supplier[]>([]);
+  const [savedError,setSavedError]=useState('');
+  const [savedLoading,setSavedLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [savedUser,setSavedUser]=useState<string|null>(null);
+  const loadSaved=async()=>{
+    setSavedLoading(true);setSavedError('');
+    try{
+      const {data:{user},error:authError}=await supabase.auth.getUser();
+      if(authError||!user){setSavedUser(null);setSavedRows([]);setSavedError('Sign in to save merchants.');return;}
+      setSavedUser(user.id);
+      const {data,error}=await supabase.from('saved_merchants').select('osm_id,name,latitude,longitude,kind,address,trades').eq('user_id',user.id);
+      if(error)throw error;
+      setSavedRows((data||[]).map(row=>({id:String(row.osm_id).replace(/^osm-(node|way|relation)-/,'$1/'),name:row.name,latitude:Number(row.latitude),longitude:Number(row.longitude),general:row.kind==='General supplies',kinds:(row.trades||[]) as TradeName[],address:row.address||'Address not listed',distance:0})));
+    }catch{setSavedError('Could not load your saved merchants. Try again.');}
+    finally{setSavedLoading(false);}
+  };
+  useEffect(()=>{setSelected(null);void loadSaved();},[savedOnly]);
+  const savedIds=useMemo(()=>new Set(savedRows.map(row=>merchantOsmId(row.id))),[savedRows]);
+  const toggleSaved=async(shop:Supplier)=>{
+    if(saving)return;
+    const id=merchantOsmId(shop.id);
+    if(!id||!savedUser){Alert.alert('Save merchant',!id?'This approximate directory entry cannot be saved yet.':'Sign in to save merchants.');return;}
+    setSaving(true);
+    try{
+      const already=savedIds.has(id);
+      if(already){
+        const {error}=await supabase.from('saved_merchants').delete().eq('user_id',savedUser).eq('osm_id',id);
+        if(error)throw error;
+      }else{
+        const {error}=await supabase.from('saved_merchants').insert({user_id:savedUser,osm_id:id,name:shop.name.trim().slice(0,140),latitude:shop.latitude,longitude:shop.longitude,kind:shop.general?'General supplies':'Trade specialist',address:shop.address.slice(0,280),trades:[...new Set(shop.kinds.filter(t=>ALL_TRADES.includes(t)))]});
+        if(error&&error.code!=='23505')throw error;
+      }
+      await loadSaved();
+      if(already&&savedOnly)setSelected(null);
+    }catch{Alert.alert('Unable to update saved merchants','Please try again.');}
+    finally{setSaving(false);}
+  };
   const searchPostcode = async () => {
     if (postcodeBusy) return;
     setPostcodeBusy(true); setPostcodeError('');
@@ -677,6 +722,7 @@ export default function TradeSuppliersMap() {
       const result = await lookupUKArea(postcodeInput);
       manualAreaActive.current = true;
       setManualArea(result.point);
+      onSearchAreaChange?.({...result.point,label:result.label});
       setCentre(result.point);
       setSelected(null);
       setPositionName('Searching near ' + result.label + ' · postcode area');
@@ -708,10 +754,10 @@ export default function TradeSuppliersMap() {
 
     async function locate() {
       let area: Coordinates = LEICESTER;
-      let label = 'Leicester area · enable location for accurate distances';
+      let label = initialArea?'Searching near '+initialArea.label+' · postcode area':'Leicester area · enable location for accurate distances';
       try {
         const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
+        if (user && !customer) {
           const [{ data: profile }, { data: availability }] = await Promise.all([
             supabase.from('tradesperson_profiles').select('primary_trade,secondary_trades').eq('user_id', user.id).maybeSingle(),
             supabase.from('trade_availability')
@@ -735,6 +781,7 @@ export default function TradeSuppliersMap() {
 
       if (!active) return;
       if(!manualAreaActive.current){queryOrigin = area;setCentre(area);setPositionName(label);}
+      if(initialArea&&manualAreaActive.current)setPositionName(label);
       setPositionReady(true);
 
       try {
@@ -821,20 +868,24 @@ export default function TradeSuppliersMap() {
   // start at the user's device, even when browsing merchants near a postcode.
   const referencePosition = gpsPosition || manualArea || savedWorkArea || centre;
   const usingGps = gpsState === 'ready' && !!gpsPosition;
-  const matchesFilter=(shop:Supplier)=>supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades)&&(!nameQuery||[shop.name,shop.address].join(' ').toLowerCase().includes(nameQuery.toLowerCase()));
+  const matchesFilter=(shop:Supplier)=>(savedOnly||supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades))&&(!nameQuery||[shop.name,shop.address].join(' ').toLowerCase().includes(nameQuery.toLowerCase()));
   const submitMapSearch=()=>{const input=postcodeInput.trim();if(UK_POSTCODE.test(input.toUpperCase().replace(/\s+/g,''))){void searchPostcode();return;}setNameQuery(input);setSelected(null);setPostcodeError('');Keyboard.dismiss();};
-  const visible = useMemo(() => shops
+  const savedItems=useMemo(()=>{
+    const byId=new Map([...regional,...shops].map(shop=>[merchantOsmId(shop.id),shop]));
+    return savedRows.map(row=>({...row,...byId.get(merchantOsmId(row.id)),id:row.id}));
+  },[savedRows,regional,shops]);
+  const visible = useMemo(() => (savedOnly?savedItems:shops)
     .filter(matchesFilter)
     .map(shop => ({
       ...shop,
       distance: haversine(referencePosition, { latitude: shop.latitude, longitude: shop.longitude }),
     }))
     .sort((a,b) => ((filter!=='all'&&filter!=='general'&&filter!=='specialist')?Number(a.general)-Number(b.general):0)||a.distance-b.distance),
-  [shops, filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude,nameQuery]);
+  [shops, savedItems,savedOnly,filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude,nameQuery]);
 
   // The wider directory is browsable without changing the radius-limited nearby list.
   // The native WebView clusters only points in its padded viewport, not the whole dataset.
-  const mapVisible=useMemo(()=>mergeMerchantSources(regional.filter(matchesFilter),shops.filter(matchesFilter)),[regional,shops,filter,primaryTrade,secondaryTrades,nameQuery]);
+  const mapVisible=useMemo(()=>savedOnly?savedItems.filter(matchesFilter):mergeMerchantSources(regional.filter(matchesFilter),shops.filter(matchesFilter)),[regional,shops,savedItems,savedOnly,filter,primaryTrade,secondaryTrades,nameQuery]);
   const mapVisibleById=useMemo(()=>new Map(mapVisible.map(shop=>[shop.id,shop])),[mapVisible]);
   const onScreenSupplierCount=viewportCount??visible.length;
   useEffect(() => {
@@ -887,6 +938,7 @@ export default function TradeSuppliersMap() {
   const centreOnMyLocation = async () => {
     try {
       manualAreaActive.current = false;
+      onSearchAreaChange?.(null);
       setManualArea(null);
       setPostcodeError('');
       let permission = await Location.getForegroundPermissionsAsync();
@@ -943,7 +995,7 @@ export default function TradeSuppliersMap() {
     const destination = shop.postcodeApproximate
       ? shop.address
       : shop.latitude + ',' + shop.longitude;
-    return Linking.openURL('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(destination));
+    return Linking.openURL('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(destination)).catch(()=>Alert.alert('Directions unavailable','Try opening your maps app again.'));
   };
 
   const openShopsInMaps = () =>
@@ -960,10 +1012,13 @@ export default function TradeSuppliersMap() {
               accessibilityLabel="Search suppliers or UK postcode"/>
             {postcodeBusy?<ActivityIndicator size="small" color={INK}/>:postcodeInput?<Pressable accessibilityRole="button" accessibilityLabel="Clear supplier search" onPress={()=>{setPostcodeInput('');setNameQuery('');setPostcodeError('');}} style={S.clearSearch}><X size={17} color={INK}/></Pressable>:null}
           </View>
-          <MotionPressable style={[S.filterButton,android&&{height:48,width:48}]} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel="Map filters"><SlidersHorizontal size={20} color={INK}/></MotionPressable>
+          <MotionPressable style={[S.filterButton,android&&{height:48,width:48}]} onPress={openTradeMenu} disabled={externalSaved} accessibilityRole="button" accessibilityLabel="Map filters"><SlidersHorizontal size={20} color={INK}/></MotionPressable>
+          {onOpenViewMenu?<MotionPressable style={S.filterButton} onPress={()=>{Keyboard.dismiss();onOpenViewMenu();}} accessibilityRole="button" accessibilityLabel="Map and list options"><List size={20} color={INK}/></MotionPressable>:null}
         </View>
+        {externalSaved?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingVertical:7}}><Text style={S.panelTitle}>Saved merchants</Text><Pressable onPress={()=>void loadSaved()} accessibilityRole="button" accessibilityLabel="Refresh saved merchants"><RotateCw size={19} color={INK}/></Pressable></View>:null}
+        {savedOnly&&savedError?<Text style={S.areaError}>{savedError}</Text>:null}
         {postcodeError?<Text style={S.areaError}>{postcodeError}</Text>:null}
-        <View style={[S.compactFilters,android&&viewport.fontScale>1.2&&{flexWrap:'wrap'}]}>
+        <View style={[S.compactFilters,android&&viewport.fontScale>1.2&&{flexWrap:'wrap'},externalSaved&&{display:'none'}]}>
           <MotionPressable style={[S.smallFilter,android&&{minHeight:44}]} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Choose trade filter. '+activeFilterLabel}><Text style={[S.chipText,{flexShrink:1}]} numberOfLines={1}>{activeFilterLabel}</Text><ChevronDown size={14} color={INK}/></MotionPressable>
           <MotionPressable style={[S.smallFilter,android&&{minHeight:44}]} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel={'Search radius '+radius+' miles. Open filters'}><Text style={S.radiusNumber}>{radius} mi</Text><ChevronDown size={14} color={INK}/></MotionPressable>
           <Text accessibilityLabel={positionName+' · '+visible.length+' suppliers'} style={S.resultCount} numberOfLines={1}>{loading&&!visible.length?'Searching…':visible.length+' suppliers'}</Text>
@@ -983,8 +1038,9 @@ export default function TradeSuppliersMap() {
               </View>
               <ScrollView style={{flexShrink:1}} bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
                 <Text style={S.filterLabel}>Distance</Text><View style={S.radiusOptions}>{[5,10,20].map(n=><MotionPressable key={n} onPress={()=>setRadius(n)} accessibilityRole="radio" accessibilityState={{checked:radius===n}} style={[S.smallFilter,radius===n&&S.chipActive]}><Text style={[S.chipText,radius===n&&S.chipTextActive]}>{n} mi</Text></MotionPressable>)}</View><Text style={S.filterLabel}>Supplier type</Text>
+                {!customer?<MotionPressable onPress={()=>chooseTrade('saved')} style={[S.tradeMenuOption,filter==='saved'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:filter==='saved'}}><Text style={[S.tradeMenuOptionText,{flex:1}]}>Saved merchants</Text>{filter==='saved'?<Check size={17} color={theme.colors.teal}/>:null}</MotionPressable>:null}
                 {(['general','all'] as const).map(value=><MotionPressable key={value} onPress={()=>{chooseTopFilter(value);setTradeMenuOpen(false);}} style={[S.tradeMenuOption,filter===value&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:filter===value}}><Text style={[S.tradeMenuOptionText,{flex:1}]}>{supplierFilterLabel(value,primaryTrade)}</Text>{filter===value?<Check size={17} color={theme.colors.teal}/>:null}</MotionPressable>)}
-                <MotionPressable onPress={()=>chooseTrade('mine')} style={[S.tradeMenuOption,filter==='mine'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:filter==='mine'}}><View style={{flex:1}}><Text style={S.tradeMenuOptionText}>My trades</Text><Text style={S.tradeMenuHint}>{[primaryTrade,...secondaryTrades].filter(Boolean).join(', ')||'Registered professions'}</Text></View>{filter==='mine'&&<Check size={17} color={theme.colors.teal}/>}</MotionPressable>
+                {!customer?<MotionPressable onPress={()=>chooseTrade('mine')} style={[S.tradeMenuOption,filter==='mine'&&S.tradeMenuOptionActive]} accessibilityRole="radio" accessibilityState={{checked:filter==='mine'}}><View style={{flex:1}}><Text style={S.tradeMenuOptionText}>My trades</Text><Text style={S.tradeMenuHint}>{[primaryTrade,...secondaryTrades].filter(Boolean).join(', ')||'Registered professions'}</Text></View>{filter==='mine'&&<Check size={17} color={theme.colors.teal}/>}</MotionPressable>:null}
                 {ALL_TRADES.map(trade=>{
                   const isMine=trade===primaryTrade||secondaryTrades.includes(trade);
                   const checked=filter===trade;
@@ -1016,7 +1072,7 @@ export default function TradeSuppliersMap() {
         </Modal>
       </View>
       <View style={S.mapAndResults} onLayout={event=>setMapPanelHeight(event.nativeEvent.layout.height)}>
-      <View style={S.mapArea}>
+      <View style={[S.mapArea,listOnly&&{display:'none'}]}>
         <MapWebView
           ref={mapRef}
           source={mapSource.current}
@@ -1044,7 +1100,7 @@ export default function TradeSuppliersMap() {
         <View pointerEvents="none" style={[S.counter,{display:"none"}]}>
           <Store size={15} strokeWidth={2} color={theme.colors.coralDark}/><Text style={S.counterText}>{loading&&!onScreenSupplierCount ? 'Finding shops…' : onScreenSupplierCount + ' shops on map'}</Text>
         </View>
-        {(!mapReady||!directoryReady||loading) && !onScreenSupplierCount ? (
+        {savedOnly&&!onScreenSupplierCount?<View style={S.notice}><Text style={S.noticeText}>{savedLoading?'Loading saved merchants…':savedError||'Save a merchant to find it here.'}</Text></View>:(!mapReady||!directoryReady||loading) && !onScreenSupplierCount ? (
           <View style={S.loading}>
             <ActivityIndicator color={ACCENT} />
             <Text style={S.loadingText}>Finding nearby trade merchants…</Text>
@@ -1067,29 +1123,24 @@ export default function TradeSuppliersMap() {
           </View>
         ) : null}
       </View>
-      {!mapFocused?<Animated.View style={[S.bottomPanel,{height:sheetHeight,
+      {(!mapFocused||listOnly)?<Animated.View style={[S.bottomPanel,listOnly&&{flex:1,shadowOpacity:0,elevation:0},{height:listOnly?undefined:sheetHeight,
           opacity:sheetMotion.interpolate({inputRange:[0,1],outputRange:[.70,1]}),
           transform:[
             {translateY:sheetMotion.interpolate({inputRange:[0,1],outputRange:[15,0]})},
             {scale:sheetMotion.interpolate({inputRange:[0,1],outputRange:[.985,1]})}
           ]
         }]}>
-          <View style={S.grabArea} {...sheetPan.panHandlers}>
+          {!listOnly?<View style={S.grabArea} {...sheetPan.panHandlers}>
             <Pressable style={S.grabButton} onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={selected||nearbyExpanded?'Collapse supplier results':'Expand supplier results'} accessibilityState={{expanded:nearbyExpanded||!!selected}}><View style={S.sheetHandle}/></Pressable>
-          </View>
-          {selected ? (
-            <SelectedSupplierDetails selected={selected} stackSupplierActions={stackSupplierActions}
-              distance={haversine(referencePosition,{latitude:selected.latitude,longitude:selected.longitude})}
-              distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
-              close={()=>setSelected(null)} openDirections={()=>openDirections(selected)} />
-          ) : (
-            <>
+          </View>:null}
+          <>
+
               <View {...sheetPan.panHandlers}>
-              <MotionPressable style={S.collapsedSheetHeader} onPress={toggleSheet}
+              <MotionPressable style={S.collapsedSheetHeader} onPress={toggleSheet} disabled={listOnly}
                 accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier list':'View nearby relevant suppliers'} accessibilityState={{expanded:nearbyExpanded}}>
-                <Text style={[S.panelTitle,{flex:1}]}>Nearby suppliers</Text>
+                <Text style={[S.panelTitle,{flex:1}]}>{savedOnly?'Your saved merchants':'Nearby suppliers'}</Text>
                 <Text style={S.panelHint}>{visible.length} results</Text>
-                <View style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></View>
+                {!listOnly?<View style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></View>:null}
               </MotionPressable>
               </View>
               <FlatList<Supplier> style={S.nearbyScroll} contentContainerStyle={S.nearbyRow}
@@ -1097,54 +1148,73 @@ export default function TradeSuppliersMap() {
                 data={visible} keyExtractor={shop=>shop.id} keyboardShouldPersistTaps="handled" nestedScrollEnabled
                 showsVerticalScrollIndicator initialNumToRender={10}
                 renderItem={({item:shop,index})=><View style={S.resultRow}>
-                  <MotionPressable style={S.resultCopy} accessibilityRole="button" accessibilityLabel={'Show '+shop.name+' on map'} onPress={()=>{setSelected(shop);}}>
+                  <MotionPressable style={S.resultCopy} accessibilityRole="button" accessibilityLabel={'View '+shop.name+' details'} onPress={()=>{setSelected(shop);}}>
                     <View style={[S.resultGlyph,index===0&&S.resultGlyphFirst,android&&{backgroundColor:'#DDEFE7'}]}><Store size={20} color={android?theme.colors.teal:index===0?theme.colors.coralDark:theme.colors.teal}/></View>
                     <View style={{flex:1,minWidth:0}}><Text style={S.resultName} numberOfLines={1}>{shop.name}</Text><Text style={S.resultMeta} numberOfLines={1}>{shop.general?'Trade supplies':shop.kinds[0]||'Specialist supplies'} · {shop.distance.toFixed(1)} mi</Text></View>
                   </MotionPressable>
                   <Pressable style={[S.resultDirection,android&&{minHeight:48,minWidth:48}]} accessibilityRole="button" accessibilityLabel={'Directions to '+shop.name} onPress={()=>void openDirections(shop)}><Navigation size={19} color={index===0?theme.colors.coralDark:INK}/></Pressable>
                 </View>}
-                ListEmptyComponent={<Text style={S.panelHint}>{loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.'}</Text>}
+                ListEmptyComponent={<Text style={S.panelHint}>{savedOnly?(savedLoading?'Loading saved merchants…':savedError||'Save a merchant to find it here.'):(loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.')}</Text>}
                 ListFooterComponent={visible.length?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:undefined}
               />
             </>
-          )}
       </Animated.View>:null}
       </View>
+      {selected?<SelectedSupplierDetails selected={selected} stackSupplierActions={stackSupplierActions}
+        distance={haversine(referencePosition,selected)}
+        distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
+        close={()=>setSelected(null)} openDirections={()=>openDirections(selected)}
+        saved={savedIds.has(merchantOsmId(selected.id))} saving={saving||savedLoading}
+        canSave={!!merchantOsmId(selected.id)&&!!savedUser}
+        toggleSave={()=>void toggleSaved(selected)}/>:null}
     </View>
   );
 }
 
-function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanceOrigin,close,openDirections}:{
+function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanceOrigin,close,openDirections,saved,saving,canSave,toggleSave}:{
  selected:Supplier;stackSupplierActions:boolean;distance:number;distanceOrigin:string;close:()=>void;openDirections:()=>void;
+ saved:boolean;saving:boolean;canSave:boolean;toggleSave:()=>void;
 }){
- return (
-  <ScrollView style={S.selectedScroll} keyboardShouldPersistTaps="handled">
-    <View style={S.storeHeader}>
-      <View style={S.storeGlyph}><Store size={22} color={theme.colors.teal} strokeWidth={2} /></View>
-      <View style={{ flex: 1 }}>
-        <Text style={S.storeTitle} numberOfLines={stackSupplierActions?undefined:2}>{selected.name}</Text>
-        <Text style={S.storeMeta}>
-          {distance.toFixed(1)} mi {distanceOrigin} · {selected.general ? 'General supplies' : selected.kinds.join(' / ')+' supplies'}
-        </Text>
-      </View>
-      <MotionPressable onPress={close} style={S.close} accessibilityRole="button" accessibilityLabel="Close selected supplier"><X size={21} strokeWidth={2} color={theme.colors.ink} /></MotionPressable>
+ const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
+ const categories=merchantCategories(selected.kinds,selected.general);
+ const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
+ const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
+ return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
+  <SafeAreaView style={P.surface} edges={['top','bottom']}>
+   <View style={P.top}><MotionPressable onPress={close} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><Text style={P.topTitle}>Merchant details</Text>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
+   <ScrollView style={{flex:1}} contentContainerStyle={P.content} keyboardShouldPersistTaps="handled">
+    <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
+    <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{merchantDelivery(selected.delivery)}</Text><Text style={P.note}>Contact the branch for stock, delivery times and prices.</Text></View></View>
+    <Text style={P.heading}>Contact & opening hours</Text>
+    <View style={P.details}>
+     {row(MapPin,'Address',selected.address||'Not published')}
+     {row(Phone,'Telephone',phone?.label||'Not published',phone?.href)}
+     {row(Mail,'Email',email||'Not published',email?'mailto:'+email:undefined)}
+     {row(Globe,'Website',website?website.replace(/^https?:\/\//,''):'Not published',website||undefined)}
+     {row(Clock3,'Opening hours',selected.openingHours||'Not published · check with branch')}
     </View>
-    <Text style={S.address} numberOfLines={stackSupplierActions?undefined:2}>{selected.address}</Text>
-       <Text style={S.pinDisclaimer}>Dotted line shows straight-line distance · Directions opens the road route.</Text>
-    {selected.postcodeApproximate ? <Text style={S.pinDisclaimer}>Approximate map pin (postcode centre)</Text> : null}
-    <View style={[S.actions,stackSupplierActions&&S.stackedActions]}>
-      <MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton]} onPress={openDirections} accessibilityRole="button" accessibilityLabel="Get directions">
-        <Navigation size={19} strokeWidth={2} color={theme.colors.white} /><Text style={S.primaryButtonText}>Get directions</Text>
-      </MotionPressable>
-      {selected.phone ? (
-        <MotionPressable style={S.secondaryButton} onPress={() => Linking.openURL('tel:' + selected.phone!.replace(/[^+\d]/g, ''))} accessibilityRole="button" accessibilityLabel="Call shop">
-          <Text style={S.secondaryText}>Call shop</Text>
-        </MotionPressable>
-      ) : null}
+    <Text style={P.heading}>About</Text>
+    <Text style={P.body}>{selected.description||(selected.general?'A general merchant listed in the local supplier directory.':'A specialist supplier listed for '+categories.join(', ').toLowerCase()+'.')}</Text>
+    <Text style={P.heading}>Products & services</Text>
+    <View style={P.chips}>{categories.map(category=><View key={category} style={P.chip}><Text style={P.chipText}>{category}</Text></View>)}</View>
+    <Text style={P.note}>Categories are based on directory classifications, not a confirmed stock list. {selected.postcodeApproximate?'Pin is an approximate postcode location. ':' '}Distances are straight-line. Check branch details before visiting.</Text>
+    {merchantOsmId(selected.id)?<Pressable onPress={()=>openLink('https://www.openstreetmap.org/'+merchantOsmId(selected.id).slice(4).replace('-','/'))} accessibilityRole="link"><Text style={P.source}>View OpenStreetMap listing ↗</Text></Pressable>:null}
+   </ScrollView>
+   <View style={P.footer}>
+    <View style={[S.actions,{marginTop:0},stackSupplierActions&&S.stackedActions]}>
+     {phone?<MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton,{backgroundColor:'#E4F0ED'}]} onPress={()=>openLink(phone.href)} accessibilityRole="button"><Phone size={19} color={INK}/><Text style={[S.primaryButtonText,{color:INK}]}>Call branch</Text></MotionPressable>:email?<MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton,{backgroundColor:'#E4F0ED'}]} onPress={()=>openLink('mailto:'+email)}><Mail size={19} color={INK}/><Text style={[S.primaryButtonText,{color:INK}]}>Email branch</Text></MotionPressable>:null}
+     <MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton]} onPress={openDirections} accessibilityRole="button"><Navigation size={19} color="#fff"/><Text style={S.primaryButtonText}>Directions</Text></MotionPressable>
     </View>
-  </ScrollView>
- );
+    {email&&phone?<Pressable onPress={()=>openLink('mailto:'+email)} style={{alignItems:'center',paddingTop:10}} accessibilityRole="link"><Text style={P.source}>Send an email enquiry</Text></Pressable>:null}
+   </View>
+  </SafeAreaView>
+ </Modal>;
 }
+const P=StyleSheet.create({
+ surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},topTitle:{color:INK,fontSize:19,fontWeight:'700'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
+ content:{padding:18,paddingBottom:26,gap:14},hero:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:6},glyph:{width:66,height:66,borderRadius:22,backgroundColor:'#E3F0EA',alignItems:'center',justifyContent:'center'},title:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:INK,letterSpacing:-.6},subtitle:{fontSize:14,color:theme.colors.muted,marginTop:3},distance:{fontSize:13,color:theme.colors.teal,fontWeight:'600',marginTop:5},
+ delivery:{flexDirection:'row',alignItems:'flex-start',gap:12,backgroundColor:'#F0F6F3',padding:14,borderRadius:14},deliveryTitle:{fontSize:14,fontWeight:'700',color:INK},heading:{fontSize:19,color:INK,fontWeight:'700',marginTop:6},details:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},label:{fontSize:12,color:theme.colors.muted,marginBottom:4},value:{fontSize:15,color:INK,lineHeight:21},body:{fontSize:15,lineHeight:23,color:INK},note:{fontSize:12,lineHeight:18,color:theme.colors.muted},chips:{flexDirection:'row',flexWrap:'wrap',gap:7},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#E7F2EE'},chipText:{fontSize:13,color:theme.colors.teal,fontWeight:'600'},source:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},footer:{paddingHorizontal:18,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1',backgroundColor:'#fff'}
+});
 const S = StyleSheet.create({
   root:{flex:1,minHeight:0,backgroundColor:'#FFFFFF',paddingBottom:0},
   header:{backgroundColor:'#FFFFFF',paddingTop:3,paddingHorizontal:12,paddingBottom:4,gap:4},
@@ -1249,3 +1319,4 @@ const S = StyleSheet.create({
   sourceNote: { marginTop: 10, fontSize: 12, color: theme.colors.teal, fontWeight: '700' },
   pinDisclaimer: { marginTop: 5, fontSize: 12, color: theme.colors.coralText },
 });
+

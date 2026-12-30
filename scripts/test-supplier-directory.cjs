@@ -42,7 +42,8 @@ if(process.argv.includes('--logic')){
  const source=prefix+groups+merge+logic+'\nreturn {classifyShop,convertResults,overpassQuery,mergeMerchantSources,supplierMatchesFilter,supplierFilterLabel};';
  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.None}}).outputText;
  const policy=new Function(fs.readFileSync('lib/merchantRelevance.mjs','utf8').replaceAll('export ','')+'\nreturn {classifyMerchant,merchantMatches};')();
- const f=new Function('theme','supplierRules','classifyMerchant','merchantMatches',js)({colors:{}},rules,policy.classifyMerchant,policy.merchantMatches);
+ const profile=new Function(fs.readFileSync('lib/merchantProfile.mjs','utf8').replaceAll('export ','')+'\nreturn {merchantFields};')();
+ const f=new Function('theme','supplierRules','classifyMerchant','merchantMatches','merchantFields',js)({colors:{}},rules,policy.classifyMerchant,policy.merchantMatches,profile.merchantFields);
  assert.ok(f.classifyShop({shop:'hardware',name:'Independent Hardware'}).general);
  assert.deepEqual(f.classifyShop({shop:'hardware',name:'Halfords'}),{kinds:['Mechanic'],general:false});
  assert.deepEqual(f.classifyShop({craft:'car_repair',name:'Local Garage'}),{kinds:['Mechanic'],general:false});
@@ -122,4 +123,5 @@ assert.ok(app.includes('[mapReady,encodedSuppliers]')&&app.includes('type:\'map_
 
 assert.ok(app.includes('ALL_TRADES.map(trade=>')&&app.includes("chooseTrade('specialist')"),'Dropdown must expose every supported trade and specialist');
 assert.ok(app.includes("(['general','all'] as const).map")&&!app.includes("['specialist','Specialist']"),'Only General and All shops should remain standalone filters');
-assert.ok(app.includes('[shops, filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude,nameQuery]')&&app.includes('[regional,shops,filter,primaryTrade,secondaryTrades,nameQuery]'),'Map and nearby list must update together');
+assert.ok(app.includes('[shops, savedItems,savedOnly,filter, primaryTrade, secondaryTrades, referencePosition.latitude, referencePosition.longitude,nameQuery]')&&app.includes('[regional,shops,savedItems,savedOnly,filter,primaryTrade,secondaryTrades,nameQuery]'),'Map and nearby list must update together');
+

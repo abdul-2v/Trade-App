@@ -2727,6 +2727,23 @@ function getExploreLocation():Promise<Location.LocationObject|null>{
   return exploreLocationRequest;
 }
 
+function CustomerMapViewMenu({open,close,layer,list,changeLayer,changeList}:{
+ open:boolean;close:()=>void;layer:'trades'|'merchants'|'saved';list:boolean;changeLayer:(layer:'trades'|'merchants'|'saved')=>void;changeList:(list:boolean)=>void;
+}){
+ const options=[{id:'trades' as const,label:'Local trades',Icon:Wrench},{id:'merchants' as const,label:'Merchants',Icon:Package},{id:'saved' as const,label:'Saved merchants',Icon:Bookmark}];
+ return <Modal visible={open} transparent animationType="fade" presentationStyle="overFullScreen" onRequestClose={close}>
+  <SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:'#10272C22'}}>
+   <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Close map options"/>
+   <View accessibilityViewIsModal style={{alignSelf:'flex-end',marginTop:54,marginRight:12,maxWidth:'92%',width:290,borderRadius:22,padding:14,backgroundColor:'#fff',borderWidth:1,borderColor:'#DFE8E5',shadowColor:'#10272C',shadowOpacity:.16,shadowRadius:18,shadowOffset:{width:0,height:8},elevation:10}}>
+    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingBottom:9}}><Text style={{fontSize:17,fontWeight:'700',color:theme.colors.ink}}>Explore</Text><Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close map options" style={{width:30,height:30,alignItems:'center',justifyContent:'center'}}><X size={19} color={theme.colors.ink}/></Pressable></View>
+    {options.map(({id,label,Icon})=><MotionPressable key={id} onPress={()=>changeLayer(id)} accessibilityRole="radio" accessibilityState={{checked:layer===id}} style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:47,borderRadius:13,paddingHorizontal:10,marginBottom:4,backgroundColor:layer===id?'#E5F1ED':'#fff'}}><Icon size={20} color={theme.colors.teal}/><Text style={{fontSize:15,fontWeight:layer===id?'700':'500',color:theme.colors.ink,flex:1}}>{label}</Text>{layer===id?<Check size={18} color={theme.colors.teal}/>:null}</MotionPressable>)}
+    <View style={{height:1,backgroundColor:'#E1E8E5',marginVertical:8}}/>
+    <View style={{flexDirection:'row',backgroundColor:'#F0F4F2',borderRadius:13,padding:4,gap:4}}>{([{value:false,label:'Map',Icon:MapIcon},{value:true,label:'List',Icon:ListIcon}]).map(({value,label,Icon})=><MotionPressable key={label} onPress={()=>changeList(value)} accessibilityRole="radio" accessibilityState={{checked:list===value}} style={{flex:1,minHeight:39,borderRadius:10,backgroundColor:list===value?theme.colors.darkTeal:'transparent',flexDirection:'row',gap:6,alignItems:'center',justifyContent:'center'}}><Icon size={17} color={list===value?'#fff':theme.colors.teal}/><Text style={{fontSize:14,fontWeight:'600',color:list===value?'#fff':theme.colors.ink}}>{label}</Text></MotionPressable>)}</View>
+   </View>
+  </SafeAreaView>
+ </Modal>;
+}
+
 function MapScreen({
   selectedCategory,
   setSelectedCategory,
@@ -2741,6 +2758,8 @@ function MapScreen({
   intent?: { trade: TradeCategory; service: string; timing: string } | null;
 }) {
   const [listMode, setListMode] = useState(false);
+  const [mapLayer,setMapLayer]=useState<'trades'|'merchants'|'saved'>('trades');
+  const [viewMenu,setViewMenu]=useState(false);
   const [mapFocused,setMapFocused]=useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [maxDistance, setMaxDistance] = useState(50);
@@ -3075,8 +3094,19 @@ function MapScreen({
     setSelectedMapTrade(null);
   };
 
+  const resetMap=()=>{setMapLayer('trades');setViewMenu(false);setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false);setMapFocused(false);};
+  const viewOptions=<CustomerMapViewMenu open={viewMenu} close={()=>setViewMenu(false)} layer={mapLayer} list={listMode}
+    changeLayer={layer=>{setMapLayer(layer);setSelectedMapTrade(null);setShowFilters(false);setShowAreaSearch(false);setMapFocused(false);if(layer==='saved')setListMode(true);setViewMenu(false);}}
+    changeList={value=>{setListMode(value);setSelectedMapTrade(null);setMapFocused(false);setViewMenu(false);}}/>;
+  if(mapLayer!=='trades')return <CustomerShell current="map" navigate={navigate} onTabReselect={resetMap} surfaceColor="#fff">
+    <View style={{flex:1,minHeight:0,backgroundColor:'#fff'}}>
+      <TradeSuppliersMap customer savedOnly={mapLayer==='saved'} listOnly={listMode} initialArea={manualArea} onSearchAreaChange={setManualArea} onOpenViewMenu={()=>setViewMenu(true)}/>
+      {viewOptions}
+    </View>
+  </CustomerShell>;
   return (
-    <CustomerShell current="map" navigate={navigate} onTabReselect={()=>{setSelectedMapTrade(null);setListMode(false);setShowFilters(false);setShowAreaSearch(false);setMapFocused(false)}}>
+    <CustomerShell current="map" navigate={navigate} onTabReselect={resetMap}>
+      {viewOptions}
       <View style={[styles.mapTop,styles.customerMapTopReference,mapFocused&&{display:'none'}]}>
         <View style={styles.mapSearchRow}>
           <GuideButton role="customer" topic="map"/>
@@ -3113,11 +3143,8 @@ function MapScreen({
 
           <MotionPressable
             style={styles.mapControlButton}
-            accessibilityRole="button" accessibilityLabel={listMode ? 'Show map view' : 'Show list view'}
-            onPress={() => {
-              setSelectedMapTrade(null);
-              setListMode(v => !v);
-            }}
+            accessibilityRole="button" accessibilityLabel="Map and list options" accessibilityState={{expanded:viewMenu}}
+            onPress={() => setViewMenu(true)}
           >
             {listMode ? <MapIcon size={21} strokeWidth={2} color={theme.colors.ink} /> : <ListIcon size={21} strokeWidth={2} color={theme.colors.ink} />}
           </MotionPressable>
@@ -12030,3 +12057,4 @@ const styles = StyleSheet.create({
 function CustomerBudgetChoices({value,onChange,description}:{value:string;onChange:(value:string)=>void;description:string}){
  return <View style={{gap:7}}><Text style={{fontWeight:'800',color:theme.colors.ink}}>Customer's budget · optional</Text><Text style={{fontSize:12,color:theme.colors.muted,lineHeight:17}}>{jobPriceGuide(description)}</Text><View accessibilityLabel="Optional budget range" style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{JOB_BUDGET_RANGES.map((range:string)=><MotionPressable key={range} accessibilityRole="button" accessibilityState={{selected:value===range}} onPress={()=>onChange(value===range?'':range)} style={{paddingVertical:10,paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:value===range?'#20565A':'#DCE7E2',backgroundColor:value===range?'#E4F0ED':'white'}}><Text style={{fontSize:13,fontWeight:'700',color:theme.colors.ink}}>{range}</Text></MotionPressable>)}</View><Text style={{fontSize:12,color:theme.colors.muted}}>Customer's budget, not an agreed price. A final price requires an accepted quote.</Text></View>;
 }
+
