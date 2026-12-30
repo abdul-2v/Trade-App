@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, Animated, BackHandler, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -563,7 +562,20 @@ function draw(){
 window.showSuppliers=function(list){
   shops=Array.isArray(list)?list:[];shopsById=new Map(shops.map(function(item){return [item.id,item]}));scheduleDraw();refreshShopLine();
 };
-window.focusSupplier=function(id){
+window.focusSupplier=function(id,moveCamera){
+  // Opening a popup must not zoom or resize the map underneath it.
+  if(moveCamera===false){
+    var merchant=shopsById.get(id);
+    if(!merchant)return;
+    stopFocusAnimation();
+    selectedShopId=id;
+    refreshShopLine();
+    document.querySelectorAll('.pin[data-id]').forEach(function(el){
+      el.classList.toggle('is-selected',el.getAttribute('data-id')===selectedShopId);
+    });
+    scheduleDraw();
+    return;
+  }
   window.clearShopLine();
   var picked=shops.find(function(s){return s.id===id;});
   if(!picked)return;
@@ -663,11 +675,14 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
     const id=selected?.id;
     if(!id||!merchantOsmId(id))return;
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),10000);
-    void fetchMerchantDetails(id,controller.signal).then(fields=>{
-      if(!controller.signal.aborted)setSelected(current=>current?.id===id?{...current,...fields}:current);
-    }).catch(()=>{}).finally(()=>clearTimeout(timeout));
-    return()=>{clearTimeout(timeout);controller.abort();};
+    const timeout=setTimeout(()=>controller.abort(),10250);
+    // Paint the popup first; load extra public details after the short entrance.
+    const start=setTimeout(()=>{
+      void fetchMerchantDetails(id,controller.signal).then(fields=>{
+        if(!controller.signal.aborted)setSelected(current=>current?.id===id?{...current,...fields}:current);
+      }).catch(()=>{}).finally(()=>clearTimeout(timeout));
+    },220);
+    return()=>{clearTimeout(start);clearTimeout(timeout);controller.abort();};
   },[selected?.id]);
   const [nameQuery,setNameQuery]=useState('');
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
@@ -679,14 +694,14 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   const compactSheetMax=android?Math.round(128*Math.min(viewport.fontScale,1.35)):viewport.fontScale>1.2?Math.round(124*Math.min(viewport.fontScale,1.4)):116;
   const compactSheetHeight=Math.min(compactSheetMax,Math.max(90,Math.round(availableHeight*.30)));
   const expandedSheetHeight=Math.max(compactSheetHeight,Math.min(390,Math.round(availableHeight*.58),availableHeight-126));
-  const sheetHeight=dragSheetHeight??(nearbyExpanded||selected?expandedSheetHeight:compactSheetHeight);
+  const sheetHeight=dragSheetHeight??(nearbyExpanded?expandedSheetHeight:compactSheetHeight);
   const toggleSheet=()=>{if(selected){setSelected(null);setNearbyExpanded(false);}else setNearbyExpanded(v=>!v);};
   // Only the grab area captures vertical drags; the list and map retain their own scrolling and pan gestures.
   const sheetPan=useMemo(()=>PanResponder.create({
     onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>7&&Math.abs(g.dy)>Math.abs(g.dx),
-    onPanResponderMove:(_,g)=>setDragSheetHeight(Math.min(expandedSheetHeight,Math.max(compactSheetHeight,(nearbyExpanded||selected?expandedSheetHeight:compactSheetHeight)-g.dy))),
+    onPanResponderMove:(_,g)=>setDragSheetHeight(Math.min(expandedSheetHeight,Math.max(compactSheetHeight,(nearbyExpanded?expandedSheetHeight:compactSheetHeight)-g.dy))),
     onPanResponderRelease:(_,g)=>{
-      if(g.dy>18||(g.dy>8&&g.vy>.35)){setSelected(null);setNearbyExpanded(false);}
+      if(g.dy>18||(g.dy>8&&g.vy>.35)){setNearbyExpanded(false);}
       else if(g.dy< -18||(g.dy< -8&&g.vy< -.35))setNearbyExpanded(true);
       setDragSheetHeight(null);
     },
@@ -703,7 +718,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
     });
     reveal.start();
     return()=>reveal.stop();
-  },[selected?.id,sheetMotion,reducedMotion]);
+  },[nearbyExpanded,sheetMotion,reducedMotion]);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [sourceNote, setSourceNote] = useState('');
@@ -1009,7 +1024,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   useEffect(() => {
     if(!mapReady)return;
     const javascript = selected
-      ? 'if(window.focusSupplier){window.focusSupplier(' + JSON.stringify(selected.id) + ')};true;'
+      ? 'if(window.focusSupplier){window.focusSupplier(' + JSON.stringify(selected.id) + ',false)};true;'
       : 'if(window.clearShopLine){window.clearShopLine()};true;';
     mapRef.current?.injectJavaScript(javascript);
   }, [mapReady,selected?.id]);
@@ -1167,7 +1182,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
           ]
         }]}>
           {!listOnly?<View style={S.grabArea} {...sheetPan.panHandlers}>
-            <Pressable style={S.grabButton} onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={selected||nearbyExpanded?'Collapse supplier results':'Expand supplier results'} accessibilityState={{expanded:nearbyExpanded||!!selected}}><View style={S.sheetHandle}/></Pressable>
+            <Pressable style={S.grabButton} onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier results':'Expand supplier results'} accessibilityState={{expanded:nearbyExpanded}}><View style={S.sheetHandle}/></Pressable>
           </View>:null}
           <>
 
@@ -1196,7 +1211,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
             </>
       </Animated.View>:null}
       </View>
-      {selected?<SelectedSupplierDetails selected={selected} stackSupplierActions={stackSupplierActions}
+      {selected?<SelectedSupplierDetails key={selected.id} selected={selected} stackSupplierActions={stackSupplierActions}
         distance={haversine(referencePosition,selected)}
         distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
         close={()=>setSelected(null)} openDirections={()=>openDirections(selected)}
@@ -1211,43 +1226,53 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  selected:Supplier;stackSupplierActions:boolean;distance:number;distanceOrigin:string;close:()=>void;openDirections:()=>void;
  saved:boolean;saving:boolean;canSave:boolean;toggleSave:()=>void;
 }){
- const {height}=useWindowDimensions();
  const reducedMotion=useReducedMotion();
- const offset=useRef(new Animated.Value(reducedMotion?0:height)).current;
+ const offset=useRef(new Animated.Value(reducedMotion?0:32)).current;
+ const alpha=useRef(new Animated.Value(reducedMotion?1:0)).current;
  const closing=useRef(false);
  const closeRef=useRef(close);
  closeRef.current=close;
  const settle=(toValue:number,duration:number,done?:()=>void)=>{
    Animated.timing(offset,{toValue,duration:reducedMotion?0:duration,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}).start(({finished})=>{if(finished)done?.();});
  };
- const dismiss=()=>{
+ const dismiss=(dragDistance=0)=>{
    if(closing.current)return;
    closing.current=true;
-   settle(height,220,()=>closeRef.current());
+   if(reducedMotion){closeRef.current();return;}
+   Animated.parallel([
+     Animated.timing(offset,{toValue:Math.max(50,dragDistance+36),duration:150,easing:Easing.in(Easing.quad),useNativeDriver:true,isInteraction:false}),
+     Animated.timing(alpha,{toValue:0,duration:150,useNativeDriver:true,isInteraction:false}),
+   ]).start(({finished})=>{if(finished)closeRef.current();});
  };
- useEffect(()=>{settle(0,280);return()=>offset.stopAnimation();},[height,reducedMotion,offset]);
+ useEffect(()=>{
+   const entrance=Animated.parallel([
+     Animated.timing(offset,{toValue:0,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}),
+     Animated.timing(alpha,{toValue:1,duration:150,useNativeDriver:true,isInteraction:false}),
+   ]);
+   if(reducedMotion){offset.setValue(0);alpha.setValue(1);}else entrance.start();
+   const back=BackHandler.addEventListener('hardwareBackPress',()=>{dismiss();return true;});
+   return()=>{entrance.stop();offset.stopAnimation();alpha.stopAnimation();back.remove();};
+ },[reducedMotion,offset,alpha]);
  const drag=PanResponder.create({
    onMoveShouldSetPanResponder:(_,g)=>!closing.current&&g.dy>7&&Math.abs(g.dy)>Math.abs(g.dx)*1.2,
    onPanResponderGrant:()=>offset.stopAnimation(),
    onPanResponderMove:(_,g)=>offset.setValue(Math.max(0,g.dy)),
-   onPanResponderRelease:(_,g)=>{if(g.dy>Math.min(height*.16,110)||(g.dy>20&&g.vy>.65))dismiss();else settle(0,180);},
-   onPanResponderTerminate:()=>settle(0,180),
+   onPanResponderRelease:(_,g)=>{if(g.dy>90||(g.dy>20&&g.vy>.65))dismiss(g.dy);else settle(0,140);},
+   onPanResponderTerminate:()=>{if(!closing.current)settle(0,140);},
  });
- const topGap=Math.min(58,Math.max(30,Math.round(height*.05)));
  const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
  const categories=merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
  const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
- return <Modal visible transparent animationType="none" presentationStyle="overFullScreen" statusBarTranslucent navigationBarTranslucent onRequestClose={dismiss}>
-  <View style={P.overlay}>
-   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:offset.interpolate({inputRange:[0,Math.max(1,height)],outputRange:[.28,0],extrapolate:'clamp'})}]}/>
-   <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityRole="button" accessibilityLabel="Dismiss merchant details"/>
-   <SafeAreaView pointerEvents="box-none" edges={['top']} style={{flex:1}}>
-    <Animated.View style={[P.sheet,{marginTop:topGap,transform:[{translateY:offset}]}]} accessibilityViewIsModal>
-     <SafeAreaView style={P.surface} edges={['bottom']}>
+ // An in-tree popup, not an OS modal or separate route. The original map stays mounted.
+ return <View style={P.overlay} accessibilityViewIsModal onAccessibilityEscape={()=>dismiss()}>
+   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:alpha.interpolate({inputRange:[0,1],outputRange:[0,.12]})}]}/>
+   <Pressable style={StyleSheet.absoluteFill} onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Dismiss merchant details"/>
+   <Animated.View style={[P.sheet,{opacity:alpha,transform:[{translateY:offset}]}]}>
+     <View style={P.surface}>
       <View {...drag.panHandlers}>
        <View style={P.handleArea} accessible={false}><View style={P.handle}/></View>
-       <View style={P.top}><MotionPressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><Text style={P.topTitle}>Merchant details</Text>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
+       <View style={P.top}><MotionPressable onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><Text style={P.topTitle}>Merchant details</Text>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
       </View>
    <ScrollView style={{flex:1}} contentContainerStyle={P.content} keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
@@ -1274,20 +1299,18 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
     </View>
     {email&&phone?<Pressable onPress={()=>openLink('mailto:'+email)} style={{alignItems:'center',paddingTop:10}} accessibilityRole="link"><Text style={P.source}>Send an email enquiry</Text></Pressable>:null}
    </View>
-     </SafeAreaView>
-    </Animated.View>
-   </SafeAreaView>
-  </View>
- </Modal>;
+     </View>
+   </Animated.View>
+ </View>;
 }
 const P=StyleSheet.create({
- overlay:{flex:1},scrim:{backgroundColor:'#10272C'},sheet:{flex:1,minHeight:0,backgroundColor:'#fff',borderTopLeftRadius:28,borderTopRightRadius:28,overflow:'hidden'},handleArea:{height:20,alignItems:'center',justifyContent:'center'},handle:{width:38,height:4,borderRadius:2,backgroundColor:'#B9C9C5'},
+ overlay:{...StyleSheet.absoluteFillObject,zIndex:100,elevation:18,justifyContent:'flex-end'},scrim:{backgroundColor:'#10272C'},sheet:{height:'74%',minHeight:0,marginHorizontal:7,marginBottom:5,backgroundColor:'#fff',borderRadius:26,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E1'},handleArea:{height:20,alignItems:'center',justifyContent:'center'},handle:{width:38,height:4,borderRadius:2,backgroundColor:'#B9C9C5'},
  surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},topTitle:{color:INK,fontSize:19,fontWeight:'700'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
  content:{padding:18,paddingBottom:26,gap:14},hero:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:6},glyph:{width:66,height:66,borderRadius:22,backgroundColor:'#E3F0EA',alignItems:'center',justifyContent:'center'},title:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:INK,letterSpacing:-.6},subtitle:{fontSize:14,color:theme.colors.muted,marginTop:3},distance:{fontSize:13,color:theme.colors.teal,fontWeight:'600',marginTop:5},
  delivery:{flexDirection:'row',alignItems:'flex-start',gap:12,backgroundColor:'#F0F6F3',padding:14,borderRadius:14},deliveryTitle:{fontSize:14,fontWeight:'700',color:INK},heading:{fontSize:19,color:INK,fontWeight:'700',marginTop:6},details:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},label:{fontSize:12,color:theme.colors.muted,marginBottom:4},value:{fontSize:15,color:INK,lineHeight:21},body:{fontSize:15,lineHeight:23,color:INK},note:{fontSize:12,lineHeight:18,color:theme.colors.muted},chips:{flexDirection:'row',flexWrap:'wrap',gap:7},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#E7F2EE'},chipText:{fontSize:13,color:theme.colors.teal,fontWeight:'600'},source:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},footer:{paddingHorizontal:18,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1',backgroundColor:'#fff'}
 });
 const S = StyleSheet.create({
-  root:{flex:1,minHeight:0,backgroundColor:'#FFFFFF',paddingBottom:0},
+  root:{flex:1,minHeight:0,backgroundColor:'#FFFFFF',paddingBottom:0,overflow:'hidden'},
   header:{backgroundColor:'#FFFFFF',paddingTop:3,paddingHorizontal:12,paddingBottom:4,gap:4},
   headerRow:{flexDirection:'row',alignItems:'center',gap:8},
   searchField:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:8,minHeight:43,borderRadius:11,backgroundColor:'#ECF0EF',paddingHorizontal:10},searchInput:{flex:1,minWidth:0,color:INK,fontSize:14,paddingVertical:9},clearSearch:{width:27,minHeight:38,alignItems:'center',justifyContent:'center'},filterButton:{width:44,height:44,borderRadius:11,borderWidth:1,borderColor:'#DCE5E1',alignItems:'center',justifyContent:'center',backgroundColor:'#FFFFFF'},compactFilters:{flexDirection:'row',alignItems:'center',gap:7},smallFilter:{minHeight:36,maxWidth:'48%',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,paddingHorizontal:9,borderWidth:1,borderColor:'#DCE5E1',borderRadius:9,backgroundColor:'#FFFFFF'},resultCount:{flex:1,minWidth:0,textAlign:'right',fontSize:12,color:theme.colors.muted},filterLabel:{color:INK,fontSize:13,fontWeight:'700',marginHorizontal:10,marginTop:10,marginBottom:7},radiusOptions:{flexDirection:'row',gap:7,paddingHorizontal:10,paddingBottom:7},
