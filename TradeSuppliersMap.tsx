@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, BackHandler, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -1227,7 +1228,8 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  saved:boolean;saving:boolean;canSave:boolean;toggleSave:()=>void;
 }){
  const reducedMotion=useReducedMotion();
- const offset=useRef(new Animated.Value(reducedMotion?0:32)).current;
+ const insets=useSafeAreaInsets();
+ const offset=useRef(new Animated.Value(reducedMotion?0:28)).current;
  const alpha=useRef(new Animated.Value(reducedMotion?1:0)).current;
  const closing=useRef(false);
  const closeRef=useRef(close);
@@ -1244,15 +1246,16 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
      Animated.timing(alpha,{toValue:0,duration:150,useNativeDriver:true,isInteraction:false}),
    ]).start(({finished})=>{if(finished)closeRef.current();});
  };
- useEffect(()=>{
-   const entrance=Animated.parallel([
+ // Start once the transparent native overlay is presented, not while it mounts.
+ const show=()=>{
+   if(closing.current)return;
+   if(reducedMotion){offset.setValue(0);alpha.setValue(1);return;}
+   Animated.parallel([
      Animated.timing(offset,{toValue:0,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}),
      Animated.timing(alpha,{toValue:1,duration:150,useNativeDriver:true,isInteraction:false}),
-   ]);
-   if(reducedMotion){offset.setValue(0);alpha.setValue(1);}else entrance.start();
-   const back=BackHandler.addEventListener('hardwareBackPress',()=>{dismiss();return true;});
-   return()=>{entrance.stop();offset.stopAnimation();alpha.stopAnimation();back.remove();};
- },[reducedMotion,offset,alpha]);
+   ]).start();
+ };
+ useEffect(()=>()=>{offset.stopAnimation();alpha.stopAnimation();},[offset,alpha]);
  const drag=PanResponder.create({
    onMoveShouldSetPanResponder:(_,g)=>!closing.current&&g.dy>7&&Math.abs(g.dy)>Math.abs(g.dx)*1.2,
    onPanResponderGrant:()=>offset.stopAnimation(),
@@ -1264,9 +1267,12 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  const categories=merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
  const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
- // An in-tree popup, not an OS modal or separate route. The original map stays mounted.
- return <View style={P.overlay} accessibilityViewIsModal onAccessibilityEscape={()=>dismiss()}>
-   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:alpha.interpolate({inputRange:[0,1],outputRange:[0,.12]})}]}/>
+ // Use the entire safe window, not the nested map/list's measured height.
+ // The transparent overlay does not navigate away or resize the mounted map.
+ return <Modal visible transparent presentationStyle="overFullScreen" animationType="none"
+   statusBarTranslucent navigationBarTranslucent onShow={show} onRequestClose={()=>dismiss()}>
+ <View style={[P.overlay,{paddingTop:insets.top+24,paddingBottom:Math.max(6,insets.bottom)}]} accessibilityViewIsModal onAccessibilityEscape={()=>dismiss()}>
+   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:alpha.interpolate({inputRange:[0,1],outputRange:[0,.18]})}]}/>
    <Pressable style={StyleSheet.absoluteFill} onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Dismiss merchant details"/>
    <Animated.View style={[P.sheet,{opacity:alpha,transform:[{translateY:offset}]}]}>
      <View style={P.surface}>
@@ -1301,10 +1307,11 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
    </View>
      </View>
    </Animated.View>
- </View>;
+ </View>
+ </Modal>;
 }
 const P=StyleSheet.create({
- overlay:{...StyleSheet.absoluteFillObject,zIndex:100,elevation:18,justifyContent:'flex-end'},scrim:{backgroundColor:'#10272C'},sheet:{height:'74%',minHeight:0,marginHorizontal:7,marginBottom:5,backgroundColor:'#fff',borderRadius:26,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E1'},handleArea:{height:20,alignItems:'center',justifyContent:'center'},handle:{width:38,height:4,borderRadius:2,backgroundColor:'#B9C9C5'},
+ overlay:{flex:1,justifyContent:'flex-end'},scrim:{backgroundColor:'#10272C'},sheet:{flex:1,minHeight:0,marginHorizontal:6,backgroundColor:'#fff',borderRadius:26,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E1'},handleArea:{height:20,alignItems:'center',justifyContent:'center'},handle:{width:38,height:4,borderRadius:2,backgroundColor:'#B9C9C5'},
  surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},topTitle:{color:INK,fontSize:19,fontWeight:'700'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
  content:{padding:18,paddingBottom:26,gap:14},hero:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:6},glyph:{width:66,height:66,borderRadius:22,backgroundColor:'#E3F0EA',alignItems:'center',justifyContent:'center'},title:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:INK,letterSpacing:-.6},subtitle:{fontSize:14,color:theme.colors.muted,marginTop:3},distance:{fontSize:13,color:theme.colors.teal,fontWeight:'600',marginTop:5},
  delivery:{flexDirection:'row',alignItems:'flex-start',gap:12,backgroundColor:'#F0F6F3',padding:14,borderRadius:14},deliveryTitle:{fontSize:14,fontWeight:'700',color:INK},heading:{fontSize:19,color:INK,fontWeight:'700',marginTop:6},details:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},label:{fontSize:12,color:theme.colors.muted,marginBottom:4},value:{fontSize:15,color:INK,lineHeight:21},body:{fontSize:15,lineHeight:23,color:INK},note:{fontSize:12,lineHeight:18,color:theme.colors.muted},chips:{flexDirection:'row',flexWrap:'wrap',gap:7},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#E7F2EE'},chipText:{fontSize:13,color:theme.colors.teal,fontWeight:'600'},source:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},footer:{paddingHorizontal:18,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1',backgroundColor:'#fff'}
