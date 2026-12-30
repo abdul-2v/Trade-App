@@ -29,6 +29,13 @@ assert(home.includes("navigate('discover')")&&home.includes('beginFlow(undefined
 assert(home.includes("'Requests unavailable'")&&home.includes("'Paid / aftercare'"));
 assert(nav.includes('styles.premiumTabBar')&&nav.includes('styles.referenceTabActive')&&nav.includes('onTabReselect()'));
 assert(discover.includes('CompactDashboardFrame')&&discover.includes('customerDiscoverCategoryRowTight'),'Discover preserves measured overflow and compact category rows');
+assert.match(app,/customerDiscoverLanding:\{[^}]*flexGrow:1/,'Landing fills its measured scroll viewport');
+assert.match(app,/customerDiscoverFill:\{flexGrow:1,flexShrink:0\}/,'Distribute spare height without shrinking intrinsic content');
+assert(discover.includes('<FadeSlideIn style={fillLanding&&styles.customerDiscoverFill}>')&&discover.includes('<View style={fillLanding&&styles.customerDiscoverFill}>'),'The landing animation wrapper and category list both fill available space');
+assert.equal((discover.match(/customerDiscoverCategoryRowTight,fillLanding&&styles\.customerDiscoverFill/g)||[]).length,2,'Each category including My Garage shares the remaining height');
+assert(discover.includes('const fillLanding=!compact'),'Narrow screens and accessibility text preserve normal scrolling');
+const motion=fs.readFileSync('Motion.tsx','utf8');
+assert(motion.includes('FadeSlideIn({ children, delay = 0, style }')&&motion.includes('<Animated.View style={[style,{\n      opacity: progress,'),'Entrance animation preserves caller layout');
 assert(discover.includes("surfaceColor={!selected?'#FFFFFF':undefined}")&&discover.includes("backgroundColor={selected?theme.colors.customerBackground:'#FFFFFF'}"),'White Discover landing covers scroll viewport and safe area');
 assert(/customerDiscoverCategoryTitle:\{[^}]*fontWeight:'500'/.test(app)&&/customerDiscoverCategoryDetail:\{[^}]*fontWeight:'400'/.test(app),'Use medium category titles and regular descriptions');
 assert(discover.includes('features.length+17')&&discover.includes('groups.length+1')&&discover.includes("navigate('myGarage')"),'All five category destinations and truthful counts remain available');

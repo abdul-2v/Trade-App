@@ -142,7 +142,7 @@ export function MotionPressable({
 }
 
 /** Polished feature entrance: visible, restrained fade with no overshoot. */
-export function FadeSlideIn({ children, delay = 0 }: React.PropsWithChildren<{ delay?: number }>) {
+export function FadeSlideIn({ children, delay = 0, style }: React.PropsWithChildren<{ delay?: number; style?: StyleProp<ViewStyle> }>) {
   const reduced=useReducedMotion();
   const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
 
@@ -157,10 +157,10 @@ export function FadeSlideIn({ children, delay = 0 }: React.PropsWithChildren<{ d
   }, [delay, progress, reduced]);
 
   return (
-    <Animated.View style={{
+    <Animated.View style={[style,{
       opacity: progress,
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [17, 0] }) }],
-    }}>{children}</Animated.View>
+    }]}>{children}</Animated.View>
   );
 }
 

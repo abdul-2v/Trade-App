@@ -1891,6 +1891,9 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const [category,setCategory]=useState('');
  const {width,height,fontScale}=usePhoneViewport();
  const compact=width<350||fontScale>1.2;
+ // Let the five landing rows share the real space above the tab bar.
+ // Intrinsic heights are retained, so small windows and large text can scroll.
+ const fillLanding=!compact;
  const [viewport,setViewport]=useState(0);
  const tight=!compact&&(viewport||650)<700;
  const rootTight=(viewport||height-77)<720;
@@ -1923,7 +1926,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const shortcuts=[{route:'firstFix',Icon:Camera,label:'Repair brief'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
  return <CustomerShell current="discover" navigate={navigate} surfaceColor={!selected?'#FFFFFF':undefined} onTabReselect={()=>setCategory('')} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
  <CompactDashboardFrame key={category||'all'} backgroundColor={selected?theme.colors.customerBackground:'#FFFFFF'} onViewport={setViewport}
-  contentStyle={selected?[styles.customerDiscoverPage,tight&&{paddingTop:12,paddingBottom:10}]:[styles.customerDiscoverLanding,rootTight&&{paddingTop:4,paddingBottom:8}]}>
+  contentStyle={selected?[styles.customerDiscoverPage,tight&&{paddingTop:12,paddingBottom:10}]:[styles.customerDiscoverLanding,rootTight&&{paddingTop:4,paddingBottom:12}]}>
    {selected?<><MotionPressable onPress={()=>setCategory('')} accessibilityRole="button" accessibilityLabel="Back to tool categories"
       style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,marginBottom:8}}>
      <ArrowLeft size={18} color={theme.colors.teal}/><Text style={{color:theme.colors.teal,fontSize:13,fontWeight:'800'}}>All categories</Text>
@@ -1935,7 +1938,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
       <Text style={styles.customerDiscoverIntro}>{selected.detail}</Text>
      </View><GuideButton role="customer" topic="tools"/>
     </View></>:null}
-   {!selected?<FadeSlideIn>
+   {!selected?<FadeSlideIn style={fillLanding&&styles.customerDiscoverFill}>
     <View style={styles.customerDiscoverHelp}><GuideButton role="customer" topic="tools"/></View>
     <View style={[styles.customerDiscoverLandingHero,rootTight&&{paddingBottom:12,paddingTop:0,minHeight:86}]}>
      <View style={styles.customerDiscoverHeroCopy}>
@@ -1956,10 +1959,10 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
      <Text accessibilityRole="header" style={styles.customerDiscoverIndexTitle}>All tools</Text>
      <Text style={styles.customerDiscoverIndexMeta}>{features.length+17} tools · {groups.length+1} categories</Text>
     </View>
-    <View>
+    <View style={fillLanding&&styles.customerDiscoverFill}>
      {groups.map(group=><MotionPressable key={group.id} onPress={()=>setCategory(group.id)}
       accessibilityRole="button" accessibilityLabel={'Open '+group.title+', '+group.ids.length+' tools'}
-      style={[styles.customerDiscoverCategoryRow,rootTight&&styles.customerDiscoverCategoryRowTight]} pressScale={.99}>
+      style={[styles.customerDiscoverCategoryRow,rootTight&&styles.customerDiscoverCategoryRowTight,fillLanding&&styles.customerDiscoverFill]} pressScale={.99}>
       <View style={styles.customerDiscoverCategoryGlyph}><group.Icon size={31} color="#08665B" strokeWidth={1.8}/></View>
       <View style={styles.customerDiscoverCategoryCopy}>
        <Text style={styles.customerDiscoverCategoryTitle}>{group.title}</Text>
@@ -1969,7 +1972,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
       <ChevronRight size={18} strokeWidth={2} color="#08665B"/>
      </MotionPressable>)}
      <MotionPressable onPress={()=>navigate('myGarage')} accessibilityRole="button" accessibilityLabel="Open My Garage, 17 tools"
-      style={[styles.customerDiscoverCategoryRow,rootTight&&styles.customerDiscoverCategoryRowTight,{borderBottomWidth:0}]} pressScale={.99}>
+      style={[styles.customerDiscoverCategoryRow,rootTight&&styles.customerDiscoverCategoryRowTight,fillLanding&&styles.customerDiscoverFill,{borderBottomWidth:0}]} pressScale={.99}>
       <View style={styles.customerDiscoverCategoryGlyph}><CustomerGarageGlyph/></View>
       <View style={styles.customerDiscoverCategoryCopy}>
        <Text style={styles.customerDiscoverCategoryTitle}>My Garage</Text>
@@ -11752,6 +11755,7 @@ const styles = StyleSheet.create({
   customerActivityTitle: {fontFamily:theme.font.editorial,  fontSize: 32, fontWeight: '800', letterSpacing: -0.95, color: theme.colors.ink },
   customerActivitySub: { fontSize: 14, color: theme.colors.muted, marginTop: 5, marginBottom: 18 },
   customerDiscoverLanding:{paddingHorizontal:16,paddingTop:8,paddingBottom:12,flexGrow:1,maxWidth:620,width:'100%',alignSelf:'center'},
+  customerDiscoverFill:{flexGrow:1,flexShrink:0},
   customerDiscoverHelp:{alignItems:'flex-end',justifyContent:'center',minHeight:44},
   customerDiscoverLandingHero:{flexDirection:'row',alignItems:'center',gap:12,minHeight:102,paddingTop:4,paddingBottom:18},
   customerDiscoverHeroCopy:{flex:1,minWidth:0,gap:7},

@@ -116,6 +116,16 @@ for(const profile of profiles){
  trade().props.onBack();
  assert.equal(hub.view.section,'overview');
  const customerRender=mount('CustomerDiscoverScreen',view,{navigate:s=>hits.push(s)});
+ // Simulate a sized native scroll viewport, then inspect the actual row styles.
+ const landingFrame=descendants(customerRender()).find(n=>n.type==='CompactDashboardFrame');
+ assert.ok(landingFrame,'Discover has a measured scroll frame');
+ landingFrame.props.onViewport(Math.max(0,view.height-77));
+ const fillsScreen=view.width>=350&&view.fontScale<=1.2;
+ for(const label of [...Object.entries(customer).map(([title,routes])=>'Open '+title+', '+routes.length+' tools'),'Open My Garage, 17 tools']){
+  const row=control(customerRender(),label);
+  assert.equal(row.props.style.includes('customerDiscoverFill'),fillsScreen,profile.name+' distributes spare height only on standard layouts');
+ }
+ assert.equal(descendants(customerRender()).find(n=>n.type==='FadeSlideIn').props.style==='customerDiscoverFill',fillsScreen,'Animation wrapper follows the landing layout');
  control(customerRender(),'Open My Garage, 17 tools').props.onPress();assert.equal(hits.at(-1),'myGarage');
  catalog.toolGroups.forEach(({title,label,tools},i)=>{
   label='Open '+title+', '+tools.length+' tools';
