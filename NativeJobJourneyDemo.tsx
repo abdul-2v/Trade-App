@@ -114,7 +114,7 @@ function Journey(){
 }
 export default function NativeJobJourneyDemo(){return <SafeAreaProvider initialMetrics={initialWindowMetrics}><Journey/></SafeAreaProvider>;}
 const s=StyleSheet.create({
- root:{flex:1},customer:{backgroundColor:'#F5F2EC'},trade:{backgroundColor:'#F3F5F4'},
+ root:{flex:1},customer:{backgroundColor:'#FFFFFF'},trade:{backgroundColor:'#F3F5F4'},
  header:{paddingHorizontal:18,paddingTop:12,paddingBottom:8,flexDirection:'row',gap:11,alignItems:'center'},
  back:{minHeight:48,minWidth:48,borderRadius:15,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
  headline:{color:'#0C1F24',fontSize:27,fontWeight:'800'},kicker:{fontSize:11,letterSpacing:1.45,fontWeight:'800',color:'#245758'},stretch:{flex:1,minWidth:0},

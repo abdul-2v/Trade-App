@@ -1,4 +1,10 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const themeSource=readFileSync(new URL('../theme.ts',import.meta.url),'utf8');
+const crewSource=readFileSync(new URL('../TradarrCrewScreen.tsx',import.meta.url),'utf8');
+assert.match(themeSource,/customerBackground:\s*'#FFFFFF'/,'Crew and shared tool backgrounds must be pure white');
+assert.match(themeSource,/customerTabBar:\s*'#FFFFFF'/,'Customer safe-area surface must be pure white');
+assert.match(crewSource,/root:\{flex:1,backgroundColor:C\.customerBackground\}/,'Crew uses the shared white surface');
 import {newGroup,publishGroupOffer,newMember,saveTeamMember,newTask,saveTeamTask,ukToday} from '../lib/crewManager.mjs';
 const calls=[];
 const db={

@@ -5,8 +5,8 @@ export const theme = {
   colors: {
     proBackground: '#F3F5F4',
     jobsBackground: '#F6F7F6',
-    customerBackground: '#F5F2EC',
-    customerTabBar: '#FFFCF7',
+    customerBackground: '#FFFFFF',
+    customerTabBar: '#FFFFFF',
     ink: '#0C1F24',
     darkTeal: '#0F2A30',
     tealTint: '#E8F0EF',

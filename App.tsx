@@ -297,18 +297,18 @@ const C = {
   text: '#1A1D19',
   muted: '#74786F',
   line: '#DDDACE',
-  pale: '#F0EEE6',
-  white: '#FFFDF8',
+  pale: '#EEF2F1',
+  white: '#FFFFFF',
   gold: '#D89B32',
   orange: '#E5744C',
   red: '#C94E3E',
-  canvas: '#F6F4ED',
-  stone: '#E9E5D9',
+  canvas: '#FFFFFF',
+  stone: '#E8EFED',
   clay: '#E5744C',
   lime: '#E9D9C4',
   homeInk: '#111C29',
   homeSurface: '#1D2B3A',
-  homeStone: '#F5F0E8',
+  homeStone: '#FFFFFF',
   homeSlate: '#DBE4EB',
 };
 
@@ -3649,7 +3649,7 @@ function MapMock({
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
 <style>
-  html, body, #map { margin:0; padding:0; width:100%; height:100%; background:#F5F2EC; }
+  html, body, #map { margin:0; padding:0; width:100%; height:100%; background:#FFFFFF; }
   body { overflow:hidden; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
   .leaflet-control-attribution {
     font-size:6px !important;
@@ -9713,7 +9713,7 @@ const styles = StyleSheet.create({
 
   settingsRow: {
     minHeight: 74,
-    backgroundColor: '#FFFDF8',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2DED2',
     borderRadius: 20,
@@ -10690,7 +10690,7 @@ const styles = StyleSheet.create({
   marketAddressIcon: { width: 37, height: 37, borderRadius: 11, backgroundColor: '#2E455C', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   marketAddressEyebrow: { color: '#9FB1C3', fontSize: 9, fontWeight: '800', letterSpacing: 1.3 },
   marketAddressText: { color: C.white, fontSize: 15, fontWeight: '800', marginTop: 3, maxWidth: 245 },
-  marketSearchCard: { minHeight: 88, backgroundColor: '#F9F6EF', borderRadius: 16, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginBottom: 12 },
+  marketSearchCard: { minHeight: 88, backgroundColor: '#FFFFFF', borderRadius: 16, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginBottom: 12 },
   marketSearchIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#EEE4D7', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   marketSearchTitle: { color: '#182632', fontSize: 18, fontWeight: '900', letterSpacing: -0.35 },
   marketSearchSub: { color: '#69727D', fontSize: 12, lineHeight: 16, marginTop: 4 },
@@ -10720,7 +10720,7 @@ const styles = StyleSheet.create({
   marketNearbyHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 28, marginBottom: 12 },
   marketSeeAll: { color: '#EFA887', fontSize: 12, fontWeight: '800', paddingBottom: 2 },
   marketNearbyRow: { paddingRight: 18 },
-  marketProCard: { width: 166, borderRadius: 22, backgroundColor: '#F7F3E8', marginRight: 10, padding: 10, overflow: 'hidden' },
+  marketProCard: { width: 166, borderRadius: 22, backgroundColor: '#FFFFFF', marginRight: 10, padding: 10, overflow: 'hidden' },
   marketProImage: { width: '100%', height: 108, borderRadius: 16, marginBottom: 9 },
   marketProAvailable: { position: 'absolute', top: 18, left: 17, borderRadius: 11, backgroundColor: '#E2F3E8', paddingHorizontal: 7, paddingVertical: 4, flexDirection: 'row', alignItems: 'center' },
   marketProDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.green, marginRight: 4 },
@@ -10736,7 +10736,7 @@ const styles = StyleSheet.create({
   marketTrustSub: { color: '#B1BFCE', fontSize: 11, lineHeight: 16, marginTop: 4 },
   marketFlowRoot: { flex: 1, justifyContent: 'flex-end' },
   marketFlowBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(3,15,11,0.64)' },
-  marketFlowSheet: { maxHeight: '82%', minHeight: '58%', backgroundColor: '#F8F5ED', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 },
+  marketFlowSheet: { maxHeight: '82%', minHeight: '58%', backgroundColor: '#FFFFFF', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 },
   marketFlowHandle: { width: 42, height: 5, borderRadius: 3, backgroundColor: '#C9C5BA', alignSelf: 'center', marginBottom: 16 },
   marketFlowHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   marketFlowStep: { color: C.orange, fontSize: 9, fontWeight: '900', letterSpacing: 1.3 },
@@ -10754,7 +10754,7 @@ const styles = StyleSheet.create({
   marketFlowBackText: { color: C.blue, fontSize: 11, fontWeight: '800', marginLeft: 3 },
   marketFlowServiceRow: { minHeight: 61, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#E4E0D6' },
   marketFlowServiceText: { flex: 1, color: C.text, fontSize: 15, fontWeight: '600' },
-  marketTimingRow: { minHeight: 75, borderRadius: 17, borderWidth: 1, borderColor: '#DDD8CC', backgroundColor: '#FFFDF8', paddingHorizontal: 13, marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
+  marketTimingRow: { minHeight: 75, borderRadius: 17, borderWidth: 1, borderColor: '#DDD8CC', backgroundColor: '#FFFFFF', paddingHorizontal: 13, marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
   marketTimingRowActive: { borderColor: C.blue, backgroundColor: '#ECF1E9' },
   marketRadio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#A6A89F', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
   marketRadioActive: { borderColor: C.blue },
@@ -10832,7 +10832,7 @@ const styles = StyleSheet.create({
   proHomeMapLink: { color: '#B66047', fontSize: 12, fontWeight: '900', paddingBottom: 4 },
   proHomeMapCard: { borderRadius: 21, borderWidth: 1, borderColor: '#DEE6EA', backgroundColor: '#FFFFFF', overflow: 'hidden' },
   proHomeMapCanvas: { height: 166, backgroundColor: '#E4EDF0', overflow: 'hidden', position: 'relative' },
-  proHomeMapFlag: { position: 'absolute', top: 12, left: 12, backgroundColor: '#FFFDF7', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  proHomeMapFlag: { position: 'absolute', top: 12, left: 12, backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
   proHomeMapFlagText: { color: '#243B4C', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
   proHomeMapFooter: { minHeight: 79, flexDirection: 'row', alignItems: 'center', padding: 14 },
   proHomeMapFooterIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: '#E6EFF3', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
@@ -10881,7 +10881,7 @@ const styles = StyleSheet.create({
   proV3QuickValue: { color: '#1B3041', fontSize: 17, fontWeight: '900', letterSpacing: -0.4 },
   proV3QuickLabel: { color: '#657989', fontSize: 11, lineHeight: 15, marginTop: 4 },
 
-  mapIntentCard: { minHeight: 58, borderRadius: 17, backgroundColor: '#F7F3E8', borderWidth: 1, borderColor: '#E1DCCF', marginBottom: 10, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center' },
+  mapIntentCard: { minHeight: 58, borderRadius: 17, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E1DCCF', marginBottom: 10, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center' },
   mapIntentIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#FFE4D8', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   mapIntentLabel: { color: C.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1.1 },
   mapIntentText: { color: C.text, fontSize: 13, fontWeight: '800', marginTop: 2, maxWidth: 210 },
@@ -11012,7 +11012,7 @@ const styles = StyleSheet.create({
   streetRunCheck: { width: 25, height: 25, borderRadius: 13, borderWidth: 1.5, borderColor: '#B7B6AB', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   streetRunCheckActive: { backgroundColor: C.white, borderColor: C.white },
 
-  jobReviewCard: { borderRadius: 22, backgroundColor: '#FFFDF8', borderWidth: 1, borderColor: C.line, padding: 15, marginTop: 14 },
+  jobReviewCard: { borderRadius: 22, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: C.line, padding: 15, marginTop: 14 },
   reviewHeaderRow: { flexDirection: 'row', alignItems: 'center' },
   reviewIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#F5EDD8', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   reviewEyebrow: { color: C.green, fontSize: 8, fontWeight: '900', letterSpacing: 1.1 },

@@ -35,7 +35,7 @@ const mock=name=>{
  if(name==='react-native-safe-area-context')return {useSafeAreaInsets:()=>({top:47,bottom:34,left:0,right:0})};
  if(name==='react-native-svg')return {__esModule:true,default:'Svg',ClipPath:'ClipPath',Defs:'Defs',G:'G',Path:'Path'};
  if(name==='./TradarMark')return {__esModule:true,default:'TradarMark'};
- if(name==='./theme')return {theme:{colors:{customerBackground:'#F5F2EC'},font:{heading:'System'}}};
+ if(name==='./theme')return {theme:{colors:{customerBackground:'#FFFFFF'},font:{heading:'System'}}};
  throw Error('Unexpected module '+name);
 };
 const exp={};
