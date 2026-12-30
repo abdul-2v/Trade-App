@@ -46,6 +46,32 @@ const PLUMBING: TradeName[] = ['Plumber', 'Heating', 'Gas Engineer', 'Drainage E
 const BUILDING: TradeName[] = ['Builder', 'Roofer', 'Carpenter', 'Joiner', 'Bricklayer', 'Plasterer', 'Groundworker', 'Handyman', 'Landscaper', 'Tiler', 'Flooring Fitter'];
 const STORE_CACHE = new Map<string, { expires: number; stores: Supplier[] }>();
 const IN_FLIGHT = new Map<string, Promise<Supplier[]>>();
+const DETAIL_CACHE = new Map<string,{expires:number;fields:Partial<Supplier>}>();
+// Enrich the selected public listing only; never send private GPS or account data.
+async function fetchMerchantDetails(id:string,signal:AbortSignal):Promise<Partial<Supplier>>{
+ const canonical=merchantOsmId(id);
+ if(!canonical)return {};
+ const cached=DETAIL_CACHE.get(canonical);
+ if(cached&&cached.expires>Date.now())return cached.fields;
+ const [type,number]=canonical.slice(4).split('-');
+ const query='[out:json][timeout:8];'+type+'('+number+');out tags;';
+ const response=await fetch('https://overpass-api.de/api/interpreter',{
+  method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},
+  body:'data='+encodeURIComponent(query),signal,
+ });
+ if(!response.ok)throw new Error('Merchant details unavailable');
+ const raw=await response.text();
+ if(raw.length>250000)throw new Error('Invalid merchant response');
+ const data=JSON.parse(raw) as {elements?:OsmElement[]};
+ const tags=data.elements?.find(item=>item.type===type&&String(item.id)===number)?.tags;
+ if(!tags)throw new Error('Merchant record unavailable');
+ const fields:Partial<Supplier>=Object.fromEntries(Object.entries(merchantFields(tags)).filter(([,value])=>value!==undefined));
+ const address=[[tags['addr:housenumber'],tags['addr:street']].filter(Boolean).join(' '),tags['addr:city']||tags['addr:town']||tags['addr:village']||tags['addr:suburb'],tags['addr:postcode']].filter(Boolean).join(', ').slice(0,280);
+ if(address)fields.address=address;
+ if(DETAIL_CACHE.size>=100)DETAIL_CACHE.delete(DETAIL_CACHE.keys().next().value!);
+ DETAIL_CACHE.set(canonical,{expires:Date.now()+60*60*1000,fields});
+ return fields;
+}
 const EMPTY_REGIONAL:Supplier[]=[];
 let regionalCache:Supplier[]|null=null;
 let regionalWork:Promise<Supplier[]>|null=null;
@@ -633,6 +659,16 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   const [shops, setShops] = useState<Supplier[]>([]);
   const [viewportCount,setViewportCount]=useState<number|null>(null);
   const [selected, setSelected] = useState<Supplier | null>(null);
+  useEffect(()=>{
+    const id=selected?.id;
+    if(!id||!merchantOsmId(id))return;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),10000);
+    void fetchMerchantDetails(id,controller.signal).then(fields=>{
+      if(!controller.signal.aborted)setSelected(current=>current?.id===id?{...current,...fields}:current);
+    }).catch(()=>{}).finally(()=>clearTimeout(timeout));
+    return()=>{clearTimeout(timeout);controller.abort();};
+  },[selected?.id]);
   const [nameQuery,setNameQuery]=useState('');
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
   const [mapFocused,setMapFocused]=useState(false);
@@ -781,7 +817,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
 
       if (!active) return;
       if(!manualAreaActive.current){queryOrigin = area;setCentre(area);setPositionName(label);}
-      if(initialArea&&manualAreaActive.current)setPositionName(label);
+      if(initialArea&&manualAreaActive.current)setPositionName(initialArea.label);
       setPositionReady(true);
 
       try {
@@ -868,7 +904,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   // start at the user's device, even when browsing merchants near a postcode.
   const referencePosition = gpsPosition || manualArea || savedWorkArea || centre;
   const usingGps = gpsState === 'ready' && !!gpsPosition;
-  const matchesFilter=(shop:Supplier)=>(savedOnly||supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades))&&(!nameQuery||[shop.name,shop.address].join(' ').toLowerCase().includes(nameQuery.toLowerCase()));
+  const matchesFilter=(shop:Supplier)=>(savedOnly||supplierMatchesFilter(shop,filter,primaryTrade,secondaryTrades))&&(!nameQuery||[shop.name,shop.address,...shop.kinds,...merchantCategories(shop.kinds,shop.general)].join(' ').toLowerCase().includes(nameQuery.toLowerCase()));
   const submitMapSearch=()=>{const input=postcodeInput.trim();if(UK_POSTCODE.test(input.toUpperCase().replace(/\s+/g,''))){void searchPostcode();return;}setNameQuery(input);setSelected(null);setPostcodeError('');Keyboard.dismiss();};
   const savedItems=useMemo(()=>{
     const byId=new Map([...regional,...shops].map(shop=>[merchantOsmId(shop.id),shop]));
@@ -1012,7 +1048,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
               accessibilityLabel="Search suppliers or UK postcode"/>
             {postcodeBusy?<ActivityIndicator size="small" color={INK}/>:postcodeInput?<Pressable accessibilityRole="button" accessibilityLabel="Clear supplier search" onPress={()=>{setPostcodeInput('');setNameQuery('');setPostcodeError('');}} style={S.clearSearch}><X size={17} color={INK}/></Pressable>:null}
           </View>
-          <MotionPressable style={[S.filterButton,android&&{height:48,width:48}]} onPress={openTradeMenu} disabled={externalSaved} accessibilityRole="button" accessibilityLabel="Map filters"><SlidersHorizontal size={20} color={INK}/></MotionPressable>
+          {!externalSaved?<MotionPressable style={[S.filterButton,android&&{height:48,width:48}]} onPress={openTradeMenu} accessibilityRole="button" accessibilityLabel="Map filters"><SlidersHorizontal size={20} color={INK}/></MotionPressable>:null}
           {onOpenViewMenu?<MotionPressable style={S.filterButton} onPress={()=>{Keyboard.dismiss();onOpenViewMenu();}} accessibilityRole="button" accessibilityLabel="Map and list options"><List size={20} color={INK}/></MotionPressable>:null}
         </View>
         {externalSaved?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingVertical:7}}><Text style={S.panelTitle}>Saved merchants</Text><Pressable onPress={()=>void loadSaved()} accessibilityRole="button" accessibilityLabel="Refresh saved merchants"><RotateCw size={19} color={INK}/></Pressable></View>:null}
