@@ -1211,13 +1211,44 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  selected:Supplier;stackSupplierActions:boolean;distance:number;distanceOrigin:string;close:()=>void;openDirections:()=>void;
  saved:boolean;saving:boolean;canSave:boolean;toggleSave:()=>void;
 }){
+ const {height}=useWindowDimensions();
+ const reducedMotion=useReducedMotion();
+ const offset=useRef(new Animated.Value(reducedMotion?0:height)).current;
+ const closing=useRef(false);
+ const closeRef=useRef(close);
+ closeRef.current=close;
+ const settle=(toValue:number,duration:number,done?:()=>void)=>{
+   Animated.timing(offset,{toValue,duration:reducedMotion?0:duration,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}).start(({finished})=>{if(finished)done?.();});
+ };
+ const dismiss=()=>{
+   if(closing.current)return;
+   closing.current=true;
+   settle(height,220,()=>closeRef.current());
+ };
+ useEffect(()=>{settle(0,280);return()=>offset.stopAnimation();},[height,reducedMotion,offset]);
+ const drag=PanResponder.create({
+   onMoveShouldSetPanResponder:(_,g)=>!closing.current&&g.dy>7&&Math.abs(g.dy)>Math.abs(g.dx)*1.2,
+   onPanResponderGrant:()=>offset.stopAnimation(),
+   onPanResponderMove:(_,g)=>offset.setValue(Math.max(0,g.dy)),
+   onPanResponderRelease:(_,g)=>{if(g.dy>Math.min(height*.16,110)||(g.dy>20&&g.vy>.65))dismiss();else settle(0,180);},
+   onPanResponderTerminate:()=>settle(0,180),
+ });
+ const topGap=Math.min(58,Math.max(30,Math.round(height*.05)));
  const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
  const categories=merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
  const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
- return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
-  <SafeAreaView style={P.surface} edges={['top','bottom']}>
-   <View style={P.top}><MotionPressable onPress={close} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><Text style={P.topTitle}>Merchant details</Text>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
+ return <Modal visible transparent animationType="none" presentationStyle="overFullScreen" statusBarTranslucent navigationBarTranslucent onRequestClose={dismiss}>
+  <View style={P.overlay}>
+   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:offset.interpolate({inputRange:[0,Math.max(1,height)],outputRange:[.28,0],extrapolate:'clamp'})}]}/>
+   <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityRole="button" accessibilityLabel="Dismiss merchant details"/>
+   <SafeAreaView pointerEvents="box-none" edges={['top']} style={{flex:1}}>
+    <Animated.View style={[P.sheet,{marginTop:topGap,transform:[{translateY:offset}]}]} accessibilityViewIsModal>
+     <SafeAreaView style={P.surface} edges={['bottom']}>
+      <View {...drag.panHandlers}>
+       <View style={P.handleArea} accessible={false}><View style={P.handle}/></View>
+       <View style={P.top}><MotionPressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><Text style={P.topTitle}>Merchant details</Text>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
+      </View>
    <ScrollView style={{flex:1}} contentContainerStyle={P.content} keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
     <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{merchantDelivery(selected.delivery)}</Text><Text style={P.note}>Contact the branch for stock, delivery times and prices.</Text></View></View>
@@ -1243,10 +1274,14 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
     </View>
     {email&&phone?<Pressable onPress={()=>openLink('mailto:'+email)} style={{alignItems:'center',paddingTop:10}} accessibilityRole="link"><Text style={P.source}>Send an email enquiry</Text></Pressable>:null}
    </View>
-  </SafeAreaView>
+     </SafeAreaView>
+    </Animated.View>
+   </SafeAreaView>
+  </View>
  </Modal>;
 }
 const P=StyleSheet.create({
+ overlay:{flex:1},scrim:{backgroundColor:'#10272C'},sheet:{flex:1,minHeight:0,backgroundColor:'#fff',borderTopLeftRadius:28,borderTopRightRadius:28,overflow:'hidden'},handleArea:{height:20,alignItems:'center',justifyContent:'center'},handle:{width:38,height:4,borderRadius:2,backgroundColor:'#B9C9C5'},
  surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},topTitle:{color:INK,fontSize:19,fontWeight:'700'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
  content:{padding:18,paddingBottom:26,gap:14},hero:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:6},glyph:{width:66,height:66,borderRadius:22,backgroundColor:'#E3F0EA',alignItems:'center',justifyContent:'center'},title:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:INK,letterSpacing:-.6},subtitle:{fontSize:14,color:theme.colors.muted,marginTop:3},distance:{fontSize:13,color:theme.colors.teal,fontWeight:'600',marginTop:5},
  delivery:{flexDirection:'row',alignItems:'flex-start',gap:12,backgroundColor:'#F0F6F3',padding:14,borderRadius:14},deliveryTitle:{fontSize:14,fontWeight:'700',color:INK},heading:{fontSize:19,color:INK,fontWeight:'700',marginTop:6},details:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},label:{fontSize:12,color:theme.colors.muted,marginBottom:4},value:{fontSize:15,color:INK,lineHeight:21},body:{fontSize:15,lineHeight:23,color:INK},note:{fontSize:12,lineHeight:18,color:theme.colors.muted},chips:{flexDirection:'row',flexWrap:'wrap',gap:7},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#E7F2EE'},chipText:{fontSize:13,color:theme.colors.teal,fontWeight:'600'},source:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},footer:{paddingHorizontal:18,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1',backgroundColor:'#fff'}
