@@ -7,6 +7,7 @@ on:
       - 'lib/*ameraMeasure*.mjs'
       - 'scripts/test-*camera*.mjs'
       - 'scripts/fixtures/camera-checkerboard-corners.json'
+      - 'scripts/fixtures/camera-oneplus-*'
       - '.github/workflows/camera-measure-check.yml'
   workflow_dispatch:
 permissions:
@@ -22,6 +23,7 @@ jobs:
       - run: node scripts/test-camera-geometry.mjs
       - run: node scripts/test-camera-perspective.mjs
       - run: node scripts/test-camera-checkerboard.mjs
+      - run: node scripts/test-camera-oneplus.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: node scripts/test-camera-measure.mjs
       - run: node scripts/test-live-camera-measure.mjs
