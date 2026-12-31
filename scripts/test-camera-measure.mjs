@@ -36,12 +36,12 @@ const icons=new Proxy({}, {get:(_,x)=>String(x)});
 const storage=new Map();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
 const session={user:{id:'camera-fixture'}};
-let changeAuth,readSession=async()=>({data:{session},error:null});
+let changeAuth,readSession=async()=>({data:{session},error:null}),liveAvailable=false,loadLive=async()=>null;
 const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-image-picker':{
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>false}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -75,6 +75,10 @@ assert.equal(input('Camera to first mark (m)').props.value,'');
 input('Camera to first mark (m)').props.onChangeText('2');
 const firstBasis=measure.estimateCameraMillimetres([{x:.125,y:.5},{x:.375,y:.5}],wide,{mode:'quick',focal35:26,distanceMm:2000,distanceMode:'first',yaw:0,pitch:0});
 has(new RegExp(measure.formatMeasurement(firstBasis,'cm')));
+await press('Middle of length');assert.equal(input('Camera to middle of length (m)').props.value,'');
+input('Camera to middle of length (m)').props.onChangeText('2');
+const midpointBasis=measure.estimateCameraMillimetres([{x:.125,y:.5},{x:.375,y:.5}],wide,{mode:'quick',focal35:26,distanceMm:2000,distanceMode:'midpoint',yaw:0,pitch:0});
+has(new RegExp(measure.formatMeasurement(midpointBasis,'cm')));
 await press('Centre of photo');assert.equal(input('Distance to centre of surface (m)').props.value,'');input('Distance to centre of surface (m)').props.onChangeText('2');
 await press('Choose distance basis');
 await press('Undo point');assert.ok(!ui().some(n=>n.type==='Text'&&text(n)===expected));
@@ -124,7 +128,24 @@ changeAuth('SIGNED_IN',newOwner);
 resolveSession({data:{session:newOwner},error:null});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(records.readMeasurements(localStorage,newOwner.user.id).length,0,'in-flight old measurement cannot leak to a new signed-in account');
-changeAuth('SIGNED_OUT',null);has(/Saved measurements \(\s*0\s*\)/);
+// Opening live camera can also be asynchronous. An old account's camera
+// request must not re-open a modal after switching to a different user.
+liveAvailable=true;
+const mockLive=()=>null;
+let resolveLive;
+loadLive=()=>new Promise(resolve=>{resolveLive=resolve;});
+button('Open live camera').props.onPress();
+await new Promise(resolve=>setImmediate(resolve));
+changeAuth('SIGNED_IN',session);
+resolveLive(mockLive);
+await new Promise(resolve=>setImmediate(resolve));
+assert.ok(!ui().some(n=>n.type===mockLive),'old-account live modal discarded');
+loadLive=async()=>mockLive;
+await press('Open live camera');
+assert.ok(ui().some(n=>n.type===mockLive),'current-account live modal opens');
+changeAuth('SIGNED_OUT',null);
+assert.ok(!ui().some(n=>n.type===mockLive),'live modal closes on sign-out');
+has(/Saved measurements \(\s*0\s*\)/);
 await press('Back to tools');assert.equal(back,1);
 const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
 const catalog=fs.readFileSync(new URL('../lib/tradeToolsCatalog.ts',import.meta.url),'utf8');

@@ -134,3 +134,43 @@ assert.ok(tinyRange==null||tinyRange.unstable||tinyRange.relative>rectRange.rela
 assert.ok(photoGeometryAdvice(tinyReference,frame,'rectangle').some(s=>s.includes('Small reference')));
 assert.ok(photoGeometryAdvice(tinyReference,frame,'rectangle').some(s=>s.includes('far from the target')));
 assert.ok(photoGeometryAdvice([{x:.01,y:.5},{x:.7,y:.5}],frame,'quick').some(s=>s.includes('image edge')));
+
+// Validate every Quick range basis on a separately constructed metric plane.
+// The user's intuitive distance to the middle of an off-centre object is
+// a Euclidean range, not the camera-axis depth or the 2D image midpoint.
+const quickOld=[],quickMid=[],quickExact=[];
+for(let i=0;i<800;i++){
+ const yaw=between(-40,40),pitch=between(-30,30),roll=between(-25,25);
+ const depth=between(1000,2800),eq=between(16,30);
+ const sy=Math.sin(rad(yaw)),cy=Math.cos(rad(yaw)),sp=Math.sin(rad(pitch)),cp=Math.cos(rad(pitch));
+ const cr=Math.cos(rad(roll)),sr=Math.sin(rad(roll));
+ const rotate=([x,y,z])=>[x*cr-y*sr,x*sr+y*cr,z];
+ const ex=rotate([cy,0,-sy]),ey=rotate([-sy*sp,cp,-cy*sp]),n=rotate([sy*cp,sp,cy*cp]);
+ const world=(x,y)=>[x*ex[0]+y*ey[0],x*ex[1]+y*ey[1],depth+x*ex[2]+y*ey[2]];
+ const x=between(-650,650),y=between(-450,450);
+ const length=between(180,700),bearing=between(-Math.PI,Math.PI);
+ const a=world(x-length*.5*Math.cos(bearing),y-length*.5*Math.sin(bearing));
+ const b=world(x+length*.5*Math.cos(bearing),y+length*.5*Math.sin(bearing));
+ const mid=a.map((v,j)=>(v+b[j])/2);
+ const focal=Math.hypot(frame.w,frame.h)*eq/Math.hypot(36,24);
+ const q=[a,b].map(([x,y,z])=>({x:.5+x/z*focal/frame.w,y:.5+y/z*focal/frame.h}));
+ if(q.some(v=>v.x<.04||v.x>.96||v.y<.04||v.y>.96))continue;
+ const cfg={mode:'quick',focal35:eq,yaw,pitch,roll};
+ const ranges={axis:depth,first:Math.hypot(...a),second:Math.hypot(...b),midpoint:Math.hypot(...mid),perpendicular:depth*n[2]};
+ for(const [distanceMode,distanceMm] of Object.entries(ranges)){
+  const value=estimateCameraMillimetres(q,frame,{...cfg,distanceMode,distanceMm});
+  assert.ok(value!=null&&relative(value,length)<1e-8,JSON.stringify({distanceMode,value,length,q,cfg}));
+ }
+ const noisy=q.map(p=>({x:p.x+between(-1,1)/frame.w,y:p.y+between(-1,1)/frame.h}));
+ const assumed=estimateCameraMillimetres(noisy,frame,{...cfg,distanceMm:ranges.midpoint});
+ const midpoint=estimateCameraMillimetres(noisy,frame,{...cfg,distanceMode:'midpoint',distanceMm:ranges.midpoint});
+ if(assumed==null||midpoint==null)continue;
+ quickOld.push(relative(assumed,length)*100);quickMid.push(relative(midpoint,length)*100);
+ quickExact.push(relative(estimateCameraMillimetres(q,frame,{...cfg,distanceMode:'midpoint',distanceMm:ranges.midpoint}),length)*100);
+}
+assert.ok(quickMid.length>=600);
+assert.ok(percentile(quickMid,.5)<percentile(quickOld,.5));
+assert.ok(percentile(quickMid,.9)<percentile(quickOld,.9));
+assert.ok(Math.max(...quickExact)<1e-6);
+console.log(JSON.stringify({quickScenes:quickMid.length,misinterpretedMidpointMedianPct:percentile(quickOld,.5).toFixed(2),correctedMidpointMedianPct:percentile(quickMid,.5).toFixed(2),misinterpretedMidpointP90Pct:percentile(quickOld,.9).toFixed(2),correctedMidpointP90Pct:percentile(quickMid,.9).toFixed(2)}));
+assert.equal(estimateCameraMillimetres([{x:0,y:.5},{x:.2,y:.5}],frame,{mode:'quick',focal35:8,yaw:75,pitch:0,roll:0,distanceMode:'midpoint',distanceMm:1000}),null,'reject rays pointing behind tilted plane');

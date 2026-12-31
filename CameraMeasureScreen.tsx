@@ -15,8 +15,8 @@ type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;created
 const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR'};
 type Point={x:number;y:number};
 type Unit='mm'|'cm'|'m'|'in';
-type DistanceMode='axis'|'first'|'second'|'perpendicular';
-const distanceLabels:Record<DistanceMode,string>={axis:'Centre of photo',first:'First mark',second:'Second mark',perpendicular:'Perpendicular to surface'};
+type DistanceMode='axis'|'midpoint'|'first'|'second'|'perpendicular';
+const distanceLabels:Record<DistanceMode,string>={axis:'Centre of photo',midpoint:'Middle of length',first:'First mark',second:'Second mark',perpendicular:'Perpendicular to surface'};
 const units:Unit[]=['mm','cm','m','in'];
 const steps=['Tap one end of the known length.','Tap the other end of the known length.','Tap the first point you want to measure.','Tap the second point you want to measure.'];
 const rectangleSteps=['Tap the top-left corner of your reference.','Tap the top-right corner (across its known width).','Tap the bottom-right corner.','Tap the bottom-left corner.','Tap the first point you want to measure.','Tap the second point you want to measure.'];
@@ -109,17 +109,18 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
 
  const openLive=async()=>{
   if(pending.current)return;
+  const openingOwner=owner.current;
   pending.current=true;setBusy(true);setError('');setSettings(false);Keyboard.dismiss();
   try{
    const permission=await ImagePicker.requestCameraPermissionsAsync();
-   if(!mounted.current)return;
+   if(!mounted.current||openingOwner!==owner.current)return;
    if(!permission.granted){setSettings(!permission.canAskAgain);setError('Camera access is off. Allow camera access or choose a photo instead.');return;}
    const Component=await loadLiveMeasure();
-   if(!mounted.current)return;
+   if(!mounted.current||openingOwner!==owner.current)return;
    if(Component)setLive(()=>Component);
    else setError('Live measuring isn’t available right now. You can still use Photo Estimate below.');
   }catch{
-   if(mounted.current)setError('Live measuring couldn’t open. You can still use Photo Estimate.');
+   if(mounted.current&&openingOwner===owner.current)setError('Live measuring couldn’t open. You can still use Photo Estimate.');
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
  };
  const choose=async(camera:boolean)=>{
@@ -130,7 +131,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   try{
    if(camera&&Platform.OS!=='web'){
     const permission=await ImagePicker.requestCameraPermissionsAsync();
-    if(!mounted.current)return;
+    if(!mounted.current||pickerOwner!==owner.current)return;
     if(!permission.granted){setSettings(!permission.canAskAgain);setError('Camera access is off. Allow access or choose a photo instead.');return;}
    }
    const options:ImagePicker.ImagePickerOptions={mediaTypes:['images'],quality:0.9,exif:true,base64:false};
@@ -142,7 +143,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setLensWarning(detected.warning);
    setKnown('');setReferenceAngle(false);setDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
-   if(mounted.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
+   if(mounted.current&&pickerOwner===owner.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
  };
  const frame=photo&&fitPhoto(box.width,box.height,photo.width,photo.height);
@@ -210,7 +211,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    <View style={s.panel}>
     <Text style={s.heading}>Photo measure</Text>
     <View style={s.row}>{(['quick','floor','reference','rectangle'] as const).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:method===mode}} onPress={()=>setMode(mode)} style={[s.mode,method===mode&&s.primary]}><Text style={method===mode?s.white:s.link}>{mode==='quick'?'Quick estimate':mode==='floor'?'Floor':mode==='reference'?'Known reference':'4-corner reference'}</Text></Pressable>)}</View>
-    <Text style={s.body}>{method==='quick'?'Take an uncropped 1× photo. Keep the length near the middle of the frame. Enter the distance along the centre of the image.':method==='floor'?'Photograph a flat floor. Enter the actual camera height and downward tilt.':method==='rectangle'?'Best photo option for angled surfaces: put a flat A4 sheet or known rectangle on the same surface, with all four corners visible. No camera distance or lens input needed.':'Place an object of known length on the same flat surface. Photograph it straight on.'}</Text>
+    <Text style={s.body}>{method==='quick'?'Take an uncropped 1× photo. Keep the length near the middle of the frame. Enter the distance along the centre of the image, or choose a different distance basis.':method==='floor'?'Photograph a flat floor. Enter the actual camera height and downward tilt.':method==='rectangle'?'Best photo option for angled surfaces: put a flat A4 sheet or known rectangle on the same surface, with all four corners visible. No camera distance or lens input needed.':'Place an object of known length on the same flat surface. Photograph it straight on.'}</Text>
     <View style={s.row}>
      {Platform.OS!=='web'&&<Pressable style={[s.action,s.primary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void choose(true)}><Camera size={18} color="white"/><Text style={s.white}>{photo?'Retake photo':'Take photo'}</Text></Pressable>}
      <Pressable style={[s.action,s.secondary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void choose(false)}><ImageIcon size={18} color={C.teal}/><Text style={s.link}>{photo?'Replace photo':'Choose photo'}</Text></Pressable>
@@ -281,11 +282,11 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
       {referenceAngle&&<><Text style={s.body}>Use angles only if you know them. The known line still supplies scale, so no camera-distance estimate is needed. A four-corner reference corrects perspective automatically.</Text>{!!lensWarning&&<Text style={s.error}>{lensWarning}</Text>}{lensFields}{angleFields}{rollField}</>}
     </>:<>
       {method==='quick'?<>
-       {numeric(distanceMode==='axis'?'Distance to centre of surface (m)':distanceMode==='first'?'Camera to first mark (m)':distanceMode==='second'?'Camera to second mark (m)':'Perpendicular camera distance (m)',distance,setDistance,'e.g. 2.5')}
+       {numeric(distanceMode==='axis'?'Distance to centre of surface (m)':distanceMode==='midpoint'?'Camera to middle of length (m)':distanceMode==='first'?'Camera to first mark (m)':distanceMode==='second'?'Camera to second mark (m)':'Perpendicular camera distance (m)',distance,setDistance,'e.g. 2.5')}
        <View style={s.row}>{['0.5','1','2','3','5'].map(d=><Pressable key={d} accessibilityRole="button" accessibilityState={{selected:distance===d}} style={[s.unit,distance===d&&s.primary]} onPress={()=>setDistance(d)}><Text style={distance===d?s.white:s.link}>{d} m</Text></Pressable>)}</View>
-       <Text style={s.body}>{distanceMode==='axis'?'Estimate along the camera’s centre line, not to the nearest endpoint.':distanceMode==='perpendicular'?'Use the shortest distance from the camera to the plane.':'Use the straight-line distance from the camera lens to the selected mark.'} A 10% distance error creates about a 10% length error.</Text>
+       <Text style={s.body}>{distanceMode==='axis'?'Estimate along the camera’s centre line, not to the nearest endpoint.':distanceMode==='perpendicular'?'Use the shortest distance from the camera to the plane.':distanceMode==='midpoint'?'Use the straight-line distance from the camera lens to the physical middle of the length.':'Use the straight-line distance from the camera lens to the selected mark.'} A 10% distance error creates about a 10% length error.</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Choose distance basis" accessibilityState={{expanded:distanceBasisOpen}} style={[s.action,s.secondary]} onPress={()=>setDistanceBasisOpen(v=>!v)}><Text style={s.link}>Distance basis: {distanceLabels[distanceMode]} {distanceBasisOpen?'▴':'▾'}</Text></Pressable>
-       {distanceBasisOpen&&<View style={s.row}>{(['axis','first','second','perpendicular'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" accessibilityState={{selected:distanceMode===kind}} style={[s.mode,distanceMode===kind&&s.primary]} onPress={()=>{if(distanceMode!==kind){setDistanceMode(kind);setDistance('');}}}><Text style={distanceMode===kind?s.white:s.link}>{distanceLabels[kind]}</Text></Pressable>)}</View>}
+       {distanceBasisOpen&&<View style={s.row}>{(['axis','midpoint','first','second','perpendicular'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" accessibilityState={{selected:distanceMode===kind}} style={[s.mode,distanceMode===kind&&s.primary]} onPress={()=>{if(distanceMode!==kind){setDistanceMode(kind);setDistance('');}}}><Text style={distanceMode===kind?s.white:s.link}>{distanceLabels[kind]}</Text></Pressable>)}</View>}
       </>:<>
        <View style={s.row}>{numeric('Camera height (m)',height,setHeight,'1.5')}{numeric('Downward tilt (°)',tilt,setTilt,'45')}</View>
        <Text style={s.body}>Height measured vertically from the floor. 90° means looking straight down; 0° is the horizon. Use actual height and tilt, not the examples. Avoid measurements near the horizon.</Text>
