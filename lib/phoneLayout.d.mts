@@ -6,6 +6,7 @@ export function bottomTabLayout(viewport:Pick<PhoneViewport,'width'|'height'|'fo
  verticalPadding:number;gap:number;barHeight:number;
 };
 export function androidTradeTabLayout(viewport:Pick<PhoneViewport,'width'|'height'|'fontScale'>):ReturnType<typeof bottomTabLayout>&{labelled:boolean};
+export function tradeTabLabels(viewport:Pick<PhoneViewport,'width'|'height'|'fontScale'>):boolean;
 export function authLayout(viewport:Pick<PhoneViewport,'width'|'height'|'fontScale'>):{
  padding:number;maxWidth:number;stackFields:boolean;stackRoles:boolean;tight:boolean;
 };

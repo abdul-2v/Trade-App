@@ -1,5 +1,5 @@
 import React,{useRef,useState} from 'react';
-import {ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {ArrowLeft,ArrowRight,BriefcaseBusiness,Check,ClipboardList,Home,MapPin,MessageCircle,ShieldCheck,UserRound,Wrench,Users} from 'lucide-react-native';
 import {FadeSlideIn,MotionPressable} from './Motion';
@@ -42,8 +42,8 @@ export default function AccountOnboardingScreen({role,finish}:Props){
   return <SafeAreaView style={styles.safe}>
     <ScrollView ref={scroll} contentContainerStyle={styles.page}>
       <View style={styles.brand}><TradarMark size={42}/><Text style={styles.brandName}>Tradar</Text><Text style={styles.step}>{crew?'Crew':'Step '+(step+1)+' of 2'}</Text></View>
-      <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{min:0,max:crew?1:2,now:step+1}}>
-        {(crew?[0]:[0,1]).map(i=><View key={i} style={[styles.segment,i<=step&&styles.segmentActive]}/>)}
+      <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{min:0,max:crew?1:2,now:trade?step:step+1}}>
+        {(crew?[0]:[0,1]).map(i=><View key={i} style={[styles.segment,(trade?i<step:i<=step)&&styles.segmentActive,trade&&i===step&&styles.segmentCurrent]}/>)}
       </View>
       {step>0?<MotionPressable accessibilityRole="button" disabled={working} style={styles.back} onPress={()=>go(0)}><ArrowLeft size={20} color={theme.colors.teal}/><Text style={styles.backText}>Back</Text></MotionPressable>:null}
       <FadeSlideIn key={step}>
@@ -51,15 +51,15 @@ export default function AccountOnboardingScreen({role,finish}:Props){
         <Text accessibilityRole="header" style={styles.title}>{step===0?'Welcome to Tradar':trade?'Get your business ready':'Make your profile yours'}</Text>
         <Text style={styles.sub}>{step===0?(trade?'Your work, customers and business tools in one workspace.':crew?'Find local opportunities and manage your applications.':'Everything you need to manage local trade work, in one place.'):(trade?'Add the details customers need before you start taking work.':'Check your name and account details so tradespeople can recognise you.')}</Text>
         {step===0?<View style={styles.list}>{rows.map(({Icon,title,text})=><View style={styles.row} key={title}><View style={styles.icon}><Icon size={23} color={theme.colors.teal}/></View><View style={styles.copy}><Text style={styles.rowTitle}>{title}</Text><Text style={styles.rowText}>{text}</Text></View></View>)}</View>:
-          <View style={styles.list}>{(trade?['Business name and services','Work area and travel radius','Working hours and contact details']:['Your name and contact details','Account preferences']).map(value=><View style={styles.row} key={value}><View style={styles.icon}><Check size={21} color={theme.colors.teal}/></View><Text style={[styles.rowTitle,{flex:1}]}>{value}</Text></View>)}</View>}
+          <View style={styles.list}>{(trade?['Business name and services','Work area and travel radius','Working hours and contact details']:['Your name and contact details','Account preferences']).map(value=><View style={styles.row} key={value}><View style={styles.icon}>{trade?<UserRound size={21} color={theme.colors.teal}/>:<Check size={21} color={theme.colors.teal}/>}</View><Text style={[styles.rowTitle,{flex:1}]}>{value}</Text></View>)}</View>}
         <View style={styles.privacy}><ShieldCheck size={20} color={theme.colors.teal}/><Text style={styles.privacyText}>{trade?'Your personal signup number stays private, and your published work area is approximate.':'Your personal contact details are managed securely in your account.'}</Text></View>
         {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
       </FadeSlideIn>
       <View style={styles.actions}>
         <MotionPressable accessibilityRole="button" accessibilityState={{busy:working,disabled:working}} disabled={working} style={[styles.primary,working&&{opacity:.55}]} onPress={()=>{if(crew)void complete(false);else if(step===0)go(1);else void complete(true);}}>
-          <Text style={styles.primaryText}>{working?'Please wait…':crew?'Explore Crew':step===0?'Get started':'Set up my profile'}</Text><ArrowRight size={20} color="#FFFFFF"/>
+          <Text style={styles.primaryText}>{working?'Please wait…':crew?'Explore Crew':step===0?'Get started':'Set up my profile'}</Text>{trade&&working?<ActivityIndicator color="#FFFFFF"/>:<ArrowRight size={20} color="#FFFFFF"/>}
         </MotionPressable>
-        <MotionPressable accessibilityRole="button" disabled={working} style={styles.skip} onPress={()=>{void complete(false);}}><Text style={styles.backText}>{step===0?'Skip introduction':'Complete later'}</Text></MotionPressable>
+        <MotionPressable accessibilityRole="button" disabled={working} style={styles.skip} onPress={()=>{void complete(false);}}><Text style={styles.backText}>{step===0?'Skip introduction':trade?'Go to dashboard':'Complete later'}</Text></MotionPressable>
       </View>
     </ScrollView>
   </SafeAreaView>;
@@ -69,7 +69,7 @@ const styles=StyleSheet.create({
   safe:{flex:1,backgroundColor:theme.colors.proBackground},
   page:{width:'100%',maxWidth:520,alignSelf:'center',flexGrow:1,paddingHorizontal:22,paddingTop:24,paddingBottom:24},
   brand:{flexDirection:'row',alignItems:'center',gap:8},brandName:{fontSize:26,fontWeight:'800',letterSpacing:-.8,color:theme.colors.ink},step:{marginLeft:'auto',fontSize:13,color:theme.colors.muted},
-  track:{flexDirection:'row',gap:6,marginTop:18,marginBottom:24},segment:{flex:1,height:5,borderRadius:5,backgroundColor:'#DCE5E1'},segmentActive:{backgroundColor:theme.colors.teal},
+  track:{flexDirection:'row',gap:6,marginTop:18,marginBottom:24},segment:{flex:1,height:5,borderRadius:5,backgroundColor:'#DCE5E1'},segmentActive:{backgroundColor:theme.colors.teal},segmentCurrent:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:theme.colors.teal},
   back:{minHeight:44,alignSelf:'flex-start',flexDirection:'row',alignItems:'center',gap:8,marginBottom:10},backText:{fontSize:15,fontWeight:'700',color:theme.colors.teal},
   heroIcon:{width:65,height:65,borderRadius:22,backgroundColor:theme.colors.darkTeal,alignItems:'center',justifyContent:'center',marginBottom:16},
   title:{fontFamily:theme.font.heading,fontSize:34,fontWeight:'800',lineHeight:41,letterSpacing:-.7,color:theme.colors.ink},

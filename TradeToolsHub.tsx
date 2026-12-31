@@ -134,7 +134,7 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
      <Text style={{color:'#fff',fontWeight:'700',fontSize:16}}>Post & manage work</Text>
      <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{([
        ['Hire help',{route:'tradeCrew',create:true}],["I'm available",{route:'tradeCrew',crewEntry:'available'}],['Post group offer',{route:'tradeCollective',create:true}],['Assign crew work',{route:'tradeCrewManager',create:true}]
-     ] as [string,ToolDestination][]).map(([label,destination])=><MotionPressable key={label} accessibilityRole="button" onPress={()=>open(destination)} style={{backgroundColor:'#E5F1ED',paddingHorizontal:11,paddingVertical:10,borderRadius:9,flexGrow:1,minHeight:42,justifyContent:'center'}}><Text style={{color:'#10383C',fontSize:13,fontWeight:'600',textAlign:'center'}}>{label}</Text></MotionPressable>)}</View>
+     ] as [string,ToolDestination][]).map(([label,destination],i)=><MotionPressable key={label} accessibilityRole="button" onPress={()=>open(destination)} style={{backgroundColor:i===0?'#FFFFFF':'#285456',paddingHorizontal:11,paddingVertical:10,borderRadius:9,flexGrow:1,minHeight:48,justifyContent:'center'}}><Text style={{color:i===0?'#10383C':'#FFFFFF',fontSize:13,fontWeight:'600',textAlign:'center'}}>{label}</Text></MotionPressable>)}</View>
     </View>}
    </View>:<>
    {view.section!=='overview'&&<MotionPressable style={s.back} accessibilityLabel="Back to all tools" onPress={returnToOverview} pressScale={.985}>
@@ -171,7 +171,7 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
       <Text accessibilityRole="header" style={s.restoredIndexTitle}>All tools</Text>
       <View style={s.indexActions}>
        <Text style={s.restoredIndexMeta}>{allTools.length+specialistCount+15} tools</Text>
-       <MotionPressable style={s.indexSearch} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}><Search size={22} color={C.teal}/></MotionPressable>
+       <MotionPressable style={s.indexSearch} accessibilityLabel="Find a tool" onPress={()=>onChange({section:'search',query:''})}><Search size={20} color={C.teal}/>{width>=350&&fontScale<=1.2&&<Text style={s.indexSearchLabel}>Find</Text>}</MotionPressable>
       </View>
      </View>
      <View style={s.restoredGrid}>
@@ -286,7 +286,8 @@ const s=StyleSheet.create({
  restoredIndexTitle:{fontFamily:theme.font.heading,fontSize:22,fontWeight:'700',letterSpacing:-.6,color:C.ink},
  indexActions:{flexDirection:'row',alignItems:'center',gap:9,flexShrink:1},
  restoredIndexMeta:{fontSize:12,color:C.muted,fontWeight:'400',flexShrink:1},
- indexSearch:{width:44,height:44,alignItems:'center',justifyContent:'center',borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:C.line},
+ indexSearchLabel:{fontSize:12,fontWeight:'600',color:C.teal},
+ indexSearch:{minWidth:44,minHeight:44,paddingHorizontal:8,flexDirection:'row',gap:5,alignItems:'center',justifyContent:'center',borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:C.line},
  restoredGrid:{flexGrow:1,flexDirection:'row',flexWrap:'wrap',alignContent:'stretch',alignItems:'stretch'},
  restoredTile:{width:'50%',backgroundColor:C.white,paddingHorizontal:10,paddingTop:5,paddingBottom:5,position:'relative',gap:2},
  restoredTileWide:{width:'100%'},

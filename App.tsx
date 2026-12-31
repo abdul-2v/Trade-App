@@ -6638,7 +6638,8 @@ function TradeShell({
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
   const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
-  const {compactTabs,bar,tab,expandedTab,keyboardShown,androidLabelled,androidBar,androidTab}=useResponsiveTabs();
+  const {bar,tab,keyboardShown,androidLabelled,androidBar,androidTab,tradeLabelled}=useResponsiveTabs();
+  const labelled=androidLabelled||tradeLabelled;
   const items = [
     { label: 'Home', Icon: HomeIcon, route: 'tradeHome' as TradeScreen },
     { label: 'Jobs', Icon: BriefcaseBusiness, route: 'tradeJobs' as TradeScreen },
@@ -6662,13 +6663,13 @@ function TradeShell({
               onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}}
               pressScale={0.985}
               disableFlash
-              style={[styles.premiumTab,tab,active&&styles.referenceTabActive,androidLabelled&&androidTab,!androidLabelled&&active&&!compactTabs&&styles.referenceTabExpanded,!androidLabelled&&active&&!compactTabs&&expandedTab]}
+              style={[styles.premiumTab,tab,active&&styles.referenceTabActive,labelled&&styles.tradeLabelledTab,androidLabelled&&androidTab]}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
             >
               <Icon size={androidLabelled?20:22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
-              {androidLabelled?<Text numberOfLines={1} style={[styles.androidTradeTabLabel,active&&styles.androidTradeTabLabelActive]}>{label}</Text>:active&&!compactTabs?<Text numberOfLines={1} style={styles.referenceTabLabel}>{label}</Text>:null}
+              {androidLabelled?<Text numberOfLines={1} style={[styles.androidTradeTabLabel,active&&styles.androidTradeTabLabelActive]}>{label}</Text>:tradeLabelled?<Text numberOfLines={1} style={[styles.tradeTabLabel,active&&styles.tradeTabLabelActive]}>{label}</Text>:null}
             </MotionPressable>
           );
         })}
@@ -6788,7 +6789,7 @@ function TradeHomeScreen({
   const [offersRefreshKey, setOffersRefreshKey] = useState(0);
   const [activeJobCount, setActiveJobCount] = useState<number | null>(null);
   const [locationMode, setLocationMode] = useState<'work_area' | 'live'>('work_area');
-  const [profileCompletion, setProfileCompletion] = useState(0);
+  const [profileCompletion, setProfileCompletion] = useState<number|null>(null);
   const [profileTrade, setProfileTrade] = useState('Trade professional');
   const [profileSecondaryTrades,setProfileSecondaryTrades]=useState<string[]>([]);
   const [profileName, setProfileName] = useState('');
@@ -6802,6 +6803,15 @@ function TradeHomeScreen({
   type HomeOffer={offerId:string;requestId:string;source:'urgent'|'market';trade:string;issue:string;urgency:string;jobMode?:string;distance:number;eta:number;offeredAt:string;requestCreatedAt?:string|null;price?:number|null;locationLabel?:string|null};
   const [allHomeOffers,setIncomingOffers]=useState<HomeOffer[]>([]);
   const [hiddenHomeOfferIds,setHiddenHomeOfferIds]=useState<string[]>([]);
+  const [lastHiddenHomeOfferId,setLastHiddenHomeOfferId]=useState<string|null>(null);
+  const hideHomeOffer=(id:string)=>{
+    setHiddenHomeOfferIds(ids=>ids.includes(id)?ids:[...ids,id]);setLastHiddenHomeOfferId(id);
+  };
+  const undoHideHomeOffer=()=>{
+    if(!lastHiddenHomeOfferId)return;
+    setHiddenHomeOfferIds(ids=>ids.filter(id=>id!==lastHiddenHomeOfferId));
+    setLastHiddenHomeOfferId(null);setHomeOfferIndex(0);
+  };
   const [homeRequestFilter,setHomeRequestFilter]=useState<'all'|'urgent'|'flexible'|'route'|'street_run'>('all');
   const [homeClock,setHomeClock]=useState(Date.now);useEffect(()=>{const timer=setInterval(()=>setHomeClock(Date.now()),1000);return()=>clearInterval(timer)},[]);
   const homeMatch=(o:HomeOffer)=>jobMatch(o,profileTrade,profileSecondaryTrades,radius);
@@ -7248,12 +7258,12 @@ function TradeHomeScreen({
         <View style={[styles.referenceRequestSheet,{minHeight:Math.max(0,homeViewport-homeMapHeight-72)},ANDROID_TRADE_UI&&styles.androidRequestSheet]}>
           <View style={styles.referenceSheetHandle}/>
           <View style={[styles.referenceRequestsHeading,ANDROID_TRADE_UI&&{flexWrap:'wrap'}]}>
-            <Text style={styles.referenceRequestsTitle}>New requests</Text>
+            <Text accessibilityRole="header" style={styles.referenceRequestsTitle}>New requests</Text>
             {newestOffer?<View style={styles.referenceRequestsPagination}>
-              <MotionPressable accessibilityRole="button" accessibilityLabel="See all job requests" onPress={()=>setShowHomeOffers(true)}><Text style={styles.referenceRequestsCount}>{offerIndex+1} of {homeOffers.length}</Text></MotionPressable>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="See all job requests" onPress={()=>setShowHomeOffers(true)} style={styles.tradeSmallTarget}><Text style={styles.referenceRequestsCount}>{offerIndex+1} of {homeOffers.length}</Text></MotionPressable>
               <MotionPressable accessibilityRole="button" accessibilityLabel="Previous request" disabled={offerIndex===0} onPress={()=>moveHomeOffer(offerIndex-1)} style={[styles.referencePageArrow,ANDROID_TRADE_UI&&styles.androidPageArrow,offerIndex===0&&styles.referencePageArrowDisabled]}><ArrowLeft size={15} color={offerIndex===0?'#B7C1BF':theme.colors.ink}/></MotionPressable>
               <MotionPressable accessibilityRole="button" accessibilityLabel="Next request" disabled={offerIndex===homeOffers.length-1} onPress={()=>moveHomeOffer(offerIndex+1)} style={[styles.referencePageArrow,ANDROID_TRADE_UI&&styles.androidPageArrow,offerIndex<homeOffers.length-1&&styles.referencePageArrowNext,offerIndex===homeOffers.length-1&&styles.referencePageArrowDisabled]}><ArrowRight size={15} color={offerIndex<homeOffers.length-1?'white':'#B7C1BF'}/></MotionPressable>
-            </View>:<MotionPressable accessibilityRole="button" onPress={()=>emptyHomeRadar?openJobs('history','all'):setShowHomeOffers(true)}><Text style={styles.referenceRequestsCount}>{emptyHomeRadar?'Past requests ›':'See all ›'}</Text></MotionPressable>}
+            </View>:<MotionPressable accessibilityRole="button" style={styles.tradeSmallTarget} onPress={()=>emptyHomeRadar?openJobs('history','all'):setShowHomeOffers(true)}><Text style={styles.referenceRequestsCount}>{emptyHomeRadar?'Past requests ›':'See all ›'}</Text></MotionPressable>}
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flexGrow:0}} contentContainerStyle={styles.referenceRequestFilters} accessibilityLabel="Filter incoming requests">
             {([{id:'all',label:'All'},{id:'urgent',label:'Urgent'},{id:'flexible',label:'Flexible'},{id:'route',label:'On my way'},{id:'street_run',label:'Street run'}] as const).map(item=>{
@@ -7264,6 +7274,7 @@ function TradeHomeScreen({
               </MotionPressable>
             })}
           </ScrollView>
+          {lastHiddenHomeOfferId&&<View style={styles.tradeInlineNotice} accessibilityLiveRegion="polite"><Text style={styles.tradeNoticeCopy}>Request hidden from Home</Text><MotionPressable accessibilityRole="button" onPress={undoHideHomeOffer} style={styles.tradeSmallTarget}><Text style={styles.tradeNoticeAction}>Undo</Text></MotionPressable></View>}
           {newestOffer?<View style={{overflow:'hidden'}} accessibilityLiveRegion="polite" onTouchStart={e=>{swipeStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}} onTouchMove={e=>{const start=swipeStart.current;if(!start||reduceOfferMotion||homeOffers.length<2)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.5)offerSlide.setValue(Math.max(-100,Math.min(100,dx*.65)));}} onTouchCancel={()=>{swipeStart.current=null;Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}} onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(!start)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)moveHomeOffer(offerIndex+(dx<0?1:-1));else Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}}>
             <Animated.View style={{transform:[{translateX:offerSlide}]}}>
               <HomeReferenceRequestCard trade={newestOffer.trade}
@@ -7274,7 +7285,7 @@ function TradeHomeScreen({
                 age={homeOfferAge(newestOffer.offeredAt,homeClock)} distance={newestOffer.distance} score={homeScore}
                 urgent={urgentHomeOffer} countdown={countdownLabel(homeRemaining)}
                 budget={urgentHomeOffer?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(newestOffer.issue),newestOffer.price)} stale={homeOffersError}
-                onPass={()=>setHiddenHomeOfferIds(v=>[...v,newestOffer.offerId])} onReview={()=>reviewIncoming(newestOffer)}/>
+                onPass={()=>hideHomeOffer(newestOffer.offerId)} onReview={()=>reviewIncoming(newestOffer)}/>
             </Animated.View>
           </View>:emptyHomeRadar?<View style={{backgroundColor:'white',borderRadius:22,padding:19,gap:12,alignItems:'center',borderWidth:1,borderColor:'#E2E9E6'}}>
           <HomeQuietRadar/>
@@ -7282,7 +7293,7 @@ function TradeHomeScreen({
           <Text style={{fontWeight:'900',fontSize:22,color:'#10272C',letterSpacing:-.7,textAlign:'center'}}>It's quiet {quietDistrict?'in '+quietDistrict:'in your area'} right now</Text>
           <Text style={{color:'#566B6F',fontSize:14,lineHeight:20,textAlign:'center'}}>{available===null?'Check your saved availability to receive new requests.':available?"You're online. New requests matching your trade and work area will appear here.":"You're offline, so you won't receive new live job offers. Go online to receive matching requests."}</Text>
           <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'center',gap:8}}>
-            {available===true?<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:10}}><LiveStatusDot online style={{width:9,height:9}}/><Text style={{fontSize:12,fontWeight:'800',color:'#236F5B'}}>Online · ready for requests</Text></View>:<MotionPressable accessibilityRole="button" disabled={savingAvailability||(available===null&&!availabilityReadFailed)} onPress={()=>changeAvailable(true)} style={{backgroundColor:'#E45E3B',borderRadius:25,paddingHorizontal:17,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:7,opacity:savingAvailability?.6:1}}><Power size={17} color="white"/><Text style={{fontWeight:'800',fontSize:13,color:'white'}}>{savingAvailability?'Updating…':available===null?'Check status':'Go online'}</Text></MotionPressable>}
+            {available===true?<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:10}}><LiveStatusDot online style={{width:9,height:9}}/><Text style={{fontSize:12,fontWeight:'800',color:'#236F5B'}}>Online · ready for requests</Text></View>:<MotionPressable accessibilityRole="button" disabled={savingAvailability||(available===null&&!availabilityReadFailed)} onPress={()=>changeAvailable(true)} style={{backgroundColor:'#10272C',borderRadius:25,paddingHorizontal:17,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:7,opacity:savingAvailability?.6:1}}><Power size={17} color="white"/><Text style={{fontWeight:'800',fontSize:13,color:'white'}}>{savingAvailability?'Updating…':available===null?'Check status':'Go online'}</Text></MotionPressable>}
             <MotionPressable accessibilityRole="button" accessibilityState={{expanded:showQuietRadius}} onPress={()=>setShowQuietRadius(v=>!v)} style={{borderWidth:1,borderColor:'#D4DFDB',borderRadius:25,paddingHorizontal:15,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:6}}><Crosshair size={17} color="#10272C"/><Text style={{fontWeight:'800',fontSize:13,color:'#10272C'}}> {radius>=50?'Work area':'Widen my area'}</Text></MotionPressable>
           </View>
           {showQuietRadius&&<View style={{alignSelf:'stretch',padding:12,gap:8,backgroundColor:'#F4F7F5',borderRadius:14}}><Text style={{fontWeight:'800',color:'#10272C'}}>Work radius · {radius} mi</Text><Text style={{fontSize:12,color:'#566B6F'}}>Choose how far you're happy to travel.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{[5,10,15,25,50].map(value=><MotionPressable key={value} accessibilityRole="button" accessibilityState={{selected:radius===value}} disabled={savingAvailability} onPress={()=>{if(value===radius)setShowQuietRadius(false);else changeRadius(value)}} style={{borderWidth:1,borderColor:'#D4DFDB',backgroundColor:radius===value?'#10272C':'white',paddingHorizontal:11,paddingVertical:9,borderRadius:18}}><Text style={{fontWeight:'800',fontSize:12,color:radius===value?'white':'#10272C'}}>{value} mi</Text></MotionPressable>)}</View></View>}
@@ -7291,7 +7302,7 @@ function TradeHomeScreen({
         {homeOffersError&&!newestOffer&&<MotionPressable accessibilityRole="button" onPress={()=>setOffersRefreshKey(v=>v+1)} style={styles.homeIncomingRetry}><RotateCw size={17} color={theme.colors.coralDark}/><Text style={{flex:1,color:theme.colors.coralDark,fontSize:12,fontWeight:'700'}}>Couldn’t check incoming jobs · tap to retry</Text></MotionPressable>}
 
         {emptyHomeRadar?<View style={{gap:9}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:'#10272C',fontWeight:'900',fontSize:18}}>While you wait</Text><MotionPressable accessibilityRole="button" onPress={()=>setShowHomeExtras(true)}><Text style={{color:'#236F5B',fontSize:12,fontWeight:'800'}}>More ›</Text></MotionPressable></View>
-          {([{title:profileCompletion===100?'Your profile':'Finish your profile',sub:profileCompletion+'% complete',Icon:UserRound,tint:'#DEEFE7',color:'#236F5B',action:()=>navigate('tradeProfile'),progress:true},{title:'Chase an invoice',sub:'Review invoices and payments',Icon:ClipboardList,tint:'#FCF0DA',color:'#A86F1B',action:()=>navigate('tradeInvoices'),progress:false},{title:'Make a quote',sub:'Ready for your next job',Icon:FileText,tint:'#E3EBEF',color:'#35535E',action:()=>navigate('tradeQuotes'),progress:false}]).map(item=><MotionPressable key={item.title} accessibilityRole="button" onPress={item.action} style={{backgroundColor:'white',borderRadius:17,padding:11,flexDirection:'row',alignItems:'center',gap:10,borderWidth:1,borderColor:'#E2E9E6'}}><View style={{width:39,height:39,borderRadius:13,backgroundColor:item.tint,alignItems:'center',justifyContent:'center'}}><item.Icon size={21} color={item.color}/></View><View style={{flex:1,gap:3}}><Text style={{fontWeight:'900',fontSize:14,color:'#10272C'}}>{item.title}</Text><Text style={{color:'#687D80',fontSize:12}}>{item.sub}</Text>{item.progress&&<View style={{height:4,borderRadius:9,backgroundColor:'#E8EEEB',overflow:'hidden'}}><View style={{height:4,width:(Math.min(100,Math.max(0,profileCompletion))+'%') as `${number}%`,backgroundColor:'#28876B',borderRadius:9}}/></View>}</View><ChevronRight size={19} color="#8B9B9D"/></MotionPressable>)}</View>:<>
+          {([{title:profileCompletion===null||profileCompletion===100?'Your profile':'Finish your profile',sub:profileCompletion===null?'Review profile details':profileCompletion+'% complete',Icon:UserRound,tint:'#DEEFE7',color:'#236F5B',action:()=>navigate('tradeProfile'),progress:true},{title:'Chase an invoice',sub:'Review invoices and payments',Icon:ClipboardList,tint:'#FCF0DA',color:'#A86F1B',action:()=>navigate('tradeInvoices'),progress:false},{title:'Make a quote',sub:'Ready for your next job',Icon:FileText,tint:'#E3EBEF',color:'#35535E',action:()=>navigate('tradeQuotes'),progress:false}]).map(item=><MotionPressable key={item.title} accessibilityRole="button" onPress={item.action} style={{backgroundColor:'white',borderRadius:17,padding:11,flexDirection:'row',alignItems:'center',gap:10,borderWidth:1,borderColor:'#E2E9E6'}}><View style={{width:39,height:39,borderRadius:13,backgroundColor:item.tint,alignItems:'center',justifyContent:'center'}}><item.Icon size={21} color={item.color}/></View><View style={{flex:1,gap:3}}><Text style={{fontWeight:'900',fontSize:14,color:'#10272C'}}>{item.title}</Text><Text style={{color:'#687D80',fontSize:12}}>{item.sub}</Text>{item.progress&&profileCompletion!==null&&<View accessibilityRole="progressbar" accessibilityLabel="Profile completion" accessibilityValue={{min:0,max:100,now:profileCompletion}} style={{height:4,borderRadius:9,backgroundColor:'#E8EEEB',overflow:'hidden'}}><View style={{height:4,width:(Math.min(100,Math.max(0,profileCompletion))+'%') as `${number}%`,backgroundColor:'#28876B',borderRadius:9}}/></View>}</View><ChevronRight size={19} color="#8B9B9D"/></MotionPressable>)}</View>:<>
         <View style={[styles.tradeDiscoverIntro,styles.referenceHomeIntro]}>
           <Text style={[styles.tradeDiscoverTitle,{flex:1}]}>Find your next job</Text>
           <MotionPressable style={styles.refinedHomeMoreButton} onPress={()=>setShowHomeExtras(true)}
@@ -7299,14 +7310,14 @@ function TradeHomeScreen({
             <Text style={styles.refinedHomeMoreText}>More</Text><ChevronRight size={15} color={theme.colors.teal}/>
           </MotionPressable>
         </View>
-        <MotionPressable style={[styles.tradeDiscoverMain,styles.referenceJobOffer]} onPress={() => setShowHomeOffers(true)}
+        <MotionPressable style={[styles.tradeDiscoverMain,styles.referenceJobOffer,newestOffer&&styles.referenceOfferSecondary]} onPress={() => setShowHomeOffers(true)}
           accessibilityRole="button" accessibilityLabel="View all matched job offers">
-          <View style={styles.referenceOfferGlyph}><Search size={23} color={theme.colors.white} strokeWidth={2.2}/></View>
+          <View style={[styles.referenceOfferGlyph,newestOffer&&{backgroundColor:theme.colors.tealTint}]}><Search size={23} color={newestOffer?theme.colors.teal:theme.colors.white} strokeWidth={2.2}/></View>
           <View style={{flex:1,minWidth:0}}>
-            <Text style={styles.referenceOfferTitle}>View job offers</Text>
-            <Text style={styles.referenceOfferHint}>{homeOffersError?'Check your connection':homeOffersLoading?'Checking for offers…':homeOffers.length?homeOffers.length+' ready to review':'Matched to your trade and area'}</Text>
+            <Text style={[styles.referenceOfferTitle,newestOffer&&{color:theme.colors.ink}]}>View job offers</Text>
+            <Text style={[styles.referenceOfferHint,newestOffer&&{color:theme.colors.muted}]}>{homeOffersError?'Check your connection':homeOffersLoading?'Checking for offers…':homeOffers.length?homeOffers.length+' ready to review':'Matched to your trade and area'}</Text>
           </View>
-          <View style={styles.referenceOfferArrow}><ArrowRight size={20} color={theme.colors.white} strokeWidth={2.4}/></View>
+          <View style={[styles.referenceOfferArrow,newestOffer&&{backgroundColor:theme.colors.tealTint}]}><ArrowRight size={20} color={newestOffer?theme.colors.teal:theme.colors.white} strokeWidth={2.4}/></View>
         </MotionPressable>
 
         <View style={[styles.referenceHomeQuickGrid,stackHomeChoices&&{flexWrap:'wrap'}]}>
@@ -7314,7 +7325,7 @@ function TradeHomeScreen({
             {label:'Urgent call-outs',Icon:Zap,orange:true,hint:incomingOffers.length?incomingOffers.length+' ready to review':'View urgent nearby call-out offers',action:()=>openJobs('offers', 'urgent')},
             {label:'Flexible jobs',Icon:CalendarDays,orange:false,hint:'View scheduled and flexible job offers',action:()=>openJobs('offers', 'flexible')},
             {label:'Route jobs',Icon:Route,orange:false,hint:'Open On My Way and Street Run',action:()=>navigate('tradeRoutes')},
-            {label:'Merchants nearby',Icon:MapPin,orange:true,hint:'Find nearby trade suppliers',action:()=>navigate('tradeMap')},
+            {label:'Merchants nearby',Icon:MapPin,orange:false,hint:'Find nearby trade suppliers',action:()=>navigate('tradeMap')},
           ]).map(({label,Icon,orange,hint,action})=><MotionPressable key={label}
             style={[styles.referenceHomeQuickTile,shortHome&&{minHeight:87,paddingVertical:8},stackHomeChoices&&{flexBasis:'46%'}]}
             onPress={action} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}>
@@ -7367,18 +7378,18 @@ function TradeHomeScreen({
         {showHomePulse&&<TradarrPulse onOpen={()=>navigate('tradePulse')} onProfile={()=>navigate('tradeProfile')}/>}
         <MotionPressable style={styles.compactUtilityRow} onPress={()=>setShowHomeMore(v=>!v)} accessibilityRole="button" accessibilityState={{expanded:showHomeMore}}>
           <View style={styles.compactUtilityIcon}><AppIcon icon={{ios:'slider.horizontal.3',android:'tune'}} size={19} color={theme.colors.teal}/></View>
-          <View style={{flex:1,minWidth:0}}><Text style={styles.compactUtilityTitle}>Business & settings</Text><Text style={styles.compactUtilitySub}>{profileCompletion===100?'Profile complete · preferences':profileCompletion+'% profile complete · preferences'}</Text></View>
+          <View style={{flex:1,minWidth:0}}><Text style={styles.compactUtilityTitle}>Business & settings</Text><Text style={styles.compactUtilitySub}>{profileCompletion===100?'Profile complete · preferences':profileCompletion===null?'Profile & preferences':profileCompletion+'% profile complete · preferences'}</Text></View>
           <ChevronRight size={18} color={theme.colors.teal} style={showHomeMore?{transform:[{rotate:'90deg'}]}:undefined}/>
         </MotionPressable>
         {showHomeMore&&<>
         <MotionPressable style={styles.premiumProgress} onPress={() => navigate('tradeProfile')}
           accessibilityRole="button" accessibilityLabel="Continue setting up your trade profile">
-          <View style={styles.premiumProgressCircle}><Text style={styles.premiumProgressPercent}>{profileCompletion}%</Text></View>
+          <View style={styles.premiumProgressCircle}><Text style={styles.premiumProgressPercent}>{profileCompletion===null?"—":profileCompletion+"%"}</Text></View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.premiumProgressTitle}>{profileCompletion === 100 ? 'Your profile is complete' : 'Finish your profile'}</Text>
+            <Text style={styles.premiumProgressTitle}>{profileCompletion === null ? 'Your profile' : profileCompletion === 100 ? 'Your profile is complete' : 'Finish your profile'}</Text>
             <Text style={styles.premiumProgressSub}>Help customers trust you</Text>
           </View>
-          <View style={styles.premiumSmallButton}><Text style={styles.premiumSmallButtonText}>{profileCompletion === 100 ? 'View' : 'Continue'}</Text></View>
+          <View style={styles.premiumSmallButton}><Text style={styles.premiumSmallButtonText}>{profileCompletion === null || profileCompletion === 100 ? 'View' : 'Continue'}</Text></View>
         </MotionPressable>
 
         <View style={styles.proReferenceSettingsList}>
@@ -7637,13 +7648,15 @@ function TradeJobsScreen({
   const [offerContact,setOfferContact]=useState<{jobId:string;name:string}|null>(null);
   const [detailKey,setDetailKey]=useState<string|null>(null);
   // Hold a confirmed acceptance by request ID, not the transient offer row ID.
+  const [acceptedNotice,setAcceptedNotice]=useState<{source:"urgent"|"market";requestId:string}|null>(null);
   const [acceptedTarget,setAcceptedTarget]=useState<{source:'urgent'|'market';requestId:string;title:string}|null>(null);
   const openAcceptedJob=(job:OfferJob|MarketOfferJob,source:'urgent'|'market')=>{
     notificationJobPending.current=undefined;restoreDetail.current=undefined;
+    setAcceptedNotice({source,requestId:String(job.request.id)});
     setAcceptedTarget({source,requestId:String(job.request.id),title:postedBrief(job.request.issue).title||'Job'});
     setDetailKey(null);setTestTool(null);setJobsView('active');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setSavedJobsOnly(false);
   };
-  const closeJobDetail=()=>{setAcceptedTarget(null);setDetailKey(null);};
+  const closeJobDetail=()=>{setAcceptedNotice(null);setAcceptedTarget(null);setDetailKey(null);};
   const restoreDetail=useRef(jobsEntry.detailKey);
   const notificationJobPending=useRef(jobsEntry.notificationJobId);
   const [showJobFilters,setShowJobFilters]=useState(false);
@@ -8097,6 +8110,7 @@ function TradeJobsScreen({
     }
 
     await loadJobs(currentUserId);
+    if(next==='completed')Alert.alert('Job completed','The job is saved to your history. You can review its records and prepare an invoice from Tools.');
   };
 
   const openDirections = (job: OfferJob) => {
@@ -8215,6 +8229,7 @@ function TradeJobsScreen({
     }
 
     await loadMarketJobs(currentUserId);
+    if(next==='completed')Alert.alert('Job completed','The job is saved to your history. You can review its records and prepare an invoice from Tools.');
   };
 
   const setMarketJourneyEta=async(job:MarketOfferJob,minutes:number)=>{
@@ -8313,7 +8328,7 @@ function TradeJobsScreen({
   const small={fontSize:13,color:uiMuted,lineHeight:18};
   const line={borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:uiRule};
   const sheetRow={flexDirection:'row' as const,alignItems:'center' as const,gap:10,minHeight:58,paddingVertical:12,...line};
-  const openRow=(key:string)=>{setTestTool(null);setDetailKey(key)};
+  const openRow=(key:string)=>{setAcceptedNotice(null);setTestTool(null);setDetailKey(key)};
   const showHistory=()=>{setJobsView(jobsView==='history'?'active':'history');setJobQuery('');setSavedJobsOnly(false)};
   const setOfferKind=(kind:'all'|'urgent'|'flexible'|'route'|'street_run')=>{
     setSelectedAreaId(null);setOfferFilter(kind==='route'||kind==='street_run'?'flexible':kind);
@@ -8348,7 +8363,7 @@ function TradeJobsScreen({
         <View style={[{flexDirection:'row',alignItems:'center',marginHorizontal:16,...line},ANDROID_TRADE_UI&&styles.androidHeaderSegment]}>
           {([['offers','Find work'],['active','My jobs']] as const).map(([id,label])=>{
             const selected=jobsView===id||id==='active'&&jobsView==='history';
-            return <MotionPressable key={id} accessibilityRole="tab" accessibilityState={{selected}} onPress={()=>{setJobsView(id);setJobQuery('');setSavedJobsOnly(false);setSelectedAreaId(null);setAllUpcoming(false)}} style={[{flex:1,alignItems:'center',justifyContent:'center',minHeight:42,borderBottomWidth:2.5,borderBottomColor:selected?uiInk:'transparent'},ANDROID_TRADE_UI&&styles.androidHeaderSegmentItem,ANDROID_TRADE_UI&&selected&&styles.androidHeaderSegmentSelected]}><Text style={{fontSize:15,fontWeight:selected?'700':'500',textAlign:'center',color:ANDROID_TRADE_UI?(selected?uiInk:'white'):(selected?uiInk:uiMuted)}}>{label}</Text></MotionPressable>
+            return <MotionPressable key={id} accessibilityRole="tab" accessibilityState={{selected}} onPress={()=>{setJobsView(id);setJobQuery('');setSavedJobsOnly(false);setSelectedAreaId(null);setAllUpcoming(false)}} style={[{flex:1,alignItems:'center',justifyContent:'center',minHeight:44,borderBottomWidth:2.5,borderBottomColor:selected?uiInk:'transparent'},ANDROID_TRADE_UI&&styles.androidHeaderSegmentItem,ANDROID_TRADE_UI&&selected&&styles.androidHeaderSegmentSelected]}><Text style={{fontSize:15,fontWeight:selected?'700':'500',textAlign:'center',color:ANDROID_TRADE_UI?(selected?uiInk:'white'):(selected?uiInk:uiMuted)}}>{label}</Text></MotionPressable>
           })}
         </View>
         </View>
@@ -8357,12 +8372,12 @@ function TradeJobsScreen({
           <View style={{marginHorizontal:16,flexDirection:'row',alignItems:'center',minHeight:ANDROID_TRADE_UI?50:43,gap:7}}>
             <View style={{width:8,height:8,borderRadius:4,backgroundColor:isReceivingOffers===true?'#278759':'#A4AEAD'}}/>
             <Text style={{flex:1,fontSize:13,color:uiInk}}>{isReceivingOffers===null?(availabilityCheckError?'Availability unknown':'Checking availability…'):isReceivingOffers?(ANDROID_TRADE_UI?'Available for jobs':'Available'):'Offline'}</Text>
-            <MotionPressable accessibilityRole="button" accessibilityLabel={isReceivingOffers===null?'Refresh job availability':isReceivingOffers?'Go offline':'Go online'} disabled={savingJobsAvailability||isReceivingOffers===null&&!availabilityCheckError} onPress={()=>isReceivingOffers===null?void refreshAvailability():void changeJobsAvailability(!isReceivingOffers)} style={[{minHeight:42,justifyContent:'center',paddingHorizontal:4},ANDROID_TRADE_UI&&styles.androidJobAvailability]}>{savingJobsAvailability?<ActivityIndicator color={uiInk}/>:<Text style={{fontSize:13,fontWeight:'600',color:ANDROID_TRADE_UI?uiInk:uiOrange}}>{isReceivingOffers===null?'Retry':isReceivingOffers?'Go offline':'Go online'}</Text>}</MotionPressable>
+            <MotionPressable accessibilityRole="button" accessibilityLabel={isReceivingOffers===null?'Refresh job availability':isReceivingOffers?'Go offline':'Go online'} disabled={savingJobsAvailability||isReceivingOffers===null&&!availabilityCheckError} onPress={()=>isReceivingOffers===null?void refreshAvailability():void changeJobsAvailability(!isReceivingOffers)} style={[{minHeight:44,justifyContent:'center',paddingHorizontal:10},ANDROID_TRADE_UI&&styles.androidJobAvailability]}>{savingJobsAvailability?<ActivityIndicator color={uiInk}/>:<Text style={{fontSize:13,fontWeight:'700',color:ANDROID_TRADE_UI?uiInk:uiOrange}}>{isReceivingOffers===null?'Retry':isReceivingOffers?'Go offline':'Go online'}</Text>}</MotionPressable>
           </View>
           <View style={{height:mapVisible?(ANDROID_TRADE_UI?Math.min(240,Math.max(190,Math.round(jobsWidth*.58))):190):ANDROID_TRADE_UI?58:44,backgroundColor:'#E8EEEB',position:'relative'}}>
             {mapVisible?(mapOrigin?<JobsNearMap origin={mapOrigin} areas={mapAreas} onSelect={id=>setSelectedAreaId(old=>old===id?null:id)}/>:<View style={{flex:1,justifyContent:'center',alignItems:'center',padding:12}}><Text style={small}>Set your work area to see the map.</Text><MotionPressable accessibilityRole="button" onPress={()=>navigate('tradeProfile')} style={{padding:12}}><Text style={{color:uiInk,fontWeight:'600'}}>Set work area</Text></MotionPressable></View>):null}
             <View style={{position:'absolute',top:7,right:14,flexDirection:'row',backgroundColor:'white',borderRadius:22,borderWidth:1,borderColor:uiRule,padding:2}}>
-              {([['map',MapIcon],['list',ListIcon]] as const).map(([mode,Icon])=><MotionPressable key={mode} accessibilityRole="button" accessibilityLabel={mode==='map'?'Show job map':'Show job list only'} accessibilityState={{selected:mapVisible===(mode==='map')}} onPress={()=>{setMapVisible(mode==='map');setSelectedAreaId(null)}} style={[{width:43,height:32,borderRadius:18,backgroundColor:mapVisible===(mode==='map')?uiInk:'white',alignItems:'center',justifyContent:'center'},ANDROID_TRADE_UI&&styles.androidJobsMapSwitch]}><Icon size={17} color={mapVisible===(mode==='map')?'white':uiInk}/>{ANDROID_TRADE_UI&&jobsWidth>=345&&jobsFontScale<=1.2?<Text style={{fontSize:12,fontWeight:'600',color:mapVisible===(mode==='map')?'white':uiInk}}>{mode==='map'?'Map':'List'}</Text>:null}</MotionPressable>)}
+              {([['map',MapIcon],['list',ListIcon]] as const).map(([mode,Icon])=><MotionPressable key={mode} accessibilityRole="button" accessibilityLabel={mode==='map'?'Show job map':'Show job list only'} accessibilityState={{selected:mapVisible===(mode==='map')}} onPress={()=>{setMapVisible(mode==='map');setSelectedAreaId(null)}} style={[{width:44,height:44,borderRadius:22,backgroundColor:mapVisible===(mode==='map')?uiInk:'white',alignItems:'center',justifyContent:'center'},ANDROID_TRADE_UI&&styles.androidJobsMapSwitch]}><Icon size={17} color={mapVisible===(mode==='map')?'white':uiInk}/>{ANDROID_TRADE_UI&&jobsWidth>=345&&jobsFontScale<=1.2?<Text style={{fontSize:12,fontWeight:'600',color:mapVisible===(mode==='map')?'white':uiInk}}>{mode==='map'?'Map':'List'}</Text>:null}</MotionPressable>)}
             </View>
           </View>
           <View style={{marginTop:mapVisible?-12:0,borderTopLeftRadius:20,borderTopRightRadius:20,backgroundColor:'#FFFFFF',paddingHorizontal:16,paddingTop:ANDROID_TRADE_UI?9:14,paddingBottom:10}}>
@@ -8372,10 +8387,10 @@ function TradeJobsScreen({
               <MotionPressable accessibilityRole="button" accessibilityLabel="Job filters" onPress={()=>setShowJobFilters(true)} style={{width:44,height:44,borderLeftWidth:StyleSheet.hairlineWidth,borderColor:uiRule,alignItems:'center',justifyContent:'center'}}><SlidersHorizontal size={20} color={uiInk}/></MotionPressable>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:19,alignItems:'center'}} style={line}>
-              {([['all','All'],['urgent','Urgent'],['flexible','Flexible'],['route','On my way'],['street_run','Street run']] as const).map(([kind,label])=><MotionPressable key={kind} accessibilityRole="tab" accessibilityState={{selected:currentKind===kind}} onPress={()=>setOfferKind(kind)} style={{minHeight:40,justifyContent:'center',borderBottomWidth:2.5,borderBottomColor:currentKind===kind?uiOrange:'transparent'}}><Text style={{fontSize:13,fontWeight:currentKind===kind?'700':'500',color:currentKind===kind?uiInk:uiMuted}}>{label}</Text></MotionPressable>)}
+              {([['all','All'],['urgent','Urgent'],['flexible','Flexible'],['route','On my way'],['street_run','Street run']] as const).map(([kind,label])=><MotionPressable key={kind} accessibilityRole="tab" accessibilityState={{selected:currentKind===kind}} onPress={()=>setOfferKind(kind)} style={{minHeight:44,minWidth:44,justifyContent:'center',alignItems:'center',borderBottomWidth:2.5,borderBottomColor:currentKind===kind?uiOrange:'transparent'}}><Text style={{fontSize:13,fontWeight:currentKind===kind?'700':'500',color:currentKind===kind?uiInk:uiMuted}}>{label}</Text></MotionPressable>)}
             </ScrollView>
             {mapVisible&&mapAreas.length>0?<Text style={{fontSize:11,color:uiMuted,paddingTop:7}}>Pins show approximate request areas.</Text>:null}
-            {selectedArea?<MotionPressable accessibilityRole="button" onPress={()=>setSelectedAreaId(null)} style={{minHeight:34,flexDirection:'row',alignItems:'center',gap:6}}><X size={14} color={uiInk}/><Text style={small}>Clear selected map area</Text></MotionPressable>:null}
+            {(jobQuery.trim()||savedJobsOnly||currentKind!=='all'||selectedArea)&&<MotionPressable accessibilityRole="button" style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}} onPress={()=>{setJobQuery('');setSavedJobsOnly(false);setSelectedAreaId(null);setOfferKind('all')}}><X size={16} color={theme.colors.teal}/><Text style={{flex:1,color:theme.colors.teal,fontWeight:'600',fontSize:13}}>Clear filters{savedJobsOnly?' · Saved jobs':jobQuery.trim()?' · '+jobQuery:''}</Text></MotionPressable>}
             {nearRows.length?nearRows.map(row=>{
               const j=row.job,urgent=row.source==='urgent',test=j.request.testJob;
               const remain=urgent&&!test?urgentRemaining(j.request.created_at,jobsClock):null;
@@ -8389,9 +8404,9 @@ function TradeJobsScreen({
                   <View style={{flex:1,minWidth:0}}><Text style={listTitle}>{postedBrief(j.request.issue).title||j.request.trade||'Work request'}{test?' · Test':''}</Text><Text style={small}>{[area||j.request.trade,distance].filter(Boolean).join(' · ')}</Text><View style={{flexDirection:'row',alignItems:'center',gap:4,flexWrap:'wrap'}}>{urgent?<Clock3 size={13} color={uiOrange}/>:null}<Text style={{fontSize:12,fontWeight:urgent?'600':'400',color:urgent?uiOrange:uiMuted}}>{mode}</Text></View></View>
                   <Text style={{fontWeight:'700',color:uiInk,fontSize:14,maxWidth:ANDROID_TRADE_UI&&roomyJobsText?85:105,textAlign:'right'}}>{value}</Text><ChevronRight size={17} color={uiInk}/>
                 </MotionPressable>
-                {currentUserId&&savedJobRecord.owner===currentUserId?<MotionPressable accessibilityRole="button" accessibilityLabel={savedJobKeys.includes(row.key)?'Remove saved request':'Save request'} onPress={()=>toggleSavedJob(row.key)} style={{width:36,minHeight:44,alignItems:'center',justifyContent:'center'}}><Bookmark size={15} color={savedJobKeys.includes(row.key)?uiOrange:uiMuted} fill={savedJobKeys.includes(row.key)?uiOrange:'none'}/></MotionPressable>:null}
+                {currentUserId&&savedJobRecord.owner===currentUserId?<MotionPressable accessibilityRole="button" accessibilityLabel={savedJobKeys.includes(row.key)?'Remove saved request':'Save request'} onPress={()=>toggleSavedJob(row.key)} style={{width:44,minHeight:44,alignItems:'center',justifyContent:'center'}}><Bookmark size={15} color={savedJobKeys.includes(row.key)?uiOrange:uiMuted} fill={savedJobKeys.includes(row.key)?uiOrange:'none'}/></MotionPressable>:null}
               </View>
-            }):loading||loadingMarket?emptyPanel('Checking jobs…','Loading matching requests.'):offersLoadError?emptyPanel('Could not load requests','Refresh using job filters.'):savedJobsOnly||jobQuery?emptyPanel('No matching jobs','Change filters or search.'): <TradeJobsEmptyMotion online={isReceivingOffers}/>}
+            }):loading||loadingMarket?<View accessibilityRole="progressbar" accessibilityLabel="Checking matching jobs" accessibilityState={{busy:true}} style={{paddingVertical:12,gap:12}}><View style={{flexDirection:'row',alignItems:'center',gap:9}}><ActivityIndicator color={theme.colors.teal}/><Text style={small}>Checking matching jobs…</Text></View>{[0,1,2].map(i=><View key={i} accessible={false} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:61,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:uiRule}}><View style={{backgroundColor:'#E7EFEC',width:42,height:42,borderRadius:11}}/><View style={{flex:1,gap:8}}><View style={{height:12,width:'72%',borderRadius:6,backgroundColor:'#E7EFEC'}}/><View style={{height:9,width:'46%',borderRadius:5,backgroundColor:'#EFF3F1'}}/></View></View>)}</View>:offersLoadError?emptyPanel('Could not load requests','Refresh using job filters.'):savedJobsOnly||jobQuery?emptyPanel('No matching jobs','Change filters or search.'): <TradeJobsEmptyMotion online={isReceivingOffers}/>}
             {nearRows.length>0?<Text style={{fontSize:11,color:uiMuted,paddingTop:12}}>Customer budgets, not agreed prices.</Text>:null}
             {linkRow('Open opportunities',()=>navigate('tradePulse'))}
           </View>
@@ -8430,6 +8445,10 @@ function TradeJobsScreen({
           return <>{bucket==='offers'?<View style={[styles.dashboardDetailHeader,{backgroundColor:'white',paddingHorizontal:16,minHeight:52,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.colors.line,gap:10}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" disabled={busyId===job.offerId} onPress={closeJobDetail} style={{width:44,minHeight:44,alignItems:'flex-start',justifyContent:'center'}}><ArrowLeft strokeWidth={1.9} size={23} color={theme.colors.ink}/></MotionPressable><Text accessibilityRole="header" style={{flex:1,fontSize:20,fontWeight:'700',color:theme.colors.ink,letterSpacing:-.45}}>Review offer</Text><GuideButton role="tradesperson" topic="job"/></View>:<View style={[styles.dashboardDetailHeader,{backgroundColor:'white',paddingHorizontal:16,minHeight:52,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.colors.line,gap:10}]}><MotionPressable accessibilityRole="button" accessibilityLabel="Back to jobs" disabled={busyId===job.offerId} onPress={closeJobDetail} style={{width:44,minHeight:44,alignItems:'flex-start',justifyContent:'center'}}><ArrowLeft strokeWidth={1.9} size={23} color={theme.colors.ink}/></MotionPressable><Text accessibilityRole="header" style={{flex:1,textAlign:'center',fontSize:20,fontWeight:'700',color:theme.colors.ink,letterSpacing:-.4}}>Job details</Text><View style={{width:44,alignItems:'flex-end'}}><GuideButton role="tradesperson" topic="job"/></View></View>}
 
           <ScrollView key={job.offerId+":"+bucket} style={{flex:1,backgroundColor:'white'}} contentContainerStyle={{paddingHorizontal:16,paddingTop:0,paddingBottom:20,gap:bucket==='offers'?0:8}} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+            {acceptedNotice?.source===selectedJob.source&&acceptedNotice.requestId===String(job.request.id)&&bucket==='active'&&<View style={[styles.tradeInlineNotice,{marginTop:12,paddingVertical:8,gap:10}]} accessibilityLiveRegion="polite">
+              <CheckCircle2 size={25} color="#176B56"/><View style={{flex:1,minWidth:0,gap:3}}><Text accessibilityRole="header" style={{fontWeight:'700',fontSize:15,color:theme.colors.ink}}>{test?'Test job accepted':'Job accepted'}</Text><Text style={styles.tradeNoticeCopy}>{bookingWindow.confirmed?'It is in My jobs. Review the visit details.':'It is in My jobs. Check the next step below.'}</Text></View>
+              <MotionPressable accessibilityLabel="Dismiss acceptance confirmation" onPress={()=>setAcceptedNotice(null)} style={styles.tradeSmallTarget}><X size={18} color={theme.colors.teal}/></MotionPressable>
+            </View>}
             <JobDetailOverview job={job} urgent={urgent} contactName={!test&&offerContact&&offerContact.jobId===job.request.id?offerContact.name:!test&&jobContact&&jobContact.jobId===job.request.id?jobContact.name:undefined} onChat={test?()=>{setDetailKey(null);onOpenTestChat?.(job.offerId)}:jobContact&&jobContact.jobId===job.request.id?()=>{setDetailKey(null);onOpenTestChat?.(jobContact.conversationId)}:undefined}/>
             {bucket==='offers'?<JobGuideHint role="tradesperson" offer={bucket==='offers'} compact={bucket==='offers'}/>:null}
             {!test&&<JobPriceProposals key={'price:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} budget={urgent?null:job.request.standard_price==null?null:Number(job.request.standard_price)} budgetRange={urgent?null:budgetRangeFromIssue(job.request.issue)} canSend={bucket==='offers'||bucket==='active'}>{!test&&(bucket==='offers'||bucket==='active')&&<QuickJobQuote key={'quote:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} brief={postedBrief(job.request.issue).title||job.request.issue} onDetailed={()=>{setDetailKey(null);openJobTool('quotes',{id:String(job.request.id),kind:urgent?'urgent':'job',title:postedBrief(job.request.issue).title||job.request.issue},{view:jobsView,filter:offerFilter,detailKey:(urgent?'urgent:':'market:')+job.offerId})}}/>}</JobPriceProposals>}
@@ -8440,7 +8459,7 @@ function TradeJobsScreen({
             {bucket!=='offers'?<JobGuideHint role="tradesperson" compact/>:null}
             {test&&stage==='invoice'?<MotionPressable accessibilityRole="button" onPress={()=>setTestTool({job:test,tool:'invoice'})} style={styles.compactUtilityRow}><FileText size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Review outstanding invoice</Text></MotionPressable>:null}
           </ScrollView>
-          {bucket==='offers'?<View style={{paddingHorizontal:16,paddingVertical:12,backgroundColor:'white',flexDirection:'row',gap:10,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.colors.line}}><MotionPressable accessibilityRole="button" disabled={busyId===job.offerId} style={[styles.dispatchTradeDecline,{flex:1.0,backgroundColor:'white',borderWidth:1,borderColor:'#08665F',height:undefined,minHeight:48,paddingVertical:8}]} onPress={()=>urgent?void respondToOffer(job,'declined'):void respondToMarketOffer(market,'declined')}><Text style={[styles.dispatchTradeDeclineText,{fontSize:15,fontWeight:'700',textAlign:'center'}]}>Decline</Text></MotionPressable><MotionPressable accessibilityRole="button" disabled={busyId===job.offerId} style={[styles.dispatchTradeAccept,{flex:1.55,backgroundColor:'#08665F',flexDirection:'row',gap:7,height:undefined,minHeight:48,paddingVertical:8}]} onPress={()=>urgent?void respondToOffer(job,'accepted'):void respondToMarketOffer(market,'accepted')}>{busyId!==job.offerId?<Check size={20} color="white"/>:null}<Text style={[styles.dispatchTradeAcceptText,{fontSize:15,fontWeight:'700',textAlign:'center',flexShrink:1}]}>{busyId===job.offerId?'Updating…':'Accept job'}</Text></MotionPressable></View>:bucket==='active'&&actionLabel?<View style={{padding:14,backgroundColor:'white',flexDirection:'row',gap:10,borderTopWidth:1,borderTopColor:'#DCE7E2'}}><MotionPressable accessibilityRole="button" style={[styles.dispatchTradeDirections,{flex:1,backgroundColor:'white',borderWidth:1,borderColor:theme.colors.teal,borderRadius:23,height:undefined,minHeight:48,paddingVertical:8,paddingHorizontal:5}]} onPress={()=>{if(test){setTestTool({job:test,tool:'route'});return}urgent?openDirections(job):openMarketDirections(market)}}><Navigation2 size={17} color={theme.colors.teal}/><Text style={[styles.dispatchTradeDirectionsText,{fontWeight:'700',fontSize:14,flexShrink:1}]}>Directions</Text></MotionPressable><MotionPressable accessibilityRole="button" disabled={busyId===job.offerId} style={[styles.dispatchTradeAdvance,{flex:1.5,flexDirection:'row',gap:7,borderRadius:23,height:undefined,minHeight:48,paddingVertical:8,paddingHorizontal:6}]} onPress={()=>urgent?void advanceJob(job):void advanceMarketJob(market)}><Text style={[styles.dispatchTradeAdvanceText,{fontSize:15,fontWeight:'700',flexShrink:1,textAlign:'center'}]}>{busyId===job.offerId?'Updating…':actionLabel}</Text>{busyId!==job.offerId&&<ArrowRight size={18} color="white"/>}</MotionPressable></View>:null}
+          {bucket==='offers'?<View style={{paddingHorizontal:16,paddingVertical:12,backgroundColor:'white',flexDirection:'row',gap:10,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.colors.line}}><MotionPressable accessibilityRole="button" disabled={busyId===job.offerId} style={[styles.dispatchTradeDecline,{flex:1.0,backgroundColor:'white',borderWidth:1,borderColor:'#08665F',height:undefined,minHeight:48,paddingVertical:8}]} onPress={()=>urgent?void respondToOffer(job,'declined'):void respondToMarketOffer(market,'declined')}><Text style={[styles.dispatchTradeDeclineText,{fontSize:15,fontWeight:'700',textAlign:'center'}]}>Decline</Text></MotionPressable><MotionPressable accessibilityRole="button" disabled={busyId===job.offerId} style={[styles.dispatchTradeAccept,{flex:1.55,backgroundColor:'#08665F',flexDirection:'row',gap:7,height:undefined,minHeight:48,paddingVertical:8}]} onPress={()=>urgent?void respondToOffer(job,'accepted'):void respondToMarketOffer(market,'accepted')}>{busyId!==job.offerId?<Check size={20} color="white"/>:<ActivityIndicator color="white" size="small"/>}<Text style={[styles.dispatchTradeAcceptText,{fontSize:15,fontWeight:'700',textAlign:'center',flexShrink:1}]}>{busyId===job.offerId?'Updating…':'Accept job'}</Text></MotionPressable></View>:bucket==='active'&&actionLabel?<View style={{padding:14,backgroundColor:'white',flexDirection:'row',gap:10,borderTopWidth:1,borderTopColor:'#DCE7E2'}}><MotionPressable accessibilityRole="button" style={[styles.dispatchTradeDirections,{flex:1,backgroundColor:'white',borderWidth:1,borderColor:theme.colors.teal,borderRadius:23,height:undefined,minHeight:48,paddingVertical:8,paddingHorizontal:5}]} onPress={()=>{if(test){setTestTool({job:test,tool:'route'});return}urgent?openDirections(job):openMarketDirections(market)}}><Navigation2 size={17} color={theme.colors.teal}/><Text style={[styles.dispatchTradeDirectionsText,{fontWeight:'700',fontSize:14,flexShrink:1}]}>Directions</Text></MotionPressable><MotionPressable accessibilityRole="button" disabled={busyId===job.offerId} style={[styles.dispatchTradeAdvance,{flex:1.5,flexDirection:'row',gap:7,borderRadius:23,height:undefined,minHeight:48,paddingVertical:8,paddingHorizontal:6}]} onPress={()=>urgent?void advanceJob(job):void advanceMarketJob(market)}><Text style={[styles.dispatchTradeAdvanceText,{fontSize:15,fontWeight:'700',flexShrink:1,textAlign:'center'}]}>{busyId===job.offerId?'Updating…':actionLabel}</Text>{busyId!==job.offerId?<ArrowRight size={18} color="white"/>:<ActivityIndicator color="white" size="small"/>}</MotionPressable></View>:null}
           </>;
         })():null}
         </ModalSafeArea>
@@ -11194,6 +11213,9 @@ const styles = StyleSheet.create({
   tradeToolsRowDesc: { fontSize: 12, lineHeight: 18, color: theme.colors.muted, marginTop: 4 },
   tradeToolsFooter: { fontSize: 11, color: theme.colors.muted, lineHeight: 17, marginTop: 22, marginHorizontal: 3 },
   // Android-only polish. The original iOS reference layout stays intact.
+  tradeLabelledTab:{flex:1,flexDirection:'column',gap:3,minWidth:44},
+  tradeTabLabel:{fontFamily:theme.font.body,fontSize:10.5,fontWeight:'500',color:'#E3EEED',textAlign:'center'},
+  tradeTabLabelActive:{fontWeight:'700',color:theme.colors.ink},
   androidTradeTabLabel:{fontFamily:'sans-serif',fontSize:10,fontWeight:'500',color:'#E3EEED',textAlign:'center',includeFontPadding:false},
   androidTradeTabLabelActive:{color:theme.colors.ink,fontWeight:'700'},
   androidTradeHeader:{backgroundColor:theme.colors.darkTeal,paddingBottom:10},
@@ -11240,13 +11262,13 @@ const styles = StyleSheet.create({
   referenceHomeAvatar:{width:47,height:47,borderRadius:25,borderWidth:2,borderColor:theme.colors.white,overflow:'hidden',backgroundColor:'#2C494F',shadowOpacity:0,elevation:0},
   referenceGreeting:{fontSize:12.5,fontFamily:theme.font.body,color:'#627172',marginBottom:1},
   referenceHomeName:{fontFamily:theme.font.editorial,fontSize:24,lineHeight:29,letterSpacing:-.85,fontWeight:'700',color:theme.colors.ink},
-  referenceHomeBell:{width:43,height:43,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
+  referenceHomeBell:{width:44,height:44,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
   referenceHomeMapCard:{borderRadius:24,overflow:'hidden',backgroundColor:'#E3EDE8'},
   referenceHomeMapCanvas:{position:'relative',overflow:'hidden',backgroundColor:theme.colors.tealTint},
   referenceMapStatus:{position:'absolute',top:14,left:12,maxWidth:'76%',minHeight:33,paddingHorizontal:11,borderRadius:20,flexDirection:'row',alignItems:'center',gap:6,backgroundColor:'#243D43'},
   referenceMapStatusOnline:{backgroundColor:theme.colors.white},
   referenceMapStatusText:{color:theme.colors.white,fontSize:12,fontWeight:'600',flexShrink:1},
-  referenceMapLocate:{position:'absolute',top:11,right:12,width:42,height:42,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
+  referenceMapLocate:{position:'absolute',top:11,right:12,width:44,height:44,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
   referenceAvailabilityStrip:{minHeight:76,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:15,paddingVertical:10,backgroundColor:theme.colors.darkTeal},
   referenceAvailabilityTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
   referenceAvailabilityHint:{fontSize:12,lineHeight:16,color:'#D3E3E1',marginTop:3},
@@ -11257,11 +11279,11 @@ const styles = StyleSheet.create({
   referenceRequestsTitle:{fontFamily:theme.font.heading,fontWeight:'700',fontSize:20,lineHeight:26,letterSpacing:-.6,color:theme.colors.ink},
   referenceRequestsPagination:{flexDirection:'row',alignItems:'center',gap:7},
   referenceRequestsCount:{fontSize:12,fontWeight:'500',color:'#647476',paddingVertical:8},
-  referencePageArrow:{height:33,width:33,borderRadius:18,borderWidth:1,borderColor:'#E6ECE9',alignItems:'center',justifyContent:'center',backgroundColor:'white'},
+  referencePageArrow:{height:44,width:44,borderRadius:22,borderWidth:1,borderColor:'#E6ECE9',alignItems:'center',justifyContent:'center',backgroundColor:'white'},
   referencePageArrowNext:{backgroundColor:theme.colors.darkTeal,borderColor:theme.colors.darkTeal},
   referencePageArrowDisabled:{backgroundColor:'#FAFBFA',borderColor:'#EDF0EE'},
   referenceRequestFilters:{flexDirection:'row',alignItems:'center',gap:17,paddingBottom:0,flexGrow:1,borderBottomWidth:1,borderBottomColor:'#E8EDEA'},
-  referenceRequestFilter:{paddingTop:2,paddingBottom:10,borderBottomWidth:2,borderBottomColor:'transparent',justifyContent:'center',minHeight:34},
+  referenceRequestFilter:{paddingTop:2,paddingBottom:10,borderBottomWidth:2,borderBottomColor:'transparent',justifyContent:'center',minHeight:44},
   referenceRequestFilterSelected:{borderBottomColor:'#E6633E'},
   referenceRequestFilterText:{fontSize:12.5,color:'#667674',fontWeight:'500'},
   referenceRequestFilterTextSelected:{color:theme.colors.ink,fontWeight:'700'},
@@ -11279,6 +11301,11 @@ const styles = StyleSheet.create({
   homeIncomingRetry:{flexDirection:'row',gap:8,alignItems:'center',backgroundColor:'#FFF0EB',borderRadius:14,padding:10},
   referenceJobOffer:{minHeight:70,borderRadius:21,paddingHorizontal:12,paddingVertical:10,gap:10,marginBottom:0},
   referenceOfferGlyph:{width:44,height:44,borderRadius:14,backgroundColor:'#2C494F',alignItems:'center',justifyContent:'center'},
+  referenceOfferSecondary:{backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line},
+  tradeSmallTarget:{minHeight:44,minWidth:44,justifyContent:'center',alignItems:'center'},
+  tradeInlineNotice:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#E8F2EE',borderRadius:12,paddingHorizontal:12},
+  tradeNoticeCopy:{flex:1,minWidth:0,color:theme.colors.ink,fontSize:12},
+  tradeNoticeAction:{color:theme.colors.teal,fontWeight:'700',fontSize:13},
   referenceOfferTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
   referenceOfferHint:{fontSize:12,color:'#D3E3E1',marginTop:2,lineHeight:16},
   referenceOfferArrow:{width:36,height:36,borderRadius:19,backgroundColor:theme.colors.coralDark,alignItems:'center',justifyContent:'center'},

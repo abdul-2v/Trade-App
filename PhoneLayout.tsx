@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Keyboard,KeyboardAvoidingView,Platform,StatusBar,StyleSheet,View,useWindowDimensions,type StatusBarStyle,type StyleProp,type ViewStyle} from 'react-native';
 import {SafeAreaProvider,SafeAreaView,useSafeAreaFrame,useSafeAreaInsets,type SafeAreaViewProps} from 'react-native-safe-area-context';
-import {androidTradeTabLayout,bottomTabLayout,keyboardOffset,phoneViewport} from './lib/phoneLayout.mjs';
+import {androidTradeTabLayout,bottomTabLayout,keyboardOffset,phoneViewport,tradeTabLabels} from './lib/phoneLayout.mjs';
 
 const styles=StyleSheet.create({fill:{flex:1,minHeight:0,minWidth:0}});
 
@@ -63,11 +63,12 @@ export function useResponsiveTabs(){
   ...(layout.rows>1?{flexGrow:0,flexShrink:0,flexBasis:layout.itemWidth,width:layout.itemWidth}:{})};
  const expandedTab:ViewStyle={flexGrow:0,flexShrink:0,flexBasis:layout.expandedWidth,width:layout.expandedWidth};
  const androidLayout=androidTradeTabLayout(viewport);
- // The customer and iOS bars retain the existing expanded-pill behaviour.
+ // Customer tabs keep their existing layout; trader destinations stay stable.
+ const tradeLabelled=Platform.OS!=='android'&&tradeTabLabels(viewport);
  const androidLabelled=Platform.OS==='android'&&androidLayout.labelled;
  const androidBar:ViewStyle={height:androidLayout.barHeight,paddingVertical:6};
  const androidTab:ViewStyle={height:androidLayout.itemHeight,minWidth:48,flexDirection:'column',gap:2};
- return {compactTabs:!layout.expanded,bar,tab,expandedTab,keyboardShown:keyboard.shown,androidLabelled,androidBar,androidTab};
+ return {compactTabs:!layout.expanded,bar,tab,expandedTab,keyboardShown:keyboard.shown,androidLabelled,androidBar,androidTab,tradeLabelled};
 }
 
 // Measuring the wrapper gives iOS the real screen offset rather than a guessed

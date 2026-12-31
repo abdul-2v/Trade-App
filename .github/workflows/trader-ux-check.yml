@@ -1,0 +1,28 @@
+name: Trader UX verification
+on:
+  push:
+    paths:
+      - 'App.tsx'
+      - 'PhoneLayout.tsx'
+      - 'HomeReferenceUI.tsx'
+      - 'TradeToolsHub.tsx'
+      - 'JobWorkspace.tsx'
+      - 'AccountOnboardingScreen.tsx'
+      - 'lib/phoneLayout.*'
+      - 'scripts/test-trader-ux.mjs'
+      - '.github/workflows/trader-ux-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trader-ux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/test-trader-ux.mjs
+      - run: node scripts/test-accepted-job-navigation.mjs
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run check:syntax

@@ -44,7 +44,7 @@ type RequestProps={trade:string;title:string;detail:string;location?:string;kind
 export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,distance,score,urgent,countdown,budget,stale,onPass,onReview}:RequestProps){
  const android=Platform.OS==='android';
  const {fontScale,width}=useWindowDimensions();
- const stacked=android&&(fontScale>1.25||width<330);
+ const stacked=fontScale>1.25||width<330;
  const Icon=/plumb|heating|gas|drain/i.test(trade)?Droplet:Wrench;
  const known=Number.isFinite(distance)&&distance>=0;
  const label=score==null?'Fit unavailable':score>=85?'Great fit':score>=65?'Good fit':score>=40?'Partial fit':'Low fit';
@@ -70,10 +70,10 @@ export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,d
     {stale?<Text style={s.urgentTimer}>Last loaded request · refresh to confirm</Text>:null}
    </View>
   </View>
-  <View style={[s.requestFooter,android&&s.androidFooter]}>
-   <View style={[s.budget,android&&s.androidBudget]}><Text style={s.budgetLabel} accessibilityLabel={urgent?'Call-out pricing':'Customer budget, not an agreed price'}>{urgent?'Call-out pricing':'Customer budget'}</Text><Text style={s.budgetValue} numberOfLines={2}>{budget}</Text></View>
+  <View style={[s.requestFooter,(android||stacked)&&s.androidFooter]}>
+   <View style={[s.budget,(android||stacked)&&s.androidBudget]}><Text style={s.budgetLabel} accessibilityLabel={urgent?'Call-out pricing':'Customer budget, not an agreed price'}>{urgent?'Call-out pricing':'Customer budget'}</Text><Text style={s.budgetValue} numberOfLines={2}>{budget}</Text></View>
    <MotionPressable accessibilityRole="button" accessibilityLabel="Hide this request from homepage" onPress={onPass} style={[s.pass,android&&s.androidPass]}><X size={19} color={muted}/></MotionPressable>
-   <MotionPressable accessibilityRole="button" accessibilityLabel={urgent?'Review urgent call-out':'View request'} onPress={onReview} style={[s.review,android&&s.androidReview,urgent&&{backgroundColor:'#B42318'}]}>
+   <MotionPressable accessibilityRole="button" accessibilityLabel={urgent?'Review urgent call-out':'View request'} onPress={onReview} style={[s.review,(android||stacked)&&s.androidReview,urgent&&{backgroundColor:'#B42318'}]}>
     <Text style={[s.reviewText,android&&{flexShrink:1,textAlign:'center'}]} numberOfLines={stacked?undefined:1}>{urgent?'View call-out':'View request'}</Text><ArrowRight size={16} color="#FFFFFF"/>
    </MotionPressable>
   </View>
@@ -122,7 +122,7 @@ const s=StyleSheet.create({
  budget:{flex:1,minWidth:0,gap:3},
  budgetLabel:{fontSize:11,color:muted},
  budgetValue:{fontSize:18,fontWeight:'700',lineHeight:23,color:ink,letterSpacing:-.35},
- pass:{height:42,width:42,borderRadius:22,borderWidth:1,borderColor:'#E3E9E6',alignItems:'center',justifyContent:'center'},
- review:{height:43,minWidth:122,borderRadius:24,backgroundColor:orange,paddingHorizontal:13,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
+ pass:{height:44,width:44,borderRadius:22,borderWidth:1,borderColor:'#E3E9E6',alignItems:'center',justifyContent:'center'},
+ review:{minHeight:48,minWidth:122,borderRadius:24,backgroundColor:'#B34A2C',paddingHorizontal:13,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
  reviewText:{fontSize:13,fontWeight:'600',color:'#FFFFFF'},
 });

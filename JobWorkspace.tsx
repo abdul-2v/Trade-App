@@ -164,6 +164,7 @@ function ReviewOfferOverview({job,urgent,contactName,onChat}:{job:JobRecord;urge
    {test?<Text style={offerStyle.caption}>Ref. {test.id.split(':').slice(-1)[0]}</Text>:null}
   </View>
   <View accessibilityLabel={'Job progress: '+jobDisplayStage(stage)} style={offerStyle.section}>
+   {progress>=0&&<Text style={offerStyle.caption}>Step {progress+1} of {milestones.length} · {jobDisplayStage(stage)}</Text>}
    <View style={offerStyle.steps}>
     <View style={offerStyle.stepTrack}/>
     {milestones.map((step,i)=><View key={step.label} style={offerStyle.step}><View style={[offerStyle.dot,i<=progress&&offerStyle.dotActive]}/><Text style={[offerStyle.stepLabel,i===progress&&offerStyle.stepLabelActive]}>{step.label}</Text></View>)}
@@ -298,9 +299,9 @@ function ActiveJobOverview({job,urgent,contactName,onChat}:{job:JobRecord;urgent
    </View>
   </View>
   <View style={activeStyle.section}>
-   <Text accessibilityRole="header" style={activeStyle.heading}>Job progress</Text>
+   <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',justifyContent:'space-between',gap:6}}><Text accessibilityRole="header" style={activeStyle.heading}>Job progress</Text>{!closed&&progress>=0&&<Text style={activeStyle.caption}>Step {progress+1} of {milestones.length}</Text>}</View>
    {closed?<Text style={activeStyle.body}>{jobDisplayStage(stage)} · no further work scheduled.</Text>:<View accessibilityLabel={'Current job stage: '+jobDisplayStage(stage)} style={activeStyle.timeline}>
-    <View style={activeStyle.track}/>{progress>0&&<View style={[activeStyle.track,{right:undefined,width:`${progress*20}%` as `${number}%`,backgroundColor:'#298058'}]}/>}
+    <View style={activeStyle.track}/>{progress>0&&<View style={[activeStyle.track,{right:undefined,width:`${progress*80/(milestones.length-1)}%` as `${number}%`,backgroundColor:'#298058'}]}/>}
     {milestones.map((step,i)=>{const Icon=progressIcons[i];return <View key={step.label} style={activeStyle.step}><View style={[activeStyle.dot,i<progress&&activeStyle.done,i===progress&&activeStyle.current]}>{i<progress?<Check size={19} color="white"/>:<Icon size={19} color={i===progress?'white':c.muted} strokeWidth={1.8}/>}</View><Text style={[activeStyle.stepLabel,i===progress&&{color:c.ink,fontWeight:'700'}]}>{step.label}</Text></View>})}
    </View>}
    <View style={activeStyle.next}><CheckCircle2 size={21} color="#247A59"/><View style={{flex:1,gap:3}}><Text style={activeStyle.nextTitle}>{next[0]}</Text><Text style={activeStyle.body}>{next[1]}</Text></View></View>
