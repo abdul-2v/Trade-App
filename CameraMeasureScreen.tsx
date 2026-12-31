@@ -6,32 +6,42 @@ import {ArrowLeft,Camera,Image as ImageIcon,Ruler,Undo2,Bookmark,Trash2} from 'l
 import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
 import {theme} from './theme';
 import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './LiveCameraMeasure';
-import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensEquivalent,decimalValue,estimateCameraMillimetres,formatMeasurement} from './lib/cameraMeasure.mjs';
+import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,formatMeasurement} from './lib/cameraMeasure.mjs';
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement} from './lib/cameraMeasureRecords.mjs';
-type Method='quick'|'floor'|'reference'|'live';
+type Method='quick'|'floor'|'reference'|'rectangle'|'live';
 type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;createdAt:string;calibration?:string};
-const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',live:'Live AR'};
+const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR'};
 type Point={x:number;y:number};
 type Unit='mm'|'cm'|'m'|'in';
 const units:Unit[]=['mm','cm','m','in'];
 const steps=['Tap one end of the known length.','Tap the other end of the known length.','Tap the first point you want to measure.','Tap the second point you want to measure.'];
+const rectangleSteps=['Tap the top-left corner of your reference.','Tap the top-right corner (across its known width).','Tap the bottom-right corner.','Tap the bottom-left corner.','Tap the first point you want to measure.','Tap the second point you want to measure.'];
 const C=theme.colors;
 export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [live,setLive]=useState<LiveMeasureComponent|null>(null);
  const [photo,setPhoto]=useState<ImagePicker.ImagePickerAsset|null>(null);
+ const photoUriRef=useRef<string|null>(null);
  const [box,setBox]=useState({width:0,height:0});
  const [points,setPoints]=useState<Point[]>([]);
  const [method,setMethod]=useState<Exclude<Method,'live'>>('quick');
  const [distance,setDistance]=useState('');
  const [focal,setFocal]=useState('26');
  const [lensFromPhoto,setLensFromPhoto]=useState(false);
+ const [lensWarning,setLensWarning]=useState('');
+ const [lensSource,setLensSource]=useState('');
  const [yaw,setYaw]=useState('0');
  const [pitch,setPitch]=useState('0');
- const [height,setHeight]=useState('1.5');
- const [tilt,setTilt]=useState('45');
+ const [roll,setRoll]=useState('0');
+ const [height,setHeight]=useState('');
+ const [tilt,setTilt]=useState('');
  const [advanced,setAdvanced]=useState(false);
+ const [referenceAngle,setReferenceAngle]=useState(false);
+ const [rectangleWidth,setRectangleWidth]=useState('210');
+ const [rectangleHeight,setRectangleHeight]=useState('297');
+ const [refine,setRefine]=useState(false);
+ const [selectedPoint,setSelectedPoint]=useState(0);
  const [outputUnit,setOutputUnit]=useState<Unit>('cm');
  const [name,setName]=useState('');
  const [records,setRecords]=useState<RecordItem[]>([]);
@@ -56,7 +66,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   const load=(id:string|null)=>{
    if(!active)return;
    if(owner.current===id&&id!==null)return;
-   if(owner.current&&owner.current!==id){setPhoto(null);markRef.current=[];setPoints([]);setName('');setSavedKey('');}
+   if(owner.current&&owner.current!==id){photoUriRef.current=null;setPhoto(null);markRef.current=[];setPoints([]);setName('');setSavedKey('');}
    owner.current=id;setRecords([]);setNotice('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
@@ -64,8 +74,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   supabase.auth.getSession().then(({data})=>{if(!receivedEvent)load(data.session?.user.id??null);}).catch(()=>{if(active)setNotice('Sign in to save measurements.');});
   return()=>{active=false;mounted.current=false;subscription.unsubscribe();};
  },[]);
- const clearMarks=()=>{markRef.current=[];setPoints([]);setMarkError('');setSavedKey('');setNotice('');};
- const undo=()=>{markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setMarkError('');setSavedKey('');setNotice('');};
+ const clearMarks=()=>{markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
+ const undo=()=>{markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
  const setMode=(mode:Exclude<Method,'live'>)=>{if(method!==mode){setMethod(mode);clearMarks();}};
  const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string)=>{
   if(savingRef.current)return false;
@@ -122,9 +132,9 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!mounted.current||result.canceled||pickerOwner!==owner.current)return;
    const asset=result.assets[0];
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
-   const detected=photoLensEquivalent(asset.exif);
-   setPhoto({...asset,exif:undefined});setFocal(String(detected??26));setLensFromPhoto(detected!=null);
-   setKnown('');setDistance('');setYaw('0');setPitch('0');setHeight('1.5');setTilt('45');setName('');clearMarks();
+   const detected=photoLensCalibration(asset.exif,asset.width,asset.height);
+   photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setLensWarning(detected.warning);
+   setKnown('');setReferenceAngle(false);setDistance('');setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
    if(mounted.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
@@ -135,27 +145,49 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const distanceM=decimalValue(distance,.05,50);
  const heightM=decimalValue(height,.1,10);
  const yawDeg=decimalValue(yaw,-75,75),pitchDeg=decimalValue(pitch,-75,75),tiltDeg=decimalValue(tilt,5,90);
- const calibration={mode:method,focal35:lens??NaN,distanceMm:(distanceM??NaN)*1000,yaw:yawDeg??NaN,pitch:pitchDeg??NaN,heightMm:(heightM??NaN)*1000,downAngle:tiltDeg??NaN};
- const result=method==='reference'?estimateMillimetres(points,reference??NaN,frame):estimateCameraMillimetres(points,frame,calibration);
+ const rollDeg=decimalValue(roll,-90,90);
+ const widthMm=decimalValue(rectangleWidth,1,100000),rectangleHeightMm=decimalValue(rectangleHeight,1,100000);
+ const calibration={mode:method,focal35:lens??NaN,distanceMm:(distanceM??NaN)*1000,yaw:yawDeg??NaN,pitch:pitchDeg??NaN,roll:rollDeg??NaN,heightMm:(heightM??NaN)*1000,downAngle:tiltDeg??NaN,lensFromPhoto,referenceMm:reference??NaN,widthMm:widthMm??NaN,rectangleHeightMm:rectangleHeightMm??NaN,referenceAngle};
+ const result=method==='reference'?(referenceAngle?estimateReferencePlaneMillimetres(points,reference??NaN,frame,calibration):estimateMillimetres(points,reference??NaN,frame)):method==='rectangle'?estimateRectangleMillimetres(points,widthMm??NaN,rectangleHeightMm??NaN,frame):estimateCameraMillimetres(points,frame,calibration);
+ const sensitivity=result==null?null:estimateSensitivity(points,frame,method==='rectangle'?{...calibration,heightMm:rectangleHeightMm??NaN}:calibration);
+ const sensitivityText=sensitivity?.unstable?'Sensitive to small changes. Retake closer and straighter, or use a larger known rectangle.':sensitivity?'Input sensitivity: '+formatMeasurement(sensitivity.lowMm,outputUnit)+' to '+formatMeasurement(sensitivity.highMm,outputUnit)+'.':'';
+ const sensitivityNote=method==='quick'?'Range illustrates ±10% distance, small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks; assumes the reference is correct.':'Range illustrates ±2 screen-pixel marks; assumes the known dimensions are correct.';
  const formatted=result==null?null:formatMeasurement(result,outputUnit);
- const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name]);
- const calibrationText=method==='reference'?String(known)+' '+unit+' reference':method==='floor'?height+' m camera height · '+tilt+'° down · '+focal+' mm equivalent':distance+' m camera distance · '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'°';
- const needed=method==='reference'?4:2;
- const status=points.length<needed?(method==='reference'?steps[points.length]:points.length===0?'Tap the start of the length.':'Tap the end of the length.'):formatted?'Length calculated. Adjust calibration to refine it.':method==='quick'&&distanceM==null?'Two points marked. Enter your approximate camera-to-surface distance below.':method==='reference'&&reference==null?'Enter the known reference length below.':'Check the calibration and angles. The selected rays may not reach the surface.';
+ const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration]);
+ const calibrationText=method==='rectangle'?rectangleWidth+' × '+rectangleHeight+' mm planar reference':method==='reference'?String(known)+' '+unit+' reference'+(referenceAngle?' · lens '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°':''):method==='floor'?height+' m camera height · '+tilt+'° down · '+focal+' mm equivalent · roll '+roll+'°':distance+' m camera distance · '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°';
+ const needed=method==='rectangle'?6:method==='reference'?4:2;
+ const referenceMode=method==='reference'||method==='rectangle';
+ const referenceCount=method==='rectangle'?4:method==='reference'?2:0;
+ const status=points.length<needed?(method==='rectangle'?rectangleSteps[points.length]:method==='reference'?steps[points.length]:points.length===0?'Tap the start of the length.':'Tap the end of the length.'):formatted?'Length calculated. Adjust calibration to refine it.':method==='quick'&&distanceM==null?'Two points marked. Enter your approximate camera-to-surface distance below.':method==='reference'&&reference==null?'Enter the known reference length below.':method==='rectangle'?'Check the four corners, dimensions and same-plane target. Retake with a larger reference if needed.':method==='floor'&&(heightM==null||tiltDeg==null)?'Enter your actual camera height and tilt below.':'Check the calibration and angles. The selected rays may not reach the surface.';
+ const lines=method==='rectangle'?[[0,1],[1,2],[2,3],[3,0],[4,5]]:[[0,1],[2,3]];
  const screenPoint=(p:Point)=>frame?{x:frame.x+p.x*frame.w,y:frame.y+p.y*frame.h}:{x:0,y:0};
  const add=(x:number,y:number)=>{
   if(!frame||pending.current)return;
   const p=photoPoint(x,y,frame);if(!p)return;
   const previous=markRef.current;if(previous.length>=needed)return;
   const prior=previous[previous.length-1];
-  const isReference=method==='reference'&&previous.length===1;
-  if(previous.length%2===1&&lengthInPhoto(prior,p,frame)<(isReference?Math.max(16,Math.min(frame.w,frame.h)*0.06):8)){
+  const isReference=previous.length>0&&previous.length<referenceCount;
+  if((isReference||previous.length%2===1)&&prior&&lengthInPhoto(prior,p,frame)<(isReference?Math.max(16,Math.min(frame.w,frame.h)*0.06):8)){
    setMarkError(isReference?'Reference marks are too close. Use a longer visible reference.':'Place the second point farther from the first.');return;
   }
-  setMarkError('');setNotice('');setSavedKey('');markRef.current=[...previous,p];setPoints(markRef.current);
+  setMarkError('');setNotice('');setSavedKey('');markRef.current=[...previous,p];setPoints(markRef.current);setSelectedPoint(previous.length);
+ };
+ const nudge=(dx:number,dy:number)=>{
+  if(!frame||!markRef.current[selectedPoint])return;
+  const p=markRef.current[selectedPoint];
+  const next={x:Math.max(0,Math.min(1,p.x+dx/frame.w)),y:Math.max(0,Math.min(1,p.y+dy/frame.h))};
+  markRef.current=markRef.current.map((v,i)=>i===selectedPoint?next:v);setPoints(markRef.current);setSavedKey('');setNotice('');setMarkError('');
  };
  const numeric=(label:string,value:string,onChange:(v:string)=>void,placeholder:string,signed=false)=><View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} keyboardType={signed?(Platform.OS==='ios'?'numbers-and-punctuation':'default'):'decimal-pad'} value={value} maxLength={10} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={C.muted} style={s.input}/></View>;
  const unitsRow=(selected:Unit,change:(u:Unit)=>void,prefix:string)=><View style={s.row}>{units.map(u=><Pressable key={u} style={[s.unit,u===selected&&s.primary]} accessibilityRole="button" accessibilityState={{selected:u===selected}} accessibilityLabel={prefix+' '+u} onPress={()=>change(u)}><Text style={u===selected?s.white:s.link}>{u}</Text></Pressable>)}</View>;
+ const lensFields=<>
+  {numeric('35 mm equivalent focal length',focal,v=>{setFocal(v);setLensFromPhoto(false);setLensSource('manual');},'26')}
+  <View style={s.row}>{[['13','0.5×'],['26','1×'],['52','2×']].map(([f,label])=><Pressable key={f} accessibilityRole="button" accessibilityState={{selected:focal===f}} style={[s.unit,focal===f&&s.primary]} onPress={()=>{setFocal(f);setLensFromPhoto(false);setLensSource('manual');}}><Text style={focal===f?s.white:s.link}>{label}</Text></Pressable>)}</View>
+  <Text style={s.body}>Presets are approximate. Use your actual lens equivalent; avoid cropped or digitally zoomed photos.</Text>
+  {lens==null&&<Text style={s.error}>Enter a lens equivalent between 8 and 300 mm.</Text>}
+ </>;
+ const angleFields=<><View style={s.row}>{numeric('Side angle (°)',yaw,setYaw,'0',true)}{numeric('Vertical angle (°)',pitch,setPitch,'0',true)}</View><Text style={s.body}>0° for straight-on. Positive angles mean the right/bottom edge is closer; negative means farther.</Text></>;
+ const rollField=<>{numeric('Image roll (°)',roll,setRoll,'0',true)}<Text style={s.body}>Positive roll means a level edge slopes down to the right in the photo; negative slopes up.</Text></>;
  const liveAvailable=hasLiveMeasureBuild();
  const Live=live;
  return <ScrollView style={s.base} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
@@ -167,11 +199,11 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     <Text style={s.body}>Find a flat surface, then mark two points in the camera view. No reference object needed.</Text>
     <View style={s.row}><Pressable style={[s.action,s.primary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void openLive()}><Camera size={18} color="white"/><Text style={s.white}>Open live camera</Text></Pressable></View>
    </View>:<Text style={s.foot}>Live AR is unavailable in this build. Photo estimates work here.</Text>}
-   {Live&&<Live onSave={(values,liveUnit)=>saveEntries(values,'live',liveUnit,'Live camera measurement')} onClose={()=>setLive(null)} onUnavailable={reason=>{setLive(null);setError(reason);}}/>}
+   {Live&&<Live onSave={(values,liveUnit,details)=>saveEntries(values,'live',liveUnit,'Live camera measurement',details)} onClose={()=>setLive(null)} onUnavailable={reason=>{setLive(null);setError(reason);}}/>}
    <View style={s.panel}>
     <Text style={s.heading}>Photo measure</Text>
-    <View style={s.row}>{(['quick','floor','reference'] as const).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:method===mode}} onPress={()=>setMode(mode)} style={[s.mode,method===mode&&s.primary]}><Text style={method===mode?s.white:s.link}>{mode==='quick'?'Quick estimate':mode==='floor'?'Floor':'Known reference'}</Text></Pressable>)}</View>
-    <Text style={s.body}>{method==='quick'?'Take a photo with your usual 1× camera. Estimate how far you were from the centre of the surface.':method==='floor'?'Photograph a flat floor with the phone held level side-to-side. Enter the camera height and downward tilt.':'Place an object of known length on the same flat surface. Photograph it straight on.'}</Text>
+    <View style={s.row}>{(['quick','floor','reference','rectangle'] as const).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:method===mode}} onPress={()=>setMode(mode)} style={[s.mode,method===mode&&s.primary]}><Text style={method===mode?s.white:s.link}>{mode==='quick'?'Quick estimate':mode==='floor'?'Floor':mode==='reference'?'Known reference':'4-corner reference'}</Text></Pressable>)}</View>
+    <Text style={s.body}>{method==='quick'?'Take an uncropped 1× photo. Keep the length near the middle of the frame. Enter the distance along the centre of the image.':method==='floor'?'Photograph a flat floor. Enter the actual camera height and downward tilt.':method==='rectangle'?'Best photo option for angled surfaces: put a flat A4 sheet or known rectangle on the same surface, with all four corners visible. No camera distance or lens input needed.':'Place an object of known length on the same flat surface. Photograph it straight on.'}</Text>
     <View style={s.row}>
      {Platform.OS!=='web'&&<Pressable style={[s.action,s.primary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void choose(true)}><Camera size={18} color="white"/><Text style={s.white}>{photo?'Retake photo':'Take photo'}</Text></Pressable>}
      <Pressable style={[s.action,s.secondary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void choose(false)}><ImageIcon size={18} color={C.teal}/><Text style={s.link}>{photo?'Replace photo':'Choose photo'}</Text></Pressable>
@@ -180,58 +212,90 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     {settings&&<Pressable style={s.back} accessibilityRole="button" onPress={()=>void Linking.openSettings().catch(()=>setError('Open Settings for Tradar to allow the camera.'))}><Text style={s.link}>Open camera settings</Text></Pressable>}
    </View>
    {!!photo&&<View style={s.panel}>
-    <Text style={s.heading}>{method==='reference'?'Mark reference and length':'Mark two points'}</Text>
+    <Text style={s.heading}>{referenceMode?'Mark reference and length':'Mark two points'}</Text>
     <Text accessibilityLiveRegion="polite" style={s.body}>{status}</Text>
     <Pressable accessible={false} onLayout={e=>{const {width,height}=e.nativeEvent.layout;setBox({width,height});}} onPress={e=>add(e.nativeEvent.locationX,e.nativeEvent.locationY)} style={s.canvas}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-       <Image key={photo.uri} source={{uri:photo.uri}} style={StyleSheet.absoluteFill} resizeMode="contain" onError={()=>{setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
+       <Image key={photo.uri} source={{uri:photo.uri}} style={StyleSheet.absoluteFill} resizeMode="contain" onLoad={event=>{
+        if(photoUriRef.current!==photo.uri)return;
+        const source=event.nativeEvent.source;
+        if(!source||![source.width,source.height].every(v=>Number.isFinite(v)&&v>0))return;
+        const w=source.width,h=source.height;
+        if(Math.abs((w/h)/(photo.width/photo.height)-1)<.015)return;
+        const oldRatio=Math.max(photo.width,photo.height)/Math.min(photo.width,photo.height);
+        const newRatio=Math.max(w,h)/Math.min(w,h);
+        if(Math.abs(newRatio/oldRatio-1)>.015){setLensFromPhoto(false);setLensWarning('Displayed photo dimensions differ from the original. Use a reference for scale.');}
+        setPhoto(current=>current?.uri===photo.uri?{...current,width:w,height:h}:current);
+        clearMarks();
+       }} onError={()=>{if(photoUriRef.current!==photo.uri)return;photoUriRef.current=null;setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
        <Svg width={box.width} height={box.height} style={StyleSheet.absoluteFill}>
-        {([0,2] as const).map((i)=>{if(!points[i]||!points[i+1])return null;const a=screenPoint(points[i]),b=screenPoint(points[i+1]);return <Line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={method==='reference'&&i===0?'#FFD77B':'#72FFDB'} strokeWidth={3}/>;})}
-        {points.map((p,i)=>{const a=screenPoint(p);return <React.Fragment key={i}><Circle cx={a.x} cy={a.y} r={9} fill={method==='reference'&&i<2?'#FFD77B':'#72FFDB'} stroke="#101C2A" strokeWidth={2}/><SvgText x={a.x} y={a.y+3.5} fill="#101C2A" fontSize={10} fontWeight="bold" textAnchor="middle">{i+1}</SvgText></React.Fragment>;})}
+        {lines.map(([i,j])=>{if(!points[i]||!points[j])return null;const a=screenPoint(points[i]),b=screenPoint(points[j]);return <Line key={i+'-'+j} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i<referenceCount&&j<referenceCount?'#FFD77B':'#72FFDB'} strokeWidth={3}/>;})}
+        {points.map((p,i)=>{const a=screenPoint(p);return <React.Fragment key={i}><Circle cx={a.x} cy={a.y} r={refine&&i===selectedPoint?11:7} fill={i<referenceCount?'#FFD77B':'#72FFDB'} stroke={refine&&i===selectedPoint?'white':'#101C2A'} strokeWidth={2}/><SvgText x={a.x} y={a.y+3.5} fill="#101C2A" fontSize={10} fontWeight="bold" textAnchor="middle">{i+1}</SvgText></React.Fragment>;})}
        </Svg>
       </View>
     </Pressable>
     <View style={s.row}><Text style={s.body}>{points.length} / {needed} points</Text>
      <Pressable disabled={!points.length} accessibilityRole="button" style={[s.action,s.secondary,!points.length&&s.disabled]} onPress={undo}><Undo2 size={17} color={C.teal}/><Text style={s.link}>Undo point</Text></Pressable>
-     {method==='reference'&&points.length===4&&<Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>{markRef.current=markRef.current.slice(0,2);setPoints(markRef.current);setMarkError('');setSavedKey('');setNotice('');}}><Text style={s.link}>New distance, same reference</Text></Pressable>}
+     {referenceMode&&points.length===needed&&<Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>{markRef.current=markRef.current.slice(0,referenceCount);setPoints(markRef.current);setSelectedPoint(referenceCount-1);setRefine(false);setMarkError('');setSavedKey('');setNotice('');}}><Text style={s.link}>New distance, same reference</Text></Pressable>}
      {!!points.length&&<Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={clearMarks}><Text style={s.link}>Clear points</Text></Pressable>}
     </View>
+    {!!points.length&&<Pressable accessibilityRole="button" accessibilityState={{expanded:refine}} style={[s.action,s.secondary]} onPress={()=>{setSelectedPoint(Math.min(selectedPoint,points.length-1));setRefine(v=>!v);}}><Text style={s.link}>{refine?'Hide point refinement':'Refine points'}</Text></Pressable>}
+    {refine&&frame&&points[selectedPoint]&&<View style={s.refinement}>
+     <Text style={s.label}>Select a point, tap the magnified detail or use small steps</Text>
+     <View style={s.row}>{points.map((_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={'Select point '+(i+1)} accessibilityState={{selected:i===selectedPoint}} style={[s.unit,i===selectedPoint&&s.primary]} onPress={()=>setSelectedPoint(i)}><Text style={i===selectedPoint?s.white:s.link}>{i+1}</Text></Pressable>)}</View>
+     <View style={s.row}>
+      <Pressable style={s.magnifier} accessibilityRole="button" accessibilityLabel={'Magnified point '+(selectedPoint+1)} accessibilityHint="Tap the exact feature to align the crosshair or use the arrow buttons" onPress={event=>nudge((event.nativeEvent.locationX-70)/3,(event.nativeEvent.locationY-56)/3)}>
+       <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={{uri:photo.uri}} resizeMode="stretch" style={{position:'absolute',width:frame.w*3,height:frame.h*3,left:70-points[selectedPoint].x*frame.w*3,top:56-points[selectedPoint].y*frame.h*3}}/></View>
+       <View pointerEvents="none" style={s.crossH}/><View pointerEvents="none" style={s.crossV}/>
+      </Pressable>
+      <View style={s.nudge}>
+       <Pressable style={s.unit} accessibilityRole="button" accessibilityLabel="Move point up" onPress={()=>nudge(0,-.75)}><Text style={s.link}>↑</Text></Pressable>
+       <View style={s.row}>{[[-.75,0,'left','←'],[.75,0,'right','→']].map(([dx,dy,direction,glyph])=><Pressable key={direction} style={s.unit} accessibilityRole="button" accessibilityLabel={'Move point '+direction} onPress={()=>nudge(Number(dx),Number(dy))}><Text style={s.link}>{glyph}</Text></Pressable>)}</View>
+       <Pressable style={s.unit} accessibilityRole="button" accessibilityLabel="Move point down" onPress={()=>nudge(0,.75)}><Text style={s.link}>↓</Text></Pressable>
+      </View>
+     </View>
+    </View>}
     {!!markError&&<Text accessibilityLiveRegion="polite" style={s.error}>{markError}</Text>}
     {formatted&&<View style={s.inlineResult}><Text style={s.link}>Estimated length</Text><Text style={s.number}>{formatted}</Text></View>}
    </View>}
    {!!photo&&<View style={s.panel}>
-    <Text style={s.heading}>{method==='reference'?'Known reference length':'Camera calibration'}</Text>
-    {method==='reference'?<>
+    <Text style={s.heading}>{method==='rectangle'?'Reference dimensions':method==='reference'?'Known reference length':'Camera calibration'}</Text>
+    {method==='rectangle'?<>
+      <Text style={s.body}>Choose the dimensions across the first and second edges you marked. Both target points must be on the reference plane.</Text>
+      <View style={s.row}>{[['210','297','A4 portrait'],['297','210','A4 landscape'],['148','210','A5 portrait'],['297','420','A3 portrait']].map(([w,h,label])=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:rectangleWidth===w&&rectangleHeight===h}} style={[s.unit,rectangleWidth===w&&rectangleHeight===h&&s.primary]} onPress={()=>{setRectangleWidth(w);setRectangleHeight(h);}}><Text style={rectangleWidth===w&&rectangleHeight===h?s.white:s.link}>{label}</Text></Pressable>)}</View>
+      <View style={s.row}>{numeric('Reference width (mm)',rectangleWidth,setRectangleWidth,'210')}{numeric('Reference height (mm)',rectangleHeight,setRectangleHeight,'297')}</View>
+      <Text style={s.body}>Use blank, flat paper or a precisely measured rectangle. Keep it large and near the length, flat against the surface; avoid the outer edges of an ultra-wide photo.</Text>
+      {(widthMm==null||rectangleHeightMm==null)&&<Text style={s.error}>Enter both dimensions between 1 mm and 100 m.</Text>}
+    </>:method==='reference'?<>
       {numeric('Known reference length in '+unit,known,setKnown,'e.g. 30')}
       {unitsRow(unit,setUnit,'Reference unit')}
       {!!known&&reference==null&&<Text style={s.error}>Enter a length between 1 mm and 100 m.</Text>}
+      <Pressable accessibilityRole="button" accessibilityState={{selected:referenceAngle}} style={[s.action,s.secondary]} onPress={()=>setReferenceAngle(v=>!v)}><Text style={s.link}>{referenceAngle?'✓ Surface angle correction on':'Correct an angled surface (optional)'}</Text></Pressable>
+      {referenceAngle&&<><Text style={s.body}>Use angles only if you know them. The known line still supplies scale, so no camera-distance estimate is needed. A four-corner reference corrects perspective automatically.</Text>{!!lensWarning&&<Text style={s.error}>{lensWarning}</Text>}{lensFields}{angleFields}{rollField}</>}
     </>:<>
       {method==='quick'?<>
        {numeric('Distance to centre of surface (m)',distance,setDistance,'e.g. 2.5')}
        <View style={s.row}>{['0.5','1','2','3','5'].map(d=><Pressable key={d} accessibilityRole="button" accessibilityState={{selected:distance===d}} style={[s.unit,distance===d&&s.primary]} onPress={()=>setDistance(d)}><Text style={distance===d?s.white:s.link}>{d} m</Text></Pressable>)}</View>
-       <Text style={s.body}>Estimate the distance from the camera to the surface when you took the photo. An angled surface can be corrected below.</Text>
+       <Text style={s.body}>Estimate the distance along the camera’s centre line, not to the nearest end of the length. A 10% distance error creates about a 10% length error. For better scale use a known rectangle.</Text>
       </>:<>
        <View style={s.row}>{numeric('Camera height (m)',height,setHeight,'1.5')}{numeric('Downward tilt (°)',tilt,setTilt,'45')}</View>
-       <Text style={s.body}>Height measured vertically from the floor. 90° means looking straight down; 0° is the horizon. Use your actual height and tilt, not the example values.</Text>
+       <Text style={s.body}>Height measured vertically from the floor. 90° means looking straight down; 0° is the horizon. Use actual height and tilt, not the examples. Avoid measurements near the horizon.</Text>
       </>}
-      <Pressable accessibilityRole="button" accessibilityState={{expanded:advanced}} style={[s.action,s.secondary]} onPress={()=>setAdvanced(v=>!v)}><Text style={s.link}>{advanced?'Hide lens & angle settings':'Lens & angle settings'} · {focal} mm {lensFromPhoto?'(photo metadata)':'(assumed)'}</Text></Pressable>
-      {advanced&&<>
-       {numeric('35 mm equivalent focal length',focal,v=>{setFocal(v);setLensFromPhoto(false);},'26')}
-       <View style={s.row}>{[['13','0.5×'],['26','1×'],['52','2×']].map(([f,label])=><Pressable key={f} accessibilityRole="button" style={[s.unit,focal===f&&s.primary]} onPress={()=>{setFocal(f);setLensFromPhoto(false);}}><Text style={focal===f?s.white:s.link}>{label}</Text></Pressable>)}</View>
-       <Text style={s.body}>Presets are approximations. Use your actual lens equivalent; avoid cropped or digitally zoomed photos.</Text>
-       {method==='quick'&&<><View style={s.row}>{numeric('Side angle (°)',yaw,setYaw,'0',true)}{numeric('Vertical angle (°)',pitch,setPitch,'0',true)}</View><Text style={s.body}>0° for straight-on. Positive side/vertical angles mean the right/bottom edge is closer; negative means farther. Keep the camera level sideways.</Text></>}
-      </>}
-      {lens==null&&<Text style={s.error}>Enter a lens equivalent between 8 and 300 mm.</Text>}
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:advanced}} style={[s.action,s.secondary]} onPress={()=>setAdvanced(v=>!v)}><Text style={s.link}>{advanced?'Hide lens & angle settings':'Lens & angle settings'} · {focal} mm {lensFromPhoto?(lensSource==='focal-plane'?'(calibrated from metadata)':'(photo metadata)'):'(approximate)'}</Text></Pressable>
+      {!!lensWarning&&<Text style={s.error}>{lensWarning}</Text>}
+      {advanced&&<>{lensFields}{method==='quick'&&angleFields}{rollField}</>}
+      {!advanced&&lens==null&&<Text style={s.error}>Enter a lens equivalent between 8 and 300 mm.</Text>}
     </>}
     <View style={s.result}>
      <Text style={s.link}>ESTIMATED LENGTH</Text>
      <Text accessibilityLiveRegion="polite" style={s.number}>{formatted??'—'}</Text>
-     <Text style={s.body}>{formatted?method==='reference'?'Scaled to your reference object on the same plane.':method==='floor'?'Calculated from camera height, tilt and lens.':'Calculated from camera distance, lens and surface angle. Not automatically measured depth.':status}</Text>
+     <Text style={s.body}>{formatted?method==='rectangle'?'Perspective-corrected length on the same flat plane as the reference.':method==='reference'?(referenceAngle?'Scaled to your reference and corrected for the entered surface angles.':'Scaled to your reference object on the same plane.'):method==='floor'?'Calculated from camera height, tilt and lens.':'Calculated from camera distance, lens and surface angle. Not automatically measured depth.':status}</Text>
+     {!!sensitivityText&&<View style={s.accuracy}><Text style={sensitivity?.unstable?s.error:s.label}>{sensitivityText}</Text><Text style={s.body}>{sensitivityNote} Not a guaranteed error bound; camera crop, distortion and non-flat surfaces may add error.</Text></View>}
      {unitsRow(outputUnit,setOutputUnit,'Output unit')}
      {formatted&&result!=null&&<>
       <TextInput accessibilityLabel="Measurement name" value={name} maxLength={80} onChangeText={setName} placeholder="Name (optional, e.g. TV width)" placeholderTextColor={C.muted} style={s.input}/>
-      <Pressable accessibilityRole="button" disabled={saving||savedKey===key} style={[s.action,s.primary,(saving||savedKey===key)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
-      <Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving||savedKey===key} style={[s.action,s.primary,(saving||savedKey===key)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
+      <Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
      </>}
     </View>
    </View>}
@@ -259,6 +323,7 @@ const s=StyleSheet.create({
  canvas:{width:'100%',aspectRatio:1,alignSelf:'center',maxWidth:480,borderRadius:14,overflow:'hidden',backgroundColor:'#132630'},
  input:{color:C.ink,...toolInterface.input},unit:{minHeight:44,minWidth:46,paddingHorizontal:9,alignItems:'center',justifyContent:'center',backgroundColor:C.tealTint,borderRadius:10},
  result:{backgroundColor:C.tealTint,borderRadius:16,padding:13,gap:4},number:{fontSize:29,fontWeight:'600',color:C.ink},foot:{fontSize:13,lineHeight:20,color:C.muted,paddingHorizontal:4},
+ refinement:{backgroundColor:C.tealTint,borderRadius:12,padding:10,gap:8},magnifier:{width:140,height:112,backgroundColor:'#132630',borderRadius:12,overflow:'hidden'},crossH:{position:'absolute',width:20,height:1,left:60,top:56,backgroundColor:'white'},crossV:{position:'absolute',width:1,height:20,left:70,top:46,backgroundColor:'white'},nudge:{alignItems:'center',gap:2},accuracy:{borderTopWidth:1,borderTopColor:C.line,paddingTop:8,gap:4},
  error:{color:'#9B2E24',fontWeight:'600',fontSize:13,lineHeight:19},
 });
 
