@@ -105,7 +105,7 @@ assert.equal(mergeMerchantMissing({id:'way/123',name:'Fixture',phone:'0116 12345
 assert.equal(mergeMerchantMissing({id:'way/123',name:'Fixture',phone:'0116 1234567'},{id:'way/123',name:'Fixture',phone:'0123 1234567'}).phone,'0116 1234567');
 const ids=new Set();
 for(const b of researchedData.branches){assert.ok(safeMerchantWebsite(b.source));for(const id of b.ids){assert.ok(!ids.has(id));ids.add(id);}}
-for(const b of Object.values(researchedData.brands)){assert.ok(safeMerchantWebsite(b.source));assert.ok(safeMerchantWebsite(b.website));}
+for(const b of Object.values(researchedData.brands)){assert.ok(safeMerchantWebsite(b.source));if(b.website)assert.ok(safeMerchantWebsite(b.website));else assert.ok(b.statusNotice);}
 console.log('Sourced merchant branch and brand enrichment, scope guards and missing-field merge passed.');
 assert.equal(safeMerchantWebsite('www.example.com/branch'),'https://www.example.com/branch');
 assert.equal(safeMerchantWebsite('example.com@evil.com'),'');
@@ -114,3 +114,15 @@ assert.equal(merchantFields({'contact:website':'invalid',website:'www.example.co
 assert.equal(enrich({id:'leicester-cef',name:'CEF Leicester Central',address:'55 Parker Drive, LE4 0JP'}).phone,'0116 253 1542');
 assert.equal(enrich({id:'way/1291167570',name:'GSF Car Parts',address:'7-9 Parker Drive LE4 0JP'}).address,'7–9 Parker Drive, Leicester, LE4 0JD');
 assert.equal(enrich({id:'way/1291167570',name:'GSF Car Parts',address:'Wrong location LE2 7SZ'}).branchSource,undefined);
+
+const f1=enrich({id:'node/806550057',name:'Formula One Autocentres',address:'Derby DE22 3FQ'});
+assert.equal(f1.phone,'01332 290009');assert.match(f1.openingHours,/Mon–Fri/);
+assert.equal(enrich({id:'node/806550057',name:'Formula One Autocentres',address:'Wrong branch DE1 1AA'}).phone,undefined);
+const oldTyres=enrich({id:'node/123',name:'ATS Euromaster',address:'Leicester',openingHours:'09:00-17:00'});
+assert.match(oldTyres.statusNotice,/winding down/);assert.ok(oldTyres.brandSource);
+assert.equal(enrich({id:'node/123',name:'ATS independent garage'}).statusNotice,undefined);
+const oldTiles=enrich({id:'way/123',name:'Tile Choice'});
+assert.match(oldTiles.statusNotice,/closures/);assert.equal(oldTiles.website,undefined);assert.equal(oldTiles.researchedProducts.length,0);
+assert.match(source,/profile\.statusNotice/);
+assert.ok(enrich({id:'way/123',name:'City Electrical Factors'}).brandSource);
+assert.ok(enrich({id:'way/123',name:'MKM'}).brandSource);

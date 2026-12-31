@@ -400,6 +400,227 @@
       ],
       "delivery": "CTD advertises delivery on eligible products.",
       "checkedAt": "2026-12-31"
+    },
+    "Formula One Autocentres": {
+      "source": "https://www.f1autocentres.co.uk/about",
+      "description": "Vehicle maintenance and fast-fit tyre centre network. Services vary by centre.",
+      "products": [
+        "Tyres & fitting",
+        "Exhausts & batteries",
+        "Brakes & clutches",
+        "Vehicle servicing",
+        "MOT at participating centres",
+        "Wheel alignment"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/"
+    },
+    "National Tyres and Autocare": {
+      "source": "https://www.national.co.uk/about-national-tyres-and-autocare",
+      "description": "Vehicle maintenance and tyre-fit network within the Halfords group.",
+      "products": [
+        "Tyres & fitting",
+        "Exhausts",
+        "Brakes & batteries",
+        "Vehicle servicing",
+        "MOT at participating centres",
+        "Vehicle safety checks"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.national.co.uk/"
+    },
+    "Plumbase": {
+      "source": "https://www.plumbase.co.uk/about-us.html",
+      "description": "Specialist trade and retail merchant for plumbing and heating projects.",
+      "products": [
+        "Plumbing supplies",
+        "Heating equipment",
+        "Bathroom fittings",
+        "Collection"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.plumbase.co.uk/",
+      "delivery": "Local delivery and collection offered; confirm stock and timing."
+    },
+    "Edmundson Electrical": {
+      "source": "https://www.edmundson-electrical.co.uk/?v=1.0",
+      "description": "Electrical wholesaler supplying trade customers through local branches.",
+      "products": [
+        "Electrical wholesale",
+        "Electrical equipment",
+        "Trade accounts"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.edmundson-electrical.co.uk/",
+      "delivery": "Delivery offered on locally stocked items; confirm timing with the branch."
+    },
+    "MKM Building Supplies": {
+      "source": "https://mkm.com/about/about-us",
+      "description": "Builders merchant for trade and DIY construction and renovation projects.",
+      "products": [
+        "Building materials",
+        "Landscaping supplies",
+        "Timber",
+        "Plumbing & heating",
+        "Kitchens & bathrooms",
+        "Tool hire"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://mkm.com/",
+      "delivery": "Local delivery and branch collection offered; check the order and selected branch."
+    },
+    "HSS Hire": {
+      "source": "https://www.hss.com/hire",
+      "description": "Equipment rental and tool sales for construction and DIY.",
+      "products": [
+        "Tool hire",
+        "Access equipment",
+        "Generators & heaters",
+        "Floor preparation",
+        "Plant hire"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.hss.com/",
+      "delivery": "Delivery and collection options depend on equipment and location."
+    },
+    "Benchmarx": {
+      "source": "https://www.benchmarxkitchens.co.uk/trade-customers",
+      "description": "Kitchen and joinery supplier for trade customers, part of Travis Perkins.",
+      "products": [
+        "Kitchen units",
+        "Appliances",
+        "Worktops",
+        "Doors & joinery",
+        "Flooring",
+        "Trade accounts"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.benchmarxkitchens.co.uk/",
+      "delivery": "Site delivery for trade orders; confirm local stock and lead time."
+    },
+    "Crown Decorating Centre": {
+      "source": "https://www.crowndecoratingcentres.co.uk/",
+      "description": "Decorating supplies for professional painters and home projects.",
+      "products": [
+        "Interior & exterior paints",
+        "Wood finishes",
+        "Primers",
+        "Paint application tools",
+        "Decorating equipment",
+        "Workwear & PPE"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.crowndecoratingcentres.co.uk/",
+      "delivery": "Online delivery and click & collect available subject to order terms."
+    },
+    "HiQ Tyres & Autocare": {
+      "source": "https://www.hiqonline.co.uk/mots-servicing",
+      "description": "Network of tyre fitters and vehicle service centres backed by Goodyear.",
+      "products": [
+        "Tyres & fitting",
+        "Vehicle servicing",
+        "MOT at participating centres",
+        "Oil & filter changes",
+        "Vehicle checks"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.hiqonline.co.uk/"
+    },
+    "Protyre": {
+      "source": "https://www.micheldevergroup.co.uk/micheldever-retail",
+      "description": "Automotive service centres within the Micheldever group.",
+      "products": [
+        "Tyres & fitting",
+        "Brakes & batteries",
+        "Exhausts",
+        "Air conditioning",
+        "Wheel alignment",
+        "MOT at participating centres"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.protyre.co.uk/"
+    },
+    "Speedy": {
+      "source": "https://www.speedyhire.com/about-us/",
+      "description": "Rental equipment and specialist tools for trade and construction projects.",
+      "products": [
+        "Power tools",
+        "Access equipment",
+        "Site equipment",
+        "Plant hire",
+        "Lifting equipment",
+        "Welding equipment"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.speedyservices.com/",
+      "delivery": "Site delivery and collection offered for eligible hire orders."
+    },
+    "Leyland SDM": {
+      "source": "https://leylandsdm.co.uk/",
+      "description": "London decorating and DIY retailer.",
+      "products": [
+        "Paint & decorating",
+        "Fillers & sealants",
+        "Building hardware",
+        "Electrical & plumbing supplies",
+        "Tools & workwear",
+        "Click & Collect"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://leylandsdm.co.uk/",
+      "delivery": "Delivery and store collection options offered."
+    },
+    "SIG Roofing": {
+      "source": "https://www.sigroofing.co.uk/",
+      "description": "Specialist roofing merchant supplying residential and commercial projects.",
+      "products": [
+        "Pitched roofing",
+        "Flat roofing",
+        "Industrial roofing",
+        "Roofing accessories",
+        "Solar roofing supplies",
+        "Estimating service"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.sigroofing.co.uk/",
+      "delivery": "Branch delivery network; confirm product stock and delivery schedule."
+    },
+    "Bradfords Building Supplies": {
+      "source": "https://www.bradfords.co.uk/building-materials",
+      "description": "Builders merchant serving trades and DIY customers across the South West.",
+      "products": [
+        "Building materials",
+        "Timber & sheets",
+        "Landscaping",
+        "Plumbing & heating",
+        "Tools & workwear",
+        "Tool hire"
+      ],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.bradfords.co.uk/",
+      "delivery": "Delivery and branch collection offered subject to stock and postcode."
+    },
+    "ATS Euromaster": {
+      "source": "https://www.atseuromaster.co.uk/services/vehicle/batteries/car-batteries",
+      "description": "Former ATS Euromaster listing; the network has announced a UK wind-down.",
+      "products": [],
+      "checkedAt": "2026-12-31",
+      "website": "https://www.atseuromaster.co.uk/",
+      "statusNotice": "ATS Euromaster is winding down its UK operations. This pin may have changed operator or closed. Check the official notice before travelling."
+    },
+    "Tile Giant": {
+      "source": "https://www.tiles.org.uk/tile-giant-to-enter-into-liquidation/",
+      "description": "Former Tile Giant listing; the Tile Association reported the retailer’s closure.",
+      "products": [],
+      "checkedAt": "2026-12-31",
+      "statusNotice": "Tile Giant announced store closures in 2026. This mapped location may no longer trade under that name. Check the current operator before visiting."
+    },
+    "Tile Choice": {
+      "source": "https://www.tiles.org.uk/tile-giant-to-enter-into-liquidation/",
+      "description": "Former Tile Choice listing; the Tile Association reported the retailer’s closure.",
+      "products": [],
+      "checkedAt": "2026-12-31",
+      "statusNotice": "Tile Choice was affected by the announced 2026 store closures. Check who currently operates this location before visiting."
     }
   },
   "branches": [
@@ -1142,6 +1363,490 @@
         "Battery fitting",
         "Bike repairs"
       ]
+    },
+    {
+      "ids": [
+        "node/806550057"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "DE22 3FQ",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Derby",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Derby",
+      "address": "23–27 Ashbourne Road, Derby, DE22 3FQ",
+      "phone": "01332 290009",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "node/14287781128"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "B62 9JZ",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Blackheath",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Blackheath",
+      "address": "Sydney House, Long Lane, Blackheath, B62 9JZ",
+      "phone": "0121 559 8766",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/68923636"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "DY9 8EL",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Lye",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Lye",
+      "address": "Unit 3 Mears Coppice, Dudley Road, Lye, DY9 8EL",
+      "phone": "01384 897896",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/96337925"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "NG19 7JG",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Mansfield",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Mansfield",
+      "address": "202 Chesterfield Road North, Mansfield, NG19 7JG",
+      "phone": "01623 429924",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/142719022"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "ST5 9HW",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Newcastle-under-Lyme",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Newcastle-under-Lyme",
+      "address": "219 Liverpool Road, Newcastle-under-Lyme, ST5 9HW",
+      "phone": "01782 711188",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/158023820"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "CV37 0BT",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Stratford-Upon-Avon",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Stratford-Upon-Avon",
+      "address": "Unit 1, Maybrook Industrial Estate, Birmingham Road, Stratford-upon-Avon, CV37 0BT",
+      "phone": "01789 266990",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/173866237"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "ST1 3NF",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Hanley",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Hanley",
+      "address": "Unit 1, 751 Leek Road, Hanley, ST1 3NF",
+      "phone": "01782 202010",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/220430567"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "NG6 8EP",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Bulwell",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Bulwell",
+      "address": "Springfield Retail Park, Hucknall Lane, Nottingham, NG6 8EP",
+      "phone": "0115 977 1011",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/236401408"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "NG7 2NR",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Nottingham-Lenton-Lane",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Nottingham-Lenton-Lane",
+      "address": "Lenton Lane, Queen’s Court, Nottingham, NG7 2NR",
+      "phone": "0115 986 1234",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/237548087"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "DE14 2WF",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Burton",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Burton",
+      "address": "Second Avenue, Centrum One Hundred, Burton, DE14 2WF",
+      "phone": "01283 500004",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/238409868"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "LN6 7QY",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Lincoln",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Lincoln",
+      "address": "Unit 1, Challenger Court, Tritton Road, Lincoln, LN6 7QY",
+      "phone": "01522 522422",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/262612933"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "SY1 4YA",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Shrewsbury",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Shrewsbury",
+      "address": "Arlington Way, Shrewsbury, SY1 4YA",
+      "phone": "01743 444440",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/326999220"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "NG10 3GL",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Long-Eaton",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Long-Eaton",
+      "address": "451a Tamworth Road, Long Eaton, NG10 3GL",
+      "phone": "0115 972 5333",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/381685745"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "NN16 9TS",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Kettering",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Kettering",
+      "address": "Belgrave Retail Park, Northfield Avenue, Kettering, NN16 9TS",
+      "phone": "01536 524000",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/539312321"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "CV22 5AL",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Rugby",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Rugby",
+      "address": "102 Hillmorton Road, Rugby, CV22 5AL",
+      "phone": "01788 536600",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/549221431"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "WR14 1BE",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Malvern",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Malvern",
+      "address": "441 Worcester Road, Malvern, WR14 1BE",
+      "phone": "01684 572227",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/1082704429"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "NG24 2EA",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Newark",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Newark",
+      "address": "Unit 1 Grosvenor Court, Brunel Drive, Newark, NG24 2EA",
+      "phone": "01636 707222",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/1072652738"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "WA1 2TA",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Warrington",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Warrington",
+      "address": "Unit 1, School Brow Retail Park, Warrington, WA1 2TA",
+      "phone": "01925 649 049",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "node/4555391591"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "CB4 3JP",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Cambridge-Histon-Road",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Cambridge-Histon-Road",
+      "address": "166–180 Histon Road, Cambridge, CB4 3JP",
+      "phone": "01223 366733",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/964989857"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "WA9 1JY",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-St%20Helens",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-St%20Helens",
+      "address": "Atlas Street, St Helens, WA9 1JY",
+      "phone": "01744 733101",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/1021053071"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "M29 7JY",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Astley",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Astley",
+      "address": "Chaddock Lane Industrial Estate, Astley, Manchester, M29 7JY",
+      "phone": "01942 870706",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/1063708514"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "S62 6EJ",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Rotherham",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Rotherham",
+      "address": "Unit 5B, Great Eastern Way Retail Park, Parkgate, S62 6EJ",
+      "phone": "01709 522 552",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/1553060512"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "WN4 9PJ",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Ashton-in-Makerfield",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Ashton-in-Makerfield",
+      "address": "Unit A, 71–77 Warrington Road, Ashton-in-Makerfield, Wigan, WN4 9PJ",
+      "phone": "01942 616 900",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/112840181"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "NR2 4UB",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Norwich",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Norwich",
+      "address": "81 Barn Road, Norwich, NR2 4UB",
+      "phone": "01603 305600",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/169985915"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "CB5 8SL",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Cambridge-Barnwell-Road",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Cambridge-Barnwell-Road",
+      "address": "249 Barnwell Road, Cambridge, CB5 8SL",
+      "phone": "01223 214488",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm",
+      "legacyPostcodes": [
+        "CB5 8RE"
+      ]
+    },
+    {
+      "ids": [
+        "way/358416528"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "IP11 9JD",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Felixstowe",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Felixstowe",
+      "address": "7 High Road West, Felixstowe, IP11 9JD",
+      "phone": "01394 284411",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "way/1181199550"
+      ],
+      "name": "Formula One Autocentres",
+      "postcode": "M29 8EG",
+      "source": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Tyldesley",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.f1autocentres.co.uk/branch/car-tyres-service-mot-Tyldesley",
+      "address": "Castle Street, Tyldesley, Manchester, M29 8EG",
+      "phone": "01942 874 288",
+      "openingHours": "Mon–Fri 8:30am–6pm; Sat 8:30am–5pm; Sun 10am–4pm"
+    },
+    {
+      "ids": [
+        "node/6467713685"
+      ],
+      "name": "Ducting Express Services Ltd",
+      "postcode": "LE4 9JJ",
+      "source": "https://www.ducting-express.co.uk/contact/",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.ducting-express.co.uk/contact/",
+      "address": "Unit 3 Claymill Road, Leicester, LE4 9JJ",
+      "phone": "01455 616444",
+      "email": "info@ducting-express.co.uk",
+      "openingHours": "Mon–Thu 8am–5pm; Fri 8am–3pm; Sat–Sun closed",
+      "description": "Ventilation and dust extraction equipment supplier. Collection hours differ from office hours.",
+      "products": [
+        "Ductwork",
+        "Ventilation fittings",
+        "Dust & fume extraction",
+        "Collection"
+      ],
+      "deliveryNote": "Online delivery available. Collection Mon–Thu 08:00–16:30, Fri 08:00–14:30 (see website FAQ).",
+      "delivery": "yes"
+    },
+    {
+      "ids": [
+        "node/2339803286"
+      ],
+      "name": "Colour Kit Paint systems Ltd",
+      "postcode": "LE4 9HA",
+      "source": "https://www.colourkit.co.uk/",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.colourkit.co.uk/",
+      "address": "Unit B8–B9 Troon Way Business Centre, Humberstone Lane, Leicester, LE4 9HA",
+      "phone": "0116 3800 900",
+      "email": "info@colourkit.co.uk",
+      "description": "Automotive bodywork repair and vehicle paint protection specialist.",
+      "products": [
+        "Car bodywork repairs",
+        "Paintwork",
+        "Paint protection"
+      ]
+    },
+    {
+      "ids": [
+        "node/12666586631"
+      ],
+      "name": "BuildYard",
+      "postcode": "LE5 0DG",
+      "source": "https://www.buildyard.co.uk/",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.buildyard.co.uk/",
+      "address": "72 Forest Road, Leicester, LE5 0DG",
+      "phone": "0116 251 7474",
+      "description": "Independent builders and timber merchant serving trade and DIY customers. The website lists the main contact number.",
+      "products": [
+        "Building materials",
+        "Timber & sheets",
+        "Doors",
+        "Tools & hardware",
+        "Brick matching",
+        "Timber cutting"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Express delivery advertised; contact the branch to arrange."
+    },
+    {
+      "ids": [
+        "node/13277658913"
+      ],
+      "name": "Blaby Building Supplies",
+      "postcode": "LE8 4FJ",
+      "source": "https://blabybuildingsupplies.co.uk/contact/",
+      "checkedAt": "2026-12-31",
+      "website": "https://blabybuildingsupplies.co.uk/contact/",
+      "address": "11 Sycamore Street, Blaby, Leicester, LE8 4FJ",
+      "phone": "0116 277 9474",
+      "email": "info@blabybuildingsupplies.co.uk",
+      "description": "Independent merchant selling timber, sheet goods and general building supplies.",
+      "products": [
+        "Timber",
+        "Plywood, MDF & OSB",
+        "Skirting & mouldings",
+        "Building accessories",
+        "Insulation",
+        "Drainage supplies"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Delivery available; contact the merchant for quotes and scheduling."
+    },
+    {
+      "ids": [
+        "node/12518883208"
+      ],
+      "name": "Docherty's (Leicester) Ltd",
+      "postcode": "LE18 2AB",
+      "source": "https://www.dochertys-car-repairs.co.uk/",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.dochertys-car-repairs.co.uk/",
+      "address": "3 Central Avenue, Wigston, LE18 2AB",
+      "phone": "07921 189920",
+      "description": "Independent vehicle servicing and repair garage.",
+      "products": [
+        "Vehicle servicing",
+        "Mechanical repairs",
+        "Breakdown repairs"
+      ]
+    },
+    {
+      "ids": [
+        "node/14388708277"
+      ],
+      "name": "SB Building Supplies Ltd",
+      "postcode": "LE18 4QD",
+      "source": "https://sbbuildingsupplies.co.uk/",
+      "checkedAt": "2026-12-31",
+      "website": "https://sbbuildingsupplies.co.uk/",
+      "address": "48–50 Park Road, South Wigston, Leicester, LE18 4QD",
+      "phone": "0116 238 8088",
+      "email": "sales@sbbuildingsupplies.co.uk",
+      "description": "Building materials supplier with timber, landscaping, heating and bathrooms.",
+      "products": [
+        "Building materials",
+        "Timber & sheets",
+        "Paving & aggregates",
+        "Plumbing & heating",
+        "Bathrooms"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Leicestershire delivery online; most products can also be arranged for nationwide delivery by phone."
     }
   ]
 }

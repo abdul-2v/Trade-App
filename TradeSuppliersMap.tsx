@@ -1407,6 +1407,7 @@ function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,
      onScroll={e=>{bodyScrollY.current=Math.max(0,e.nativeEvent.contentOffset.y);}}
      keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
+    {profile.statusNotice?<View style={[P.delivery,{backgroundColor:'#FFF2E9'}]}><View style={{flex:1}}><Text style={P.deliveryTitle}>Check this location before visiting</Text><Text style={P.body}>{profile.statusNotice}</Text>{profile.brandSource?<Pressable onPress={()=>openLink(profile.brandSource!)} accessibilityRole="link"><Text style={P.source}>Read the published notice ↗</Text></Pressable>:null}</View></View>:null}
     <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{profile.deliveryNote?(profile.deliveryScope==='brand'?'Brand delivery options':'Delivery & collection information'):merchantDelivery(profile.delivery)}</Text><Text style={P.note}>{profile.deliveryNote||'Contact the branch for stock, delivery times and prices.'}</Text></View></View>
     <Text style={P.heading}>Contact & opening hours</Text>
     <View style={P.details}>
@@ -1414,7 +1415,7 @@ function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,
      {row(Phone,'Telephone',phone?.label||'Not published',phone?.href)}
      {row(Mail,'Email',email||'Not published',email?'mailto:'+email:undefined)}
      {row(Globe,profile.websiteScope||'Website',website?website.replace(/^https?:\/\//,''):'Not published',website||undefined)}
-     {row(Clock3,profile.branchSource?'Usual opening hours':'Opening hours',profile.openingHours||'Not published · check with branch')}
+     {row(Clock3,profile.branchSource?'Usual opening hours':profile.statusNotice?'Previously listed hours':'Opening hours',profile.openingHours||'Not published · check with branch')}
     </View>
     <Text style={P.heading}>About</Text>
     <Text style={P.body}>{profile.description||(selected.general?'A general merchant listed in the local supplier directory.':'A specialist supplier listed for '+categories.join(', ').toLowerCase()+'.')}</Text>
