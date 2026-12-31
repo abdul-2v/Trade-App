@@ -35,9 +35,9 @@ assert(discover.includes('<FadeSlideIn style={fillLanding&&styles.customerDiscov
 assert.equal((discover.match(/customerDiscoverCategoryRowTight,fillLanding&&styles\.customerDiscoverFill/g)||[]).length,2,'Each category including My Garage shares the remaining height');
 assert(discover.includes('const fillLanding=!compact'),'Narrow screens and accessibility text preserve normal scrolling');
 const motion=fs.readFileSync('Motion.tsx','utf8');
-assert(motion.includes('FadeSlideIn({ children, delay = 0, style }')&&motion.includes('<Animated.View style={[style,{\n      opacity: progress,'),'Entrance animation preserves caller layout');
+assert(motion.includes('FadeSlideIn({ children, delay = 0, style,')&&motion.includes('<Animated.View style={[style,{\n      opacity:'),'Entrance animation preserves caller layout');
 assert(discover.includes("surfaceColor={!selected?'#FFFFFF':undefined}")&&discover.includes("backgroundColor={selected?theme.colors.customerBackground:'#FFFFFF'}"),'White Discover landing covers scroll viewport and safe area');
-assert(/customerDiscoverCategoryTitle:\{[^}]*fontWeight:'500'/.test(app)&&/customerDiscoverCategoryDetail:\{[^}]*fontWeight:'400'/.test(app),'Use medium category titles and regular descriptions');
+assert(/customerDiscoverCategoryTitle:\s*\{[^}]*fontWeight:'600'/.test(app)&&/customerDiscoverCategoryDetail:\s*\{[^}]*fontWeight:'400'/.test(app),'Use semibold category titles and regular descriptions');
 assert(discover.includes('features.length+17')&&discover.includes('groups.length+1')&&discover.includes("navigate('myGarage')"),'All five category destinations and truthful counts remain available');
 assert(map.includes('styles.customerMapReferenceFrame')&&map.includes('styles.customerMapTradeChips')&&map.includes('Choose from all trades')&&map.includes('<MapMock trades={filtered}'));
 assert(!map.includes('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>'));
@@ -46,10 +46,10 @@ console.log('Customer compact Home, Discover, matching navigation and preserved 
 assert(home.includes('onContentHeight={fitMeasuredContent}')&&home.includes('fitCustomerHomeMap(heroMapHeight,customerViewport,contentHeight)'));
 assert(home.includes("mapFit?.key===fitKey")&&home.includes('mapHomeShortcutGlyphTight'));
 assert(home.includes('styles.mapHomeBottomActions,tightHome&&styles.mapHomeBottomActionsTight'));
-assert(app.includes("mapHomeBottomActions:{flexGrow:1,flexShrink:0,justifyContent:'space-evenly',gap:10}"));
+assert(/mapHomeBottomActions:\s*\{flexGrow:1,flexShrink:0,justifyContent:'space-evenly',gap:8\}/.test(app));
 assert(app.includes('mapHomeBottomActionsTight:{gap:4}'));
 assert(home.indexOf('styles.mapHomeBottomActions')<home.indexOf('styles.mapHomeActionStrip')&&home.indexOf('styles.mapHomeActionStrip')<home.indexOf('styles.mapHomeShortcutRow'));
-assert(app.includes('mapHomePanelTight:{padding:8,gap:4}')&&app.includes('mapHomeRecentTight:{minHeight:56,padding:7}'));
+assert(app.includes('mapHomePanelTight: {padding:8,gap:4}')&&app.includes('mapHomeRecentTight: {minHeight:56,padding:8}'));
 (async()=>{
  const {customerHomeLayout,fitCustomerHomeMap,phoneViewport,bottomTabLayout,overflowCanScroll}=await import('../lib/phoneLayout.mjs');
  const viewport=phoneViewport({width:390,height:844,insets:{top:47,bottom:34},fontScale:1,pixelRatio:3});

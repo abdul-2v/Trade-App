@@ -90,7 +90,7 @@ assert.ok(app.includes('<JobGuideHint role="tradesperson" offer={bucket===\'offe
 assert.ok(motion.includes('React.useLayoutEffect('),
  'Status and content transitions should set the animation starting state before paint');
 assert.ok(motion.includes('export function MapCardReveal('));
-assert.ok(app.includes('<MapCardReveal key={selectedMapTrade.id} style={styles.mapPreviewCard}>'),
+assert.ok(app.includes('<MapCardReveal key={selectedMapTrade.id} style={[styles.mapPreviewCard,glass&&styles.customerMapGlass'),
  'Customer map card should animate without detaching from its absolute map anchor');
 assert.ok(motion.includes('function useAppForeground()'),
  'Decorative animations must stop when app is backgrounded');

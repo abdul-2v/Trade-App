@@ -94,8 +94,9 @@ import {rankPublishedRoutes} from './lib/routeMatching';
 import {ARRIVAL_ETA_PRESETS,etaAgeLabel,shareJobArrivalEstimate} from './lib/jobJourney';
 import type {PublishedRoute,RouteCandidate} from './lib/routeMatching';
 import { theme } from './theme';
+import {customerVisual as CV,useCustomerMapGlass} from './CustomerDesign';
 import { MotionPressable, FadeSlideIn, LiveStatusDot, MovingArrow, ScreenReveal, NavPill, JobMatchJourney, FlowStep, FlowProgressSegment, ChoiceIndicator, StatusSwap, ContentSwap, MapCardReveal, useReducedMotion, useAppForeground } from './Motion';
-import { Compass, BarChart3, HandCoins, FileText, Users, Package, TrendingUp, Home as HomeIcon, BriefcaseBusiness, Map as MapIcon, MessageCircle, UserRound, RotateCw, MapPin, Power, Crosshair, Zap, CalendarDays, Inbox, ShieldCheck, ChevronRight, ChevronDown, Camera, Pencil, Route, ArrowLeft, ArrowUp, ArrowRight, Clock3, Send, Search, X, Wrench, Hammer, PlugZap, Flame, Navigation2, SlidersHorizontal, List as ListIcon, Heart, Star, CalendarClock, CheckCircle2, Check, Plus, ClipboardList, CircleHelp, Bell, LockKeyhole, Radar, Sparkles, Bot, FolderLock, Repeat, Globe, ClipboardCheck, Megaphone, Bookmark, Layers } from 'lucide-react-native';
+import { Compass, BarChart3, HandCoins, FileText, Users, Package, TrendingUp, Home as HomeIcon, BriefcaseBusiness, Map as MapIcon, MessageCircle, UserRound, RotateCw, MapPin, Power, Crosshair, Zap, CalendarDays, Inbox, ShieldCheck, ChevronRight, ChevronDown, Camera, Pencil, Route, ArrowLeft, ArrowUp, ArrowRight, Clock3, Send, Search, X, Wrench, Hammer, PlugZap, Flame, Navigation2, SlidersHorizontal, List as ListIcon, Heart, Star, CalendarClock, CheckCircle2, Check, Plus, ClipboardList, CircleHelp, Bell, LockKeyhole, Radar, Sparkles, Bot, FolderLock, Repeat, Globe, ClipboardCheck, Megaphone, Bookmark, Layers, Maximize2, Minimize2, Phone } from 'lucide-react-native';
 import { supabase } from './lib/supabase';
 import { SymbolView } from 'expo-symbols';
 import { WebView } from 'react-native-webview';
@@ -2091,10 +2092,10 @@ function MarketplaceHomeScreen({
   const hour=new Date().getHours();
   const greeting=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
   const shortcuts=[
-    {label:'Saved trades',Icon:Bookmark,tint:'#E2F0EA',color:theme.colors.teal,detail:savedCount===null?'':savedCount+' saved',action:()=>navigate('savedTrades'),count:0},
-    {label:'Messages',Icon:MessageCircle,tint:'#DFEFF5',color:'#175D73',detail:'',action:()=>navigate('messages'),count:unreadCount??0},
-    {label:'Activity',Icon:Clock3,tint:'#FCE8E0',color:theme.colors.coralDark,detail:'',action:()=>navigate('requests'),count:0},
-    {label:'Tools',Icon:BriefcaseBusiness,tint:'#EFEAF8',color:'#4D4265',detail:'',action:()=>navigate('discover'),count:0},
+    {label:'Saved trades',Icon:Bookmark,tint:theme.colors.tealTint,color:theme.colors.teal,detail:savedCount===null?'':savedCount+' saved',action:()=>navigate('savedTrades'),count:0},
+    {label:'Messages',Icon:MessageCircle,tint:theme.colors.tealTint,color:theme.colors.teal,detail:'',action:()=>navigate('messages'),count:unreadCount??0},
+    {label:'Activity',Icon:Clock3,tint:theme.colors.tealTint,color:theme.colors.teal,detail:'',action:()=>navigate('requests'),count:0},
+    {label:'Tools',Icon:BriefcaseBusiness,tint:theme.colors.tealTint,color:theme.colors.teal,detail:'',action:()=>navigate('discover'),count:0},
   ];
   return (
     <CustomerShell current="home" navigate={navigate} onTabReselect={()=>{setFlowOpen(false);setFlowStep(1);setRequestTab(null)}}>
@@ -2763,6 +2764,9 @@ function MapScreen({
   navigate: (screen: CustomerScreen) => void;
   intent?: { trade: TradeCategory; service: string; timing: string } | null;
 }) {
+  const glass=useCustomerMapGlass();
+  const {width:mapWidth,fontScale:mapFontScale}=usePhoneViewport();
+  const stackMapControls=mapWidth<350||mapFontScale>1.3;
   const [listMode, setListMode] = useState(false);
   const [mapLayer,setMapLayer]=useState<'trades'|'merchants'|'saved'>('trades');
   const [viewMenu,setViewMenu]=useState(false);
@@ -3123,13 +3127,14 @@ function MapScreen({
               onChangeText={setSearchQuery}
               style={styles.mapSearchInput}
               placeholder="Search trade or name"
-              placeholderTextColor="#7F8A98"
+              placeholderTextColor={theme.colors.muted}
+              accessibilityLabel="Search trade or name"
               autoCorrect={false}
               returnKeyType="search"
             />
             {searchQuery ? (
-              <MotionPressable onPress={() => setSearchQuery('')} hitSlop={8}>
-                <AppIcon icon={{ ios: 'xmark.circle.fill', android: 'cancel' }} size={17} color="#A3ADB8" />
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Clear trade search" onPress={() => setSearchQuery('')} style={{minHeight:44,minWidth:32,justifyContent:'center',alignItems:'center'}} hitSlop={6}>
+                <X size={18} color={theme.colors.muted} />
               </MotionPressable>
             ) : null}
           </View>
@@ -3156,20 +3161,20 @@ function MapScreen({
           </MotionPressable>
         </View>
 
-        <View style={styles.customerMapTradeChips}>
+        <View style={[styles.customerMapTradeChips,stackMapControls&&{flexWrap:'wrap'}]}>
           {(['All','Plumber','Electrician'] as const).map(trade=><MotionPressable key={trade}
-            style={[styles.customerMapTradeChip,selectedCategory===trade&&styles.chipActive]}
+            style={[styles.customerMapTradeChip,stackMapControls&&{flexBasis:'46%'},selectedCategory===trade&&styles.chipActive]}
             onPress={()=>{setSelectedCategory(trade);if(trade!=='All'&&manualArea)recordPulseSearch(trade,manualArea.latitude,manualArea.longitude)}}
             accessibilityRole="button" accessibilityState={{selected:selectedCategory===trade}}>
-            <Text numberOfLines={1} style={[styles.chipText,selectedCategory===trade&&{color:'#fff'}]}>{trade==='All'?'All trades':trade}</Text>
+            <Text numberOfLines={1} style={[styles.customerMapChipLabel,selectedCategory===trade&&{color:'#fff'}]}>{trade==='All'?'All trades':trade}</Text>
           </MotionPressable>)}
-          <MotionPressable style={[styles.customerMapTradeChip,styles.customerMapOtherTrade,!['All','Plumber','Electrician'].includes(selectedCategory)&&styles.chipActive]}
+          <MotionPressable style={[styles.customerMapTradeChip,styles.customerMapOtherTrade,stackMapControls&&{flexBasis:'46%'},!['All','Plumber','Electrician'].includes(selectedCategory)&&styles.chipActive]}
             onPress={()=>setShowFilters(true)} accessibilityRole="button" accessibilityLabel="Choose from all trades">
-            <Text numberOfLines={1} style={[styles.chipText,!['All','Plumber','Electrician'].includes(selectedCategory)&&{color:'#fff'}]}>{['All','Plumber','Electrician'].includes(selectedCategory)?'More':selectedCategory}</Text>
+            <Text numberOfLines={1} style={[styles.customerMapChipLabel,!['All','Plumber','Electrician'].includes(selectedCategory)&&{color:'#fff'}]}>{['All','Plumber','Electrician'].includes(selectedCategory)?'More':selectedCategory}</Text>
             <ChevronDown size={13} color={!['All','Plumber','Electrician'].includes(selectedCategory)?'#fff':theme.colors.ink}/>
           </MotionPressable>
         </View>
-        <View style={styles.mapCompactControls}>
+        <View style={[styles.mapCompactControls,stackMapControls&&{flexWrap:'wrap'}]}>
           <MotionPressable onPress={() => setShowAreaSearch(v=>!v)}
             accessibilityRole="button" accessibilityLabel="Search by postcode or change location"
             style={[styles.mapCompactAction,showAreaSearch&&styles.mapCompactActionSelected]}>
@@ -3285,18 +3290,16 @@ function MapScreen({
         <View style={styles.customerMapReferenceFrame}>
           <MapMock trades={filtered} onTrade={setSelectedMapTrade}
             focusArea={manualArea} locationRefreshNonce={locationRefreshNonce} />
-          <MotionPressable accessibilityRole="button" accessibilityLabel={mapFocused?'Restore map filters':'Expand map'} style={[styles.mapReferenceLocationButton,{top:12,bottom:undefined,width:42,height:42}]} onPress={()=>{setMapFocused(v=>!v);setShowAreaSearch(false)}}><Text style={{fontSize:23,fontWeight:'800',color:theme.colors.ink}}>{mapFocused?'↙':'↗'}</Text></MotionPressable>
+          <MotionPressable accessibilityRole="button" accessibilityLabel={mapFocused?'Restore map filters':'Expand map'} style={[styles.mapReferenceLocationButton,{top:16,bottom:undefined,width:44,height:44},glass&&styles.customerMapGlass]} onPress={()=>{setMapFocused(v=>!v);setShowAreaSearch(false)}}>{mapFocused?<Minimize2 size={20} color={theme.colors.ink}/>:<Maximize2 size={20} color={theme.colors.ink}/>}</MotionPressable>
           {!showDemoProfiles ? (
-            <View pointerEvents="none" style={{position:'absolute',left:12,top:12,
-              borderRadius:14,backgroundColor:'#FFFFFFF2',paddingHorizontal:12,paddingVertical:10,
-              borderWidth:1,borderColor:'#E0E9E6',gap:6}}>
+            <View pointerEvents="none" style={[styles.customerMapLegend,glass&&styles.customerMapGlass]}>
               <View style={{flexDirection:'row',alignItems:'center',gap:7}}>
                 <View style={{width:9,height:9,borderRadius:5,backgroundColor:'#12B981'}}/>
-                <Text style={{fontSize:11,fontWeight:'800',color:theme.colors.ink}}>Nearby now</Text>
+                <Text style={{fontSize:CV.type.caption,fontWeight:'600',color:theme.colors.ink}}>Nearby now</Text>
               </View>
               <View style={{flexDirection:'row',alignItems:'center',gap:7}}>
                 <View style={{width:9,height:9,borderRadius:5,backgroundColor:'#6B9E9A'}}/>
-                <Text style={{fontSize:11,fontWeight:'800',color:theme.colors.ink}}>Work area / accepting</Text>
+                <Text style={{fontSize:CV.type.caption,fontWeight:'600',color:theme.colors.ink}}>Work area / accepting</Text>
               </View>
               {filtered.some(t=>t.promoted) ?
                 <Text style={{fontSize:9,fontWeight:'800',color:theme.colors.coralDark}}>
@@ -3308,7 +3311,8 @@ function MapScreen({
 
 
           {selectedMapTrade ? (
-            <MapCardReveal key={selectedMapTrade.id} style={styles.mapPreviewCard}>
+            <MapCardReveal key={selectedMapTrade.id} style={[styles.mapPreviewCard,glass&&styles.customerMapGlass,stackMapControls&&{padding:12}]}>
+              <View style={styles.customerMapSheetIndicator} pointerEvents="none" accessibilityElementsHidden/>
               <MotionPressable style={styles.mapPreviewClose} onPress={() => setSelectedMapTrade(null)} accessibilityRole="button" accessibilityLabel="Close tradesperson preview">
                 <AppIcon icon={{ ios: 'xmark', android: 'close' }} size={14} color={C.muted} />
               </MotionPressable>
@@ -3323,7 +3327,7 @@ function MapScreen({
                 )}
                 <View style={styles.mapPreviewMain}>
                   <View style={styles.mapPreviewNameRow}>
-                    <Text style={styles.mapPreviewName}>{selectedMapTrade.name}</Text>
+                    <Text accessibilityRole="header" style={styles.mapPreviewName}>{selectedMapTrade.name}</Text>
                     {selectedMapTrade.verified ? (
                       <AppIcon icon={{ ios: 'checkmark.seal.fill', android: 'verified' }} size={16} color={C.blue} />
                     ) : null}
@@ -3333,8 +3337,8 @@ function MapScreen({
                     <Text style={{fontSize:10,fontWeight:'900',color:theme.colors.coralDark}}>
                       Promoted · paid placement
                     </Text>:null}
-                  <Text style={styles.mapPreviewMeta}>
-                    {selectedMapTrade.reviews > 0 ? '★ ' + selectedMapTrade.rating.toFixed(1) + ' · ' : ''}
+                  <View style={styles.customerMapPreviewMetaRow}>{selectedMapTrade.reviews>0?<Star size={14} color={theme.colors.teal}/>:null}<Text style={styles.mapPreviewMeta}>
+                    {selectedMapTrade.reviews > 0 ? selectedMapTrade.rating.toFixed(1) + ' · ' : ''}
                     {selectedMapTrade.id.startsWith('live-')
                       ? (selectedMapTrade.nearbyNow
                           ? 'Nearby now · approx. ' + selectedMapTrade.distance + ' mi'
@@ -3342,11 +3346,11 @@ function MapScreen({
                             (selectedMapTrade.serviceRadiusMiles ? ' · '+selectedMapTrade.serviceRadiusMiles+' mi coverage' : ''))
                       : selectedMapTrade.distance + ' mi away'}
                     {!selectedMapTrade.id.startsWith('live-') ? ' · DEMO' : ''}
-                  </Text>
+                  </Text></View>
                 </View>
               </View>
 
-              <View style={styles.mapPreviewInfoRow}>
+              <View style={[styles.mapPreviewInfoRow,stackMapControls&&{flexDirection:'column',alignItems:'flex-start'}]}>
                 <View style={styles.mapPreviewAvailable}>
                   <View
                     style={[
@@ -3360,7 +3364,7 @@ function MapScreen({
                       !selectedMapTrade.available && { color: C.muted },
                     ]}
                   >
-                    {selectedMapTrade.available ? 'Accepting jobs now' : 'Available for future bookings'}
+                    {selectedMapTrade.available ? 'Accepting jobs now' : 'Check future availability'}
                   </Text>
                 </View>
                 <Text style={styles.mapPreviewPrice}>
@@ -3368,9 +3372,10 @@ function MapScreen({
                 </Text>
               </View>
 
-              <View style={styles.mapPreviewActions}>
+              <View style={[styles.mapPreviewActions,stackMapControls&&{flexWrap:'wrap'}]}>
                 <MotionPressable
                   style={styles.mapPreviewSecondary}
+                  accessibilityRole="button" accessibilityLabel="Call tradesperson"
                   onPress={() => {
                     if (!selectedMapTrade.id.startsWith('live-')) {
                       Alert.alert('Sample profile', 'This is not a real business and cannot be contacted.');
@@ -3381,12 +3386,12 @@ function MapScreen({
                     }
                   }}
                 >
-                  <AppIcon icon={{ ios: 'phone.fill', android: 'call' }} size={17} color={C.navy2} />
+                  <Phone size={18} color={theme.colors.teal} />
                   <Text style={styles.mapPreviewSecondaryText}>Call</Text>
                 </MotionPressable>
-                <MotionPressable style={styles.mapPreviewPrimary} onPress={() => openTrade(selectedMapTrade)}>
+                <MotionPressable style={styles.mapPreviewPrimary} accessibilityRole="button" accessibilityLabel="View tradesperson profile" onPress={() => openTrade(selectedMapTrade)}>
                   <Text style={styles.mapPreviewPrimaryText}>View profile</Text>
-                  <AppIcon icon={{ ios: 'arrow.right', android: 'arrow_forward' }} size={16} color={C.white} />
+                  <ArrowRight size={18} color={C.white} />
                 </MotionPressable>
               </View>
             </MapCardReveal>
@@ -3936,7 +3941,7 @@ function MapMock({
   const mapMotion=createTradarrMapMotion(map,${reducedMotion});
 
   L.maplibreGL({
-    style: 'https://tiles.openfreemap.org/styles/liberty'
+    style: 'https://tiles.openfreemap.org/styles/positron'
   }).addTo(map);
 
   map.attributionControl.setPrefix('');
@@ -5396,11 +5401,11 @@ function RequestsScreen({
 
   return (
     <CustomerShell current="requests" navigate={navigate} onTabReselect={()=>switchActivity('active')}>
-      <ScrollView style={styles.customerActivityScreen} contentContainerStyle={[styles.customerActivityContent,{paddingTop:10,paddingHorizontal:14}]} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.customerActivityScreen} contentContainerStyle={[styles.customerActivityContent,{paddingTop:8,paddingHorizontal:16}]} showsVerticalScrollIndicator={false}>
         <View style={{flexDirection:'row',alignItems:'center',gap:10,marginBottom:8}}>
           <View style={{flex:1}}><Text style={styles.premiumEyebrow}>Your home projects</Text><Text style={styles.customerActivityTitle}>Activity</Text></View>
           <GuideButton role="customer" topic="jobs"/>
-          <MotionPressable onPress={()=>navigate('home')} style={styles.customerActivityNew} accessibilityLabel="Post a new job"><Plus size={18} color={theme.colors.white}/><Text style={{color:theme.colors.white,fontSize:12,fontWeight:'800'}}>New job</Text></MotionPressable>
+          <MotionPressable onPress={()=>navigate('home')} style={styles.customerActivityNew} accessibilityLabel="Post a new job"><Plus size={18} color={theme.colors.white}/><Text style={{color:theme.colors.white,fontSize:14,fontWeight:'600'}}>New job</Text></MotionPressable>
         </View>
         {inlinePreview?<MotionPressable onPress={inlinePreview.toggle} style={{alignSelf:'flex-start',paddingHorizontal:11,paddingVertical:7,marginBottom:10,borderRadius:20,borderWidth:1,borderStyle:'dashed',borderColor:'#A9C1B8'}}><Text style={{color:theme.colors.teal,fontSize:11,fontWeight:'800'}}>TEST DATA {inlinePreview.enabled?'ON · tap to hide':'OFF · tap to show'}</Text></MotionPressable>:null}
         <View style={{backgroundColor:'#102A30',borderRadius:23,padding:16,gap:12,marginBottom:2,overflow:'hidden'}}>
@@ -5446,11 +5451,11 @@ function RequestsScreen({
           </MotionPressable>
         </View>
 
-        <View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'white',borderRadius:13,paddingHorizontal:12,minHeight:43,marginBottom:10}}>
-          <Search size={18} color={theme.colors.muted}/><TextInput accessibilityLabel="Search your job requests" placeholder="Search your requests" placeholderTextColor={theme.colors.muted} value={activityQuery} onChangeText={text=>{setActivityQuery(text);setExpandedActivity(false)}} style={{flex:1,minWidth:0,fontSize:13,color:theme.colors.ink,paddingVertical:10}}/>{activityQuery?<MotionPressable accessibilityRole="button" accessibilityLabel="Clear project search" onPress={()=>{setActivityQuery('');setExpandedActivity(false)}}><X size={18} color={theme.colors.teal}/></MotionPressable>:null}
+        <View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'white',borderRadius:16,borderWidth:1,borderColor:CV.colors.border,paddingHorizontal:12,minHeight:48,marginBottom:8}}>
+          <Search size={18} color={theme.colors.muted}/><TextInput accessibilityLabel="Search your job requests" placeholder="Search your requests" placeholderTextColor={theme.colors.muted} value={activityQuery} onChangeText={text=>{setActivityQuery(text);setExpandedActivity(false)}} style={{flex:1,minWidth:0,fontSize:CV.type.body,color:theme.colors.ink,paddingVertical:8}}/>{activityQuery?<MotionPressable accessibilityRole="button" accessibilityLabel="Clear project search" onPress={()=>{setActivityQuery('');setExpandedActivity(false)}}><X size={18} color={theme.colors.teal}/></MotionPressable>:null}
           <MotionPressable accessibilityRole="button" accessibilityLabel={reverseActivity?'Restore default order':'Reverse request order'} onPress={()=>{setReverseActivity(x=>!x);setExpandedActivity(false)}} style={{padding:7}}><SlidersHorizontal size={19} color={theme.colors.teal}/></MotionPressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flexGrow:0,marginBottom:14}} contentContainerStyle={{gap:7,paddingRight:4}}>{activityFilters.map(filter=><MotionPressable key={filter.id} accessibilityRole="button" accessibilityState={{selected:activityFilter===filter.id}} accessibilityLabel={filter.label+' '+filter.count} onPress={()=>{setActivityFilter(filter.id);setExpandedActivity(false)}} style={{flexDirection:'row',alignItems:'center',gap:5,borderRadius:20,paddingHorizontal:11,paddingVertical:9,backgroundColor:activityFilter===filter.id?'#102A30':'#FFFFFF',borderWidth:1,borderColor:activityFilter===filter.id?'#102A30':'#E2E5DF'}}>{filter.id!=='all'?<View style={{width:6,height:6,borderRadius:3,backgroundColor:filter.id==='waiting'?'#809695':'#D46B48'}}/>:null}<Text style={{fontSize:11,fontWeight:'800',color:activityFilter===filter.id?'#FFFFFF':'#102A30'}}>{filter.label} · {filter.count}</Text></MotionPressable>)}</ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flexGrow:0,marginBottom:14}} contentContainerStyle={{gap:7,paddingRight:4}}>{activityFilters.map(filter=><MotionPressable key={filter.id} accessibilityRole="button" accessibilityState={{selected:activityFilter===filter.id}} accessibilityLabel={filter.label+' '+filter.count} onPress={()=>{setActivityFilter(filter.id);setExpandedActivity(false)}} style={{flexDirection:'row',alignItems:'center',gap:5,borderRadius:20,paddingHorizontal:11,paddingVertical:9,backgroundColor:activityFilter===filter.id?'#102A30':'#FFFFFF',borderWidth:1,borderColor:activityFilter===filter.id?'#102A30':'#E2E5DF'}}>{filter.id!=='all'?<View style={{width:6,height:6,borderRadius:3,backgroundColor:filter.id==='waiting'?'#809695':'#D46B48'}}/>:null}<Text style={{fontSize:CV.type.caption,fontWeight:'600',color:activityFilter===filter.id?'#FFFFFF':'#102A30'}}>{filter.label} · {filter.count}</Text></MotionPressable>)}</ScrollView>
         {view==='active'&&activityFilter==='all'&&decisions.length>0?<View style={{marginBottom:18,gap:9}}><View style={{flexDirection:'row',alignItems:'center',gap:7}}><Text style={{fontSize:18,fontWeight:'900',color:theme.colors.ink}}>Needs your decision</Text><View style={{backgroundColor:'#D86442',borderRadius:12,paddingHorizontal:7,paddingVertical:3}}><Text style={{fontSize:11,fontWeight:'800',color:'white'}}>{decisions.length}</Text></View></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:9,paddingRight:10}} keyboardShouldPersistTaps="handled">{decisions.map(item=><CustomerDecisionCard key={item.id} item={item} width={Math.max(210,Math.min(width-64,320))} onOpen={()=>openRequest(item)}/>)}</ScrollView></View>:null}
         <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:10,gap:7}}><Text style={{fontSize:17,fontWeight:'900',color:theme.colors.ink}}>{view==='past'?'Past requests':activityFilter==='all'?'All active':activityFilters.find(i=>i.id===activityFilter)?.label}</Text><MotionPressable accessibilityRole="button" accessibilityLabel="Change request order" onPress={()=>{setReverseActivity(x=>!x);setExpandedActivity(false)}}><Text style={{color:theme.colors.muted,fontSize:11,fontWeight:'700'}}>{reverseActivity?'Reverse order':'Default order'} ›</Text></MotionPressable></View>
         {loading && !inlinePreview?.jobs.length ? (
@@ -9398,7 +9403,7 @@ function FormStep({ number, title, children }: { number: string; title: string; 
 
 function DirectoryRow({ trade, onPress }: { trade: Trade; onPress: () => void }) {
   return (
-    <MotionPressable style={styles.directoryRow} onPress={onPress}>
+    <MotionPressable style={styles.directoryRow} accessibilityRole="button" accessibilityLabel={'View '+trade.name+' profile'} onPress={onPress}>
       {trade.image ? <Image source={{uri:trade.image}} style={styles.directoryAvatar}/> :
         <View style={[styles.directoryAvatar,{alignItems:'center',justifyContent:'center',backgroundColor:'#E4EEEB'}]}>
           <Text style={{fontWeight:'900',fontSize:19,color:theme.colors.teal}}>
@@ -9414,11 +9419,11 @@ function DirectoryRow({ trade, onPress }: { trade: Trade; onPress: () => void })
           ? 'Nearby now · approx. '+trade.distance+' mi'
           : trade.id.startsWith('live-') ? 'Covers your area'
           : trade.distance+' mi · demo'}</Text>
-        <Text style={styles.directoryRating}>{trade.reviews > 0
-          ? '★ '+trade.rating.toFixed(1)+' ('+trade.reviews+' reviews)'
-          : 'New · no reviews yet'} · {trade.available ? 'Accepting jobs' : 'Bookings welcome'}</Text>
+        <View style={styles.customerMapPreviewMetaRow}>{trade.reviews>0?<Star size={14} color={theme.colors.teal}/>:null}<Text style={styles.directoryRating}>{trade.reviews > 0
+          ? trade.rating.toFixed(1)+' ('+trade.reviews+' reviews)'
+          : 'No reviews yet'} · {trade.available ? 'Accepting jobs' : 'Check availability'}</Text></View>
       </View>
-      <View style={styles.callCircle}><Text style={{ color: C.blue }}>☎</Text></View>
+      <View style={styles.callCircle}><ChevronRight size={20} color={theme.colors.teal}/></View>
     </MotionPressable>
   );
 }
@@ -9497,11 +9502,11 @@ const styles = StyleSheet.create({
   navLabel: { fontSize: 11, color: '#AEBACA', marginTop: 4, fontWeight: '700' },
   navActive: { color: C.blue, fontWeight: '800' },
   mapTop: { paddingHorizontal: 15, paddingTop: 8, backgroundColor: theme.colors.customerBackground, zIndex: 5, paddingBottom: 4 },
-  mapSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  mapSearch: { flex: 1, height: 43, borderRadius: 23, backgroundColor: '#FFFFFF', paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center',borderWidth:1,borderColor:theme.colors.line },
+  mapSearchRow: {flexDirection:'row',alignItems:'center',gap:8},
+  mapSearch: {flex:1,minWidth:0,minHeight:48,borderRadius:24,backgroundColor:'#fff',paddingHorizontal:12,flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:CV.colors.border},
   mapSearchText: { marginLeft: 9, color: C.muted, fontSize: 15 },
-  mapSearchInput: { flex: 1, marginLeft: 10, color: theme.colors.ink, fontSize: 14, paddingVertical: 0 },
-  mapControlButton: { width: 42, height: 42, borderRadius: 22, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', position: 'relative', ...theme.shadow },
+  mapSearchInput: {flex:1,minWidth:0,marginLeft:8,color:theme.colors.ink,fontSize:CV.type.body,paddingVertical:8},
+  mapControlButton: {width:44,height:44,borderRadius:22,backgroundColor:'#fff',alignItems:'center',justifyContent:'center',position:'relative',borderWidth:1,borderColor:CV.colors.border},
   mapControlButtonActive: { backgroundColor: theme.colors.darkTeal },
   filterBadge: { position: 'absolute', right: -3, top: -3, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.blue, borderWidth: 2, borderColor: C.white, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   filterBadgeText: { color: C.white, fontSize: 9, fontWeight: '900' },
@@ -9516,13 +9521,13 @@ const styles = StyleSheet.create({
   filterSheetScroll: { flexShrink:1, flexGrow:0 },
   filterSheetScrollContent: { paddingBottom:8 },
   filterHelp: { fontSize:10, lineHeight:16, marginTop:4, color:C.muted },
-  mapCompactControls: { flexDirection:'row', alignItems:'center', gap:8, marginTop:7, marginBottom:3 },
-  mapCompactAction: { flexDirection:'row', alignItems:'center', justifyContent:'center', gap:6, minHeight:33, backgroundColor:'#FFFFFF', borderRadius:17, borderWidth:1, borderColor:'#E2E8E5', paddingHorizontal:11, maxWidth:'48%' },
+  mapCompactControls: {flexDirection:'row',alignItems:'center',gap:8,marginTop:8,marginBottom:4},
+  mapCompactAction: {flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,minHeight:44,backgroundColor:'#fff',borderRadius:22,borderWidth:1,borderColor:CV.colors.border,paddingHorizontal:12,maxWidth:'54%'},
   mapCompactActionSelected: { borderColor:theme.colors.teal },
-  mapCompactActionText: { fontSize:11, fontWeight:'800', color:theme.colors.teal, flexShrink:1 },
-  mapCompactStatus: { flex:1, flexDirection:'row', minHeight:33, alignItems:'center', justifyContent:'flex-end', gap:7, backgroundColor:theme.colors.tealTint, borderRadius:17, paddingHorizontal:10 },
-  mapCompactStatusText: { fontSize:10, fontWeight:'700', color:theme.colors.muted, flexShrink:1 },
-  mapCompactLink: { fontSize:11, fontWeight:'900', color:theme.colors.teal },
+  mapCompactActionText: {fontSize:CV.type.caption,fontWeight:'600',color:theme.colors.teal,flexShrink:1},
+  mapCompactStatus: {flex:1,flexDirection:'row',minHeight:44,alignItems:'center',justifyContent:'flex-end',gap:8,backgroundColor:CV.colors.panel,borderRadius:22,paddingHorizontal:12},
+  mapCompactStatusText: {fontSize:CV.type.caption,fontWeight:'500',color:theme.colors.muted,flexShrink:1},
+  mapCompactLink: {fontSize:CV.type.caption,fontWeight:'600',color:theme.colors.teal},
   mapAreaSearchPanel: { marginTop:6, padding:10, backgroundColor:'#F5F7F4', borderRadius:16, gap:7 },
   mapAreaSearchInputWrap: { flex:1, flexDirection:'row', alignItems:'center', gap:7, paddingHorizontal:9, borderRadius:13, borderColor:'#E0E7E3', borderWidth:1, backgroundColor:'#FFFFFF' },
   mapAreaSearchSubmit: { minHeight:39, minWidth:58, borderRadius:12, backgroundColor:theme.colors.darkTeal, justifyContent:'center', alignItems:'center' },
@@ -9546,26 +9551,31 @@ const styles = StyleSheet.create({
   mapLocationText: { marginLeft: 7, color: C.navy2, fontSize: 12, fontWeight: '700' },
   mapResultsPill: { position: 'absolute', top: 14, right: 14, minHeight: 38, borderRadius: 19, paddingHorizontal: 13, backgroundColor: '#FFFFFFEE', flexDirection: 'row', alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   mapResultsText: { color: C.navy2, fontSize: 12, fontWeight: '800' },
-  mapReferenceLocationButton: { position: 'absolute', right: 14, bottom: 18, width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFFFFFF5', alignItems: 'center', justifyContent: 'center', ...theme.shadow },
-  mapPreviewCard: { position: 'absolute', left: 14, right: 14, bottom: 12, backgroundColor: '#FFFFFF', borderRadius: 29, padding: 16, ...theme.shadow },
-  mapPreviewClose: { position: 'absolute', right: 12, top: 12, zIndex: 2, width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.proBackground, alignItems: 'center', justifyContent: 'center' },
-  mapPreviewTop: { flexDirection: 'row', alignItems: 'center', paddingRight: 30 },
-  mapPreviewImage: { width: 58, height: 58, borderRadius: 29, marginRight: 13 },
-  mapPreviewMain: { flex: 1 },
-  mapPreviewNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  mapPreviewName: { color: theme.colors.ink, fontSize: 18, fontWeight: '800', letterSpacing: -0.25 },
-  mapPreviewRole: { color: C.muted, fontSize: 12, fontWeight: '700', marginTop: 2 },
-  mapPreviewMeta: { color: theme.colors.muted, fontSize: 12, marginTop: 5 },
-  mapPreviewInfoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
-  mapPreviewAvailable: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.greenSoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },
+  mapReferenceLocationButton: { position: 'absolute', right: 14, bottom: 18, width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', ...theme.shadow },
+  customerMapChipLabel:{fontSize:CV.type.caption,fontWeight:'600',color:theme.colors.ink},
+  customerMapGlass:{backgroundColor:CV.colors.glass,borderWidth:1,borderColor:'#FFFFFF',shadowColor:theme.colors.ink,shadowOpacity:.10,shadowRadius:12,shadowOffset:{width:0,height:4}},
+  customerMapLegend:{position:'absolute',left:16,top:16,borderRadius:16,backgroundColor:'#FFFFFF',paddingHorizontal:12,paddingVertical:8,borderWidth:1,borderColor:CV.colors.border,gap:4},
+  customerMapSheetIndicator:{height:4,width:32,borderRadius:2,backgroundColor:'#BAC9C6',alignSelf:'center',marginBottom:12},
+  customerMapPreviewMetaRow:{flexDirection:'row',alignItems:'center',gap:4,flexWrap:'wrap',minWidth:0},
+  mapPreviewCard: {position:'absolute',left:12,right:12,bottom:12,backgroundColor:'#fff',borderRadius:28,padding:16,borderWidth:1,borderColor:CV.colors.border,...theme.shadow},
+  mapPreviewClose: {position:'absolute',right:12,top:16,zIndex:2,width:44,height:44,borderRadius:22,backgroundColor:CV.colors.panel,alignItems:'center',justifyContent:'center'},
+  mapPreviewTop: {flexDirection:'row',alignItems:'center',paddingRight:40,gap:12},
+  mapPreviewImage: {width:56,height:56,borderRadius:28,flexShrink:0},
+  mapPreviewMain: {flex:1,minWidth:0,gap:4},
+  mapPreviewNameRow: {flexDirection:'row',alignItems:'center',gap:4,flexWrap:'wrap'},
+  mapPreviewName: {color:theme.colors.ink,fontSize:CV.type.section,fontWeight:'700',letterSpacing:-.4,flexShrink:1},
+  mapPreviewRole: {color:theme.colors.muted,fontSize:CV.type.secondary,fontWeight:'500'},
+  mapPreviewMeta: {color:theme.colors.muted,fontSize:CV.type.caption,flexShrink:1},
+  mapPreviewInfoRow: {flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginTop:16,flexWrap:'wrap'},
+  mapPreviewAvailable: {flexDirection:'row',alignItems:'center',backgroundColor:theme.colors.tealTint,paddingHorizontal:8,paddingVertical:8,borderRadius:12,flexShrink:1},
   mapPreviewDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.green, marginRight: 6 },
-  mapPreviewAvailableText: { color: '#087A4E', fontSize: 10, fontWeight: '800' },
-  mapPreviewPrice: { color: C.text, fontSize: 11, fontWeight: '800' },
-  mapPreviewActions: { flexDirection: 'row', marginTop: 14, gap: 9 },
-  mapPreviewSecondary: { minHeight: 47, paddingHorizontal: 16, borderRadius: 24, backgroundColor: theme.colors.proBackground, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  mapPreviewSecondaryText: { color: C.navy2, fontSize: 12, fontWeight: '800' },
-  mapPreviewPrimary: { flex: 1, minHeight: 47, borderRadius: 24, backgroundColor: theme.colors.darkTeal, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  mapPreviewPrimaryText: { color: C.white, fontSize: 12, fontWeight: '900' },
+  mapPreviewAvailableText: {color:theme.colors.teal,fontSize:CV.type.caption,fontWeight:'600',flexShrink:1},
+  mapPreviewPrice: {color:theme.colors.ink,fontSize:CV.type.secondary,fontWeight:'600',flexShrink:1},
+  mapPreviewActions: {flexDirection:'row',marginTop:16,gap:8},
+  mapPreviewSecondary: {minHeight:48,paddingHorizontal:16,borderRadius:24,backgroundColor:CV.colors.panel,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,borderWidth:1,borderColor:CV.colors.border},
+  mapPreviewSecondaryText: {color:theme.colors.teal,fontSize:CV.type.button,fontWeight:'600'},
+  mapPreviewPrimary: {flex:1,minHeight:48,borderRadius:24,backgroundColor:theme.colors.darkTeal,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:12},
+  mapPreviewPrimaryText: {color:'#fff',fontSize:CV.type.button,fontWeight:'600',flexShrink:1},
   mapMockCompact: { height: 320, minHeight: 320 },
   mapGridV1: { position: 'absolute', top: -40, bottom: -40, left: '22%', width: 30, backgroundColor: '#FFFFFF', transform: [{ rotate: '10deg' }] },
   mapGridV2: { position: 'absolute', top: -40, bottom: -40, left: '52%', width: 18, backgroundColor: '#FFFFFF', transform: [{ rotate: '-18deg' }] },
@@ -9596,17 +9606,17 @@ const styles = StyleSheet.create({
   summaryCallout: { fontSize: 10, color: C.muted },
   directoryList: { flex: 1, backgroundColor: theme.colors.customerBackground, paddingHorizontal: 20 },
   directoryHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 7 },
-  directoryTitle: { fontSize: 21, fontWeight: '900', color: C.text },
-  directoryCount: { color: C.muted, fontSize: 12, fontWeight: '700' },
+  directoryTitle: {fontSize:CV.type.section,fontWeight:'700',color:theme.colors.ink},
+  directoryCount: {color:theme.colors.muted,fontSize:CV.type.caption,fontWeight:'500'},
   noResults: { paddingVertical: 54, paddingHorizontal: 24, alignItems: 'center' },
   noResultsTitle: { color: C.text, fontSize: 17, fontWeight: '900', textAlign: 'center' },
   noResultsSub: { color: C.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7 },
-  directoryRow: { flexDirection: 'row', alignItems: 'center', padding: 15, borderRadius: 24, backgroundColor: '#FFFFFF', marginVertical: 6, ...theme.shadow },
-  directoryAvatar: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
-  directoryName: { fontWeight: '900', fontSize: 15, color: C.text },
-  directoryRole: { fontSize: 11, color: C.muted, marginTop: 2 },
-  directoryRating: { fontSize: 11, marginTop: 4 },
-  callCircle: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: '#BFD8FF', alignItems: 'center', justifyContent: 'center' },
+  directoryRow: {flexDirection:'row',alignItems:'center',padding:16,borderRadius:16,backgroundColor:'#fff',marginVertical:4,borderWidth:1,borderColor:CV.colors.border,gap:12},
+  directoryAvatar: {width:48,height:48,borderRadius:24,flexShrink:0},
+  directoryName: {fontWeight:'600',fontSize:CV.type.title,color:theme.colors.ink},
+  directoryRole: {fontSize:CV.type.secondary,color:theme.colors.muted,marginTop:4},
+  directoryRating: {fontSize:CV.type.caption,color:theme.colors.muted,flexShrink:1},
+  callCircle: {width:32,height:32,borderRadius:16,backgroundColor:CV.colors.panel,alignItems:'center',justifyContent:'center'},
   profileHero: { height: 280, backgroundColor: '#DDE7EF', position: 'relative' },
   profileHeroImage: { width: '100%', height: '100%' },
   backCircle: { position: 'absolute', top: 14, left: 15, width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFFE8', alignItems: 'center', justifyContent: 'center' },
@@ -11687,58 +11697,58 @@ const styles = StyleSheet.create({
   customerNavText: { fontSize: 10, fontWeight: '600', color: theme.colors.muted, marginTop: 3 },
   customerNavTextActive: { fontWeight: '800', color: theme.colors.ink },
   customerHome: { flex: 1, backgroundColor: theme.colors.customerBackground },
-  mapHomeContent:{paddingHorizontal:12,paddingTop:12,paddingBottom:10,flexGrow:1,gap:12},
-  mapHomeTight:{paddingTop:6,paddingBottom:4,gap:6},
-  customerMapTopReference:{paddingTop:3,paddingBottom:4,paddingHorizontal:8},
-  customerMapTradeChips:{flexDirection:'row',flexWrap:'wrap',gap:5,marginTop:4},
-  customerMapTradeChip:{minHeight:36,borderRadius:21,paddingHorizontal:10,paddingVertical:8,backgroundColor:'#fff',justifyContent:'center',alignItems:'center',flexGrow:1,minWidth:0},
+  mapHomeContent: {paddingHorizontal:CV.space.section,paddingTop:CV.space.small,paddingBottom:CV.space.inline,flexGrow:1,gap:CV.space.small},
+  mapHomeTight: {paddingTop:4,paddingBottom:4,gap:8},
+  customerMapTopReference: {paddingTop:4,paddingBottom:8,paddingHorizontal:12},
+  customerMapTradeChips: {flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:8},
+  customerMapTradeChip: {minHeight:44,borderRadius:22,paddingHorizontal:8,paddingVertical:8,backgroundColor:'#fff',borderWidth:1,borderColor:CV.colors.border,justifyContent:'center',alignItems:'center',flexGrow:1,minWidth:0},
   customerMapOtherTrade:{flexDirection:'row',gap:4,maxWidth:'100%'},
-  customerMapReferenceFrame:{flex:1,minHeight:0,marginHorizontal:4,marginBottom:2,borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:theme.colors.line,backgroundColor:theme.colors.tealTint},
-  mapHomeHeader:{flexDirection:'row',alignItems:'center',gap:9,minHeight:48},
+  customerMapReferenceFrame: {flex:1,minHeight:0,marginHorizontal:8,marginBottom:4,borderRadius:20,overflow:'hidden',borderWidth:1,borderColor:CV.colors.border,backgroundColor:CV.colors.mapGround},
+  mapHomeHeader: {flexDirection:'row',alignItems:'center',gap:8,minHeight:48},
   mapHomeHeaderTight:{minHeight:44},
-  mapHomeGreeting:{fontFamily:theme.font.heading,fontSize:21,fontWeight:'800',letterSpacing:-.5,color:theme.colors.ink},
-  mapHomeSubtitle:{fontSize:13,color:theme.colors.muted,marginBottom:2},
+  mapHomeGreeting: {fontFamily:theme.font.heading,fontSize:24,fontWeight:'700',letterSpacing:-.6,color:theme.colors.ink},
+  mapHomeSubtitle: {fontSize:CV.type.secondary,color:theme.colors.muted,marginBottom:2},
   mapHomeAvatar:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:'#DCEAE7'},
-  mapHomeAvatarText:{fontSize:19,fontWeight:'800',color:theme.colors.ink},
+  mapHomeAvatarText: {fontSize:18,fontWeight:'600',color:theme.colors.ink},
   mapHomeBell:{width:44,height:44,alignItems:'center',justifyContent:'center'},
-  mapHomeAddress:{flexDirection:'row',alignItems:'center',gap:12,minHeight:44,borderRadius:15,paddingHorizontal:12,paddingVertical:8,backgroundColor:'#fff',borderWidth:1,borderColor:'#DCE4E2'},
+  mapHomeAddress: {flexDirection:'row',alignItems:'center',gap:CV.space.inline,minHeight:48,borderRadius:16,paddingHorizontal:12,paddingVertical:8,backgroundColor:'#fff',borderWidth:1,borderColor:CV.colors.border},
   mapHomeAddressText:{flex:1,minWidth:0,fontSize:15,fontWeight:'500',color:theme.colors.ink},
-  mapHomePanel:{borderRadius:19,backgroundColor:'#fff',borderWidth:1,borderColor:'#DCE4E2',padding:12,gap:10,flexGrow:1},
-  mapHomePanelTight:{padding:8,gap:4},
+  mapHomePanel: {borderRadius:CV.radius.card,backgroundColor:'#fff',borderWidth:1,borderColor:CV.colors.border,padding:CV.space.inline,gap:CV.space.small,flexGrow:1},
+  mapHomePanelTight: {padding:8,gap:4},
   mapHomePanelHeader:{flexDirection:'row',alignItems:'center',gap:8,justifyContent:'space-between'},
-  mapHomeSection:{flex:1,minWidth:0,fontSize:20,fontWeight:'800',letterSpacing:-.5,color:theme.colors.ink},
+  mapHomeSection: {flex:1,minWidth:0,fontSize:CV.type.section,fontWeight:'700',letterSpacing:-.4,color:theme.colors.ink},
   mapHomeViewAll:{flexDirection:'row',alignItems:'center',gap:5,minHeight:44},
-  mapHomeViewAllText:{fontSize:13,fontWeight:'700',color:theme.colors.teal},
-  mapHomeTabs:{flexDirection:'row',gap:14,borderBottomColor:'#DCE4E2',borderBottomWidth:1},
+  mapHomeViewAllText: {fontSize:CV.type.secondary,fontWeight:'600',color:theme.colors.teal},
+  mapHomeTabs: {flexDirection:'row',gap:8,borderBottomColor:CV.colors.border,borderBottomWidth:1},
   mapHomeTab:{minHeight:44,justifyContent:'center',alignItems:'center',paddingHorizontal:9,borderBottomWidth:3,borderBottomColor:'transparent'},
   mapHomeTabActive:{borderBottomColor:theme.colors.coral},
-  mapHomeTabText:{fontSize:14,fontWeight:'600',color:theme.colors.muted},
-  mapHomeTabTextActive:{fontWeight:'800',color:theme.colors.ink},
-  mapHomeRecent:{flexDirection:'row',alignItems:'center',gap:10,minHeight:62,borderRadius:13,borderWidth:1,borderColor:'#DCE4E2',padding:8},
-  mapHomeRecentTight:{minHeight:56,padding:7},
+  mapHomeTabText: {fontSize:CV.type.secondary,fontWeight:'500',color:theme.colors.muted},
+  mapHomeTabTextActive: {fontWeight:'600',color:theme.colors.ink},
+  mapHomeRecent: {flexDirection:'row',alignItems:'center',gap:CV.space.inline,minHeight:64,borderRadius:16,borderWidth:1,borderColor:CV.colors.border,padding:8},
+  mapHomeRecentTight: {minHeight:56,padding:8},
   mapHomeGlyph:{width:42,height:42,borderRadius:12,backgroundColor:'#E2F0EA',alignItems:'center',justifyContent:'center',flexShrink:0},
   mapHomeGlyphTight:{width:38,height:38},
-  mapHomeRecentTitle:{fontSize:16,fontWeight:'800',color:theme.colors.ink},
-  mapHomeRecentSub:{fontSize:12,color:theme.colors.muted,marginTop:3},
+  mapHomeRecentTitle: {fontSize:CV.type.title,fontWeight:'600',color:theme.colors.ink},
+  mapHomeRecentSub: {fontSize:CV.type.caption,color:theme.colors.muted,marginTop:4},
   // Fill only the panel's existing free space; minimum gaps stay unchanged.
-  mapHomeBottomActions:{flexGrow:1,flexShrink:0,justifyContent:'space-evenly',gap:10},
+  mapHomeBottomActions: {flexGrow:1,flexShrink:0,justifyContent:'space-evenly',gap:8},
   mapHomeBottomActionsTight:{gap:4},
-  mapHomeActionStrip:{flexDirection:'row',alignItems:'stretch',borderWidth:1,borderColor:'#DCE4E2',borderRadius:13},
-  mapHomeAction:{flex:1,minWidth:0,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,paddingHorizontal:7,paddingVertical:7},
-  mapHomeActionText:{fontSize:13,fontWeight:'700',color:theme.colors.ink,flexShrink:1},
+  mapHomeActionStrip: {flexDirection:'row',alignItems:'stretch',borderWidth:1,borderColor:CV.colors.border,borderRadius:16},
+  mapHomeAction: {flex:1,minWidth:0,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:8,paddingVertical:8},
+  mapHomeActionText: {fontSize:CV.type.secondary,fontWeight:'600',color:theme.colors.ink,flexShrink:1},
   mapHomeActionDivider:{width:1,backgroundColor:'#DCE4E2',marginVertical:10},
   mapHomeActionDividerHorizontal:{height:1,backgroundColor:'#DCE4E2',marginHorizontal:10},
-  mapHomeShortcutRow:{flexDirection:'row',justifyContent:'space-between',gap:4},
-  mapHomeShortcut:{flex:1,minWidth:0,alignItems:'center',justifyContent:'flex-start',paddingVertical:4,gap:5,minHeight:66},
+  mapHomeShortcutRow: {flexDirection:'row',justifyContent:'space-between',gap:8},
+  mapHomeShortcut: {flex:1,minWidth:0,alignItems:'center',justifyContent:'flex-start',paddingVertical:4,gap:4,minHeight:64},
   mapHomeShortcutTight:{minHeight:56,paddingVertical:2,gap:3},
   mapHomeShortcutGlyph:{width:43,height:43,borderRadius:12,alignItems:'center',justifyContent:'center'},
   mapHomeShortcutGlyphTight:{width:37,height:37},
-  mapHomeShortcutTitle:{fontSize:11,fontWeight:'600',color:theme.colors.ink,textAlign:'center'},
+  mapHomeShortcutTitle: {fontSize:CV.type.caption,fontWeight:'500',color:theme.colors.ink,textAlign:'center'},
   mapHomeCount:{position:'absolute',top:-5,right:-7,backgroundColor:theme.colors.teal,borderRadius:12,minWidth:18,paddingHorizontal:4,minHeight:18,alignItems:'center',justifyContent:'center'},
   mapHomeCountText:{color:'#fff',fontSize:10,fontWeight:'800'},
   customerLabelledTab:{flexDirection:'column',gap:2},
-  customerTabLabel:{fontSize:10,fontWeight:'500',color:'#E3EEED',textAlign:'center'},
-  customerTabLabelActive:{fontWeight:'800',color:theme.colors.ink},
+  customerTabLabel: {fontSize:11,fontWeight:'500',color:'#E3EEED',textAlign:'center'},
+  customerTabLabelActive: {fontWeight:'600',color:theme.colors.ink},
   customerHomeContent: { paddingHorizontal: 23, paddingTop: 27, paddingBottom: 40 },
   customerHomeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 22 },
   customerHomeGreeting: {fontFamily:theme.font.editorial,  color: theme.colors.ink, fontSize: 29, fontWeight: '800', letterSpacing: -0.9 },
@@ -11846,34 +11856,34 @@ const styles = StyleSheet.create({
   customerActivityContent: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 36 },
   customerActivityNew:{minHeight:44,paddingHorizontal:13,borderRadius:22,backgroundColor:theme.colors.darkTeal,flexDirection:'row',alignItems:'center',gap:5},
   customerActivityQuickRow:{flexDirection:'row',gap:8,marginBottom:12,marginTop:4},
-  customerActivityTitle: {fontFamily:theme.font.editorial,  fontSize: 32, fontWeight: '800', letterSpacing: -0.95, color: theme.colors.ink },
+  customerActivityTitle: {fontFamily:theme.font.heading,fontSize:CV.type.page,fontWeight:'700',letterSpacing:-.8,color:theme.colors.ink},
   customerActivitySub: { fontSize: 14, color: theme.colors.muted, marginTop: 5, marginBottom: 18 },
   customerDiscoverLanding:{paddingHorizontal:16,paddingTop:8,paddingBottom:12,flexGrow:1,maxWidth:620,width:'100%',alignSelf:'center'},
   customerDiscoverFill:{flexGrow:1,flexShrink:0},
   customerDiscoverHelp:{alignItems:'flex-end',justifyContent:'center',minHeight:44},
   customerDiscoverLandingHero:{flexDirection:'row',alignItems:'center',gap:12,minHeight:102,paddingTop:4,paddingBottom:18},
   customerDiscoverHeroCopy:{flex:1,minWidth:0,gap:7},
-  customerDiscoverLandingTitle:{fontFamily:theme.font.heading,fontSize:32,fontWeight:'800',color:theme.colors.ink,letterSpacing:-.9},
-  customerDiscoverLandingSubtitle:{fontFamily:theme.font.body,fontSize:14,lineHeight:19,color:'#52646A',fontWeight:'400'},
+  customerDiscoverLandingTitle: {fontFamily:theme.font.heading,fontSize:CV.type.page,fontWeight:'700',color:theme.colors.ink,letterSpacing:-.8},
+  customerDiscoverLandingSubtitle: {fontFamily:theme.font.body,fontSize:CV.type.body,lineHeight:22,color:theme.colors.muted,fontWeight:'400'},
   customerDiscoverShortcuts:{flexDirection:'row',paddingTop:4,paddingBottom:18,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#D9DFDF'},
   customerDiscoverShortcut:{flex:1,minWidth:0,minHeight:75,paddingHorizontal:4,paddingVertical:3,alignItems:'center',gap:6},
-  customerDiscoverShortcutIcon:{width:45,height:45,borderRadius:14,backgroundColor:'#E6F3EE',alignItems:'center',justifyContent:'center'},
-  customerDiscoverShortcutText:{fontFamily:theme.font.body,fontSize:12,fontWeight:'500',lineHeight:16,color:theme.colors.ink,textAlign:'center'},
+  customerDiscoverShortcutIcon: {width:48,height:48,borderRadius:16,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
+  customerDiscoverShortcutText: {fontFamily:theme.font.body,fontSize:CV.type.caption,fontWeight:'500',lineHeight:16,color:theme.colors.ink,textAlign:'center'},
   customerDiscoverIndex:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',columnGap:8,rowGap:4,paddingVertical:15},
   customerDiscoverIndexTitle:{fontFamily:theme.font.heading,fontSize:22,fontWeight:'700',letterSpacing:-.4,color:theme.colors.ink},
   customerDiscoverIndexMeta:{fontFamily:theme.font.body,fontSize:12.5,fontWeight:'400',color:theme.colors.muted},
-  customerDiscoverCategoryRow:{flexDirection:'row',alignItems:'center',minHeight:76,gap:11,paddingVertical:11,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:'#D9DFDF'},
-  customerDiscoverCategoryRowTight:{minHeight:66,paddingVertical:7,gap:9},
-  customerDiscoverCategoryGlyph:{width:52,height:52,borderRadius:15,flexShrink:0,backgroundColor:'#E6F3EE',alignItems:'center',justifyContent:'center'},
+  customerDiscoverCategoryRow: {flexDirection:'row',alignItems:'center',minHeight:80,gap:CV.space.inline,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:CV.colors.border},
+  customerDiscoverCategoryRowTight: {minHeight:72,paddingVertical:8,gap:8},
+  customerDiscoverCategoryGlyph: {width:48,height:48,borderRadius:16,flexShrink:0,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
   customerDiscoverCategoryCopy:{flex:1,minWidth:0,gap:4},
-  customerDiscoverCategoryTitle:{fontFamily:theme.font.body,fontSize:15.5,fontWeight:'500',color:theme.colors.ink},
-  customerDiscoverCategoryDetail:{fontFamily:theme.font.body,fontSize:12.5,lineHeight:16.5,fontWeight:'400',color:theme.colors.muted},
-  customerDiscoverCategoryCount:{fontFamily:theme.font.body,fontSize:12.5,fontWeight:'400',color:theme.colors.muted,flexShrink:1,textAlign:'right'},
-  customerDiscoverPage:{paddingHorizontal:18,paddingTop:20,paddingBottom:36},
-  customerDiscoverToolRow:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:13,paddingVertical:14,minHeight:70,borderBottomWidth:1,borderBottomColor:theme.colors.line},
+  customerDiscoverCategoryTitle: {fontFamily:theme.font.body,fontSize:CV.type.title,fontWeight:'600',color:theme.colors.ink},
+  customerDiscoverCategoryDetail: {fontFamily:theme.font.body,fontSize:CV.type.secondary,lineHeight:20,fontWeight:'400',color:theme.colors.muted},
+  customerDiscoverCategoryCount: {fontFamily:theme.font.body,fontSize:CV.type.caption,fontWeight:'400',color:theme.colors.muted,flexShrink:1,textAlign:'right'},
+  customerDiscoverPage: {paddingHorizontal:16,paddingTop:16,paddingBottom:32},
+  customerDiscoverToolRow: {flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:16,paddingVertical:12,minHeight:72,borderBottomWidth:1,borderBottomColor:CV.colors.border},
   customerDiscoverEyebrow:{fontSize:10,fontWeight:'800',color:theme.colors.teal,letterSpacing:1.6},
-  customerDiscoverHeading:{fontFamily:theme.font.editorial, fontSize:30,fontWeight:'800',color:theme.colors.ink,letterSpacing:-0.7,marginTop:6},
-  customerDiscoverIntro:{fontSize:13,lineHeight:21,color:theme.colors.muted,marginTop:8,marginBottom:19},
+  customerDiscoverHeading: {fontFamily:theme.font.heading,fontSize:CV.type.hero,fontWeight:'700',color:theme.colors.ink,letterSpacing:-.6,marginTop:8},
+  customerDiscoverIntro: {fontSize:CV.type.body,lineHeight:22,color:theme.colors.muted,marginTop:8,marginBottom:16},
   customerDiscoverHero:{flexDirection:'row',alignItems:'center',gap:11,padding:15,
     backgroundColor:theme.colors.darkTeal,borderRadius:23},
   customerDiscoverHeroIcon:{width:43,height:43,borderRadius:15,alignItems:'center',justifyContent:'center',
@@ -11925,11 +11935,11 @@ const styles = StyleSheet.create({
     alignItems:'center',justifyContent:'center'},
   customerActivityQuoteTitle:{fontSize:14,color:theme.colors.ink,fontWeight:'800'},
   customerActivityQuoteSub:{fontSize:11,color:theme.colors.muted,lineHeight:17,marginTop:3},
-  customerActivitySegment: { backgroundColor: '#EAE5DB', borderRadius: 25, padding: 5, minHeight: 54, flexDirection: 'row', gap: 5, marginBottom: 18 },
+  customerActivitySegment: {backgroundColor:CV.colors.panel,borderRadius:24,padding:4,minHeight:56,flexDirection:'row',gap:4,marginBottom:16,borderWidth:1,borderColor:CV.colors.border},
   customerActivityTab: { flex: 1, borderRadius: 21, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   customerActivityTabActive: { backgroundColor: theme.colors.darkTeal },
-  customerActivityTabText: { color: theme.colors.ink, fontSize: 14, fontWeight: '700' },
-  customerActivityTabTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  customerActivityTabText: {color:theme.colors.ink,fontSize:CV.type.secondary,fontWeight:'500'},
+  customerActivityTabTextActive: {color:'#fff',fontWeight:'600'},
   customerActivityCard: { backgroundColor: '#FFFFFF', borderRadius: 28, padding: 16, marginBottom: 12, ...theme.shadow },
   customerActivityCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   customerActivityCardIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: theme.colors.coralTint, justifyContent: 'center', alignItems: 'center' },
@@ -11960,20 +11970,20 @@ const styles = StyleSheet.create({
   customerAccountContent: { paddingTop: 20, paddingHorizontal: 18, paddingBottom: 40 },
   customerAccountQuickRow:{flexDirection:'row',gap:8,marginBottom:17},
   customerAccountQuickItem:{flex:1,minWidth:0,minHeight:69,backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,borderRadius:17,padding:8,alignItems:'center',justifyContent:'center',gap:5},
-  customerAccountTitle: {fontFamily:theme.font.heading,  color: theme.colors.ink, fontSize: 30, fontWeight: '800', letterSpacing: -1, marginBottom: 17 },
+  customerAccountTitle: {fontFamily:theme.font.heading,color:theme.colors.ink,fontSize:CV.type.page,fontWeight:'700',letterSpacing:-.8,marginBottom:16},
   customerAccountHero: { backgroundColor: theme.colors.darkTeal, borderRadius: 28, padding: 18, minHeight: 112, flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 15, ...theme.shadow },
   customerAccountAvatar: { width: 66, height: 66, borderRadius: 33, backgroundColor: theme.colors.coralTint, alignItems: 'center', justifyContent: 'center' },
   customerAccountInitial: { color: theme.colors.coralText, fontSize: 25, fontWeight: '800' },
-  customerAccountName: { color: '#FFFFFF', fontSize: 19, fontWeight: '800' },
-  customerAccountMeta: { color: '#B5CACB', fontSize: 12, marginTop: 5 },
+  customerAccountName: {color:'#fff',fontSize:CV.type.section,fontWeight:'600'},
+  customerAccountMeta: {color:'#D5E3E2',fontSize:CV.type.secondary,marginTop:4},
   customerAccountHeroEdit: { height: 44, width: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#36555A', borderColor: '#547478', borderWidth: 1 },
   customerAccountGroup: { borderRadius: 20, backgroundColor: '#FFFFFF', paddingHorizontal: 14, marginBottom: 19, overflow: 'hidden',borderWidth:1,borderColor:theme.colors.line },
-  customerAccountRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, borderBottomWidth: 1, borderBottomColor: theme.colors.line, paddingVertical: 10 },
+  customerAccountRow: {flexDirection:'row',alignItems:'center',gap:12,minHeight:72,borderBottomWidth:1,borderBottomColor:CV.colors.border,paddingVertical:12},
   customerAccountRowIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: theme.colors.tealTint, alignItems: 'center', justifyContent: 'center' },
-  customerAccountRowText: { color: theme.colors.ink, fontSize: 15, fontWeight: '800', flexShrink: 1 },
-  customerAccountRowDetail: { marginTop: 4, color: theme.colors.muted, fontSize: 12 },
+  customerAccountRowText: {color:theme.colors.ink,fontSize:CV.type.title,fontWeight:'600',flexShrink:1},
+  customerAccountRowDetail: {marginTop:4,color:theme.colors.muted,fontSize:CV.type.secondary},
   customerAccountRowStatus: { color: theme.colors.muted, fontSize: 12, marginLeft: 'auto' },
-  customerAccountSectionLabel: { color: theme.colors.ink, fontSize: 14, fontWeight: '800', marginBottom: 9, marginLeft: 4 },
+  customerAccountSectionLabel: {color:theme.colors.ink,fontSize:CV.type.secondary,fontWeight:'600',marginBottom:8,marginLeft:4},
   customerAccountProSwitch: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 23, backgroundColor: theme.colors.tealTint, padding: 17, minHeight: 69, marginBottom: 13 },
   customerAccountSignout: { minHeight: 55, borderRadius: 27, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', ...theme.shadow },
   customerAccountSignoutText: { color: theme.colors.coralText, fontSize: 14, fontWeight: '800' },
@@ -12060,12 +12070,11 @@ const styles = StyleSheet.create({
   customerPublicAreaSub: { color: theme.colors.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
   customerPublicActionBar: { minHeight: 79, flexDirection: 'row', gap: 10, alignItems: 'center', paddingHorizontal: 20, backgroundColor: theme.colors.customerTabBar, borderTopWidth: 1, borderTopColor: '#E9E4DC' },
   customerPublicMessageButton: { minHeight: 53, flex: 1, backgroundColor: '#E8EEED', borderRadius: 27, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 9 },
-  customerPublicMessageText: { color: theme.colors.ink, fontWeight: '800', fontSize: 14 },
+  customerPublicMessageText: {color:theme.colors.ink,fontWeight:'600',fontSize:CV.type.button},
   customerPublicQuoteButton: { minHeight: 53, flex: 1.45, backgroundColor: theme.colors.darkTeal, borderRadius: 27, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
-  customerPublicQuoteText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
-
+  customerPublicQuoteText: {color:'#fff',fontWeight:'600',fontSize:CV.type.button},
   customerRequestDetailLayout: { backgroundColor: theme.colors.customerBackground, paddingHorizontal: 23, paddingTop: 7 },
-  customerRequestTitle: {fontFamily:theme.font.heading,  fontSize: 27, lineHeight: 34, fontWeight: '800', color: theme.colors.ink, letterSpacing: -0.8 },
+  customerRequestTitle: {fontFamily:theme.font.heading,fontSize:CV.type.hero,lineHeight:34,fontWeight:'700',color:theme.colors.ink,letterSpacing:-.6},
   customerRequestTags: { flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' },
   customerRequestTradeTag: { backgroundColor: theme.colors.tealTint, borderRadius: 17, paddingHorizontal: 11, paddingVertical: 7 },
   customerRequestTradeTagText: { fontSize: 12, fontWeight: '800', color: theme.colors.teal },

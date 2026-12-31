@@ -4,6 +4,7 @@ import {AppState,Platform,StyleSheet,Text,View} from 'react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {resolveNotificationTarget} from './lib/notificationDestination';
+import {customerVisual as CV} from './CustomerDesign';
 import {theme} from './theme';
 import type {InlinePreview} from './lib/inlineTestJobs';
 import UnifiedMessagesScreen from './UnifiedMessagesScreen';
@@ -26,6 +27,7 @@ type Props={
 
 export default function TradarrInboxScreen({role,onOpenOther,
  initialConversationId=null,openActivity=false,onNativeIntentConsumed,resetRequest=0,onOpenSandbox,inlinePreview,onThreadChange,onOpenLinkedJob}:Props){
+ const customer=role==='customer';
  const androidHeader=Platform.OS==='android'&&role==='tradesperson';
  const [tab,setTab]=useState<Tab>('messages');
  const [threadOpen,setThreadOpen]=useState(false);
@@ -129,10 +131,10 @@ export default function TradarrInboxScreen({role,onOpenOther,
  };
 
  return <View style={s.root}>
-  {!threadOpen?<View style={[s.top,androidHeader&&s.androidTop]}>
-    <View style={s.titleRow}><View style={s.titleGroup}><Text style={[s.title,androidHeader&&s.androidTitle]}>Inbox</Text><GuideButton role={role} topic="inbox" light={androidHeader}/></View>
+  {!threadOpen?<View style={[s.top,customer&&s.customerTop,androidHeader&&s.androidTop]}>
+    <View style={s.titleRow}><View style={s.titleGroup}><Text style={[s.title,customer&&s.customerTitle,androidHeader&&s.androidTitle]}>Inbox</Text><GuideButton role={role} topic="inbox" light={androidHeader}/></View>
     {tab==='messages'&&inlinePreview?<MotionPressable onPress={inlinePreview.toggle} accessibilityRole="button" accessibilityLabel="Toggle test messages" accessibilityState={{selected:inlinePreview.enabled}} style={s.testToggle}><View style={[s.testDot,{backgroundColor:inlinePreview.enabled?'#287E66':'#9AA8A6'}]}/><Text style={[s.testToggleText,androidHeader&&{color:'#DCE9E7'}]}>Test {inlinePreview.enabled?'on':'off'}</Text></MotionPressable>:null}</View>
-    <View style={[s.segment,androidHeader&&s.androidSegment]}>
+    <View style={[s.segment,customer&&s.customerSegment,androidHeader&&s.androidSegment]}>
       {([
        {key:'messages',label:'Messages',count:unreadMessages},
        {key:'notifications',label:'Activity',count:unreadNotifications},
@@ -142,8 +144,8 @@ export default function TradarrInboxScreen({role,onOpenOther,
         accessibilityRole="tab" accessibilityLabel={label}
         accessibilityState={{selected}}
         pressScale={0.987} disableFlash
-        style={[s.segmentButton,selected&&s.selected,androidHeader&&s.androidSegmentButton,androidHeader&&selected&&s.androidSegmentSelected]}>
-        <Text style={[s.segmentLabel,selected&&s.selectedLabel,androidHeader&&{color:selected?theme.colors.ink:'white',flexShrink:1,textAlign:'center'}]}>{label}</Text>
+        style={[s.segmentButton,selected&&s.selected,customer&&s.customerSegmentButton,customer&&selected&&s.customerSegmentSelected,androidHeader&&s.androidSegmentButton,androidHeader&&selected&&s.androidSegmentSelected]}>
+        <Text style={[s.segmentLabel,selected&&s.selectedLabel,customer&&s.customerSegmentLabel,customer&&selected&&s.customerSelectedLabel,androidHeader&&{color:selected?theme.colors.ink:'white',flexShrink:1,textAlign:'center'}]}>{label}</Text>
         {count>0?<View style={[s.count,selected&&s.selectedCount]}>
           <Text style={[s.countText,selected&&s.selectedCountText]}>{count>99?'99+':count}</Text>
         </View>:null}
@@ -182,6 +184,13 @@ const s=StyleSheet.create({
  count:{minWidth:17,height:17,paddingHorizontal:4,borderRadius:9,justifyContent:'center',alignItems:'center',backgroundColor:'#EEF1F0'},
  countText:{fontSize:10,fontWeight:'700',color:theme.colors.muted},
  selectedCount:{backgroundColor:'#E6EFEB'},selectedCountText:{color:'#245958'},
+ customerTop:{paddingTop:8,paddingBottom:8},
+ customerTitle:{fontSize:CV.type.page,lineHeight:40},
+ customerSegment:{marginTop:8,borderWidth:1,borderColor:CV.colors.border,borderRadius:24,backgroundColor:CV.colors.panel,padding:4,gap:4},
+ customerSegmentButton:{flex:1,borderBottomWidth:0,borderRadius:20,paddingHorizontal:8,paddingVertical:8},
+ customerSegmentSelected:{backgroundColor:theme.colors.darkTeal},
+ customerSegmentLabel:{flexShrink:1,textAlign:'center',fontSize:CV.type.body,fontWeight:'500'},
+ customerSelectedLabel:{color:'#fff',fontWeight:'600'},
  androidTop:{backgroundColor:theme.colors.darkTeal,paddingTop:4,paddingBottom:10},
  androidTitle:{color:'white',letterSpacing:-.35},
  androidSegment:{borderBottomWidth:0,borderRadius:24,padding:3,gap:3,backgroundColor:'#21434A'},
