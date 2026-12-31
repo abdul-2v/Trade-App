@@ -105,7 +105,7 @@ assert.equal(mergeMerchantMissing({id:'way/123',name:'Fixture',phone:'0116 12345
 assert.equal(mergeMerchantMissing({id:'way/123',name:'Fixture',phone:'0116 1234567'},{id:'way/123',name:'Fixture',phone:'0123 1234567'}).phone,'0116 1234567');
 const ids=new Set();
 for(const b of researchedData.branches){assert.ok(safeMerchantWebsite(b.source));for(const id of b.ids){assert.ok(!ids.has(id));ids.add(id);}}
-for(const b of Object.values(researchedData.brands)){assert.ok(safeMerchantWebsite(b.source));if(b.website)assert.ok(safeMerchantWebsite(b.website));else assert.ok(b.statusNotice);}
+for(const b of Object.values(researchedData.brands)){assert.ok(safeMerchantWebsite(b.source));if(b.website)assert.ok(safeMerchantWebsite(b.website));else assert.ok(b.statusNotice || (b.description && b.products?.length));}
 console.log('Sourced merchant branch and brand enrichment, scope guards and missing-field merge passed.');
 assert.equal(safeMerchantWebsite('www.example.com/branch'),'https://www.example.com/branch');
 assert.equal(safeMerchantWebsite('example.com@evil.com'),'');
@@ -126,3 +126,18 @@ assert.match(oldTiles.statusNotice,/closures/);assert.equal(oldTiles.website,und
 assert.match(source,/profile\.statusNotice/);
 assert.ok(enrich({id:'way/123',name:'City Electrical Factors'}).brandSource);
 assert.ok(enrich({id:'way/123',name:'MKM'}).brandSource);
+
+// Exact branch closure must never affect other branches or carry stale contact actions.
+const harrow=enrich({id:'node/2382135014',name:'Formula One Autocentres',address:'233-237 Watford Road, Harrow, HA1 3TU',phone:'020 8904 0305',email:'old@example.com',openingHours:'Mo-Fr 9:00-17:00'});
+assert.equal(harrow.isClosed,true);
+assert.equal(harrow.phone,undefined);assert.equal(harrow.email,undefined);assert.equal(harrow.openingHours,undefined);
+assert.equal(harrow.statusSource,harrow.branchSource);
+const coalville=enrich({id:'node/7502683121',name:'Formula One Autocentres'});
+assert.equal(coalville.phone,'01530 831100');assert.equal(coalville.isClosed,undefined);
+const denmans=enrich({id:'way/353913457',name:'Denmans Electrical Supplies',address:'Everitt Close Wellingborough NN8 2QE'});
+assert.equal(denmans.email,'wellingborough@denmans.co.uk');assert.equal(denmans.openingHours,'Mon–Fri 7am–5pm; Sat–Sun closed');
+const hire=enrich({id:'way/999999',name:'Brandon Hire Station'});
+assert.match(hire.statusNotice,/withdrew/i);assert.equal(hire.isClosed,undefined);
+assert.equal(hire.statusSource,hire.brandSource);
+assert.equal(enrich({id:'node/2382135014',name:'Formula One Autocentres',address:'Other branch BS1 1AA'}).isClosed,undefined);
+console.log('Exact closure status and safe contacts, new branch and brand coverage passed.');

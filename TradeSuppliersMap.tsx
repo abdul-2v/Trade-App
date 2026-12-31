@@ -1407,15 +1407,15 @@ function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,
      onScroll={e=>{bodyScrollY.current=Math.max(0,e.nativeEvent.contentOffset.y);}}
      keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
-    {profile.statusNotice?<View style={[P.delivery,{backgroundColor:'#FFF2E9'}]}><View style={{flex:1}}><Text style={P.deliveryTitle}>Check this location before visiting</Text><Text style={P.body}>{profile.statusNotice}</Text>{profile.brandSource?<Pressable onPress={()=>openLink(profile.brandSource!)} accessibilityRole="link"><Text style={P.source}>Read the published notice ↗</Text></Pressable>:null}</View></View>:null}
-    <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{profile.deliveryNote?(profile.deliveryScope==='brand'?'Brand delivery options':'Delivery & collection information'):merchantDelivery(profile.delivery)}</Text><Text style={P.note}>{profile.deliveryNote||'Contact the branch for stock, delivery times and prices.'}</Text></View></View>
+    {profile.statusNotice?<View style={[P.delivery,{backgroundColor:'#FFF2E9'}]}><View style={{flex:1}}><Text style={P.deliveryTitle}>Check this location before visiting</Text><Text style={P.body}>{profile.statusNotice}</Text>{profile.statusSource?<Pressable onPress={()=>openLink(profile.statusSource!)} accessibilityRole="link"><Text style={P.source}>Read the published notice ↗</Text></Pressable>:null}</View></View>:null}
+    {!profile.isClosed?<View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{profile.deliveryNote?(profile.deliveryScope==='brand'?'Brand delivery options':'Delivery & collection information'):merchantDelivery(profile.delivery)}</Text><Text style={P.note}>{profile.deliveryNote||'Contact the branch for stock, delivery times and prices.'}</Text></View></View>:null}
     <Text style={P.heading}>Contact & opening hours</Text>
     <View style={P.details}>
      {row(MapPin,'Address',profile.address||'Not published')}
      {row(Phone,'Telephone',phone?.label||'Not published',phone?.href)}
      {row(Mail,'Email',email||'Not published',email?'mailto:'+email:undefined)}
      {row(Globe,profile.websiteScope||'Website',website?website.replace(/^https?:\/\//,''):'Not published',website||undefined)}
-     {row(Clock3,profile.branchSource?'Usual opening hours':profile.statusNotice?'Previously listed hours':'Opening hours',profile.openingHours||'Not published · check with branch')}
+     {row(Clock3,profile.isClosed?'Location status':profile.branchSource?'Usual opening hours':profile.statusNotice?'Previously listed hours':'Opening hours',profile.isClosed?'Listed as closed':profile.openingHours||'Not published · check with branch')}
     </View>
     <Text style={P.heading}>About</Text>
     <Text style={P.body}>{profile.description||(selected.general?'A general merchant listed in the local supplier directory.':'A specialist supplier listed for '+categories.join(', ').toLowerCase()+'.')}</Text>
@@ -1430,7 +1430,7 @@ function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,
    <View style={P.footer}>
     <View style={[S.actions,{marginTop:0},stackSupplierActions&&S.stackedActions]}>
      {phone?<MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton,{backgroundColor:'#E4F0ED'}]} onPress={()=>openLink(phone.href)} accessibilityRole="button"><Phone size={19} color={INK}/><Text style={[S.primaryButtonText,{color:INK}]}>Call branch</Text></MotionPressable>:email?<MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton,{backgroundColor:'#E4F0ED'}]} onPress={()=>openLink('mailto:'+email)}><Mail size={19} color={INK}/><Text style={[S.primaryButtonText,{color:INK}]}>Email branch</Text></MotionPressable>:null}
-     <MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton]} onPress={openDirections} accessibilityRole="button"><Navigation size={19} color="#fff"/><Text style={S.primaryButtonText}>Directions</Text></MotionPressable>
+     <MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton]} onPress={profile.isClosed&&profile.statusSource?()=>openLink(profile.statusSource!):openDirections} accessibilityRole="button"><Navigation size={19} color="#fff"/><Text style={S.primaryButtonText}>{profile.isClosed?'View branch notice':'Directions'}</Text></MotionPressable>
     </View>
     {email&&phone?<Pressable onPress={()=>openLink('mailto:'+email)} style={{alignItems:'center',paddingTop:10}} accessibilityRole="link"><Text style={P.source}>Send an email enquiry</Text></Pressable>:null}
    </View>
