@@ -33,8 +33,10 @@ assert.ok(merchant.includes('removeFeature(shopLine);shopLine=null;'),
  'The merchant distance guide should clear when changing selections');
 assert.ok(merchant.includes('not a road route or travel-time claim'),
  'The merchant distance line must not be described as road navigation');
-assert.ok(supplier.includes('<Animated.View style={[S.bottomPanel,'),
- 'Merchant detail card should have a bounded entrance animation');
+// The approved draggable shared sheet replaced the old bottomPanel. Test the
+// real entrance path and reduced-motion shortcut rather than stale styles.
+assert.ok(supplier.includes('animateTo(target,merchantId?300:250')&&supplier.includes('Animated.timing(offset,{toValue:next,duration')&&supplier.includes('if(reducedMotion){currentOffset.current=next;offset.setValue(next)')&&supplier.includes('S.sharedDetailLayer,{height:bodyHeight,opacity:detailOpacity}'),
+ 'Merchant shared sheet should have a bounded, reduced-motion-aware entrance animation');
 assert.ok(preview.includes('merchantGlow .8s ease-out 1 both'),
  'Home merchant markers should have a finite, not perpetual, glow');
 assert.ok(motion.includes('useSyncExternalStore'),

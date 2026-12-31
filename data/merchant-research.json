@@ -678,6 +678,470 @@
         "Equipment hire"
       ],
       "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "way/55590562"
+      ],
+      "name": "B&Q",
+      "postcode": "LE4 0BG",
+      "source": "https://www.diy.com/store/1012",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1012",
+      "address": "35 Devonshire Road, Leicester, LE4 0BG",
+      "phone": "0116 253 3100",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire"
+      ]
+    },
+    {
+      "ids": [
+        "node/1083536983"
+      ],
+      "name": "B&Q",
+      "postcode": "LE13 0DB",
+      "source": "https://www.diy.com/store/1299",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1299",
+      "address": "Leicester Road, Melton Mowbray, LE13 0DB",
+      "phone": "01664 484200",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire"
+      ]
+    },
+    {
+      "ids": [
+        "node/1324666384"
+      ],
+      "name": "B&Q",
+      "postcode": "LE11 5XS",
+      "source": "https://www.diy.com/store/1052",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1052",
+      "address": "Jubilee Drive, Belton Road, Loughborough, LE11 5XS",
+      "phone": "01509 631600",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Timber cutting",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/231913257"
+      ],
+      "name": "B&Q",
+      "postcode": "LE10 1HN",
+      "source": "https://www.diy.com/store/1157",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1157",
+      "address": "25 New Buildings, Hinckley, LE10 1HN",
+      "phone": "01455 250000",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire"
+      ]
+    },
+    {
+      "ids": [
+        "way/70463640"
+      ],
+      "name": "B&Q",
+      "postcode": "DE24 8EB",
+      "source": "https://www.diy.com/store/1328",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1328",
+      "address": "Osmaston Park Road, Derby, DE24 8EB",
+      "phone": "0333 014 3529",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Timber cutting",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/37074689"
+      ],
+      "name": "B&Q",
+      "postcode": "NG2 1RU",
+      "source": "https://www.diy.com/store/1241",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1241",
+      "address": "Riverside Retail Park, Queens Drive, Nottingham, NG2 1RU",
+      "phone": "0333 014 3098",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Timber cutting",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/130583990"
+      ],
+      "name": "B&Q",
+      "postcode": "CV3 2JD",
+      "source": "https://www.diy.com/store/1258",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1258",
+      "address": "Brandon Road, Binley Woods, Coventry, CV3 2JD",
+      "phone": "0333 014 3529",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Timber cutting",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/147409832"
+      ],
+      "name": "B&Q",
+      "postcode": "CV5 8BW",
+      "source": "https://www.diy.com/store/1231",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1231",
+      "address": "Alvis Retail Park, Holyhead Road, Coventry, CV5 8BW",
+      "phone": "0333 014 3098",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Timber cutting",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/135097285"
+      ],
+      "name": "B&Q",
+      "postcode": "B78 3HL",
+      "source": "https://www.diy.com/store/1363",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1363",
+      "address": "Cardinal Point Retail Park, Ventura Park Road, Tamworth, B78 3HL",
+      "phone": "0333 014 3529",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Timber cutting",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/158196813"
+      ],
+      "name": "B&Q",
+      "postcode": "NG31 6EN",
+      "source": "https://www.diy.com/store/1102",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1102",
+      "address": "Grantham Retail Park, London Road, Grantham, NG31 6EN",
+      "phone": "01476 591112",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/274840566"
+      ],
+      "name": "B&Q",
+      "postcode": "DE14 2AP",
+      "source": "https://www.diy.com/store/1369",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1369",
+      "address": "Wellington Road, Burton upon Trent, DE14 2AP",
+      "phone": "0333 014 3529",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire",
+        "Timber cutting",
+        "Key cutting"
+      ]
+    },
+    {
+      "ids": [
+        "way/380591567"
+      ],
+      "name": "B&Q",
+      "postcode": "NN16 8TL",
+      "source": "https://www.diy.com/store/1063",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.diy.com/store/1063",
+      "address": "Meadow Road, Kettering, NN16 8TL",
+      "phone": "01536 482431",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Paint mixing",
+        "Kitchen & bathroom showrooms",
+        "TradePoint collection",
+        "Carpet cleaner hire"
+      ]
+    },
+    {
+      "ids": [
+        "leicester-boc-wenlock"
+      ],
+      "name": "BOC Gas & Gear",
+      "postcode": "LE4 9HU",
+      "source": "https://stores.bocgases.co.uk/leicestershire/leicester/boc-gas-%26-gear",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 276 0295",
+      "website": "https://stores.bocgases.co.uk/leicestershire/leicester/boc-gas-%26-gear",
+      "description": "Industrial gas and welding equipment trade counter offering collection and equipment checks.",
+      "products": [
+        "Welding gases",
+        "Welding equipment",
+        "Industrial gases",
+        "Refrigerant gases",
+        "Equipment inspections",
+        "Order for collection"
+      ]
+    },
+    {
+      "ids": [
+        "leicester-fsw-leicester"
+      ],
+      "name": "FSW Refrigeration Supplies",
+      "postcode": "LE4 9WF",
+      "source": "https://www.fsw.uk.com/branch/leicester",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 276 9613",
+      "email": "leicester@fsw.uk.com",
+      "website": "https://www.fsw.uk.com/branch/leicester",
+      "openingHours": "Mon–Fri 8am–5pm; Sat–Sun closed",
+      "description": "Specialist refrigeration and air conditioning supplies branch.",
+      "products": [
+        "Refrigeration supplies",
+        "Air conditioning supplies"
+      ]
+    },
+    {
+      "ids": [
+        "leicester-perfect-glass"
+      ],
+      "name": "Perfect Glass",
+      "postcode": "LE4 1AW",
+      "source": "https://perfectglassleicester.co.uk/index.php/contact/",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 246 0440",
+      "email": "sales@perfectglassleicester.co.uk",
+      "website": "https://perfectglassleicester.co.uk/",
+      "description": "Manufacturer and supplier of double-glazed sealed units for contractors and glaziers around Leicester.",
+      "products": [
+        "Double-glazed sealed units",
+        "Glass for glazing projects"
+      ]
+    },
+    {
+      "ids": [
+        "leicester-dr-appliance"
+      ],
+      "name": "D R Appliance Repairs",
+      "postcode": "LE7 2HA",
+      "source": "https://drelectrical.co.uk/contact-us/",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 266 6659",
+      "email": "info@drelectrical.co.uk",
+      "website": "https://drelectrical.co.uk/",
+      "openingHours": "Mon–Fri 9am–5:30pm; Sat 9am–4pm; Sun closed",
+      "description": "Domestic appliance showroom and repair service, with local installation and delivery options.",
+      "products": [
+        "Domestic appliances",
+        "Appliance repair",
+        "Installation",
+        "Delivery"
+      ],
+      "delivery": "yes"
+    },
+    {
+      "ids": [
+        "leicester-kendor"
+      ],
+      "name": "Kendor Leicester",
+      "postcode": "LE2 6AR",
+      "source": "https://www.nmbs.co.uk/merchant/kendor-limited-k009s000/",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 270 1124",
+      "email": "kendorleicester@hotmail.com",
+      "description": "Plumbing and heating merchant supplying trade and public customers.",
+      "products": [
+        "Boilers",
+        "Radiators",
+        "Drainage products",
+        "Bathroom supplies"
+      ]
+    },
+    {
+      "ids": [
+        "way/1291165311",
+        "leicester-cef"
+      ],
+      "name": "CEF",
+      "postcode": "LE4 0JP",
+      "source": "https://www.cef.co.uk/branches/leicestercentral",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 253 1542",
+      "website": "https://www.cef.co.uk/branches/leicestercentral",
+      "address": "55 Parker Drive Trade Park, Leicester, LE4 0JP",
+      "openingHours": "Mon–Fri 7:30am–5:30pm; Sat 8:30am–12pm; Sun closed",
+      "products": [
+        "Electrical supplies",
+        "Cable & fittings",
+        "Trade counter"
+      ],
+      "nameAliases": [
+        "CEF Leicester Central"
+      ]
+    },
+    {
+      "ids": [
+        "leicester-yesss"
+      ],
+      "name": "YESSS Electrical",
+      "postcode": "LE4 3EH",
+      "source": "https://www.yesss.je/store/leicester",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 268 9460",
+      "email": "leicester@yesss.co.uk",
+      "website": "https://www.yesss.je/store/leicester",
+      "description": "Electrical supplies counter offering project quotes, technical help and local delivery.",
+      "products": [
+        "Lighting",
+        "Cable & cable management",
+        "Consumer units",
+        "EV charging",
+        "Ventilation",
+        "Professional tools"
+      ],
+      "delivery": "yes"
+    },
+    {
+      "ids": [
+        "leicester-gsf-south"
+      ],
+      "name": "GSF Car Parts",
+      "postcode": "LE2 7SR",
+      "source": "https://www.gsfcarparts.com/branches/leicester-south",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 234 0200",
+      "website": "https://www.gsfcarparts.com/branches/leicester-south",
+      "openingHours": "Mon–Fri 8am–5:30pm; Sat 8am–2pm; Sun closed"
+    },
+    {
+      "ids": [
+        "leicester-gsf-north",
+        "way/1291167570"
+      ],
+      "name": "GSF Car Parts",
+      "postcode": "LE4 0JD",
+      "source": "https://gsfgroup.com/branch/gsf-car-parts-leicester/",
+      "checkedAt": "2026-12-31",
+      "phone": "0116 234 0200",
+      "website": "https://www.gsfcarparts.com/branches/leicester",
+      "openingHours": "Mon–Fri 8am–5:30pm; Sat 8am–2pm; Sun closed",
+      "legacyPostcodes": [
+        "LE4 0JP"
+      ],
+      "address": "7–9 Parker Drive, Leicester, LE4 0JD"
+    },
+    {
+      "ids": [
+        "leicester-euro-car-parts",
+        "way/89898453"
+      ],
+      "name": "Euro Car Parts",
+      "postcode": "LE2 7SZ",
+      "source": "https://www.eurocarparts.com/store-locator/leicester",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.eurocarparts.com/store-locator/leicester",
+      "phone": "0116 204 5780",
+      "address": "Unit 16 Ealing Road, Leicester, LE2 7SZ",
+      "products": [
+        "Vehicle parts",
+        "Tools & accessories",
+        "Collection"
+      ]
+    },
+    {
+      "ids": [
+        "leicester-halfords-abbey",
+        "way/109388612"
+      ],
+      "name": "Halfords",
+      "postcode": "LE4 0BY",
+      "source": "https://www.halfords.com/locations/abbey-lane-store",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.halfords.com/locations/abbey-lane-store",
+      "address": "Unit B St Margaret’s Way, Leicester, LE4 0BY",
+      "products": [
+        "Vehicle health checks",
+        "Battery fitting",
+        "Dashcam installation",
+        "Bike repairs"
+      ]
+    },
+    {
+      "ids": [
+        "leicester-halfords-putney",
+        "way/30080019"
+      ],
+      "name": "Halfords",
+      "postcode": "LE2 7TF",
+      "source": "https://www.halfords.com/locations/putney-road-store/",
+      "checkedAt": "2026-12-31",
+      "website": "https://www.halfords.com/locations/putney-road-store/",
+      "address": "35 Putney Road, Leicester, LE2 7TF",
+      "products": [
+        "Car health checks",
+        "Bulb fitting",
+        "Battery fitting",
+        "Bike repairs"
+      ]
     }
   ]
 }

@@ -111,3 +111,6 @@ assert.equal(safeMerchantWebsite('www.example.com/branch'),'https://www.example.
 assert.equal(safeMerchantWebsite('example.com@evil.com'),'');
 assert.equal(merchantFields({'contact:phone':'unknown',phone:'01234 567890'}).phone,'01234 567890');
 assert.equal(merchantFields({'contact:website':'invalid',website:'www.example.com'}).website,'https://www.example.com/');
+assert.equal(enrich({id:'leicester-cef',name:'CEF Leicester Central',address:'55 Parker Drive, LE4 0JP'}).phone,'0116 253 1542');
+assert.equal(enrich({id:'way/1291167570',name:'GSF Car Parts',address:'7-9 Parker Drive LE4 0JP'}).address,'7–9 Parker Drive, Leicester, LE4 0JD');
+assert.equal(enrich({id:'way/1291167570',name:'GSF Car Parts',address:'Wrong location LE2 7SZ'}).branchSource,undefined);
