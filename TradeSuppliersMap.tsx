@@ -686,6 +686,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   },[selected?.id]);
   const [nameQuery,setNameQuery]=useState('');
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
+  const [listDragging,setListDragging]=useState(false);
   const [mapFocused,setMapFocused]=useState(false);
   useEffect(()=>{if(listOnly)setMapFocused(false);},[listOnly]);
   // One physical sheet for the list and details. The WebView only reserves
@@ -697,8 +698,10 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   const compactSheetHeight=Math.min(compactSheetMax,Math.max(90,Math.round(availableHeight*.30)));
   const expandedSheetHeight=Math.max(compactSheetHeight,Math.min(390,Math.round(availableHeight*.58),availableHeight-126));
   const listHeight=listOnly?availableHeight:mapFocused?0:nearbyExpanded?expandedSheetHeight:compactSheetHeight;
-  const sheetTop=12;
+  const sheetTop=Math.min(48,Math.round(rootHeight*.065));
   const sheetHeight=Math.max(1,rootHeight-sheetTop);
+  const grabHeight=18, headerHeight=44;
+  const bodyHeight=Math.max(1,sheetHeight-grabHeight-headerHeight);
   const listOffset=Math.max(0,sheetHeight-listHeight);
   const offset=useRef(new Animated.Value(0)).current;
   const currentOffset=useRef(0);
@@ -723,7 +726,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
     }
     if(drag.current?.moved)return;
     closing.current=false;
-    animateTo(target,merchantId?320:260);
+    animateTo(target,merchantId?300:250,()=>setListDragging(false));
   },[rootHeight,mapPanelHeight,listOffset,merchantId,reducedMotion]);
   const collapseMerchant=()=>{
     if(!selected||closing.current)return;
@@ -756,6 +759,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
     if(!g.moved){
       if(Math.abs(dy)<3||Math.abs(dy)<Math.abs(dx))return;
       g.moved=true;g.start=currentOffset.current;offset.stopAnimation();
+      if(!g.merchant)setListDragging(true);
     }
     const now=Date.now(),dt=now-g.lastAt;
     if(dt>0){g.velocity=(p.y-g.lastY)/dt;g.lastY=p.y;g.lastAt=now;}
@@ -776,11 +780,11 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
     }else{
       const expand=dy< -22||(dy< -8&&g.velocity< -.4)?true:dy>22||(dy>8&&fast)?false:nearbyExpanded;
       if(expand!==nearbyExpanded)setNearbyExpanded(expand);
-      else animateTo(listOffset,240);
+      else animateTo(listOffset,240,()=>setListDragging(false));
     }
   };
   const cancelDrag=()=>{
-    const g=drag.current;drag.current=null;if(g?.moved)animateTo(g.merchant?0:listOffset,210);
+    const g=drag.current;drag.current=null;if(g?.moved)animateTo(g.merchant?0:listOffset,210,()=>setListDragging(false));
   };
   const dragHandlers=(onTap?:()=>void)=>({
     onStartShouldSetResponder:()=>!closing.current&&(!listOnly||!!selected),
@@ -790,6 +794,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   });
   const blendEnd=Math.max(2,listOffset),blendStart=Math.max(1,blendEnd*.58);
   const detailOpacity=offset.interpolate({inputRange:[0,blendStart,blendEnd],outputRange:[1,1,0],extrapolate:'clamp'});
+  const listViewportHeight=Math.max(1,Math.min(bodyHeight,(listDragging?Math.max(listHeight,expandedSheetHeight):listHeight)-grabHeight-headerHeight));
   const listOpacity=offset.interpolate({inputRange:[0,blendStart,blendEnd],outputRange:[0,0,1],extrapolate:'clamp'});
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
@@ -1253,23 +1258,37 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
       {rootHeight>0&&mapPanelHeight>0&&(!mapFocused||listOnly||selected)?<Animated.View
         style={[S.bottomPanel,S.sharedSheet,{top:sheetTop,height:sheetHeight,transform:[{translateY:offset}]}]}
         accessibilityViewIsModal={!!selected} onAccessibilityEscape={collapseMerchant}>
-        <View collapsable={false} style={S.sharedGrab} {...dragHandlers(toggleSheet)}
+        <View collapsable={false} style={[S.sharedGrab,{height:grabHeight}]} {...dragHandlers(toggleSheet)}
           accessible accessibilityRole="button" accessibilityLabel={selected?'Collapse merchant details':nearbyExpanded?'Collapse supplier results':'Expand supplier results'}
           onAccessibilityTap={toggleSheet}>
           <View pointerEvents="none" style={S.sheetHandle}/>
         </View>
-        <View style={{flex:1,minHeight:0}}>
+        {/* This title/gesture region never unmounts while the sheet changes state.
+            The header and both bodies have explicit bounds: no absolutely
+            positioned flex-only child that can collapse to zero height on iOS. */}
+        <View style={[S.sharedHeader,{height:headerHeight}]}>
+          <Animated.View pointerEvents="none" accessibilityElementsHidden={!!selected}
+            style={[S.sharedHeaderLayer,{height:headerHeight,opacity:selected?listOpacity:1}]}>
+            <View style={{flex:1,minWidth:0}}><Text style={S.panelTitle} numberOfLines={1}>{savedOnly?'Your saved merchants':'Nearby suppliers'}</Text></View>
+            <Text style={S.panelHint}>{visible.length} results</Text>
+            {!listOnly?<View style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></View>:null}
+          </Animated.View>
+          {selected?<Animated.View pointerEvents="none" style={[S.sharedMerchantHeader,{height:headerHeight,opacity:detailOpacity}]}>
+            <View style={{width:44,height:44}}/>
+            <Text style={P.topTitle} numberOfLines={1}>Merchant details</Text>
+            <View style={{width:44,height:44}}/>
+          </Animated.View>:null}
+          <View collapsable={false} style={[S.sharedTitleGesture,{left:selected?58:0,right:selected?58:listOnly?0:68}]} {...dragHandlers(selected?undefined:toggleSheet)}
+            accessible accessibilityRole="button" accessibilityLabel={selected?'Merchant details. Drag down to return to suppliers.':'Nearby suppliers'} onAccessibilityTap={toggleSheet}/>
+          {selected?<Animated.View pointerEvents="box-none" style={[S.sharedHeaderButtons,{height:headerHeight,opacity:detailOpacity}]}>
+            <MotionPressable onPress={collapseMerchant} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable>
+            {savedUser&&merchantOsmId(selected.id)?<MotionPressable onPress={()=>void toggleSaved(selected)} disabled={saving||savedLoading} accessibilityRole="button" accessibilityLabel={savedIds.has(merchantOsmId(selected.id))?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:savedIds.has(merchantOsmId(selected.id)),disabled:saving||savedLoading}} style={P.close}><Bookmark color={theme.colors.teal} fill={savedIds.has(merchantOsmId(selected.id))?theme.colors.teal:'none'} size={23}/></MotionPressable>:null}
+          </Animated.View>:!listOnly?<Pressable style={S.sharedListButton} onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier list':'Expand supplier list'}/>:null}
+        </View>
+        <View style={{height:bodyHeight,width:'100%',overflow:'hidden'}}>
           <Animated.View pointerEvents={selected?'none':'auto'} accessibilityElementsHidden={!!selected}
             importantForAccessibility={selected?'no-hide-descendants':'auto'}
-            style={[S.sharedListLayer,{height:Math.max(0,listHeight-18),opacity:selected?listOpacity:1}]}>
-            <View style={S.collapsedSheetHeader}>
-              <View collapsable={false} style={{flex:1,alignSelf:'stretch',justifyContent:'center'}} {...dragHandlers(toggleSheet)}
-                accessible accessibilityRole="button" accessibilityLabel="Nearby suppliers" onAccessibilityTap={toggleSheet}>
-                <Text style={S.panelTitle}>{savedOnly?'Your saved merchants':'Nearby suppliers'}</Text>
-              </View>
-              <Text style={S.panelHint}>{visible.length} results</Text>
-              {!listOnly?<MotionPressable onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier list':'Expand supplier list'} style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></MotionPressable>:null}
-            </View>
+            style={[S.sharedListLayer,{height:listViewportHeight,opacity:selected?listOpacity:1}]}>
             <FlatList<Supplier> style={S.nearbyScroll} contentContainerStyle={S.nearbyRow}
                 key={filter+'-'+radius+'-'+nameQuery}
                 data={visible} keyExtractor={shop=>shop.id} keyboardShouldPersistTaps="handled" nestedScrollEnabled
@@ -1285,14 +1304,11 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
                 ListFooterComponent={visible.length?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:undefined}
               />
           </Animated.View>
-          {selected?<Animated.View style={[StyleSheet.absoluteFillObject,{opacity:detailOpacity}]}>
-            <SelectedSupplierDetails key={selected.id} selected={selected} stackSupplierActions={stackSupplierActions}
+          {selected?<Animated.View style={[S.sharedDetailLayer,{height:bodyHeight,opacity:detailOpacity}]}>
+            <SelectedSupplierDetails key={selected.id} selected={selected} height={bodyHeight} stackSupplierActions={stackSupplierActions}
               distance={haversine(referencePosition,selected)}
               distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
-              close={collapseMerchant} titleDragHandlers={dragHandlers()} openDirections={()=>openDirections(selected)}
-              saved={savedIds.has(merchantOsmId(selected.id))} saving={saving||savedLoading}
-              canSave={!!merchantOsmId(selected.id)&&!!savedUser}
-              toggleSave={()=>void toggleSaved(selected)}/>
+              openDirections={()=>openDirections(selected)}/>
           </Animated.View>:null}
         </View>
       </Animated.View>:null}
@@ -1300,17 +1316,15 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   );
 }
 
-function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanceOrigin,close,openDirections,saved,saving,canSave,toggleSave,titleDragHandlers}:{
- selected:Supplier;stackSupplierActions:boolean;distance:number;distanceOrigin:string;close:()=>void;openDirections:()=>void;
- saved:boolean;saving:boolean;canSave:boolean;toggleSave:()=>void;titleDragHandlers:React.ComponentProps<typeof View>;
+function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,distanceOrigin,openDirections}:{
+ selected:Supplier;height:number;stackSupplierActions:boolean;distance:number;distanceOrigin:string;openDirections:()=>void;
 }){
  const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
  const categories=merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
  const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
- return <View style={P.surface}>
-   <View style={P.top}><MotionPressable onPress={close} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><View collapsable={false} style={P.titleDragArea} {...titleDragHandlers}><Text style={P.topTitle}>Merchant details</Text></View>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
-   <ScrollView style={{flex:1}} contentContainerStyle={P.content} bounces={false} keyboardShouldPersistTaps="handled">
+ return <View style={[P.surface,{height}]}>
+   <ScrollView style={{flex:1,minHeight:0}} contentContainerStyle={P.content} bounces={false} keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
     <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{merchantDelivery(selected.delivery)}</Text><Text style={P.note}>Contact the branch for stock, delivery times and prices.</Text></View></View>
     <Text style={P.heading}>Contact & opening hours</Text>
@@ -1338,7 +1352,7 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  </View>;
 }
 const P=StyleSheet.create({
- surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},titleDragArea:{flex:1,alignSelf:'stretch',alignItems:'center',justifyContent:'center'},topTitle:{color:INK,fontSize:19,fontWeight:'700',textAlign:'center'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
+ surface:{width:'100%',backgroundColor:'#fff',overflow:'hidden'},topTitle:{flex:1,color:INK,fontSize:19,fontWeight:'700',textAlign:'center'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
  content:{padding:18,paddingBottom:26,gap:14},hero:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:6},glyph:{width:66,height:66,borderRadius:22,backgroundColor:'#E3F0EA',alignItems:'center',justifyContent:'center'},title:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:INK,letterSpacing:-.6},subtitle:{fontSize:14,color:theme.colors.muted,marginTop:3},distance:{fontSize:13,color:theme.colors.teal,fontWeight:'600',marginTop:5},
  delivery:{flexDirection:'row',alignItems:'flex-start',gap:12,backgroundColor:'#F0F6F3',padding:14,borderRadius:14},deliveryTitle:{fontSize:14,fontWeight:'700',color:INK},heading:{fontSize:19,color:INK,fontWeight:'700',marginTop:6},details:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},label:{fontSize:12,color:theme.colors.muted,marginBottom:4},value:{fontSize:15,color:INK,lineHeight:21},body:{fontSize:15,lineHeight:23,color:INK},note:{fontSize:12,lineHeight:18,color:theme.colors.muted},chips:{flexDirection:'row',flexWrap:'wrap',gap:7},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#E7F2EE'},chipText:{fontSize:13,color:theme.colors.teal,fontWeight:'600'},source:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},footer:{paddingHorizontal:18,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1',backgroundColor:'#fff'}
 });
@@ -1413,7 +1427,14 @@ const S = StyleSheet.create({
     shadowOffset:{width:0,height:5},elevation:4},
   sharedSheet:{position:'absolute',left:0,right:0,zIndex:50,elevation:12,paddingHorizontal:0,paddingBottom:0,overflow:'hidden'},
   sharedGrab:{height:18,alignItems:'center',justifyContent:'center',backgroundColor:'#FFFFFF'},
+  sharedHeader:{width:'100%',position:'relative',backgroundColor:'#FFFFFF',borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},
+  sharedHeaderLayer:{position:'absolute',left:0,right:0,top:0,flexDirection:'row',alignItems:'center',paddingHorizontal:13,gap:9},
+  sharedMerchantHeader:{position:'absolute',left:0,right:0,top:0,flexDirection:'row',alignItems:'center',paddingHorizontal:16},
+  sharedTitleGesture:{position:'absolute',top:0,bottom:0,zIndex:2},
+  sharedHeaderButtons:{position:'absolute',left:0,right:0,top:0,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,zIndex:3},
+  sharedListButton:{position:'absolute',top:0,bottom:0,right:0,width:68,zIndex:3},
   sharedListLayer:{position:'absolute',left:0,right:0,top:0,paddingHorizontal:13,paddingBottom:3,backgroundColor:'#FFFFFF'},
+  sharedDetailLayer:{position:'absolute',left:0,right:0,top:0,backgroundColor:'#FFFFFF',overflow:'hidden'},
   collapsedSheetHeader:{minHeight:42,flexDirection:'row',alignItems:'center',gap:9},
   sheetExpandIcon:{width:44,height:44,borderRadius:23,backgroundColor:theme.colors.coralDark,
     alignItems:'center',justifyContent:'center'},
