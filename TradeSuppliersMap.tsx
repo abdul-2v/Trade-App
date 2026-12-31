@@ -1229,9 +1229,11 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
 }){
  const reducedMotion=useReducedMotion();
  const insets=useSafeAreaInsets();
+ const {height:screenHeight}=useWindowDimensions();
  const offset=useRef(new Animated.Value(reducedMotion?0:28)).current;
  const alpha=useRef(new Animated.Value(reducedMotion?1:0)).current;
  const closing=useRef(false);
+ const dragging=useRef(false);
  const closeRef=useRef(close);
  closeRef.current=close;
  const settle=(toValue:number,duration:number,done?:()=>void)=>{
@@ -1240,15 +1242,15 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  const dismiss=(dragDistance=0)=>{
    if(closing.current)return;
    closing.current=true;
+   dragging.current=false;
    if(reducedMotion){closeRef.current();return;}
-   Animated.parallel([
-     Animated.timing(offset,{toValue:Math.max(50,dragDistance+36),duration:150,easing:Easing.in(Easing.quad),useNativeDriver:true,isInteraction:false}),
-     Animated.timing(alpha,{toValue:0,duration:150,useNativeDriver:true,isInteraction:false}),
-   ]).start(({finished})=>{if(finished)closeRef.current();});
+   // Keep the sheet opaque and travel completely past the bottom of the window.
+   const duration=Math.max(140,Math.min(260,Math.round((screenHeight-dragDistance)*.32)));
+   Animated.timing(offset,{toValue:Math.max(screenHeight+12,dragDistance+12),duration,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}).start(({finished})=>{if(finished)closeRef.current();});
  };
  // Start once the transparent native overlay is presented, not while it mounts.
  const show=()=>{
-   if(closing.current)return;
+   if(closing.current||dragging.current)return;
    if(reducedMotion){offset.setValue(0);alpha.setValue(1);return;}
    Animated.parallel([
      Animated.timing(offset,{toValue:0,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}),
@@ -1256,13 +1258,33 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
    ]).start();
  };
  useEffect(()=>()=>{offset.stopAnimation();alpha.stopAnimation();},[offset,alpha]);
- const drag=PanResponder.create({
-   onMoveShouldSetPanResponder:(_,g)=>!closing.current&&g.dy>7&&Math.abs(g.dy)>Math.abs(g.dx)*1.2,
-   onPanResponderGrant:()=>offset.stopAnimation(),
-   onPanResponderMove:(_,g)=>offset.setValue(Math.max(0,g.dy)),
-   onPanResponderRelease:(_,g)=>{if(g.dy>90||(g.dy>20&&g.vy>.65))dismiss(g.dy);else settle(0,140);},
-   onPanResponderTerminate:()=>{if(!closing.current)settle(0,140);},
- });
+ // Stable responder: a contact-details refresh must not replace it mid-drag.
+ const drag=useMemo(()=>{
+   const canDrag=(_:unknown,g:{dy:number;dx:number})=>!closing.current&&g.dy>3&&Math.abs(g.dy)>Math.abs(g.dx);
+   return PanResponder.create({
+     onMoveShouldSetPanResponder:canDrag,
+     onMoveShouldSetPanResponderCapture:canDrag,
+     onPanResponderGrant:()=>{
+       dragging.current=true;
+       offset.stopAnimation();
+       alpha.stopAnimation();
+       alpha.setValue(1);
+       offset.setValue(0);
+     },
+     onPanResponderMove:(_,g)=>{if(dragging.current&&!closing.current)offset.setValue(Math.max(0,g.dy));},
+     onPanResponderRelease:(_,g)=>{
+       dragging.current=false;
+       const distance=Math.max(0,g.dy);
+       if(distance>Math.min(160,screenHeight*.20)||(distance>20&&g.vy>.65))dismiss(distance);
+       else settle(0,180);
+     },
+     onPanResponderTerminationRequest:()=>false,
+     onPanResponderTerminate:()=>{dragging.current=false;if(!closing.current)settle(0,180);},
+   });
+ },[offset,alpha,screenHeight,reducedMotion]);
+ // Claim touches immediately in the dedicated grab and title zones. Keep the
+ // outer move-capture handler for the rest of the header so buttons still tap.
+ const grabHandlers={...drag.panHandlers,onStartShouldSetResponder:()=>!closing.current};
  const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
  const categories=merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
@@ -1272,15 +1294,15 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
  return <Modal visible transparent presentationStyle="overFullScreen" animationType="none"
    statusBarTranslucent navigationBarTranslucent onShow={show} onRequestClose={()=>dismiss()}>
  <View style={[P.overlay,{paddingTop:insets.top+24,paddingBottom:Math.max(6,insets.bottom)}]} accessibilityViewIsModal onAccessibilityEscape={()=>dismiss()}>
-   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:alpha.interpolate({inputRange:[0,1],outputRange:[0,.18]})}]}/>
+   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:Animated.multiply(alpha,offset.interpolate({inputRange:[0,screenHeight],outputRange:[.18,0],extrapolate:'clamp'}))}]}/>
    <Pressable style={StyleSheet.absoluteFill} onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Dismiss merchant details"/>
    <Animated.View style={[P.sheet,{opacity:alpha,transform:[{translateY:offset}]}]}>
      <View style={P.surface}>
-      <View {...drag.panHandlers}>
-       <View style={P.handleArea} accessible={false}><View style={P.handle}/></View>
-       <View style={P.top}><MotionPressable onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><Text style={P.topTitle}>Merchant details</Text>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
+      <View collapsable={false} {...drag.panHandlers}>
+       <View collapsable={false} style={P.handleArea} {...grabHandlers}><View pointerEvents="none" style={P.handle}/></View>
+       <View style={P.top}><MotionPressable onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><View collapsable={false} style={P.titleDragArea} {...grabHandlers}><Text style={P.topTitle}>Merchant details</Text></View>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
       </View>
-   <ScrollView style={{flex:1}} contentContainerStyle={P.content} keyboardShouldPersistTaps="handled">
+   <ScrollView style={{flex:1}} contentContainerStyle={P.content} bounces={false} keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
     <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{merchantDelivery(selected.delivery)}</Text><Text style={P.note}>Contact the branch for stock, delivery times and prices.</Text></View></View>
     <Text style={P.heading}>Contact & opening hours</Text>
@@ -1312,7 +1334,7 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
 }
 const P=StyleSheet.create({
  overlay:{flex:1,justifyContent:'flex-end'},scrim:{backgroundColor:'#10272C'},sheet:{flex:1,minHeight:0,marginHorizontal:6,backgroundColor:'#fff',borderRadius:26,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E1'},handleArea:{height:20,alignItems:'center',justifyContent:'center'},handle:{width:38,height:4,borderRadius:2,backgroundColor:'#B9C9C5'},
- surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},topTitle:{color:INK,fontSize:19,fontWeight:'700'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
+ surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},titleDragArea:{flex:1,alignSelf:'stretch',alignItems:'center',justifyContent:'center'},topTitle:{color:INK,fontSize:19,fontWeight:'700',textAlign:'center'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
  content:{padding:18,paddingBottom:26,gap:14},hero:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:6},glyph:{width:66,height:66,borderRadius:22,backgroundColor:'#E3F0EA',alignItems:'center',justifyContent:'center'},title:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:INK,letterSpacing:-.6},subtitle:{fontSize:14,color:theme.colors.muted,marginTop:3},distance:{fontSize:13,color:theme.colors.teal,fontWeight:'600',marginTop:5},
  delivery:{flexDirection:'row',alignItems:'flex-start',gap:12,backgroundColor:'#F0F6F3',padding:14,borderRadius:14},deliveryTitle:{fontSize:14,fontWeight:'700',color:INK},heading:{fontSize:19,color:INK,fontWeight:'700',marginTop:6},details:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},label:{fontSize:12,color:theme.colors.muted,marginBottom:4},value:{fontSize:15,color:INK,lineHeight:21},body:{fontSize:15,lineHeight:23,color:INK},note:{fontSize:12,lineHeight:18,color:theme.colors.muted},chips:{flexDirection:'row',flexWrap:'wrap',gap:7},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#E7F2EE'},chipText:{fontSize:13,color:theme.colors.teal,fontWeight:'600'},source:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},footer:{paddingHorizontal:18,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1',backgroundColor:'#fff'}
 });
