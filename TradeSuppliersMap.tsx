@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Keyboard, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, BackHandler, Easing, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, FlatList, Text, TextInput, View, StyleSheet, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase } from './lib/supabase';
@@ -617,8 +616,8 @@ if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringif
 </script></body></html>`;
 }
 
-export default function TradeSuppliersMap({customer=false,savedOnly:externalSaved=false,listOnly=false,initialArea,onOpenViewMenu,onSearchAreaChange}:{
- customer?:boolean;savedOnly?:boolean;listOnly?:boolean;initialArea?:{latitude:number;longitude:number;label:string}|null;onOpenViewMenu?:()=>void;onSearchAreaChange?:(area:{latitude:number;longitude:number;label:string}|null)=>void;
+export default function TradeSuppliersMap({customer=false,savedOnly:externalSaved=false,listOnly=false,initialArea,onOpenViewMenu,onSearchAreaChange,topContent}:{
+ topContent?:React.ReactNode;customer?:boolean;savedOnly?:boolean;listOnly?:boolean;initialArea?:{latitude:number;longitude:number;label:string}|null;onOpenViewMenu?:()=>void;onSearchAreaChange?:(area:{latitude:number;longitude:number;label:string}|null)=>void;
 }={}) {
   const mapRef = useRef<any>(null);
   const [mapReady,setMapReady]=useState(false);
@@ -689,37 +688,109 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   const [nearbyExpanded,setNearbyExpanded]=useState(false);
   const [mapFocused,setMapFocused]=useState(false);
   useEffect(()=>{if(listOnly)setMapFocused(false);},[listOnly]);
+  // One physical sheet for the list and details. The WebView only reserves
+  // the last resting list height; opening/dragging details never relayouts it.
+  const [rootHeight,setRootHeight]=useState(0);
   const [mapPanelHeight,setMapPanelHeight]=useState(0);
-  const [dragSheetHeight,setDragSheetHeight]=useState<number|null>(null);
   const availableHeight=mapPanelHeight||Math.max(230,windowHeight-280);
   const compactSheetMax=android?Math.round(128*Math.min(viewport.fontScale,1.35)):viewport.fontScale>1.2?Math.round(124*Math.min(viewport.fontScale,1.4)):116;
   const compactSheetHeight=Math.min(compactSheetMax,Math.max(90,Math.round(availableHeight*.30)));
   const expandedSheetHeight=Math.max(compactSheetHeight,Math.min(390,Math.round(availableHeight*.58),availableHeight-126));
-  const sheetHeight=dragSheetHeight??(nearbyExpanded?expandedSheetHeight:compactSheetHeight);
-  const toggleSheet=()=>{if(selected){setSelected(null);setNearbyExpanded(false);}else setNearbyExpanded(v=>!v);};
-  // Only the grab area captures vertical drags; the list and map retain their own scrolling and pan gestures.
-  const sheetPan=useMemo(()=>PanResponder.create({
-    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>7&&Math.abs(g.dy)>Math.abs(g.dx),
-    onPanResponderMove:(_,g)=>setDragSheetHeight(Math.min(expandedSheetHeight,Math.max(compactSheetHeight,(nearbyExpanded?expandedSheetHeight:compactSheetHeight)-g.dy))),
-    onPanResponderRelease:(_,g)=>{
-      if(g.dy>18||(g.dy>8&&g.vy>.35)){setNearbyExpanded(false);}
-      else if(g.dy< -18||(g.dy< -8&&g.vy< -.35))setNearbyExpanded(true);
-      setDragSheetHeight(null);
-    },
-    onPanResponderTerminate:()=>setDragSheetHeight(null),
-  }),[nearbyExpanded,selected,compactSheetHeight,expandedSheetHeight]);
-  const sheetMotion=useRef(new Animated.Value(1)).current;
+  const listHeight=listOnly?availableHeight:mapFocused?0:nearbyExpanded?expandedSheetHeight:compactSheetHeight;
+  const sheetTop=12;
+  const sheetHeight=Math.max(1,rootHeight-sheetTop);
+  const listOffset=Math.max(0,sheetHeight-listHeight);
+  const offset=useRef(new Animated.Value(0)).current;
+  const currentOffset=useRef(0);
+  const measured=useRef(false);
+  const closing=useRef(false);
+  const drag=useRef<{y:number;x:number;start:number;lastY:number;lastAt:number;velocity:number;moved:boolean;merchant:boolean}|null>(null);
+  const animateTo=(next:number,duration=280,done?:()=>void)=>{
+    offset.stopAnimation();
+    if(reducedMotion){currentOffset.current=next;offset.setValue(next);done?.();return;}
+    Animated.timing(offset,{toValue:next,duration,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}).start(({finished})=>{if(finished){currentOffset.current=next;done?.();}});
+  };
   useEffect(()=>{
-    sheetMotion.stopAnimation();
-    if(reducedMotion){sheetMotion.setValue(1);return;}
-    sheetMotion.setValue(0);
-    const reveal=Animated.timing(sheetMotion,{
-      toValue:1,duration:240,easing:Easing.out(Easing.cubic),
-      useNativeDriver:true,isInteraction:false
-    });
-    reveal.start();
-    return()=>reveal.stop();
-  },[nearbyExpanded,sheetMotion,reducedMotion]);
+    const listener=offset.addListener(({value})=>{currentOffset.current=value;});
+    return()=>{offset.removeListener(listener);offset.stopAnimation();};
+  },[offset]);
+  const merchantId=selected?.id;
+  useLayoutEffect(()=>{
+    if(!rootHeight||!mapPanelHeight)return;
+    const target=merchantId?0:listOffset;
+    if(!measured.current){
+      measured.current=true;currentOffset.current=target;offset.setValue(target);return;
+    }
+    if(drag.current?.moved)return;
+    closing.current=false;
+    animateTo(target,merchantId?320:260);
+  },[rootHeight,mapPanelHeight,listOffset,merchantId,reducedMotion]);
+  const collapseMerchant=()=>{
+    if(!selected||closing.current)return;
+    closing.current=true;
+    drag.current=null;
+    animateTo(listOffset,270,()=>{closing.current=false;setSelected(null);});
+  };
+  useEffect(()=>{
+    if(!merchantId)return;
+    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{collapseMerchant();return true;});
+    return()=>subscription.remove();
+  },[merchantId,listOffset,reducedMotion]);
+  const toggleSheet=()=>{if(selected)collapseMerchant();else if(!listOnly)setNearbyExpanded(v=>!v);};
+  const point=(e:GestureResponderEvent)=>{
+    const p=e.nativeEvent.changedTouches?.[0]??e.nativeEvent;
+    return {x:p.pageX,y:p.pageY};
+  };
+  // Direct touch events plus responder handlers on the non-button hit zones.
+  // Unlike the previous modal, the same native view stays mounted during the
+  // entire drag. Absolute pageY is stable while that view moves under a finger.
+  const startDrag=(e:GestureResponderEvent)=>{
+    if(closing.current||drag.current||(listOnly&&!selected))return;
+    const p=point(e);if(!Number.isFinite(p.y))return;
+    drag.current={y:p.y,x:p.x,start:currentOffset.current,lastY:p.y,lastAt:Date.now(),velocity:0,moved:false,merchant:!!selected};
+  };
+  const moveDrag=(e:GestureResponderEvent)=>{
+    const g=drag.current;if(!g||closing.current)return;
+    const p=point(e),dy=p.y-g.y,dx=p.x-g.x;
+    if(!Number.isFinite(dy))return;
+    if(!g.moved){
+      if(Math.abs(dy)<3||Math.abs(dy)<Math.abs(dx))return;
+      g.moved=true;g.start=currentOffset.current;offset.stopAnimation();
+    }
+    const now=Date.now(),dt=now-g.lastAt;
+    if(dt>0){g.velocity=(p.y-g.lastY)/dt;g.lastY=p.y;g.lastAt=now;}
+    const low=g.merchant?0:Math.max(0,sheetHeight-expandedSheetHeight);
+    const high=g.merchant?listOffset:Math.max(0,sheetHeight-compactSheetHeight);
+    const next=Math.max(low,Math.min(high,g.start+dy));
+    currentOffset.current=next;offset.setValue(next);
+  };
+  const endDrag=(e:GestureResponderEvent,onTap?:()=>void)=>{
+    const g=drag.current;if(!g)return;
+    drag.current=null;
+    if(!g.moved){onTap?.();return;}
+    const endY=point(e).y;
+    const dy=(Number.isFinite(endY)?endY:g.lastY)-g.y,fast=Date.now()-g.lastAt<120&&g.velocity>.55;
+    if(g.merchant){
+      if(currentOffset.current>=listOffset-12||dy>Math.min(110,Math.max(28,listOffset*.2))||(dy>18&&fast))collapseMerchant();
+      else animateTo(0,210);
+    }else{
+      const expand=dy< -22||(dy< -8&&g.velocity< -.4)?true:dy>22||(dy>8&&fast)?false:nearbyExpanded;
+      if(expand!==nearbyExpanded)setNearbyExpanded(expand);
+      else animateTo(listOffset,240);
+    }
+  };
+  const cancelDrag=()=>{
+    const g=drag.current;drag.current=null;if(g?.moved)animateTo(g.merchant?0:listOffset,210);
+  };
+  const dragHandlers=(onTap?:()=>void)=>({
+    onStartShouldSetResponder:()=>!closing.current&&(!listOnly||!!selected),
+    onResponderGrant:startDrag,onResponderMove:moveDrag,onResponderRelease:(e:GestureResponderEvent)=>endDrag(e,onTap),
+    onResponderTerminationRequest:()=>false,onResponderTerminate:cancelDrag,
+    onTouchStart:startDrag,onTouchMove:moveDrag,onTouchEnd:(e:GestureResponderEvent)=>endDrag(e,onTap),onTouchCancel:cancelDrag,
+  });
+  const blendEnd=Math.max(2,listOffset),blendStart=Math.max(1,blendEnd*.58);
+  const detailOpacity=offset.interpolate({inputRange:[0,blendStart,blendEnd],outputRange:[1,1,0],extrapolate:'clamp'});
+  const listOpacity=offset.interpolate({inputRange:[0,blendStart,blendEnd],outputRange:[0,0,1],extrapolate:'clamp'});
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [sourceNote, setSourceNote] = useState('');
@@ -1055,7 +1126,8 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
       + encodeURIComponent((filter==='general'?'hardware and trade supplies':filter==='all'?'trade supplies':filter==='specialist'?'specialist trade supplies':filter==='mine'?primaryTrade||'trade':filter) + ' merchants near ' + centre.latitude + ',' + centre.longitude));
 
   return (
-    <View style={S.root}>
+    <View style={S.root} onLayout={e=>setRootHeight(e.nativeEvent.layout.height)}>
+      {topContent}
       <View style={[S.header,mapFocused&&{display:'none'}]}>
         <View style={S.headerRow}>
           <View style={[S.searchField,android&&{minHeight:48,borderRadius:13}]}><Pressable onPress={submitMapSearch} accessibilityRole="button" accessibilityLabel="Search suppliers or postcode"><Search size={19} color={theme.colors.muted}/></Pressable>
@@ -1175,27 +1247,30 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
           </View>
         ) : null}
       </View>
-      {(!mapFocused||listOnly)?<Animated.View style={[S.bottomPanel,listOnly&&{flex:1,shadowOpacity:0,elevation:0},{height:listOnly?undefined:sheetHeight,
-          opacity:sheetMotion.interpolate({inputRange:[0,1],outputRange:[.70,1]}),
-          transform:[
-            {translateY:sheetMotion.interpolate({inputRange:[0,1],outputRange:[15,0]})},
-            {scale:sheetMotion.interpolate({inputRange:[0,1],outputRange:[.985,1]})}
-          ]
-        }]}>
-          {!listOnly?<View style={S.grabArea} {...sheetPan.panHandlers}>
-            <Pressable style={S.grabButton} onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier results':'Expand supplier results'} accessibilityState={{expanded:nearbyExpanded}}><View style={S.sheetHandle}/></Pressable>
-          </View>:null}
-          <>
-
-              <View {...sheetPan.panHandlers}>
-              <MotionPressable style={S.collapsedSheetHeader} onPress={toggleSheet} disabled={listOnly}
-                accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier list':'View nearby relevant suppliers'} accessibilityState={{expanded:nearbyExpanded}}>
-                <Text style={[S.panelTitle,{flex:1}]}>{savedOnly?'Your saved merchants':'Nearby suppliers'}</Text>
-                <Text style={S.panelHint}>{visible.length} results</Text>
-                {!listOnly?<View style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></View>:null}
-              </MotionPressable>
+      {/* Keep the canvas at its original size while the sheet rides over it. */}
+      <View pointerEvents="none" style={{height:listHeight}}/>
+      </View>
+      {rootHeight>0&&mapPanelHeight>0&&(!mapFocused||listOnly||selected)?<Animated.View
+        style={[S.bottomPanel,S.sharedSheet,{top:sheetTop,height:sheetHeight,transform:[{translateY:offset}]}]}
+        accessibilityViewIsModal={!!selected} onAccessibilityEscape={collapseMerchant}>
+        <View collapsable={false} style={S.sharedGrab} {...dragHandlers(toggleSheet)}
+          accessible accessibilityRole="button" accessibilityLabel={selected?'Collapse merchant details':nearbyExpanded?'Collapse supplier results':'Expand supplier results'}
+          onAccessibilityTap={toggleSheet}>
+          <View pointerEvents="none" style={S.sheetHandle}/>
+        </View>
+        <View style={{flex:1,minHeight:0}}>
+          <Animated.View pointerEvents={selected?'none':'auto'} accessibilityElementsHidden={!!selected}
+            importantForAccessibility={selected?'no-hide-descendants':'auto'}
+            style={[S.sharedListLayer,{height:Math.max(0,listHeight-18),opacity:selected?listOpacity:1}]}>
+            <View style={S.collapsedSheetHeader}>
+              <View collapsable={false} style={{flex:1,alignSelf:'stretch',justifyContent:'center'}} {...dragHandlers(toggleSheet)}
+                accessible accessibilityRole="button" accessibilityLabel="Nearby suppliers" onAccessibilityTap={toggleSheet}>
+                <Text style={S.panelTitle}>{savedOnly?'Your saved merchants':'Nearby suppliers'}</Text>
               </View>
-              <FlatList<Supplier> style={S.nearbyScroll} contentContainerStyle={S.nearbyRow}
+              <Text style={S.panelHint}>{visible.length} results</Text>
+              {!listOnly?<MotionPressable onPress={toggleSheet} accessibilityRole="button" accessibilityLabel={nearbyExpanded?'Collapse supplier list':'Expand supplier list'} style={S.listControl}><List size={17} color={INK}/><Text style={S.listText}>{nearbyExpanded?'Less':'List'}</Text></MotionPressable>:null}
+            </View>
+            <FlatList<Supplier> style={S.nearbyScroll} contentContainerStyle={S.nearbyRow}
                 key={filter+'-'+radius+'-'+nameQuery}
                 data={visible} keyExtractor={shop=>shop.id} keyboardShouldPersistTaps="handled" nestedScrollEnabled
                 showsVerticalScrollIndicator initialNumToRender={10}
@@ -1209,99 +1284,32 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
                 ListEmptyComponent={<Text style={S.panelHint}>{savedOnly?(savedLoading?'Loading saved merchants…':savedError||'Save a merchant to find it here.'):(loading?'Finding suppliers…':'No nearby results. Try changing the search or filters.')}</Text>}
                 ListFooterComponent={visible.length?<Text style={S.sourceNote}>{sourceNote} · straight-line miles</Text>:undefined}
               />
-            </>
+          </Animated.View>
+          {selected?<Animated.View style={[StyleSheet.absoluteFillObject,{opacity:detailOpacity}]}>
+            <SelectedSupplierDetails key={selected.id} selected={selected} stackSupplierActions={stackSupplierActions}
+              distance={haversine(referencePosition,selected)}
+              distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
+              close={collapseMerchant} titleDragHandlers={dragHandlers()} openDirections={()=>openDirections(selected)}
+              saved={savedIds.has(merchantOsmId(selected.id))} saving={saving||savedLoading}
+              canSave={!!merchantOsmId(selected.id)&&!!savedUser}
+              toggleSave={()=>void toggleSaved(selected)}/>
+          </Animated.View>:null}
+        </View>
       </Animated.View>:null}
-      </View>
-      {selected?<SelectedSupplierDetails key={selected.id} selected={selected} stackSupplierActions={stackSupplierActions}
-        distance={haversine(referencePosition,selected)}
-        distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
-        close={()=>setSelected(null)} openDirections={()=>openDirections(selected)}
-        saved={savedIds.has(merchantOsmId(selected.id))} saving={saving||savedLoading}
-        canSave={!!merchantOsmId(selected.id)&&!!savedUser}
-        toggleSave={()=>void toggleSaved(selected)}/>:null}
     </View>
   );
 }
 
-function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanceOrigin,close,openDirections,saved,saving,canSave,toggleSave}:{
+function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanceOrigin,close,openDirections,saved,saving,canSave,toggleSave,titleDragHandlers}:{
  selected:Supplier;stackSupplierActions:boolean;distance:number;distanceOrigin:string;close:()=>void;openDirections:()=>void;
- saved:boolean;saving:boolean;canSave:boolean;toggleSave:()=>void;
+ saved:boolean;saving:boolean;canSave:boolean;toggleSave:()=>void;titleDragHandlers:React.ComponentProps<typeof View>;
 }){
- const reducedMotion=useReducedMotion();
- const insets=useSafeAreaInsets();
- const {height:screenHeight}=useWindowDimensions();
- const offset=useRef(new Animated.Value(reducedMotion?0:28)).current;
- const alpha=useRef(new Animated.Value(reducedMotion?1:0)).current;
- const closing=useRef(false);
- const dragging=useRef(false);
- const closeRef=useRef(close);
- closeRef.current=close;
- const settle=(toValue:number,duration:number,done?:()=>void)=>{
-   Animated.timing(offset,{toValue,duration:reducedMotion?0:duration,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}).start(({finished})=>{if(finished)done?.();});
- };
- const dismiss=(dragDistance=0)=>{
-   if(closing.current)return;
-   closing.current=true;
-   dragging.current=false;
-   if(reducedMotion){closeRef.current();return;}
-   // Keep the sheet opaque and travel completely past the bottom of the window.
-   const duration=Math.max(140,Math.min(260,Math.round((screenHeight-dragDistance)*.32)));
-   Animated.timing(offset,{toValue:Math.max(screenHeight+12,dragDistance+12),duration,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}).start(({finished})=>{if(finished)closeRef.current();});
- };
- // Start once the transparent native overlay is presented, not while it mounts.
- const show=()=>{
-   if(closing.current||dragging.current)return;
-   if(reducedMotion){offset.setValue(0);alpha.setValue(1);return;}
-   Animated.parallel([
-     Animated.timing(offset,{toValue:0,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false}),
-     Animated.timing(alpha,{toValue:1,duration:150,useNativeDriver:true,isInteraction:false}),
-   ]).start();
- };
- useEffect(()=>()=>{offset.stopAnimation();alpha.stopAnimation();},[offset,alpha]);
- // Stable responder: a contact-details refresh must not replace it mid-drag.
- const drag=useMemo(()=>{
-   const canDrag=(_:unknown,g:{dy:number;dx:number})=>!closing.current&&g.dy>3&&Math.abs(g.dy)>Math.abs(g.dx);
-   return PanResponder.create({
-     onMoveShouldSetPanResponder:canDrag,
-     onMoveShouldSetPanResponderCapture:canDrag,
-     onPanResponderGrant:()=>{
-       dragging.current=true;
-       offset.stopAnimation();
-       alpha.stopAnimation();
-       alpha.setValue(1);
-       offset.setValue(0);
-     },
-     onPanResponderMove:(_,g)=>{if(dragging.current&&!closing.current)offset.setValue(Math.max(0,g.dy));},
-     onPanResponderRelease:(_,g)=>{
-       dragging.current=false;
-       const distance=Math.max(0,g.dy);
-       if(distance>Math.min(160,screenHeight*.20)||(distance>20&&g.vy>.65))dismiss(distance);
-       else settle(0,180);
-     },
-     onPanResponderTerminationRequest:()=>false,
-     onPanResponderTerminate:()=>{dragging.current=false;if(!closing.current)settle(0,180);},
-   });
- },[offset,alpha,screenHeight,reducedMotion]);
- // Claim touches immediately in the dedicated grab and title zones. Keep the
- // outer move-capture handler for the rest of the header so buttons still tap.
- const grabHandlers={...drag.panHandlers,onStartShouldSetResponder:()=>!closing.current};
  const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
  const categories=merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
  const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
- // Use the entire safe window, not the nested map/list's measured height.
- // The transparent overlay does not navigate away or resize the mounted map.
- return <Modal visible transparent presentationStyle="overFullScreen" animationType="none"
-   statusBarTranslucent navigationBarTranslucent onShow={show} onRequestClose={()=>dismiss()}>
- <View style={[P.overlay,{paddingTop:insets.top+24,paddingBottom:Math.max(6,insets.bottom)}]} accessibilityViewIsModal onAccessibilityEscape={()=>dismiss()}>
-   <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject,P.scrim,{opacity:Animated.multiply(alpha,offset.interpolate({inputRange:[0,screenHeight],outputRange:[.18,0],extrapolate:'clamp'}))}]}/>
-   <Pressable style={StyleSheet.absoluteFill} onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Dismiss merchant details"/>
-   <Animated.View style={[P.sheet,{opacity:alpha,transform:[{translateY:offset}]}]}>
-     <View style={P.surface}>
-      <View collapsable={false} {...drag.panHandlers}>
-       <View collapsable={false} style={P.handleArea} {...grabHandlers}><View pointerEvents="none" style={P.handle}/></View>
-       <View style={P.top}><MotionPressable onPress={()=>dismiss()} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><View collapsable={false} style={P.titleDragArea} {...grabHandlers}><Text style={P.topTitle}>Merchant details</Text></View>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
-      </View>
+ return <View style={P.surface}>
+   <View style={P.top}><MotionPressable onPress={close} accessibilityRole="button" accessibilityLabel="Close merchant profile" style={P.close}><X size={24} color={INK}/></MotionPressable><View collapsable={false} style={P.titleDragArea} {...titleDragHandlers}><Text style={P.topTitle}>Merchant details</Text></View>{canSave?<MotionPressable onPress={toggleSave} disabled={saving} accessibilityRole="button" accessibilityLabel={saved?'Remove saved merchant':'Save merchant'} accessibilityState={{selected:saved,disabled:saving}} style={P.close}><Bookmark color={theme.colors.teal} fill={saved?theme.colors.teal:'none'} size={23}/></MotionPressable>:<View style={{width:44}}/>}</View>
    <ScrollView style={{flex:1}} contentContainerStyle={P.content} bounces={false} keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
     <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{merchantDelivery(selected.delivery)}</Text><Text style={P.note}>Contact the branch for stock, delivery times and prices.</Text></View></View>
@@ -1327,13 +1335,9 @@ function SelectedSupplierDetails({selected,stackSupplierActions,distance,distanc
     </View>
     {email&&phone?<Pressable onPress={()=>openLink('mailto:'+email)} style={{alignItems:'center',paddingTop:10}} accessibilityRole="link"><Text style={P.source}>Send an email enquiry</Text></Pressable>:null}
    </View>
-     </View>
-   </Animated.View>
- </View>
- </Modal>;
+ </View>;
 }
 const P=StyleSheet.create({
- overlay:{flex:1,justifyContent:'flex-end'},scrim:{backgroundColor:'#10272C'},sheet:{flex:1,minHeight:0,marginHorizontal:6,backgroundColor:'#fff',borderRadius:26,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E1'},handleArea:{height:20,alignItems:'center',justifyContent:'center'},handle:{width:38,height:4,borderRadius:2,backgroundColor:'#B9C9C5'},
  surface:{flex:1,backgroundColor:'#fff'},top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},titleDragArea:{flex:1,alignSelf:'stretch',alignItems:'center',justifyContent:'center'},topTitle:{color:INK,fontSize:19,fontWeight:'700',textAlign:'center'},close:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:'#F0F5F3'},
  content:{padding:18,paddingBottom:26,gap:14},hero:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:6},glyph:{width:66,height:66,borderRadius:22,backgroundColor:'#E3F0EA',alignItems:'center',justifyContent:'center'},title:{fontFamily:theme.font.heading,fontSize:26,fontWeight:'800',color:INK,letterSpacing:-.6},subtitle:{fontSize:14,color:theme.colors.muted,marginTop:3},distance:{fontSize:13,color:theme.colors.teal,fontWeight:'600',marginTop:5},
  delivery:{flexDirection:'row',alignItems:'flex-start',gap:12,backgroundColor:'#F0F6F3',padding:14,borderRadius:14},deliveryTitle:{fontSize:14,fontWeight:'700',color:INK},heading:{fontSize:19,color:INK,fontWeight:'700',marginTop:6},details:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1'},label:{fontSize:12,color:theme.colors.muted,marginBottom:4},value:{fontSize:15,color:INK,lineHeight:21},body:{fontSize:15,lineHeight:23,color:INK},note:{fontSize:12,lineHeight:18,color:theme.colors.muted},chips:{flexDirection:'row',flexWrap:'wrap',gap:7},chip:{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:'#E7F2EE'},chipText:{fontSize:13,color:theme.colors.teal,fontWeight:'600'},source:{color:theme.colors.teal,fontSize:13,fontWeight:'600'},footer:{paddingHorizontal:18,paddingVertical:12,borderTopWidth:StyleSheet.hairlineWidth,borderColor:'#DCE5E1',backgroundColor:'#fff'}
@@ -1407,6 +1411,9 @@ const S = StyleSheet.create({
     paddingHorizontal:13,paddingTop:0,paddingBottom:3,backgroundColor:'#FFFFFF',
     shadowColor:'#1A3229',shadowOpacity:.10,shadowRadius:17,
     shadowOffset:{width:0,height:5},elevation:4},
+  sharedSheet:{position:'absolute',left:0,right:0,zIndex:50,elevation:12,paddingHorizontal:0,paddingBottom:0,overflow:'hidden'},
+  sharedGrab:{height:18,alignItems:'center',justifyContent:'center',backgroundColor:'#FFFFFF'},
+  sharedListLayer:{position:'absolute',left:0,right:0,top:0,paddingHorizontal:13,paddingBottom:3,backgroundColor:'#FFFFFF'},
   collapsedSheetHeader:{minHeight:42,flexDirection:'row',alignItems:'center',gap:9},
   sheetExpandIcon:{width:44,height:44,borderRadius:23,backgroundColor:theme.colors.coralDark,
     alignItems:'center',justifyContent:'center'},

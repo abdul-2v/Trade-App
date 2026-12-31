@@ -8456,14 +8456,16 @@ function TradeJobsScreen({
 
 function TradeMapScreen({ navigate }: { screen: TradeScreen; navigate: (screen: TradeScreen) => void; switchToCustomer: () => void }) {
   const [view,setView]=useState<'merchants'|'demand'>('merchants');
-  return (
-    <TradeShell current="tradeMap" navigate={navigate} androidHeader onTabReselect={()=>setView('merchants')}>
-      <View style={{flex:1,minHeight:0,backgroundColor:theme.colors.white}}>
+  const mapHeader=<>
       <View style={[{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14,paddingTop:0,paddingBottom:0},ANDROID_TRADE_UI&&styles.androidMapHeader]}><Text style={{fontSize:27,fontWeight:"700",color:ANDROID_TRADE_UI?"white":theme.colors.ink,letterSpacing:ANDROID_TRADE_UI?-.35:-.8}}>Map</Text><GuideButton role="tradesperson" topic="map" light={ANDROID_TRADE_UI}/></View>
       <View style={[styles.referenceMapSegment,ANDROID_TRADE_UI&&styles.androidMapSegment]}>
        {(['merchants','demand'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:view===v}} onPress={()=>setView(v)} style={[styles.referenceMapSegmentItem,ANDROID_TRADE_UI&&{minHeight:44},view===v&&styles.referenceMapSegmentActive]}><Text style={[styles.referenceMapSegmentText,view===v&&{color:theme.colors.white}]}>{v==='merchants'?'Merchants':'Local demand'}</Text></Pressable>)}
       </View>
-      {view==='merchants'?<TradeSuppliersMap />:<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:12}}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView>}
+  </>;
+  return (
+    <TradeShell current="tradeMap" navigate={navigate} androidHeader onTabReselect={()=>setView('merchants')}>
+      <View style={{flex:1,minHeight:0,backgroundColor:theme.colors.white}}>
+      {view==='merchants'?<TradeSuppliersMap topContent={mapHeader}/>:<>{mapHeader}<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:12}}><TradarrPulse mode="map" onProfile={()=>navigate('tradeProfile')} onOpen={()=>navigate('tradePulse')}/></ScrollView></>}
       </View>
     </TradeShell>
   );
