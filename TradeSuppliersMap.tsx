@@ -747,11 +747,12 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   // Direct touch events plus responder handlers on the non-button hit zones.
   // Unlike the previous modal, the same native view stays mounted during the
   // entire drag. Absolute pageY is stable while that view moves under a finger.
-  const startDrag=(e:GestureResponderEvent)=>{
-    if(closing.current||drag.current||(listOnly&&!selected))return;
-    const p=point(e);if(!Number.isFinite(p.y))return;
+  const startDragAt=(p:{x:number;y:number})=>{
+    if(closing.current||drag.current||(listOnly&&!selected)||!Number.isFinite(p.y)||!Number.isFinite(p.x))return false;
     drag.current={y:p.y,x:p.x,start:currentOffset.current,lastY:p.y,lastAt:Date.now(),velocity:0,moved:false,merchant:!!selected};
+    return true;
   };
+  const startDrag=(e:GestureResponderEvent)=>{startDragAt(point(e));};
   const moveDrag=(e:GestureResponderEvent)=>{
     const g=drag.current;if(!g||closing.current)return;
     const p=point(e),dy=p.y-g.y,dx=p.x-g.x;
@@ -1308,6 +1309,7 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
             <SelectedSupplierDetails key={selected.id} selected={selected} height={bodyHeight} stackSupplierActions={stackSupplierActions}
               distance={haversine(referencePosition,selected)}
               distanceOrigin={usingGps?'from you':manualArea?'from searched postcode':savedWorkArea?'from work area':'from Leicester'}
+              bodyDrag={{point,start:startDragAt,move:moveDrag,end:endDrag,cancel:cancelDrag}}
               openDirections={()=>openDirections(selected)}/>
           </Animated.View>:null}
         </View>
@@ -1316,15 +1318,86 @@ export default function TradeSuppliersMap({customer=false,savedOnly:externalSave
   );
 }
 
-function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,distanceOrigin,openDirections}:{
- selected:Supplier;height:number;stackSupplierActions:boolean;distance:number;distanceOrigin:string;openDirections:()=>void;
+type BodyPullPoint={x:number;y:number};
+type MerchantBodyDrag={
+ point:(e:GestureResponderEvent)=>BodyPullPoint;
+ start:(p:BodyPullPoint)=>boolean;
+ move:(e:GestureResponderEvent)=>void;
+ end:(e:GestureResponderEvent)=>void;
+ cancel:()=>void;
+};
+type BodyPullTouch={anchor:BodyPullPoint;atTop:boolean;active:boolean;lastMoveY:number|null;lastMoveX:number|null};
+// At the upper scroll boundary, only a deliberate downward vertical gesture
+// belongs to the sheet. All other gestures stay with the native ScrollView.
+function merchantBodyPullDecision(touch:BodyPullTouch,p:BodyPullPoint,scrollY:number){
+ if(touch.active)return 'sheet';
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return 'scroll';
+ if(scrollY>1){
+   touch.atTop=false;touch.anchor=p;return 'scroll';
+ }
+ if(!touch.atTop){
+   // The same swipe may have returned the content to its top. Rebase here
+   // so the sheet moves only by the remaining finger travel.
+   touch.atTop=true;touch.anchor=p;return 'scroll';
+ }
+ const dy=p.y-touch.anchor.y,dx=p.x-touch.anchor.x;
+ if(dy<0){touch.anchor=p;return 'scroll';}
+ if(dy>5&&dy>Math.abs(dx)*1.15)return 'begin';
+ return 'scroll';
+}
+
+function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,distanceOrigin,openDirections,bodyDrag}:{
+ selected:Supplier;height:number;stackSupplierActions:boolean;distance:number;distanceOrigin:string;openDirections:()=>void;bodyDrag:MerchantBodyDrag;
 }){
+ const bodyScrollY=useRef(0);
+ const bodyTouch=useRef<BodyPullTouch|null>(null);
+ const cancelBodyPull=()=>{
+   const g=bodyTouch.current;bodyTouch.current=null;
+   if(g?.active)bodyDrag.cancel();
+ };
+ const startBodyTouch=(e:GestureResponderEvent)=>{
+   if(e.nativeEvent.touches.length!==1){cancelBodyPull();return;}
+   if(bodyTouch.current)return;
+   const p=bodyDrag.point(e);
+   bodyTouch.current={anchor:p,atTop:bodyScrollY.current<=1,active:false,lastMoveY:null,lastMoveX:null};
+ };
+ const trackBodyPull=(e:GestureResponderEvent)=>{
+   const g=bodyTouch.current;
+   if(!g)return false;
+   if(e.nativeEvent.touches.length!==1){cancelBodyPull();return false;}
+   const p=bodyDrag.point(e);
+   const action=merchantBodyPullDecision(g,p,bodyScrollY.current);
+   if(action==='begin')g.active=bodyDrag.start(g.anchor);
+   if(!g.active)return false;
+   // Capture and raw touch callbacks may report the same move. Apply it once.
+   if(g.lastMoveY!==p.y||g.lastMoveX!==p.x){
+     g.lastMoveY=p.y;g.lastMoveX=p.x;
+     bodyDrag.move(e);
+   }
+   return true;
+ };
+ const finishBodyPull=(e:GestureResponderEvent)=>{
+   const g=bodyTouch.current;bodyTouch.current=null;
+   if(g?.active)bodyDrag.end(e);
+ };
  const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
  const categories=merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
  const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
  return <View style={[P.surface,{height}]}>
-   <ScrollView style={{flex:1,minHeight:0}} contentContainerStyle={P.content} bounces={false} keyboardShouldPersistTaps="handled">
+   {/* Observe within the scroll area, not the footer. Capture only downward
+       pulls at the top; upward swipes, content scrolling, and link taps keep
+       their original native behavior. Raw touch moves also cover iOS native
+       scroll recognizers when the ScrollView is already at its boundary. */}
+   <View style={{flex:1,minHeight:0}} collapsable={false}
+     onTouchStart={startBodyTouch} onTouchMove={trackBodyPull} onTouchEnd={finishBodyPull} onTouchCancel={cancelBodyPull}
+     onMoveShouldSetResponderCapture={trackBodyPull}
+     onResponderMove={trackBodyPull} onResponderRelease={finishBodyPull}
+     onResponderTerminationRequest={()=>!bodyTouch.current?.active} onResponderTerminate={cancelBodyPull}>
+   <ScrollView style={{flex:1,minHeight:0}} contentContainerStyle={P.content}
+     bounces={false} overScrollMode="never" scrollEventThrottle={16}
+     onScroll={e=>{bodyScrollY.current=Math.max(0,e.nativeEvent.contentOffset.y);}}
+     keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
     <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{merchantDelivery(selected.delivery)}</Text><Text style={P.note}>Contact the branch for stock, delivery times and prices.</Text></View></View>
     <Text style={P.heading}>Contact & opening hours</Text>
@@ -1342,6 +1415,7 @@ function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,
     <Text style={P.note}>Categories are based on directory classifications, not a confirmed stock list. {selected.postcodeApproximate?'Pin is an approximate postcode location. ':' '}Distances are straight-line. Check branch details before visiting.</Text>
     {merchantOsmId(selected.id)?<Pressable onPress={()=>openLink('https://www.openstreetmap.org/'+merchantOsmId(selected.id).slice(4).replace('-','/'))} accessibilityRole="link"><Text style={P.source}>View OpenStreetMap listing ↗</Text></Pressable>:null}
    </ScrollView>
+   </View>
    <View style={P.footer}>
     <View style={[S.actions,{marginTop:0},stackSupplierActions&&S.stackedActions]}>
      {phone?<MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton,{backgroundColor:'#E4F0ED'}]} onPress={()=>openLink(phone.href)} accessibilityRole="button"><Phone size={19} color={INK}/><Text style={[S.primaryButtonText,{color:INK}]}>Call branch</Text></MotionPressable>:email?<MotionPressable style={[S.primaryButton,stackSupplierActions&&S.stackedPrimaryButton,{backgroundColor:'#E4F0ED'}]} onPress={()=>openLink('mailto:'+email)}><Mail size={19} color={INK}/><Text style={[S.primaryButtonText,{color:INK}]}>Email branch</Text></MotionPressable>:null}

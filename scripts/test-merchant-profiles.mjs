@@ -40,7 +40,7 @@ for(const root of [460,520,640,700,780]){
   assert.equal(m.sheetTop+m.listOffset,root-116);
   assert.equal(m.grabHeight+m.headerHeight+m.bodyHeight,m.sheetHeight);
 }
-const handlerCode=source.slice(source.indexOf('  const point='),source.indexOf('  const dragHandlers=')).replaceAll(':GestureResponderEvent','').replace(',onTap?:()=>void',',onTap');
+const handlerCode=source.slice(source.indexOf('  const point='),source.indexOf('  const dragHandlers=')).replaceAll(':GestureResponderEvent','').replace(': {x:number;y:number}','').replace(':{x:number;y:number}','').replace(',onTap?:()=>void',',onTap');
 const makeGesture=new Function('selected','nearbyExpanded',`
   const currentOffset={current:selected?0:520},closing={current:false},drag={current:null};
   const listOnly=false,sheetHeight=636,expandedSheetHeight=340,compactSheetHeight=116,listOffset=520;
@@ -61,3 +61,28 @@ g=makeGesture(true,false);
 g.startDrag(gesturePoint(100));g.moveDrag(gesturePoint(110));g.endDrag(gesturePoint(110));
 assert.equal(g.position(),0);assert.equal(g.closed(),false);
 console.log('Merchant sheet explicit layout and drag regression checks passed.');
+
+// Top-of-content gesture arbitration: leave native scrolling and taps alone,
+// hand off a downward pull at the top to the already-tested sheet gesture.
+const decisionCode=source.slice(source.indexOf('function merchantBodyPullDecision('),source.indexOf('\nfunction SelectedSupplierDetails('))
+ .replace(':BodyPullTouch','').replace(':BodyPullPoint','').replace(':number','');
+const decide=new Function(decisionCode+'return merchantBodyPullDecision;')();
+const touch=(y,atTop=true)=>({anchor:{x:100,y},atTop,active:false,lastMoveY:null,lastMoveX:null});
+let body=touch(100);
+assert.equal(decide(body,{x:100,y:103},0),'scroll'); // tap / minimal jitter
+assert.equal(decide(body,{x:125,y:108},0),'scroll'); // horizontal gesture
+assert.equal(decide(body,{x:101,y:134},0),'begin');  // pull from top
+body.active=true;
+assert.equal(decide(body,{x:100,y:117},0),'sheet'); // direction reversal remains one sheet gesture
+body=touch(250);
+assert.equal(decide(body,{x:100,y:220},0),'scroll'); // upward swipe scrolls content
+body=touch(100,false);
+assert.equal(decide(body,{x:100,y:145},80),'scroll'); // scrolled content moves normally
+assert.equal(decide(body,{x:100,y:200},0),'scroll');  // reaching top rebases without jumping
+assert.equal(body.anchor.y,200);
+assert.equal(decide(body,{x:100,y:225},0),'begin'); // remaining pull moves the sheet
+assert.match(source,/onMoveShouldSetResponderCapture=\{trackBodyPull\}/);
+assert.match(source,/onTouchMove=\{trackBodyPull\}/);
+assert.match(source,/bodyScrollY\.current=Math\.max\(0,e\.nativeEvent\.contentOffset\.y\)/);
+assert.match(source,/bodyDrag=\{\{point,start:startDragAt,move:moveDrag,end:endDrag,cancel:cancelDrag\}\}/);
+console.log('Merchant content pull handoff, scrolling direction and top boundary passed.');
