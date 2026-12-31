@@ -65,6 +65,16 @@ const floor=estimateCameraMillimetres(floor3d.map(project),frame,{mode:'floor',f
 assert.ok(relative(floor,Math.hypot(...floor3d[0].map((v,i)=>v-floor3d[1][i])))<1e-8);
 const base={mode:'quick',focal35:26,distanceMm:2000,yaw:0,pitch:0,roll:0,lensFromPhoto:true};
 const marks=[project([-300,0,2000]),project([300,0,2000])];
+const offCentre=[[500,100,2000],[1100,100,2000]];
+// Use a wider view for these off-centre endpoints; ground truth remains 600.
+const offF= Math.hypot(frame.w,frame.h)*18/Math.hypot(36,24);
+const offMarks=offCentre.map(([x,y,z])=>({x:.5+x/z*offF/frame.w,y:.5+y/z*offF/frame.h}));
+const offConfig={...base,focal35:18};
+assert.ok(relative(estimateCameraMillimetres(offMarks,frame,{...offConfig,distanceMode:'first',distanceMm:Math.hypot(...offCentre[0])}),600)<1e-8);
+assert.ok(relative(estimateCameraMillimetres(offMarks,frame,{...offConfig,distanceMode:'second',distanceMm:Math.hypot(...offCentre[1])}),600)<1e-8);
+assert.ok(relative(estimateCameraMillimetres(offMarks,frame,{...offConfig,distanceMode:'perpendicular',distanceMm:2000}),600)<1e-8);
+assert.equal(estimateCameraMillimetres(offMarks,frame,{...offConfig,distanceMode:'invalid'}),null);
+
 const range=estimateSensitivity(marks,frame,base);
 assert.ok(range&&!range.unstable&&range.lowMm<=540&&range.highMm>=660);
 assert.ok(estimateSensitivity(marks,frame,{...base,lensFromPhoto:false}).relative>range.relative);

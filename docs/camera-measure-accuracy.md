@@ -1,7 +1,7 @@
 # Camera Measure: accuracy rationale and field verification
 
 ## Which method to use
-- **Quick estimate:** mark two endpoints and enter distance along the centre of the photograph. Correct the camera's equivalent focal length and surface yaw/pitch/roll if known. The result scales linearly with distance; a guessed distance is still a guessed scale.
+- **Quick estimate:** mark two endpoints and enter distance along the centre of the photograph (or explicitly choose lens-to-first/second mark or perpendicular distance). Correct the camera's equivalent focal length and surface yaw/pitch/roll if known. The result scales linearly with distance; a guessed distance is still a guessed scale.
 - **Floor:** use camera height above the flat floor and downward tilt, optionally correcting image roll. No default height/tilt is treated as a measurement. Near-horizon or behind-camera intersections fail closed.
 - **Known reference:** a known line on the same surface provides metric scale. The basic ratio assumes a straight-on photograph; optional lens/angle correction accounts for a tilted plane without needing to estimate camera distance.
 - **4-corner reference:** preferred for angled photographs of flat surfaces. Put blank A4/A5/A3 paper, or a precisely known rectangle, on the same plane. Mark top-left, top-right, bottom-right, bottom-left, then the target endpoints. Match actual width/height to the first two edges. A projective transform rectifies perspective and removes the need for camera-distance or lens assumptions. Keep the reference large, close to the target and fully visible; do not measure objects raised above it.
