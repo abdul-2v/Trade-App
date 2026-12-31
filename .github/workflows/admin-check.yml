@@ -1,0 +1,31 @@
+name: Owner administration checks
+on:
+  push:
+    paths:
+      - 'TradarrAdmin*.tsx'
+      - 'lib/adminSandbox.ts'
+      - 'scripts/test-admin-sandbox.cjs'
+      - 'supabase/migrations/*admin*.sql'
+      - '.github/workflows/admin-check.yml'
+  pull_request:
+    paths:
+      - 'TradarrAdmin*.tsx'
+      - 'lib/adminSandbox.ts'
+      - 'scripts/test-admin-sandbox.cjs'
+      - 'supabase/migrations/*admin*.sql'
+      - '.github/workflows/admin-check.yml'
+permissions:
+  contents: read
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run check:syntax
+      - run: node scripts/test-admin-sandbox.cjs
+      - run: npm run typecheck
+        if: always()
