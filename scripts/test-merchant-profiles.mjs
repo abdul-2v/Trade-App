@@ -141,3 +141,18 @@ assert.match(hire.statusNotice,/withdrew/i);assert.equal(hire.isClosed,undefined
 assert.equal(hire.statusSource,hire.brandSource);
 assert.equal(enrich({id:'node/2382135014',name:'Formula One Autocentres',address:'Other branch BS1 1AA'}).isClosed,undefined);
 console.log('Exact closure status and safe contacts, new branch and brand coverage passed.');
+
+// Branch-level merchant services and contacts remain tied to the exact mapped address.
+const wigston=enrich({id:'way/490672707',name:'Travis Perkins',address:'Chartwell Drive Wigston LE18 2FL'});
+assert.equal(wigston.email,'wigstontp@travisperkins.co.uk');
+assert.equal(wigston.deliveryScope,'branch');
+assert.ok(wigston.researchedProducts.includes('Tool Hire'));
+assert.equal(enrich({id:'way/490672707',name:'Travis Perkins',address:'Different branch LE4 8PH'}).email,undefined);
+const basford=enrich({id:'way/44331795',name:'Jewson',address:'8 Mill Street Nottingham NG6 0JW'});
+assert.equal(basford.phone,'0115 9786151');
+assert.equal(basford.openingHours,'Mon–Fri 07:30–17:00; Sat 07:30–11:30');
+assert.equal(basford.email,undefined);
+const chorley=enrich({id:'way/567175513',name:'Jewson',address:'Lyons Lane Chorley PR6 0PH',phone:'01257 123456',openingHours:'Mo-Fr 07:00-17:00'});
+assert.equal(chorley.isClosed,true);assert.equal(chorley.phone,undefined);assert.equal(chorley.openingHours,undefined);
+assert.equal(enrich({id:'way/567175513',name:'Jewson',address:'Other branch WN5 9BX'}).isClosed,undefined);
+console.log('Verified Jewson and Travis Perkins branch data and closure scope passed.');

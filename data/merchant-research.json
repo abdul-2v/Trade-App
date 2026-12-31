@@ -2898,6 +2898,1659 @@
       "phone": "01284 752 481",
       "email": "burystedmunds@denmans.co.uk",
       "openingHours": "Mon–Fri 7am–5pm; Sat–Sun closed"
+    },
+    {
+      "ids": [
+        "node/14022207501"
+      ],
+      "name": "Jewson",
+      "postcode": "LN11 0LQ",
+      "source": "https://www.jewson.co.uk/branch-finder/louth-belvoir-way-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/louth-belvoir-way-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Belvoir Way, Fairfield Estate, Louth, LN11 0LQ",
+      "phone": "01507 604041",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Paint Mixing",
+        "Tool Hire",
+        "Bricks",
+        "Timber"
+      ]
+    },
+    {
+      "ids": [
+        "way/44331795"
+      ],
+      "name": "Jewson",
+      "postcode": "NG6 0JW",
+      "source": "https://www.jewson.co.uk/branch-finder/nottingham-basford-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/nottingham-basford-branch",
+      "checkedAt": "2026-12-31",
+      "address": "8 Mill Street, Old Basford, Nottingham, NG6 0JW",
+      "phone": "0115 9786151",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 07:30–11:30",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/75649048"
+      ],
+      "name": "Jewson",
+      "postcode": "DE21 4RT",
+      "source": "https://www.jewson.co.uk/branch-finder/derby-alfreton-road-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/derby-alfreton-road-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Alfreton Road, Derby, DE21 4RT",
+      "phone": "01332 349331",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Tool Hire",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/85526776"
+      ],
+      "name": "Jewson",
+      "postcode": "WS2 9EJ",
+      "source": "https://www.jewson.co.uk/branch-finder/walsall-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/walsall-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Rollingmill Street, Walsall, WS2 9EJ",
+      "phone": "01922 620911",
+      "openingHours": "Mon–Fri 06:30–16:30",
+      "products": [
+        "Tool Hire",
+        "Bricks",
+        "Timber",
+        "Landscaping"
+      ]
+    },
+    {
+      "ids": [
+        "way/109611130"
+      ],
+      "name": "Jewson",
+      "postcode": "NN10 6BP",
+      "source": "https://www.jewson.co.uk/branch-finder/rushden-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/rushden-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Norris Way, Rushden, NN10 6BP",
+      "phone": "01933 318621",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/174636418"
+      ],
+      "name": "Jewson",
+      "postcode": "B33 9AF",
+      "source": "https://www.jewson.co.uk/branch-finder/birmingham-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/birmingham-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Station Wharf, Station Road, Birmingham, B33 9AF",
+      "phone": "0121 783 2287",
+      "openingHours": "Mon–Fri 06:30–16:30",
+      "products": [
+        "Bricks",
+        "Timber",
+        "Landscaping"
+      ]
+    },
+    {
+      "ids": [
+        "way/235998499"
+      ],
+      "name": "Jewson",
+      "postcode": "SY1 4PR",
+      "source": "https://www.jewson.co.uk/branch-finder/shrewsbury-featherbed-lane-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/shrewsbury-featherbed-lane-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Arlington Way, Featherbed Lane, Shrewsbury, SY1 4PR",
+      "phone": "01743 465832",
+      "openingHours": "Mon–Fri 07:00–17:00",
+      "products": [
+        "Tool Hire",
+        "Landscaping",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/247047463"
+      ],
+      "name": "Jewson",
+      "postcode": "NN5 5JW",
+      "source": "https://www.jewson.co.uk/branch-finder/northampton-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/northampton-branch",
+      "checkedAt": "2026-12-31",
+      "address": "31-33 St James Mill Road, Northampton, NN5 5JW",
+      "phone": "01604 750707",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks",
+        "Tool Hire"
+      ]
+    },
+    {
+      "ids": [
+        "way/369591302"
+      ],
+      "name": "Jewson",
+      "postcode": "NG4 2JQ",
+      "source": "https://www.jewson.co.uk/branch-finder/nottingham-colwick-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/nottingham-colwick-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Private Road No.1, Colwick Ind Estate, Nottingham, NG4 2JQ",
+      "phone": "0115 961 5459",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 07:30–11:30",
+      "products": [
+        "Landscaping",
+        "Tool Hire",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/371739242"
+      ],
+      "name": "Jewson",
+      "postcode": "WS3 2PF",
+      "source": "https://www.jewson.co.uk/branch-finder/bloxwich-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/bloxwich-branch",
+      "checkedAt": "2026-12-31",
+      "address": "8 Station Street, Bloxwich, WS3 2PF",
+      "phone": "01922 401555",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/427990570"
+      ],
+      "name": "Jewson",
+      "postcode": "PE11 3UY",
+      "source": "https://www.jewson.co.uk/branch-finder/spalding-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/spalding-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Platts Close, Off Wardentree Park, Spalding, PE11 3UY",
+      "phone": "01775 724741",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00",
+      "products": [
+        "Paint Mixing",
+        "Tool Hire",
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/583676047"
+      ],
+      "name": "Jewson",
+      "postcode": "HR6 8DZ",
+      "source": "https://www.jewson.co.uk/branch-finder/leominster-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/leominster-branch",
+      "checkedAt": "2026-12-31",
+      "address": "The Tanyard, Bridge Street, Leominster, HR6 8DZ",
+      "phone": "01568 615261",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00",
+      "products": [
+        "Paint Mixing",
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "node/5270078540"
+      ],
+      "name": "Jewson",
+      "postcode": "FY8 3DT",
+      "source": "https://www.jewson.co.uk/branch-finder/lytham-st-annes-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/lytham-st-annes-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Kilnhouse Lane, Lytham St. Annes, FY8 3DT",
+      "phone": "01253 726831",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks",
+        "Tool Hire"
+      ]
+    },
+    {
+      "ids": [
+        "node/11955981602"
+      ],
+      "name": "Jewson",
+      "postcode": "WN5 9BX",
+      "source": "https://www.jewson.co.uk/branch-finder/wigan-victoria-street-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/wigan-victoria-street-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Victoria Street, Newtown, Wigan, WN5 9BX",
+      "phone": "01942 214741",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Tool Hire",
+        "Bricks",
+        "Landscaping",
+        "Timber"
+      ]
+    },
+    {
+      "ids": [
+        "way/28254208"
+      ],
+      "name": "Jewson",
+      "postcode": "SK8 6PT",
+      "source": "https://www.jewson.co.uk/branch-finder/stanley-green-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/stanley-green-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1 Earl Road, Cheadle Hulme, Cheadle, SK8 6PT",
+      "phone": "0161 485 7222",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Tool Hire",
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/169564854"
+      ],
+      "name": "Jewson",
+      "postcode": "YO10 3DS",
+      "source": "https://www.jewson.co.uk/branch-finder/york-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/york-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Warehouse No 1, James Street, York, YO10 3DS",
+      "phone": "01904 430044",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Tool Hire",
+        "Paint Mixing",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/201613447"
+      ],
+      "name": "Jewson",
+      "postcode": "HD1 6PT",
+      "source": "https://www.jewson.co.uk/branch-finder/huddersfield-st-andrews-road-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/huddersfield-st-andrews-road-branch",
+      "checkedAt": "2026-12-31",
+      "address": "St Andrews Road, Huddersfield, HD1 6PT",
+      "phone": "01484 431349",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Tool Hire",
+        "Key Cutting",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/397172242"
+      ],
+      "name": "Jewson",
+      "postcode": "CW12 4HD",
+      "source": "https://www.jewson.co.uk/branch-finder/congleton-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/congleton-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Newcastle Rd, West Heath, Congleton, CW12 4HD",
+      "phone": "01260 272272",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Paint Mixing",
+        "Tool Hire",
+        "Kitchen Showroom",
+        "Bathroom Showroom",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/511207633"
+      ],
+      "name": "Jewson",
+      "postcode": "WF10 4SP",
+      "source": "https://www.jewson.co.uk/branch-finder/castleford-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/castleford-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Carrwood Road, Glass Houghton, Castleford, WF10 4SP",
+      "phone": "01977 558866",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/707243671"
+      ],
+      "name": "Jewson",
+      "postcode": "LA3 3DT",
+      "source": "https://www.jewson.co.uk/branch-finder/morecambe-white-lund-road-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/morecambe-white-lund-road-branch",
+      "checkedAt": "2026-12-31",
+      "address": "White Lund Road, Morecambe, LA3 3DT",
+      "phone": "01524 68878",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/1077764763"
+      ],
+      "name": "Jewson",
+      "postcode": "BL9 6HH",
+      "source": "https://www.jewson.co.uk/branch-finder/bury-bridge-street-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/bury-bridge-street-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Higher Mills, Bridge Street, Bury, BL9 6HH",
+      "phone": "0161 764 6011",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Tool Hire",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/1105022429"
+      ],
+      "name": "Jewson",
+      "postcode": "HU17 0NU",
+      "source": "https://www.jewson.co.uk/branch-finder/beverley-flemingate-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/beverley-flemingate-branch",
+      "checkedAt": "2026-12-31",
+      "address": "36 Flemingate, Beverley, HU17 0NU",
+      "phone": "01482 860888",
+      "openingHours": "Mon–Fri 07:00–16:30; Sat 08:00–12:00",
+      "products": [
+        "Paint Mixing",
+        "Landscaping",
+        "Bricks",
+        "Tool Hire",
+        "Timber"
+      ]
+    },
+    {
+      "ids": [
+        "way/27625697"
+      ],
+      "name": "Jewson",
+      "postcode": "IP16 4RD",
+      "source": "https://www.jewson.co.uk/branch-finder/leiston-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/leiston-branch",
+      "checkedAt": "2026-12-31",
+      "address": "8-10 Abbey Road, Leiston, IP16 4RD",
+      "phone": "01728 830123",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Paint Mixing",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/31111777"
+      ],
+      "name": "Jewson",
+      "postcode": "N4 1RD",
+      "source": "https://www.jewson.co.uk/branch-finder/haringey-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/haringey-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Old Railway Goods Yard, Wightman Road, Haringey, N4 1RD",
+      "phone": "0208 341 6141",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Paint Mixing",
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/32520267"
+      ],
+      "name": "Jewson",
+      "postcode": "NR4 6UE",
+      "source": "https://www.jewson.co.uk/branch-finder/norwich-cringleford-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/norwich-cringleford-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Newmarket Road, Cringleford, Norwich, NR4 6UE",
+      "phone": "01603 503955",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Kitchen Showroom",
+        "Landscaping",
+        "Paint Mixing",
+        "Tool Hire",
+        "Bathroom Showroom",
+        "Sustainability Centre",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/38630024"
+      ],
+      "name": "Jewson",
+      "postcode": "PE19 8JJ",
+      "source": "https://www.jewson.co.uk/branch-finder/st-neots-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/st-neots-branch",
+      "checkedAt": "2026-12-31",
+      "address": "3 Alpha Drive, Eaton Socon, St Neots, PE19 8JJ",
+      "phone": "01480 224900",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks",
+        "Paint Mixing"
+      ]
+    },
+    {
+      "ids": [
+        "way/48964147"
+      ],
+      "name": "Jewson",
+      "postcode": "SL6 8BY",
+      "source": "https://www.jewson.co.uk/branch-finder/maidenhead-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/maidenhead-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Reform Road, Maidenhead, SL6 8BY",
+      "phone": "01628 676555",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/49798367"
+      ],
+      "name": "Jewson",
+      "postcode": "CM9 4LQ",
+      "source": "https://www.jewson.co.uk/branch-finder/maldon-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/maldon-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Station Road, Maldon, CM9 4LQ",
+      "phone": "01621 858733",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Paint Mixing",
+        "Tool Hire",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/87386101"
+      ],
+      "name": "Jewson",
+      "postcode": "EN11 0BX",
+      "source": "https://www.jewson.co.uk/branch-finder/hoddesdon-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/hoddesdon-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Essex Road, Hoddesdon, EN11 0BX",
+      "phone": "01992 465551",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/93166535"
+      ],
+      "name": "Jewson",
+      "postcode": "CM2 6TE",
+      "source": "https://www.jewson.co.uk/branch-finder/chelmsford-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/chelmsford-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Montrose House, Montrose Road, Chelmsford, CM2 6TE",
+      "phone": "01245 467166",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/144429493"
+      ],
+      "name": "Jewson",
+      "postcode": "CB5 8HY",
+      "source": "https://www.jewson.co.uk/branch-finder/cambridge-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/cambridge-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Mercers Row, Garlic Row Ind Estate, Cambridge, CB5 8HY",
+      "phone": "01223 356904",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/149404381"
+      ],
+      "name": "Jewson",
+      "postcode": "BS37 5PB",
+      "source": "https://www.jewson.co.uk/branch-finder/yate-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/yate-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Unit L, Stover Trading Estate, Millbrook Road, Bristol, BS37 5PB",
+      "phone": "01454 324378",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00",
+      "products": [
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/159967289"
+      ],
+      "name": "Jewson",
+      "postcode": "BS2 9UZ",
+      "source": "https://www.jewson.co.uk/branch-finder/bristol-glenfrome-road-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/bristol-glenfrome-road-branch",
+      "checkedAt": "2026-12-31",
+      "address": "103 Glenfrome Road, Eastville, Bristol, BS2 9UZ",
+      "phone": "0117 941 1641",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Paint Mixing",
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/198922761"
+      ],
+      "name": "Jewson",
+      "postcode": "KT3 3NE",
+      "source": "https://www.jewson.co.uk/branch-finder/new-malden-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/new-malden-branch",
+      "checkedAt": "2026-12-31",
+      "address": "11-14 Wellington Crescent, New Malden, KT3 3NE",
+      "phone": "0208 6051493",
+      "openingHours": "Mon–Fri 06:30–17:00; Sat 08:00–12:00",
+      "products": [
+        "Bricks",
+        "Landscaping",
+        "Timber"
+      ]
+    },
+    {
+      "ids": [
+        "way/203677746"
+      ],
+      "name": "Jewson",
+      "postcode": "RG14 5EA",
+      "source": "https://www.jewson.co.uk/branch-finder/newbury-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/newbury-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Hambridge Road, Newbury, RG14 5EA",
+      "phone": "01635 44146",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Landscaping",
+        "Tool Hire",
+        "Timber",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "way/224247685"
+      ],
+      "name": "Jewson",
+      "postcode": "CB7 4GA",
+      "source": "https://www.jewson.co.uk/branch-finder/ely-branch",
+      "website": "https://www.jewson.co.uk/branch-finder/ely-branch",
+      "checkedAt": "2026-12-31",
+      "address": "Angel Drove, Ely, CB7 4GA",
+      "phone": "01353 662867",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00",
+      "products": [
+        "Paint Mixing",
+        "Timber",
+        "Landscaping",
+        "Bricks"
+      ]
+    },
+    {
+      "ids": [
+        "node/6333598880"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "B90 4NS",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3756",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3756",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A, Radway Road, Solihull, B90 4NS",
+      "phone": "0121 709 2704",
+      "email": "tpsolihull@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "node/10862450597"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "SY1 3TG",
+      "source": "https://www.travisperkins.co.uk/branch-locator/0812",
+      "website": "https://www.travisperkins.co.uk/branch-locator/0812",
+      "checkedAt": "2026-12-31",
+      "address": "Vanguard Way, Battlefield Enterprise Park, Shrewsbury, SY1 3TG",
+      "phone": "01743 453670",
+      "email": "shrewsbury@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Flooring Centre",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Kitchen Design Service",
+        "Kitchen Display",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Timber Milling Service",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "node/12169417728"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "DE24 8NB",
+      "source": "https://www.travisperkins.co.uk/branch-locator/1346",
+      "website": "https://www.travisperkins.co.uk/branch-locator/1346",
+      "checkedAt": "2026-12-31",
+      "address": "Block C, Wincanton Close, Derby, DE24 8NB",
+      "phone": "01332 576890",
+      "email": "derby@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Kitchen Design Service",
+        "Kitchen Display",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/56200709"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "CV5 6BL",
+      "source": "https://www.travisperkins.co.uk/branch-locator/4505",
+      "website": "https://www.travisperkins.co.uk/branch-locator/4505",
+      "checkedAt": "2026-12-31",
+      "address": "159 Sir Henry Parkes Road, Coventry, CV5 6BL",
+      "phone": "024 7601 0040",
+      "email": "coventrysouth@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Building project estimates",
+        "Kitchen Display",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/58116337"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "B11 2AX",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3648",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3648",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 6, Kings Road Industrial Estate, Birmingham, B11 2AX",
+      "phone": "0121 766 8160",
+      "email": "birminghameast@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 06:30 – 16:00; Sat closed; Sun closed",
+      "products": [
+        "Drainage supplies",
+        "Ironmongery Specialist",
+        "Plumbing & heating"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/104242294"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "B76 1AH",
+      "source": "https://www.travisperkins.co.uk/branch-locator/6023",
+      "website": "https://www.travisperkins.co.uk/branch-locator/6023",
+      "checkedAt": "2026-12-31",
+      "address": "Minworth Industrial Park, Forge Lane, Minworth, Sutton Coldfield, B76 1AH",
+      "phone": "0121 377 6313",
+      "email": "birminghamerdington@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 16:30; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Building project estimates",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/114868987"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "DN31 3LG",
+      "source": "https://www.travisperkins.co.uk/branch-locator/0440",
+      "website": "https://www.travisperkins.co.uk/branch-locator/0440",
+      "checkedAt": "2026-12-31",
+      "address": "Rowlandson Street, Riby Square, Grimsby, DN31 3LG",
+      "phone": "01472 345471",
+      "email": "grimsby@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Flooring Centre",
+        "Insulation Centre",
+        "Kitchen Design Service",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Timber Centre",
+        "Plumbing & heating",
+        "Marshalls landscaping display"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/146034169"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NG10 1PR",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3586",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3586",
+      "checkedAt": "2026-12-31",
+      "address": "Forbes Close, Off Fields Farm Road, Long Eaton, NG10 1PR",
+      "phone": "0115 946 8100",
+      "email": "longeaton@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 16:30; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Kitchen Design Service",
+        "Kitchen Display",
+        "Landscaping Centre",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Marshalls landscaping display"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/157081479"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "WR11 1GS",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3986",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3986",
+      "checkedAt": "2026-12-31",
+      "address": "Enterprise Way, Vale Park, Evesham, WR11 1GS",
+      "phone": "01386 422866",
+      "email": "evesham@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/200666298"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NG24 2DE",
+      "source": "https://www.travisperkins.co.uk/branch-locator/9149",
+      "website": "https://www.travisperkins.co.uk/branch-locator/9149",
+      "checkedAt": "2026-12-31",
+      "address": "Brunel Drive, Northern Rd Indust Est, Newark, NG24 2DE",
+      "phone": "01636 703388",
+      "email": "newark@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Paint Mixing Service",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Marshalls landscaping display",
+        "Tool Hire",
+        "City Heating Spares"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/247955103"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NG2 1LN",
+      "source": "https://www.travisperkins.co.uk/branch-locator/0462",
+      "website": "https://www.travisperkins.co.uk/branch-locator/0462",
+      "checkedAt": "2026-12-31",
+      "address": "Crossgate Drive, Queens Drive Industrial Estate, Nottingham, NG2 1LN",
+      "phone": "0115 986 2691",
+      "email": "nottingham@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 06:30 – 16:30; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/330244636"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NG6 8EP",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3484",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3484",
+      "checkedAt": "2026-12-31",
+      "address": "Leen Drive, Springfield Park, Hucknall Lane, Bulwell, Nottingham, NG6 8EP",
+      "phone": "0115 975 3811",
+      "email": "bulwell@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/344601448"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "DE7 4BY",
+      "source": "https://www.travisperkins.co.uk/branch-locator/0454",
+      "website": "https://www.travisperkins.co.uk/branch-locator/0454",
+      "checkedAt": "2026-12-31",
+      "address": "Thurman Street, Ilkeston, DE7 4BY",
+      "phone": "0115 932 4278",
+      "email": "ilkeston@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Drainage supplies",
+        "Building project estimates",
+        "Lintel Centre",
+        "Timber Centre",
+        "Plumbing & heating"
+      ]
+    },
+    {
+      "ids": [
+        "way/397866989"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NG16 3RZ",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3420",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3420",
+      "checkedAt": "2026-12-31",
+      "address": "Linkmel Rd, Langley Brg Ind Es, Langley Mill, Eastwood, NG16 3RZ",
+      "phone": "01773 712630",
+      "email": "eastwood@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Bathroom Display",
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/467058333"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NN16 8UN",
+      "source": "https://www.travisperkins.co.uk/branch-locator/9131",
+      "website": "https://www.travisperkins.co.uk/branch-locator/9131",
+      "checkedAt": "2026-12-31",
+      "address": "22 Telford Way, Kettering, NN16 8UN",
+      "phone": "01536 482681",
+      "email": "kettering@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Marshalls landscaping display",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/470279536"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NN5 5JR",
+      "source": "https://www.travisperkins.co.uk/branch-locator/9216",
+      "website": "https://www.travisperkins.co.uk/branch-locator/9216",
+      "checkedAt": "2026-12-31",
+      "address": "Harvey Reeves Road, Northampton, NN5 5JR",
+      "phone": "01604 752333",
+      "email": "ntonhrr@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 07:30 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Kitchen Design Service",
+        "Kitchen Display",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Timber Milling Service",
+        "Plumbing & heating",
+        "Marshalls landscaping display",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/490672707"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "LE18 2FL",
+      "source": "https://www.travisperkins.co.uk/branch-locator/5328",
+      "website": "https://www.travisperkins.co.uk/branch-locator/5328",
+      "checkedAt": "2026-12-31",
+      "address": "Chartwell Drive, Wigston, LE18 2FL",
+      "phone": "0116 281 2900",
+      "email": "wigstontp@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/505587952"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "LE4 8PH",
+      "source": "https://www.travisperkins.co.uk/branch-locator/7367",
+      "website": "https://www.travisperkins.co.uk/branch-locator/7367",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 5, Westmoreland Avenue, Thurmaston, Leicester, LE4 8PH",
+      "phone": "0116 355 2700",
+      "email": "leicthurm@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Building project estimates",
+        "Insulation Centre",
+        "Kitchen Design Service",
+        "Kitchen Display",
+        "Lintel Centre",
+        "Timber Centre",
+        "VELUX roof windows"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/704919056"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "NN11 4SD",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3348",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3348",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 9, Low March, Daventry, NN11 4SD",
+      "phone": "01327 300722",
+      "email": "daventry@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/721878721"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "LE12 9NJ",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3392",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3392",
+      "checkedAt": "2026-12-31",
+      "address": "Old Station Close, Shepshed, LE12 9NJ",
+      "phone": "01509 504666",
+      "email": "shepshed@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Building project estimates",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/769262687"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "PE9 1XS",
+      "source": "https://www.travisperkins.co.uk/branch-locator/9143",
+      "website": "https://www.travisperkins.co.uk/branch-locator/9143",
+      "checkedAt": "2026-12-31",
+      "address": "Ryhall Road, Stamford, PE9 1XS",
+      "phone": "01780 762266",
+      "email": "stamford@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Bathroom Display",
+        "Brick Centre",
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Building project estimates",
+        "Flooring Centre",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Marshalls landscaping display",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/1230436263"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "HR4 0AX",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3002",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3002",
+      "checkedAt": "2026-12-31",
+      "address": "Barton Sidings, Hereford, HR4 0AX",
+      "phone": "01432 359321",
+      "email": "hereford@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/1284521723"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "S80 3NE",
+      "source": "https://www.travisperkins.co.uk/branch-locator/9127",
+      "website": "https://www.travisperkins.co.uk/branch-locator/9127",
+      "checkedAt": "2026-12-31",
+      "address": "Vesuvius Way (Off Sandy Lane), Worksop, Notts, S80 3NE",
+      "phone": "01909 475181",
+      "email": "worksop@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/1314576512"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "DE21 4BN",
+      "source": "https://www.travisperkins.co.uk/branch-locator/5323",
+      "website": "https://www.travisperkins.co.uk/branch-locator/5323",
+      "checkedAt": "2026-12-31",
+      "address": "North Edge Business Park, Alfreton Road, Derby, DE21 4BN",
+      "phone": "01332 977575",
+      "email": "derbynorth@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Drainage supplies",
+        "Building project estimates",
+        "Kitchen Display",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "node/5679130432"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "YO30 4XE",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3488",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3488",
+      "checkedAt": "2026-12-31",
+      "address": "George Cayley Drive, Clifton Moor, York, YO30 4XE",
+      "phone": "01904 690821",
+      "email": "yorkyss@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 16:30; Sat 07:30 – 11:30; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Timber Milling Service",
+        "Marshalls landscaping display",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "node/9756926957"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "FY3 7XQ",
+      "source": "https://www.travisperkins.co.uk/branch-locator/2774",
+      "website": "https://www.travisperkins.co.uk/branch-locator/2774",
+      "checkedAt": "2026-12-31",
+      "address": "10-20 Chorley Road, Blackpool, FY3 7XQ",
+      "phone": "01253 300006",
+      "email": "blackpoolnorth@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "City Heating Spares"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "node/11397089629"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "BD4 7AQ",
+      "source": "https://www.travisperkins.co.uk/branch-locator/7527",
+      "website": "https://www.travisperkins.co.uk/branch-locator/7527",
+      "checkedAt": "2026-12-31",
+      "address": "Windsor Street, Off Wakefield Road, Bradford, BD4 7AQ",
+      "phone": "01274 737581",
+      "email": "windsorst@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Paint Mixing Service"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/41665196"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "L36 6AN",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3776",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3776",
+      "checkedAt": "2026-12-31",
+      "address": "Wilson Road, Huyton, L36 6AN",
+      "phone": "0151 443 0482",
+      "email": "huyton@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Flooring Centre",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Timber Milling Service",
+        "Plumbing & heating",
+        "Marshalls landscaping display",
+        "City Plumbing Supplies"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/59109929"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "YO31 7UY",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3538",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3538",
+      "checkedAt": "2026-12-31",
+      "address": "Foss Islands Road, York, YO31 7UY",
+      "phone": "01904 638742",
+      "email": "yorkwalker@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 16:30; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Centre",
+        "Brick Matching Service",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/127675290"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "WN3 4DZ",
+      "source": "https://www.travisperkins.co.uk/branch-locator/1331",
+      "website": "https://www.travisperkins.co.uk/branch-locator/1331",
+      "checkedAt": "2026-12-31",
+      "address": "23 Queen Street, Wigan, WN3 4DZ",
+      "phone": "01942 231242",
+      "email": "wigan@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 16:30; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Dry Lining Centre",
+        "Building project estimates",
+        "Lintel Centre",
+        "Paint Mixing Service",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Plumbing & heating",
+        "Tool Hire"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/156329065"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "S60 2XL",
+      "source": "https://www.travisperkins.co.uk/branch-locator/3430",
+      "website": "https://www.travisperkins.co.uk/branch-locator/3430",
+      "checkedAt": "2026-12-31",
+      "address": "Canklow Mdws Indust Est, West Bawtry Road, Moorgate, Rotherham, S60 2XL",
+      "phone": "01709 377677",
+      "email": "rotherham@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:30 – 17:00; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Decorating Centre",
+        "Building project estimates",
+        "Insulation Centre",
+        "Ironmongery Specialist",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "VELUX roof windows",
+        "Iflo"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/203292781"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "HU9 1DN",
+      "source": "https://www.travisperkins.co.uk/branch-locator/9210",
+      "website": "https://www.travisperkins.co.uk/branch-locator/9210",
+      "checkedAt": "2026-12-31",
+      "address": "50-58 Clarence Street, Hull, HU9 1DN",
+      "phone": "01482 324303",
+      "email": "hull@travisperkins.co.uk",
+      "openingHours": "Mon–Fri 07:00 – 16:30; Sat 08:00 – 12:00; Sun closed",
+      "products": [
+        "Brick Matching Service",
+        "Doors & Joinery Centre",
+        "Drainage supplies",
+        "Building project estimates",
+        "Insulation Centre",
+        "Lintel Centre",
+        "Landscaping Centre",
+        "Paint Mixing Service",
+        "Roof Tile Centre",
+        "Timber Centre",
+        "VELUX roof windows"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch lists a delivery service; confirm charges, stock and timing directly."
+    },
+    {
+      "ids": [
+        "way/567175513"
+      ],
+      "name": "Jewson",
+      "postcode": "PR6 0PH",
+      "source": "https://www.jewson.co.uk/branch-finder/chorley",
+      "website": "https://www.jewson.co.uk/branch-finder/chorley",
+      "checkedAt": "2026-12-31",
+      "isClosed": true,
+      "statusNotice": "Jewson confirms its Chorley branch has closed. Check the official page for nearby alternative branches.",
+      "statusSource": "https://www.jewson.co.uk/branch-finder/chorley"
     }
   ]
 }
