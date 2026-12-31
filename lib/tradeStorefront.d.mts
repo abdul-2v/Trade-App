@@ -1,0 +1,12 @@
+export type StorefrontService={name:string;detail:string;price:string};
+export type StorefrontPhoto={path:string;caption:string};
+export type Storefront={headline:string;accent:keyof typeof STOREFRONT_THEMES;layout:'classic'|'showcase';services:StorefrontService[];experience_years:number|null;cover_path:string|null;gallery:StorefrontPhoto[]};
+export type StorefrontRow=Storefront&{user_id:string;updated_at:string};
+export const STOREFRONT_THEMES:Record<'signature'|'forest'|'navy'|'clay'|'slate',string>;
+export const STOREFRONT_LAYOUTS:readonly ['classic','showcase'];
+export const EMPTY_STOREFRONT:Storefront;
+export const STOREFRONT_COLUMNS:'user_id,headline,accent,layout,services,experience_years,cover_path,gallery,updated_at';
+export function isStorefrontMediaPath(path:unknown,owner:unknown):path is string;
+export function normalizeStorefront(row:unknown,owner:string):Storefront;
+export function storefrontPatch(base:unknown,current:unknown,draft:unknown,owner:string):Partial<Storefront>;
+export function storefrontMedia(row:Partial<Storefront>|null):string[];

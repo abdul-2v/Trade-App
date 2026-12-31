@@ -1,0 +1,28 @@
+name: Trade storefront verification
+on:
+  push:
+    paths:
+      - 'App.tsx'
+      - 'TradeStorefront.tsx'
+      - 'TradeProfileUI.tsx'
+      - 'lib/tradeStorefront*'
+      - 'supabase/migrations/*tradarr_trade_storefronts.sql'
+      - 'scripts/test-trade-storefront.mjs'
+      - '.github/workflows/trade-storefront-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storefront:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/test-trade-storefront.mjs
+      - run: node scripts/test-account-settings-polish.mjs
+      - run: node scripts/test-customer-profile-edits.mjs
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run check:syntax
+      - run: npm run check:ux

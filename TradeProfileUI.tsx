@@ -9,7 +9,7 @@ const C=theme.colors;
 type OverviewProps={
  displayName:string;primaryTrade:string;avatarUrl:string|null;progress:number;completed:number;total:number;missing:number;
  workAreaSaved:boolean;workAreaLabel:string;serviceRadius:number;guide?:React.ReactNode;
- onEdit:()=>void;onPreview:()=>void;onSetup:()=>void;onPreferences:()=>void;
+ onEdit:()=>void;onStudio?:()=>void;onPreview:()=>void;onSetup:()=>void;onPreferences:()=>void;
  onVerification:()=>void;onInsights:()=>void;onAccount:()=>void;onSwitch:()=>void;
 };
 export function TradeProfileOverview(p:OverviewProps){
@@ -21,10 +21,11 @@ export function TradeProfileOverview(p:OverviewProps){
     <View style={s.flex}><Text style={s.identityName}>{p.displayName}</Text><Text style={s.identityTrade}>{p.primaryTrade}</Text><Text style={s.caption}>Your customer-facing profile</Text></View>
    </View>
    <View style={s.identityActions}>
-    <MotionPressable onPress={p.onEdit} accessibilityRole="button" accessibilityLabel="Edit business profile" style={s.primary}><Pencil size={17} color={C.white}/><Text style={s.primaryText}>Edit profile</Text></MotionPressable>
+    <MotionPressable onPress={p.onStudio??p.onEdit} accessibilityRole="button" accessibilityLabel={p.onStudio?"Design your public profile":"Edit business profile"} style={s.primary}><Pencil size={17} color={C.white}/><Text style={s.primaryText}>{p.onStudio?"Design profile":"Edit profile"}</Text></MotionPressable>
     <MotionPressable onPress={p.onPreview} accessibilityRole="button" accessibilityLabel="Preview public trade profile" style={s.secondary}><UserRound size={17} color={C.teal}/><Text style={s.secondaryText}>Preview</Text></MotionPressable>
    </View>
   </View>
+  {p.onStudio?<MotionPressable accessibilityRole="button" accessibilityLabel="Edit business profile" onPress={p.onEdit} style={s.studioCard}><View style={s.completionIcon}><Pencil size={22} color={C.teal}/></View><View style={s.flex}><Text style={s.completionTitle}>Business details</Text><Text style={s.caption}>Name, trade, bio and contact details</Text></View><ChevronRight size={20} color={C.teal}/></MotionPressable>:null}
   <MotionPressable style={s.completion} onPress={p.onSetup} accessibilityRole="button" accessibilityLabel="Show incomplete profile setup steps">
    <View style={s.completionTop}><View style={s.completionIcon}><CheckCircle2 size={23} color={C.teal}/></View><View style={s.flex}><Text style={s.completionTitle}>{p.progress===100?'Profile setup complete':'Complete your profile'}</Text><Text style={s.caption}>{p.completed} of {p.total} steps done{p.missing?' · '+p.missing+' left':''}</Text></View><ChevronRight size={20} color={C.teal}/></View>
    <View style={s.progressTrack} accessibilityRole="progressbar" accessibilityLabel="Profile setup" accessibilityValue={{min:0,max:100,now:p.progress}}><View style={[s.progressFill,{width:(Math.max(0,Math.min(100,p.progress))+'%') as `${number}%`}]}/></View>
@@ -77,6 +78,7 @@ const s=StyleSheet.create({
  primaryText:{fontFamily:theme.font.body,fontSize:14,fontWeight:'600',color:C.white,flexShrink:1,textAlign:'center'},
  secondary:{flexGrow:1,flexBasis:'44%',minWidth:96,minHeight:46,borderRadius:14,borderWidth:1,borderColor:C.line,backgroundColor:C.white,justifyContent:'center',alignItems:'center',flexDirection:'row',gap:7,paddingHorizontal:9,paddingVertical:10},
  secondaryText:{fontFamily:theme.font.body,fontSize:14,fontWeight:'600',color:C.teal,flexShrink:1,textAlign:'center'},
+ studioCard:{padding:16,borderRadius:19,borderWidth:1,borderColor:C.line,backgroundColor:'#fff',flexDirection:'row',alignItems:'center',gap:12,marginBottom:12,minHeight:76},
  completion:{padding:14,backgroundColor:C.tealTint,borderRadius:19,marginBottom:23,gap:13},
  completionTop:{flexDirection:'row',alignItems:'center',gap:11},
  completionIcon:{width:42,height:42,borderRadius:13,backgroundColor:C.white,alignItems:'center',justifyContent:'center'},
