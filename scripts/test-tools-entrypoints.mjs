@@ -172,7 +172,7 @@ for(const profile of profiles){
   assert.equal(destinationId(hits.at(-1)),route);
   assert.equal(Boolean(hits.at(-1).create),create);
  }
- for(const [label,route] of [['Repair brief','firstFix'],['Compare quotes','priceLens'],['Plan budget','customerBudget'],['My home','myHome']]){
+ for(const [label,route] of [['Camera Measure','cameraMeasure'],['Compare quotes','priceLens'],['Plan budget','customerBudget'],['My home','myHome']]){
   control(customerRender(),label).props.onPress();
   assert.equal(hits.at(-1),route);
  }

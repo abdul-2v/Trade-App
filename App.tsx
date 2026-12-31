@@ -1898,7 +1898,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const showArtwork=width>=350&&fontScale<=1.2;
  const features=[
   {route:'grid' as CustomerScreen,Icon:Route,title:'Grid',subtitle:'Nearby appointment gaps',detail:'Request available appointments from local tradespeople.'},
-  {route:'cameraMeasure' as CustomerScreen,Icon:Camera,title:'Camera Measure',subtitle:'Measure between two points',detail:'Use live camera tracking on supported phones or estimate from a photo.'},
+  {route:'cameraMeasure' as CustomerScreen,Icon:Camera,title:'Camera Measure',subtitle:'Measure walls, furniture and spaces',detail:'Use live camera tracking or a photo reference, then save your estimates.'},
   {route:'oneJob' as CustomerScreen,Icon:Users,title:'OneJob',subtitle:'One project, multiple trades',detail:'Plan a kitchen, bathroom or renovation by stage.'},
   {route:'firstFix' as CustomerScreen,Icon:Camera,title:'FirstFix',subtitle:'Prepare before the visit',detail:'Create a repair brief with model details and photos.'},
   {route:'rescue' as CustomerScreen,Icon:RotateCw,title:'Rescue',subtitle:'When a booking falls through',detail:'Restart a cancelled request without retyping it.'},
@@ -1915,13 +1915,13 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
   {route:'quoteIntelligence' as CustomerScreen,Icon:BarChart3,title:'Quote Intelligence',subtitle:'Compare same-job proposals',detail:'Compare scope, materials, payment terms and warranties.'}
  ];
  const groups=[
-  {id:'planning',title:'Plan & price work',detail:'Projects, repair briefs, quotes and budgets',Icon:ClipboardList,ids:['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
+  {id:'planning',title:'Plan & price work',detail:'Camera Measure, projects, quotes and budgets',Icon:ClipboardList,ids:['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
   {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective','timeline']},
   {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerDocuments','myHome','homeHealth','warranties']},
   {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['customerHireCheck','customerSnags']}
  ];
  const selected=groups.find(g=>g.id===category);
- const shortcuts=[{route:'firstFix',Icon:Camera,label:'Repair brief'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
+ const shortcuts=[{route:'cameraMeasure',Icon:Camera,label:'Camera Measure'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
  return <CustomerShell current="discover" navigate={navigate} surfaceColor={!selected?'#FFFFFF':undefined} onTabReselect={()=>setCategory('')} swipeActions={selected?{back:()=>setCategory('')}:undefined}>
  <CompactDashboardFrame key={category||'all'} backgroundColor={selected?theme.colors.customerBackground:'#FFFFFF'} onViewport={setViewport}
   contentStyle={selected?[styles.customerDiscoverPage,tight&&{paddingTop:12,paddingBottom:10}]:[styles.customerDiscoverLanding,rootTight&&{paddingTop:4,paddingBottom:12}]}>
