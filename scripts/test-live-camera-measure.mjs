@@ -11,6 +11,7 @@ assert.equal(distanceMetres([0,0,0],[0,0,.01]),null);
 assert.equal(distanceMetres([0,0,0],[.3,.4,0]),.5);
 
 let sceneContext;
+let persisted=[];
 let hook=0,listener,marksHit=[],effects=[],unavailable=0,close=0,hitCalls=[];
 const stack=[];
 const React={
@@ -34,7 +35,7 @@ const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../LiveCameraMeas
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(modules[name],name);return modules[name]});
 assert.equal(await exp.checkLiveMeasure(),true);
 const all=x=>x?.children?[x,...x.children.flatMap(all)]:[];
-const ui=()=>{hook=0;const tree=all(exp.default({onClose:()=>close++,onUnavailable:()=>unavailable++}));effects.splice(0).forEach(e=>e());return tree;};
+const ui=()=>{hook=0;const tree=all(exp.default({onClose:()=>close++,onUnavailable:()=>unavailable++,onSave:async(values,unit)=>{persisted.push({values,unit});return true;}}));effects.splice(0).forEach(e=>e());return tree;};
 const nav=()=>ui().find(x=>x.type==='Navigator');
 const provider=()=>ui().find(x=>x.type==='Provider');
 const label=(x,label)=>x.children.some(c=>c===label||c?.children?.includes(label));
@@ -67,6 +68,7 @@ assert.deepEqual(world.filter(x=>x.type==='WorldText').map(x=>x.props.text),['â‰
 assert.equal(world.filter(x=>x.type==='Polyline').length,2);
 btn('Inches').props.onPress();assert.ok(text(/â‰ˆ 19.7 in/));
 btn('Done').props.onPress();assert.ok(text(/Review measurements/));
+btn('Save measurements').props.onPress();await tick();assert.equal(persisted.length,1);assert.equal(persisted[0].unit,'in');assert.ok(Math.abs(persisted[0].values[0]-500)<1e-8);assert.equal(btn('Saved').props.disabled,true);
 btn('Measure more').props.onPress();btn('Undo point').props.onPress();assert.equal(provider().props.value.points.length,3);
 
 nav().props.onTrackingUpdated(2);assert.ok(!text(/19.7 in/));assert.equal(provider().props.value.points.length,0);
@@ -82,3 +84,4 @@ listener('active');assert.ok(nav());assert.equal(btn('Mark point').props.disable
 nav().props.onARSessionError();assert.equal(unavailable,1);
 btn('PHOTO').props.onPress();assert.equal(close,1);
 console.log('Live Camera Measure: real screen tested with simulated plane hits, pixel mapping, duplicate taps, tracking recovery and fallback.');
+

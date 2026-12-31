@@ -1,0 +1,25 @@
+name: Camera measure verification
+on:
+  push:
+    paths:
+      - 'CameraMeasureScreen.tsx'
+      - 'LiveCameraMeasure*.tsx'
+      - 'lib/*ameraMeasure*.mjs'
+      - 'scripts/test-*camera*.mjs'
+      - '.github/workflows/camera-measure-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  camera:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/test-camera-geometry.mjs
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node scripts/test-camera-measure.mjs
+      - run: node scripts/test-live-camera-measure.mjs
+      - run: npm run check:syntax

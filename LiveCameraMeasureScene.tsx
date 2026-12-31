@@ -41,11 +41,14 @@ function MeasurementScene(){
 }
 const initialScene={scene:MeasurementScene};
 
-export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasureProps){
+export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:LiveMeasureProps){
  const [points,setPoints]=useState<Point[]>([]);
  const marks=useRef<Point[]>([]);
  const [unit,setUnit]=useState<'cm'|'in'>('cm');
  const [review,setReview]=useState(false);
+ const [saving,setSaving]=useState(false);
+ const savedLines=useRef(new Set<string>());
+ const savePending=useRef(false);
  const [tracking,setTracking]=useState(false);
  const [hasPlane,setHasPlane]=useState(false);
  const planes=useRef(new Set<string>());
@@ -103,6 +106,17 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasu
  const formatted=(m:number|null)=>m==null?'—':unit==='in'?'≈ '+(m/.0254).toFixed(1)+' in':'≈ '+Math.round(m*100)+' cm';
  const undo=()=>{generation.current++;pending.current=false;setMeasuring(false);marks.current=marks.current.slice(0,-1);setPoints(marks.current);setMessage('');};
  const prompt=message||(!tracking?stateCopy:points.length>=16?'Review your measurements or undo a point.':points.length%2?'Line up the end and tap +':points.length?'Tap + to add another':'Line up the start and tap +');
+ const lineKeys=measurements.map((_,i)=>JSON.stringify([points[i*2],points[i*2+1]]));
+ const unsaved=measurements.flatMap((m,i)=>m!=null&&!savedLines.current.has(lineKeys[i])?[{mm:m*1000,key:lineKeys[i]}]:[]);
+ const save=async()=>{
+  if(!onSave||savePending.current||!unsaved.length)return;
+  savePending.current=true;setSaving(true);
+  try{
+   if(await onSave(unsaved.map(v=>v.mm),unit)){unsaved.forEach(v=>savedLines.current.add(v.key));setMessage('Measurements saved on this device.');}
+   else setMessage('Could not save. Make sure you are signed in and try again.');
+  }catch{setMessage('Could not save. Try again.');}
+  finally{savePending.current=false;setSaving(false);}
+ };
  const share=()=>void Share.share({message:'Tradar camera estimates\n'+measurements.map((m,i)=>'Line '+(i+1)+': '+formatted(m)).join('\n')+'\nCheck with a tape or laser before cutting or fitting.'}).catch(()=>setMessage('Could not share. Please try again.'));
  return <Modal visible animationType="fade" onRequestClose={review?()=>setReview(false):close} presentationStyle="fullScreen" statusBarTranslucent>
   <View style={s.screen}>
@@ -141,6 +155,7 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable}:LiveMeasu
      <View style={s.grabber}/><Text accessibilityRole="header" style={s.sheetTitle}>Review measurements</Text>
      <Text style={s.sheetCopy}>{measurements.length} camera estimate{measurements.length===1?'':'s'}</Text>
      <ScrollView style={s.sheetList}>{measurements.map((m,i)=><View key={i} style={s.line}><View style={[s.dot,{backgroundColor:i%2?'#287E69':'#E9633D'}]}/><Text style={[s.dark,s.spacer]}>Line {i+1}</Text><Text style={s.dark}>{formatted(m)}</Text></View>)}</ScrollView>
+     {onSave&&<Pressable accessibilityRole="button" disabled={saving||!unsaved.length} style={[s.share,(saving||!unsaved.length)&&s.disabled]} onPress={()=>void save()}><Text style={s.white}>{saving?'Saving…':unsaved.length?'Save measurements':'Saved'}</Text></Pressable>}
      <View style={s.sheetActions}><Pressable accessibilityRole="button" style={s.done} onPress={()=>setReview(false)}><Text style={s.dark}>Measure more</Text></Pressable><Pressable accessibilityRole="button" style={s.share} onPress={share}><Text style={s.white}>Share estimates</Text></Pressable></View>
      {!!message&&<Text accessibilityLiveRegion="polite" style={s.sheetCopy}>{message}</Text>}
      <Text style={s.sheetCopy}>Check with a tape or laser before ordering, cutting or fitting.</Text>
@@ -168,3 +183,4 @@ const s=StyleSheet.create({
  sheetList:{flexGrow:0},line:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:13,borderBottomColor:'#E3E9E6',borderBottomWidth:1},
  sheetActions:{flexDirection:'row',gap:8,flexWrap:'wrap'},share:{backgroundColor:'#102520',borderRadius:24,paddingHorizontal:14,minHeight:48,justifyContent:'center',alignItems:'center'},
 });
+

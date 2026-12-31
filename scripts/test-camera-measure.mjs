@@ -2,6 +2,8 @@ import loadToolInterface from './load-tool-interface.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import * as records from '../lib/cameraMeasureRecords.mjs';
+import './test-camera-geometry.mjs';
 import * as measure from '../lib/cameraMeasure.mjs';
 const {fitPhoto,photoPoint,referenceMillimetres,estimateMillimetres}=measure;
 const wide=fitPhoto(320,320,4000,2000);
@@ -31,11 +33,15 @@ const React={
 const rn=Object.fromEntries(['Image','Pressable','ScrollView','Text','TextInput','View'].map(x=>[x,x]));
 Object.assign(rn,{Platform:{OS:'android'},Linking:{async openSettings(){openedSettings++}},Keyboard:{dismiss(){}},StyleSheet:{create:x=>x,absoluteFill:{position:'absolute'}}});
 const icons=new Proxy({}, {get:(_,x)=>String(x)});
+const storage=new Map();
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
+const session={user:{id:'camera-fixture'}};
+let changeAuth;
 const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-image-picker':{
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>false}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return {data:{session},error:null}},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>false}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -49,17 +55,35 @@ const has=pattern=>assert.ok(ui().some(n=>n.type==='Text'&&pattern.test(text(n))
 const canvas=()=>ui().find(n=>n.type==='Pressable'&&n.props.onLayout);
 const tap=(x,y)=>canvas().props.onPress({nativeEvent:{locationX:x,locationY:y}});
 await press('Take photo');has(/Camera access is off/);assert.equal(cameraCalls,0);await press('Open camera settings');assert.equal(openedSettings,1);
-permission={granted:true};await press('Take photo');assert.equal(cameraCalls,1);has(/Tap one end of the known length/);
+permission={granted:true};await press('Take photo');assert.equal(cameraCalls,1);has(/Tap the start of the length/);
 canvas().props.onLayout({nativeEvent:{layout:{width:320,height:320}}});
-tap(30,70);has(/Tap one end of the known length/);
+tap(30,70);has(/Tap the start of the length/);
+tap(40,160);tap(41,160);has(/Place the second point farther/);
+tap(120,160);has(/Two points marked/);
+const input=label=>ui().find(n=>n.type==='TextInput'&&n.props.accessibilityLabel===label);
+input('Distance to centre of surface (m)').props.onChangeText('2');
+const mm=measure.estimateCameraMillimetres([{x:.125,y:.5},{x:.375,y:.5}],wide,{mode:'quick',focal35:26,distanceMm:2000,yaw:0,pitch:0});
+const expected=measure.formatMeasurement(mm,'cm');
+has(new RegExp(expected));
+input('Measurement name').props.onChangeText('TV width');
+await press('Save measurement');has(/Measurement saved on this device/);
+assert.equal(records.readMeasurements(localStorage,session.user.id)[0].name,'TV width');
+assert.ok(Math.abs(records.readMeasurements(localStorage,session.user.id)[0].mm-mm)<1e-6);
+assert.equal(button('Saved').props.disabled,true);
+await press('Undo point');assert.ok(!ui().some(n=>n.type==='Text'&&text(n)===expected));
+tap(120,160);has(new RegExp(expected));
+pickerResult={canceled:true};await press('Replace photo');has(new RegExp(expected));
+await press('Known reference');has(/Tap one end of the known length/);
 tap(40,160);tap(41,160);has(/Reference marks are too close/);
 tap(120,160);tap(180,120);tap(180,200);
-ui().find(n=>n.type==='TextInput').props.onChangeText('30');has(/≈ 30 cm/);
-await press('Undo point');assert.ok(!ui().some(n=>n.type==='Text'&&text(n).includes('ESTIMATED DISTANCE')));
+input('Known reference length in cm').props.onChangeText('30');has(/≈ 30 cm/);
+await press('Undo point');assert.ok(!ui().some(n=>n.type==='Text'&&text(n)==='≈ 30 cm'));
 tap(180,200);has(/≈ 30 cm/);
-pickerResult={canceled:true};await press('Replace photo');has(/≈ 30 cm/);
 pickerResult={canceled:false,assets:[{uri:'file://different.jpg',width:2000,height:4000}]};await press('Replace photo');has(/Tap one end of the known length/);
-assert.equal(ui().find(n=>n.type==='TextInput').props.value,'');
+assert.equal(input('Known reference length in cm').props.value,'');
+await press('Saved measurements');has(/TV width/);
+await press('Delete TV width');assert.equal(records.readMeasurements(localStorage,session.user.id).length,0);
+changeAuth('SIGNED_OUT',null);has(/Saved measurements \(\s*0\s*\)/);
 await press('Back to tools');assert.equal(back,1);
 const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
 const catalog=fs.readFileSync(new URL('../lib/tradeToolsCatalog.ts',import.meta.url),'utf8');
@@ -68,3 +92,4 @@ assert.match(app,/customerScreen === 'cameraMeasure'.*CameraMeasureScreen/);
 assert.match(app,/ids:\['cameraMeasure'/);
 assert.match(catalog,/tool\('camera-measure'.*route:'tradeCameraMeasure'/);
 console.log('Camera Measure: geometry, permissions, mark/undo, cancel/replace, and both app entry points passed.');
+
