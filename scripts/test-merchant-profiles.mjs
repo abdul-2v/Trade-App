@@ -175,3 +175,18 @@ const tooting=enrich({id:'node/2429830340',name:'B&Q',address:'14 Tooting High S
 assert.equal(tooting.deliveryScope,'branch');
 assert.ok(tooting.researchedProducts.includes('Rapid delivery via Deliveroo'));
 console.log('B&Q and City Plumbing exact-branch information passed.');
+
+// Wolseley listing distinguishes normal hours from holiday hours and showroom hours.
+const solihullW=enrich({id:'node/777995496',name:'Wolseley',address:'Maidwell Drive Shirley B90 4QN'});
+assert.equal(solihullW.phone,'0121 746 5245');
+assert.equal(solihullW.openingHours,'Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed');
+assert.ok(solihullW.researchedProducts.includes('Showroom'));
+assert.equal(enrich({id:'node/777995496',name:'Wolseley',address:'Another branch B90 4LD'}).phone,undefined);
+const ludlowW=enrich({id:'node/8985664027',name:'Wolseley',address:'Orleton Road Ludlow SY8 1XF'});
+assert.equal(ludlowW.openingHours,'Mon–Fri 07:30–17:00; Sat–Sun closed');
+assert.equal(ludlowW.email,undefined);
+const ledburyS=enrich({id:'node/7760543785',name:'Screwfix',address:'Homend Trading Estate HR8 1AR'});
+assert.equal(ledburyS.openingHours,'Mon–Fri 7am–7pm; Sat 7am–6pm; Sun 9am–4pm');
+assert.equal(ledburyS.phone,undefined);
+assert.equal(enrich({id:'node/7760543785',name:'Screwfix',address:'Wrong branch WR14 1GS'}).openingHours,undefined);
+console.log('Wolseley and Screwfix exact-location hours and service guards passed.');

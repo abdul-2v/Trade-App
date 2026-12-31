@@ -6090,6 +6090,1618 @@
         "TradePoint collection",
         "Installation service"
       ]
+    },
+    {
+      "ids": [
+        "node/777995496"
+      ],
+      "name": "Wolseley",
+      "postcode": "B90 4QN",
+      "source": "https://www.wolseley.co.uk/branch/solihull/",
+      "website": "https://www.wolseley.co.uk/branch/solihull/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1 The Highlands, Maidwell Drive, Shirley, B90 4QN",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "0121 746 5245",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Showroom",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/8985664027"
+      ],
+      "name": "Wolseley",
+      "postcode": "SY8 1XF",
+      "source": "https://www.wolseley.co.uk/branch/ludlow/",
+      "website": "https://www.wolseley.co.uk/branch/ludlow/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 10 Ludlow Business Park, Orleton Road, Ludlow, SY8 1XF",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "01584 877037",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/9709259583"
+      ],
+      "name": "Wolseley Plumb & Parts",
+      "postcode": "DN31 1SF",
+      "source": "https://www.wolseley.co.uk/branch/grimsby/",
+      "website": "https://www.wolseley.co.uk/branch/grimsby/",
+      "checkedAt": "2026-12-31",
+      "address": "Rendel Street, Grimsby, DN31 1SF",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01472 350991",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Showroom",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/12750049361"
+      ],
+      "name": "Wolseley (Plumb Centre)",
+      "postcode": "LN11 0YB",
+      "source": "https://www.wolseley.co.uk/branch/louth/",
+      "website": "https://www.wolseley.co.uk/branch/louth/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 5A Fairfield Industrial Estate, Warwick Road, Louth, LN11 0YB",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01507 610205",
+      "products": [
+        "Plumbing & heating supplies"
+      ]
+    },
+    {
+      "ids": [
+        "node/14173534111"
+      ],
+      "name": "Wolseley",
+      "postcode": "DE21 4BF",
+      "source": "https://www.wolseley.co.uk/branch/derby-alfreton-road",
+      "website": "https://www.wolseley.co.uk/branch/derby-alfreton-road",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 10 Eagle Park, Alfreton Road, Derby, DE21 4BF",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01332 361412",
+      "products": [
+        "Plumbing & heating supplies",
+        "Click & Collect",
+        "Renewables centre",
+        "Heating & plumbing spare parts"
+      ]
+    },
+    {
+      "ids": [
+        "way/61570035"
+      ],
+      "name": "Wolseley",
+      "postcode": "DE24 8HJ",
+      "source": "https://www.wolseley.co.uk/branch/derby-ascot-drive/",
+      "website": "https://www.wolseley.co.uk/branch/derby-ascot-drive/",
+      "checkedAt": "2026-12-31",
+      "address": "Dunstall Park Road, Derby, DE24 8HJ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01332 369880",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/63703218"
+      ],
+      "name": "Wolseley",
+      "postcode": "DY10 1HY",
+      "source": "https://www.wolseley.co.uk/branch/kidderminster/",
+      "website": "https://www.wolseley.co.uk/branch/kidderminster/",
+      "checkedAt": "2026-12-31",
+      "address": "Hoobrook Industrial Estate, Worcester Road, Kidderminster, DY10 1HY",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01562 829566",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/117293155"
+      ],
+      "name": "Wolseley",
+      "postcode": "SY1 3AZ",
+      "source": "https://www.wolseley.co.uk/branch/shrewsbury/",
+      "website": "https://www.wolseley.co.uk/branch/shrewsbury/",
+      "checkedAt": "2026-12-31",
+      "address": "Brixton Way, Shrewsbury, SY1 3AZ",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01743 460727",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/217363709"
+      ],
+      "name": "Wolseley",
+      "postcode": "CV1 4DW",
+      "source": "https://www.wolseley.co.uk/branch/coventry/",
+      "website": "https://www.wolseley.co.uk/branch/coventry/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 6 Kingfield Industrial Estate, Kingfield Rd, Coventry, CV1 4DW",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "024 7652 5454",
+      "products": [
+        "Plumbing & heating supplies",
+        "Click & Collect",
+        "Renewables centre",
+        "Heating & plumbing spare parts"
+      ]
+    },
+    {
+      "ids": [
+        "way/236483169"
+      ],
+      "name": "Wolseley",
+      "postcode": "NG2 1RW",
+      "source": "https://www.wolseley.co.uk/branch/nottingham/",
+      "website": "https://www.wolseley.co.uk/branch/nottingham/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 5 Riverside Industrial Estate, Centurian Way, Nottingham, NG2 1RW",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat–Sun closed",
+      "phone": "0115 957 8200",
+      "products": [
+        "Pipe supplies",
+        "Air conditioning & refrigeration"
+      ]
+    },
+    {
+      "ids": [
+        "way/275871734"
+      ],
+      "name": "Wolseley",
+      "postcode": "WV2 3LT",
+      "source": "https://www.wolseley.co.uk/branch/wolverhampton/",
+      "website": "https://www.wolseley.co.uk/branch/wolverhampton/",
+      "checkedAt": "2026-12-31",
+      "address": "34 Birmingham Road, Wolverhampton, WV2 3LT",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01902 455726",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/341316726"
+      ],
+      "name": "Wolseley",
+      "postcode": "NN8 2AX",
+      "source": "https://www.wolseley.co.uk/branch/wellingborough/",
+      "website": "https://www.wolseley.co.uk/branch/wellingborough/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2, Croyland Road, Wellingborough, NN8 2AX",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01933 271662",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/343578273"
+      ],
+      "name": "Wolseley",
+      "postcode": "B60 3EX",
+      "source": "https://www.wolseley.co.uk/branch/bromsgrove/",
+      "website": "https://www.wolseley.co.uk/branch/bromsgrove/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 6 Aston Fields Industrial Estate, Aston Road, Bromsgrove, B60 3EX",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01527 574149",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/371698637"
+      ],
+      "name": "Wolseley",
+      "postcode": "LE13 1BL",
+      "source": "https://www.wolseley.co.uk/branch/melton-mowbray/",
+      "website": "https://www.wolseley.co.uk/branch/melton-mowbray/",
+      "checkedAt": "2026-12-31",
+      "address": "Rosebery Avenue, Melton Mowbray, LE13 1BL",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01664 410248",
+      "products": [
+        "Plumbing & heating supplies"
+      ]
+    },
+    {
+      "ids": [
+        "way/577545802"
+      ],
+      "name": "Wolseley",
+      "postcode": "DE7 8EF",
+      "source": "https://www.wolseley.co.uk/branch/ilkeston/",
+      "website": "https://www.wolseley.co.uk/branch/ilkeston/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1-3 Ellesmere Court, Manners Avenue, Ilkeston, DE7 8EF",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "0115 932 8807",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/1126352034"
+      ],
+      "name": "Wolseley",
+      "postcode": "HR4 0EH",
+      "source": "https://www.wolseley.co.uk/branch/hereford/",
+      "website": "https://www.wolseley.co.uk/branch/hereford/",
+      "checkedAt": "2026-12-31",
+      "address": "3 Harrow Road, Hereford, HR4 0EH",
+      "openingHours": "Mon–Fri 08:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01432 349920",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/3700724757"
+      ],
+      "name": "Wolseley",
+      "postcode": "BD23 2UR",
+      "source": "https://www.wolseley.co.uk/branch/skipton/",
+      "website": "https://www.wolseley.co.uk/branch/skipton/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 5 Snaygill Industrial Estate, Jaycee Business Park, Skipton, BD23 2UR",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01756 797833",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/6646438051"
+      ],
+      "name": "Wolseley",
+      "postcode": "LA3 3AY",
+      "source": "https://www.wolseley.co.uk/branch/morecambe/",
+      "website": "https://www.wolseley.co.uk/branch/morecambe/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 359, 2A and 2B Northgate, White Lund Industrial Estate, Morecambe, LA3 3AY",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "01524 841120",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/8115176953"
+      ],
+      "name": "Wolseley",
+      "postcode": "PR7 7EL",
+      "source": "https://www.wolseley.co.uk/branch/chorley/",
+      "website": "https://www.wolseley.co.uk/branch/chorley/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A2 Buckshaw Link, Buckshaw Village, Chorley, PR7 7EL",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01772 454754",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/9904482732"
+      ],
+      "name": "Wolseley",
+      "postcode": "WA1 4AG",
+      "source": "https://www.wolseley.co.uk/branch/warrington/",
+      "website": "https://www.wolseley.co.uk/branch/warrington/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 5B New Cut Lane, Woolston, Warrington, WA1 4AG",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01925 818614",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/11341045994"
+      ],
+      "name": "Wolseley",
+      "postcode": "OL1 4EB",
+      "source": "https://www.wolseley.co.uk/branch/oldham/",
+      "website": "https://www.wolseley.co.uk/branch/oldham/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit D Central Trading Park, Cromford Street, Oldham, OL1 4EB",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "0161 626 5455",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/11397089630"
+      ],
+      "name": "Wolseley",
+      "postcode": "BD4 7AQ",
+      "source": "https://www.wolseley.co.uk/branch/bradford/",
+      "website": "https://www.wolseley.co.uk/branch/bradford/",
+      "checkedAt": "2026-12-31",
+      "address": "2C Windsor Street, Bradford, BD4 7AQ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01274 736111",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/91897990"
+      ],
+      "name": "Wolseley",
+      "postcode": "CW1 6DL",
+      "source": "https://www.wolseley.co.uk/branch/crewe/",
+      "website": "https://www.wolseley.co.uk/branch/crewe/",
+      "checkedAt": "2026-12-31",
+      "address": "Macon Way, Crewe, CW1 6DL",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01270 585384",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/93170088"
+      ],
+      "name": "Wolseley",
+      "postcode": "S2 4BA",
+      "source": "https://www.wolseley.co.uk/branch/sheffield-manton-st/",
+      "website": "https://www.wolseley.co.uk/branch/sheffield-manton-st/",
+      "checkedAt": "2026-12-31",
+      "address": "7 Manton Street, Sheffield, S2 4BA",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "0114 276 9191",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Showroom",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/201738350"
+      ],
+      "name": "Wolseley",
+      "postcode": "HD1 3ER",
+      "source": "https://www.wolseley.co.uk/branch/huddersfield/",
+      "website": "https://www.wolseley.co.uk/branch/huddersfield/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1, Colne Road, Huddersfield, HD1 3ER",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01484 435111",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Showroom",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/317313653"
+      ],
+      "name": "Wolseley",
+      "postcode": "CW7 2BD",
+      "source": "https://www.wolseley.co.uk/branch/winsford/",
+      "website": "https://www.wolseley.co.uk/branch/winsford/",
+      "checkedAt": "2026-12-31",
+      "address": "Queens Court, Sadler Road, Winsford, CW7 2BD",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01606 860007",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/731857088"
+      ],
+      "name": "Wolseley",
+      "postcode": "WF8 2LN",
+      "source": "https://www.wolseley.co.uk/branch/pontefract/",
+      "website": "https://www.wolseley.co.uk/branch/pontefract/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 12, Baileygate Industrial Estate, Pontefract, WF8 2LN",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01977 780888",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/1558304152"
+      ],
+      "name": "Wolseley",
+      "postcode": "CW5 6PQ",
+      "source": "https://www.wolseley.co.uk/branch/nantwich/",
+      "website": "https://www.wolseley.co.uk/branch/nantwich/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 6 Nantwich Trade Yard, Beam Heath Way, Nantwich, CW5 6PQ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01270 611785",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Showroom",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/1327167389"
+      ],
+      "name": "Wolseley",
+      "postcode": "PE29 7DL",
+      "source": "https://www.wolseley.co.uk/branch/huntingdon/",
+      "website": "https://www.wolseley.co.uk/branch/huntingdon/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2 Cirrus Court, Glebe Road, Huntingdon, PE29 7DL",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01480 435888",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/1764424179"
+      ],
+      "name": "Wolseley",
+      "postcode": "AL1 5HT",
+      "source": "https://www.wolseley.co.uk/branch/st-albans/",
+      "website": "https://www.wolseley.co.uk/branch/st-albans/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 11-12 Sphere Industrial Estate, Campfield Road, St Albans, AL1 5HT",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01727 842044",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/1969962954"
+      ],
+      "name": "Wolseley",
+      "postcode": "CB1 7EA",
+      "source": "https://www.wolseley.co.uk/branch/cambridge-clifton-road/",
+      "website": "https://www.wolseley.co.uk/branch/cambridge-clifton-road/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 7, Clifton Road, Cambridge, CB1 7EA",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01223 410164",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/2882477891"
+      ],
+      "name": "Wolseley",
+      "postcode": "HP11 1LH",
+      "source": "https://www.wolseley.co.uk/branch/wycombe/",
+      "website": "https://www.wolseley.co.uk/branch/wycombe/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 8 Wye Estate, London Road, Wycombe, HP11 1LH",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01494 451120",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/6503338421"
+      ],
+      "name": "Wolseley",
+      "postcode": "CR0 4NU",
+      "source": "https://www.wolseley.co.uk/branch/croydon/",
+      "website": "https://www.wolseley.co.uk/branch/croydon/",
+      "checkedAt": "2026-12-31",
+      "address": "315 Purley Way, Croydon, Surrey, CR0 4NU",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "020 8681 2461",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/12521358330"
+      ],
+      "name": "Wolseley",
+      "postcode": "NR32 1UR",
+      "source": "https://www.wolseley.co.uk/branch/lowestoft/",
+      "website": "https://www.wolseley.co.uk/branch/lowestoft/",
+      "checkedAt": "2026-12-31",
+      "address": "Whapload Road, Lowestoft, NR32 1UR",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01502 500621",
+      "products": [
+        "Plumbing & heating supplies"
+      ]
+    },
+    {
+      "ids": [
+        "node/12972064337"
+      ],
+      "name": "Wolseley",
+      "postcode": "OX4 2RD",
+      "source": "https://www.wolseley.co.uk/branch/cowley/",
+      "website": "https://www.wolseley.co.uk/branch/cowley/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2 Driftway Centre, Pony Road, Cowley, OX4 2RD",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01865 749949",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/13056118130"
+      ],
+      "name": "Wolseley",
+      "postcode": "SW12 0PS",
+      "source": "https://www.wolseley.co.uk/branch/london-balham/",
+      "website": "https://www.wolseley.co.uk/branch/london-balham/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 27-28 Zennor Road Industrial Estate, Zennor Road, London, SW12 0PS",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "020 8675 9982",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/28899163"
+      ],
+      "name": "Wolseley",
+      "postcode": "IP3 9RT",
+      "source": "https://www.wolseley.co.uk/branch/ipswich-cooling/",
+      "website": "https://www.wolseley.co.uk/branch/ipswich-cooling/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 22 Ransomes Park, Foxtail Road, Ipswich, IP3 9RT",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "01473 270072",
+      "products": [
+        "Pipe supplies",
+        "Air conditioning & refrigeration"
+      ]
+    },
+    {
+      "ids": [
+        "way/105871504"
+      ],
+      "name": "Wolseley",
+      "postcode": "GL2 5HA",
+      "source": "https://www.wolseley.co.uk/branch/gloucester/",
+      "website": "https://www.wolseley.co.uk/branch/gloucester/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 7, Central Trading Estate, Gloucester, GL2 5HA",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01452 301501",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/112559445"
+      ],
+      "name": "Wolseley",
+      "postcode": "CO15 3TH",
+      "source": "https://www.wolseley.co.uk/branch/clacton/",
+      "website": "https://www.wolseley.co.uk/branch/clacton/",
+      "checkedAt": "2026-12-31",
+      "address": "120B Oxford Road, Clacton-On-Sea, Essex, CO15 3TH",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01255 421154",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/127892543"
+      ],
+      "name": "Wolseley",
+      "postcode": "E17 5DU",
+      "source": "https://www.wolseley.co.uk/branch/walthamstow/",
+      "website": "https://www.wolseley.co.uk/branch/walthamstow/",
+      "checkedAt": "2026-12-31",
+      "address": "15 Waltham Park Way, Billet Road, Walthamstow, E17 5DU",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "020 8523 5681",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/136578261"
+      ],
+      "name": "Wolseley",
+      "postcode": "IP1 5NY",
+      "source": "https://www.wolseley.co.uk/branch/ipswich/",
+      "website": "https://www.wolseley.co.uk/branch/ipswich/",
+      "checkedAt": "2026-12-31",
+      "address": "4 Goddard Road East, White House, Ipswich, IP1 5NY",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01473 745474",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/140321220"
+      ],
+      "name": "Wolseley",
+      "postcode": "IP3 8DD",
+      "source": "https://www.wolseley.co.uk/branch/ipswich-derby-road/",
+      "website": "https://www.wolseley.co.uk/branch/ipswich-derby-road/",
+      "checkedAt": "2026-12-31",
+      "address": "2 Derby Road, Ipswich, IP3 8DD",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01473 724434",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Showroom",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/455487143"
+      ],
+      "name": "Wolseley",
+      "postcode": "NR6 5DR",
+      "source": "https://www.wolseley.co.uk/branch/norwich-hellesdon/",
+      "website": "https://www.wolseley.co.uk/branch/norwich-hellesdon/",
+      "checkedAt": "2026-12-31",
+      "address": "38-40 Hellesdon Park Road, Off Drayton High Road, Norwich, NR6 5DR",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01603 484277",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/740817888"
+      ],
+      "name": "Wolseley",
+      "postcode": "N12 8QA",
+      "source": "https://www.wolseley.co.uk/branch/london-finchley/",
+      "website": "https://www.wolseley.co.uk/branch/london-finchley/",
+      "checkedAt": "2026-12-31",
+      "address": "879 High Road, Finchley, London, N12 8QA",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "020 8446 8471",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/1025368802"
+      ],
+      "name": "Wolseley",
+      "postcode": "CM2 6UN",
+      "source": "https://www.wolseley.co.uk/branch/chelmsford/",
+      "website": "https://www.wolseley.co.uk/branch/chelmsford/",
+      "checkedAt": "2026-12-31",
+      "address": "1 Suffolk Drive, Dukes Park Industrial Estate, Chelmsford, CM2 6UN",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01245 450433",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/1425517276"
+      ],
+      "name": "Wolseley",
+      "postcode": "GL2 5HA",
+      "source": "https://www.wolseley.co.uk/branch/gloucester-pipe-and-climate/",
+      "website": "https://www.wolseley.co.uk/branch/gloucester-pipe-and-climate/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 8 Central Trading Estate, Cole Avenue, Gloucester, GL2 5HA",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat–Sun closed",
+      "phone": "01452 393870",
+      "products": [
+        "Pipe supplies",
+        "Air conditioning & refrigeration"
+      ]
+    },
+    {
+      "ids": [
+        "node/3549957167"
+      ],
+      "name": "Wolseley",
+      "postcode": "NE46 4DQ",
+      "source": "https://www.wolseley.co.uk/branch/hexham/",
+      "website": "https://www.wolseley.co.uk/branch/hexham/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A, Bridge End Industrial Estate, Hexham, NE46 4DQ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01434 600033",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/3826823717"
+      ],
+      "name": "Wolseley",
+      "postcode": "DL14 7LR",
+      "source": "https://www.wolseley.co.uk/branch/bishop-auckland/",
+      "website": "https://www.wolseley.co.uk/branch/bishop-auckland/",
+      "checkedAt": "2026-12-31",
+      "address": "17 Railway Street, Bishop Auckland, DL14 7LR",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01388 608328",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/4269600702"
+      ],
+      "name": "Wolseley",
+      "postcode": "NE66 2HT",
+      "source": "https://www.wolseley.co.uk/branch/alnwick/",
+      "website": "https://www.wolseley.co.uk/branch/alnwick/",
+      "checkedAt": "2026-12-31",
+      "address": "Hawthorn Close Lionheart Enterprise Park, Shilbottle Road, Alnwick, NE66 2HT",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01665 604981",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/7006817373"
+      ],
+      "name": "Wolseley",
+      "postcode": "EX2 7PJ",
+      "source": "https://www.wolseley.co.uk/branch/exeter/",
+      "website": "https://www.wolseley.co.uk/branch/exeter/",
+      "checkedAt": "2026-12-31",
+      "address": "Sanderling Court Sowton Industrial Estate, Osprey Road, Exeter, EX2 7PJ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01392 360658",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Showroom",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/9188615133"
+      ],
+      "name": "Wolseley",
+      "postcode": "PO30 5UX",
+      "source": "https://www.wolseley.co.uk/branch/isle-of-wight",
+      "website": "https://www.wolseley.co.uk/branch/isle-of-wight",
+      "checkedAt": "2026-12-31",
+      "address": "River Way, Newport, Isle Of Wight, PO30 5UX",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01983 822500",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/14430506822"
+      ],
+      "name": "Wolseley",
+      "postcode": "SR8 2LS",
+      "source": "https://www.wolseley.co.uk/branch/peterlee/",
+      "website": "https://www.wolseley.co.uk/branch/peterlee/",
+      "checkedAt": "2026-12-31",
+      "address": "7 Bracken Hill, South West Industrial Estate, Peterlee, SR8 2LS",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "0191 518 0406",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/28612754"
+      ],
+      "name": "Wolseley",
+      "postcode": "TN37 7PJ",
+      "source": "https://www.wolseley.co.uk/branch/hastings/",
+      "website": "https://www.wolseley.co.uk/branch/hastings/",
+      "checkedAt": "2026-12-31",
+      "address": "The Ridge West, St Leonards-On-Sea, East Sussex, TN37 7PJ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01424 751111",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/32524972"
+      ],
+      "name": "Wolseley",
+      "postcode": "PO3 5RQ",
+      "source": "https://www.wolseley.co.uk/branch/portsmouth-climate/",
+      "website": "https://www.wolseley.co.uk/branch/portsmouth-climate/",
+      "checkedAt": "2026-12-31",
+      "address": "Units 5 and 6, Admirals Business Park, Portsmouth, PO3 5RQ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "023 9269 9714",
+      "products": [
+        "Air conditioning & refrigeration",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/55840096"
+      ],
+      "name": "Wolseley",
+      "postcode": "ME20 7TQ",
+      "source": "https://www.wolseley.co.uk/branch/aylesford/",
+      "website": "https://www.wolseley.co.uk/branch/aylesford/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 7 Quarry Wood Estate, Lake Road, Aylesford, ME20 7TQ",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01622 715459",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/97117870"
+      ],
+      "name": "Wolseley",
+      "postcode": "BS23 3XP",
+      "source": "https://www.wolseley.co.uk/branch/weston-super-mare/",
+      "website": "https://www.wolseley.co.uk/branch/weston-super-mare/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 11, Kiln Park, Weston-Super-Mare, BS23 3XP",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "01934 413777",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/122074916"
+      ],
+      "name": "Wolseley",
+      "postcode": "TA2 8DE",
+      "source": "https://www.wolseley.co.uk/branch/taunton/",
+      "website": "https://www.wolseley.co.uk/branch/taunton/",
+      "checkedAt": "2026-12-31",
+      "address": "Venture Way, Priorswood Industrial Estate, Taunton, TA2 8DE",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "01823 288901",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/202862796"
+      ],
+      "name": "Wolseley",
+      "postcode": "LA9 6BZ",
+      "source": "https://www.wolseley.co.uk/branch/kendal/",
+      "website": "https://www.wolseley.co.uk/branch/kendal/",
+      "checkedAt": "2026-12-31",
+      "address": "32 Shap Road, Kendal, LA9 6BZ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "01539 733940",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/291689211"
+      ],
+      "name": "Wolseley",
+      "postcode": "GU9 7UP",
+      "source": "https://www.wolseley.co.uk/branch/farnham/",
+      "website": "https://www.wolseley.co.uk/branch/farnham/",
+      "checkedAt": "2026-12-31",
+      "address": "15-16 Farnham Business Centre, Dogflud Way, Farnham, GU9 7UP",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat–Sun closed",
+      "phone": "01252 719654",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/542335573"
+      ],
+      "name": "Wolseley",
+      "postcode": "CT1 3RB",
+      "source": "https://www.wolseley.co.uk/branch/canterbury/",
+      "website": "https://www.wolseley.co.uk/branch/canterbury/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2, Cotton Road, Canterbury, CT1 3RB",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01227 455275",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/576483472"
+      ],
+      "name": "Wolseley",
+      "postcode": "SO23 7FA",
+      "source": "https://www.wolseley.co.uk/branch/winchester/",
+      "website": "https://www.wolseley.co.uk/branch/winchester/",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2, Winchester Trade Park, Easton Ln, Winchester, SO23 7FA",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01962 843106",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "way/654347233"
+      ],
+      "name": "Wolseley",
+      "postcode": "TQ7 1ES",
+      "source": "https://www.wolseley.co.uk/branch/kingsbridge/",
+      "website": "https://www.wolseley.co.uk/branch/kingsbridge/",
+      "checkedAt": "2026-12-31",
+      "address": "Bridge Works, Station Yard Industrial Estate, Kingsbridge, TQ7 1ES",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01548 854794",
+      "products": [
+        "Plumbing & heating supplies",
+        "Renewables centre",
+        "Heating & plumbing spare parts",
+        "Click & Collect"
+      ]
+    },
+    {
+      "ids": [
+        "node/4644850613"
+      ],
+      "name": "Screwfix",
+      "postcode": "NN4 7PX",
+      "source": "https://www.screwfix.com/stores/DB8/northampton-brackmills",
+      "website": "https://www.screwfix.com/stores/DB8/northampton-brackmills",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 6 Brackmills Trade Park, Caswell Road, Northampton, Northamptonshire, NN4 7PX",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/5374249366"
+      ],
+      "name": "Screwfix",
+      "postcode": "WR14 1GS",
+      "source": "https://www.screwfix.com/stores/XA4/great-malvern",
+      "website": "https://www.screwfix.com/stores/XA4/great-malvern",
+      "checkedAt": "2026-12-31",
+      "address": "Units 8 & 9, Malvern Business Centre, Betony Road, Malvern, Worcestershire, WR14 1GS",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/5876887888"
+      ],
+      "name": "Screwfix",
+      "postcode": "NN10 6EN",
+      "source": "https://www.screwfix.com/stores/IB6/rushden",
+      "website": "https://www.screwfix.com/stores/IB6/rushden",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 4, Brindly Close, Rushden, Northamptonshire, NN10 6EN",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/6474845561"
+      ],
+      "name": "Screwfix",
+      "postcode": "PE9 1TX",
+      "source": "https://www.screwfix.com/stores/FB6/stamford",
+      "website": "https://www.screwfix.com/stores/FB6/stamford",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2 & 3 Stamford Retail Park, Ryhall Road, Stamford, Lincolnshire, PE9 1TX",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/7760543785"
+      ],
+      "name": "Screwfix",
+      "postcode": "HR8 1AR",
+      "source": "https://www.screwfix.com/stores/GC2/ledbury",
+      "website": "https://www.screwfix.com/stores/GC2/ledbury",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 7B, Homend Trading Estate, The Homend, Ledbury, Herefordshire, HR8 1AR",
+      "openingHours": "Mon–Fri 7am–7pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/9164243446"
+      ],
+      "name": "Screwfix",
+      "postcode": "SY13 1GR",
+      "source": "https://www.screwfix.com/stores/AC2/whitchurch",
+      "website": "https://www.screwfix.com/stores/AC2/whitchurch",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 12 Mullbry Business Park, Shakespeare Way, Whitchurch, Shropshire, SY13 1GR",
+      "openingHours": "Mon–Fri 7am–7pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/9667801167"
+      ],
+      "name": "Screwfix",
+      "postcode": "DN31 2UT",
+      "source": "https://www.screwfix.com/stores/IT7/grimsby",
+      "website": "https://www.screwfix.com/stores/IT7/grimsby",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 4 Europa Park, Appian Way, Grimsby, North East Lincolnshire, DN31 2UT",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/10049256192"
+      ],
+      "name": "Screwfix",
+      "postcode": "LE17 4JA",
+      "source": "https://www.screwfix.com/stores/UC3/lutterworth",
+      "website": "https://www.screwfix.com/stores/UC3/lutterworth",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2A Tungsten Park, Bilton way, Lutterworth, Leicestershire, LE17 4JA",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/10750834764"
+      ],
+      "name": "Screwfix",
+      "postcode": "NN15 6NP",
+      "source": "https://www.screwfix.com/stores/BE7/kettering-pytchley-business-park",
+      "website": "https://www.screwfix.com/stores/BE7/kettering-pytchley-business-park",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2 Pytchley Business Park, Orion Way, Kettering, Northamptonshire, NN15 6NP",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/10889640289"
+      ],
+      "name": "Screwfix",
+      "postcode": "SY3 9PU",
+      "source": "https://www.screwfix.com/stores/ZB4/shrewsbury-longden-road",
+      "website": "https://www.screwfix.com/stores/ZB4/shrewsbury-longden-road",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1, St. Kenelm Business Park, Longen Road, Shrewsbury, Shropshire, SY3 9PU",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/11377566862"
+      ],
+      "name": "Screwfix",
+      "postcode": "B60 3DR",
+      "source": "https://www.screwfix.com/stores/OA9/bromsgrove",
+      "website": "https://www.screwfix.com/stores/OA9/bromsgrove",
+      "checkedAt": "2026-12-31",
+      "address": "27-29, Sherwood Road, Bromsgrove, Worcestershire, B60 3DR",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/13316148126"
+      ],
+      "name": "Screwfix",
+      "postcode": "DN36 4AW",
+      "source": "https://www.screwfix.com/stores/IB7/Cleethorpes",
+      "website": "https://www.screwfix.com/stores/IB7/Cleethorpes",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2, Wilton Road Industrial Estate, Humberston, Cleethorpes, Lincolnshire, DN36 4AW",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/13805643933"
+      ],
+      "name": "Screwfix",
+      "postcode": "B30 3HN",
+      "source": "https://www.screwfix.com/stores/na8/kingsnorton",
+      "website": "https://www.screwfix.com/stores/na8/kingsnorton",
+      "checkedAt": "2026-12-31",
+      "address": "37 Sovereign Road, Kings Norton Business Centre, Birmingham, West Midlands, B30 3HN",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/13807133927"
+      ],
+      "name": "Screwfix",
+      "postcode": "TF10 7BX",
+      "source": "https://www.screwfix.com/stores/GC5/Newport-Shropshire",
+      "website": "https://www.screwfix.com/stores/GC5/Newport-Shropshire",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1A, Audley Avenue, Newport, Shropshire, TF10 7BX",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "node/14022207502"
+      ],
+      "name": "Screwfix",
+      "postcode": "LN11 0HH",
+      "source": "https://www.screwfix.com/stores/TA9/louth",
+      "website": "https://www.screwfix.com/stores/TA9/louth",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2 Tattershall Way, Fairfield Industrial Estate, Louth, Lincolnshire, LN11 0HH",
+      "openingHours": "Mon–Fri 7am–7pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/61568130"
+      ],
+      "name": "Screwfix",
+      "postcode": "DE24 8GW",
+      "source": "https://www.screwfix.com/stores/AT7/derby-ascot-drive",
+      "website": "https://www.screwfix.com/stores/AT7/derby-ascot-drive",
+      "checkedAt": "2026-12-31",
+      "address": "Unit C, Ascot Drive, Derby, Derbyshire, DE24 8GW",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/75649056"
+      ],
+      "name": "Screwfix",
+      "postcode": "DE21 4BF",
+      "source": "https://www.screwfix.com/stores/TA1/derby-alfreton-road",
+      "website": "https://www.screwfix.com/stores/TA1/derby-alfreton-road",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1 Eagle Park, Alfreton Road, Derby, Derbyshire, DE21 4BF",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/77906388"
+      ],
+      "name": "Screwfix",
+      "postcode": "B11 2AT",
+      "source": "https://www.screwfix.com/stores/XA3/tyseley",
+      "website": "https://www.screwfix.com/stores/XA3/tyseley",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 9 Speedwell Industrial Estate, 102 Kings Road, Birmingham, West Midlands, B11 2AT",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/78192837"
+      ],
+      "name": "Screwfix",
+      "postcode": "NG2 3HB",
+      "source": "https://www.screwfix.com/stores/GC6/nottingham-meadow-lane",
+      "website": "https://www.screwfix.com/stores/GC6/nottingham-meadow-lane",
+      "checkedAt": "2026-12-31",
+      "address": "Holme Street, Nottingham, Nottinghamshire, NG2 3HB",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/97219413"
+      ],
+      "name": "Screwfix",
+      "postcode": "S80 1PH",
+      "source": "https://www.screwfix.com/stores/SA8/worksop",
+      "website": "https://www.screwfix.com/stores/SA8/worksop",
+      "checkedAt": "2026-12-31",
+      "address": "Units 1 & 2, Carlton Road, Worksop, Nottinghamshire, S80 1PH",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/100661389"
+      ],
+      "name": "Screwfix",
+      "postcode": "CV34 6RS",
+      "source": "https://www.screwfix.com/stores/RT4/leamington-spa",
+      "website": "https://www.screwfix.com/stores/RT4/leamington-spa",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 4 Trojan Business Centre, Tachbrook Park Drive, Leamington Spa, Warwickshire, CV34 6RS",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/135164442"
+      ],
+      "name": "Screwfix",
+      "postcode": "B77 5ES",
+      "source": "https://www.screwfix.com/stores/WT7/tamworth-ninian-way",
+      "website": "https://www.screwfix.com/stores/WT7/tamworth-ninian-way",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 10 Ninian Park, Ninian Way, Tamworth, Staffordshire, B77 5ES",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/173866261"
+      ],
+      "name": "Screwfix",
+      "postcode": "ST1 3NQ",
+      "source": "https://www.screwfix.com/stores/RT1/stoke-leek-road",
+      "website": "https://www.screwfix.com/stores/RT1/stoke-leek-road",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1 Leek Road Retail Park, Leek Road, Stoke On Trent, Staffordshire, ST1 3NQ",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/191368681"
+      ],
+      "name": "Screwfix",
+      "postcode": "B76 1DH",
+      "source": "https://www.screwfix.com/stores/OT6/minworth",
+      "website": "https://www.screwfix.com/stores/OT6/minworth",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A2 Stockton Close, Minworth Industrial Estate, Sutton Coldfield, West Midlands, B76 1DH",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/200666338"
+      ],
+      "name": "Screwfix",
+      "postcode": "NG24 2DE",
+      "source": "https://www.screwfix.com/stores/JT8/newark",
+      "website": "https://www.screwfix.com/stores/JT8/newark",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2 Brunel Drive, Newark, Nottinghamshire, NG24 2DE",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/220430545"
+      ],
+      "name": "Screwfix",
+      "postcode": "NG6 8AJ",
+      "source": "https://www.screwfix.com/stores/NA6/nottingham-bulwell",
+      "website": "https://www.screwfix.com/stores/NA6/nottingham-bulwell",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 3, Hucknall Lane, Bulwell, Nottingham, Nottinghamshire, NG6 8AJ",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/236401410"
+      ],
+      "name": "Screwfix",
+      "postcode": "NG7 2NR",
+      "source": "https://www.screwfix.com/stores/CT4/nottingham-queens-drive",
+      "website": "https://www.screwfix.com/stores/CT4/nottingham-queens-drive",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 5, Queens Court, Lenton Lane, Nottingham, Nottinghamshire, NG7 2NR",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/263733979"
+      ],
+      "name": "Screwfix",
+      "postcode": "S40 2EZ",
+      "source": "https://www.screwfix.com/stores/TT6/chesterfield-horns-bridge",
+      "website": "https://www.screwfix.com/stores/TT6/chesterfield-horns-bridge",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A1 Derby Road, Chesterfield, Derbyshire, S40 2EZ",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/267872953"
+      ],
+      "name": "Screwfix",
+      "postcode": "SY1 3AB",
+      "source": "https://www.screwfix.com/stores/BT3/shrewsbury-knights-way",
+      "website": "https://www.screwfix.com/stores/BT3/shrewsbury-knights-way",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1 Knights Park, Knights Way, Shrewsbury, Shropshire, SY1 3AB",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/316609031"
+      ],
+      "name": "Screwfix",
+      "postcode": "NN8 2QH",
+      "source": "https://www.screwfix.com/stores/KA9/wellingborough",
+      "website": "https://www.screwfix.com/stores/KA9/wellingborough",
+      "checkedAt": "2026-12-31",
+      "address": "22 - 24 Denington Road, Wellingborough, Northamptonshire, NN8 2QH",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/328480375"
+      ],
+      "name": "Screwfix",
+      "postcode": "NG16 2UZ",
+      "source": "https://www.screwfix.com/stores/QT5/nottingham-giltbrook",
+      "website": "https://www.screwfix.com/stores/QT5/nottingham-giltbrook",
+      "checkedAt": "2026-12-31",
+      "address": "Units 4 & 5 Pentrich Road, Industrial Park, Nottingham, Nottinghamshire, NG16 2UZ",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/351674963"
+      ],
+      "name": "Screwfix",
+      "postcode": "B6 5RS",
+      "source": "https://www.screwfix.com/stores/BT2/aston",
+      "website": "https://www.screwfix.com/stores/BT2/aston",
+      "checkedAt": "2026-12-31",
+      "address": "Units 3 & 4 Catherine Street, Aston Cross Industrial Estate, Birmingham, West Midlands, B6 5RS",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/414437405"
+      ],
+      "name": "Screwfix",
+      "postcode": "CV21 3UU",
+      "source": "https://www.screwfix.com/stores/VA6/rugby",
+      "website": "https://www.screwfix.com/stores/VA6/rugby",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2 Prospect Way, Rugby, Warwickshire, CV21 3UU",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/429723001"
+      ],
+      "name": "Screwfix",
+      "postcode": "ST13 5RJ",
+      "source": "https://www.screwfix.com/stores/SB3/leek",
+      "website": "https://www.screwfix.com/stores/SB3/leek",
+      "checkedAt": "2026-12-31",
+      "address": "Barnfields Industrial Estate, Sunnyhills Road, Leek, Staffordshire, ST13 5RJ",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/467150795"
+      ],
+      "name": "Screwfix",
+      "postcode": "B42 2TX",
+      "source": "https://www.screwfix.com/stores/GC8/perry-bar",
+      "website": "https://www.screwfix.com/stores/GC8/perry-bar",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2C Tamebridge Industrial Estate, Perry Barr, Birmingham, West Midlands, B42 2TX",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/514612084"
+      ],
+      "name": "Screwfix",
+      "postcode": "ST4 6JQ",
+      "source": "https://www.screwfix.com/stores/RB3/stoke-etruria-way",
+      "website": "https://www.screwfix.com/stores/RB3/stoke-etruria-way",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 3 Etruria Trading Estate, Etruria Way, Stoke-on-Trent, Staffordshire, ST4 6JQ",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
+    },
+    {
+      "ids": [
+        "way/544415031"
+      ],
+      "name": "Screwfix",
+      "postcode": "ST16 2SA",
+      "source": "https://www.screwfix.com/stores/HA1/stafford",
+      "website": "https://www.screwfix.com/stores/HA1/stafford",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1, Greyfriars Place, Greyfriars, Stafford, Staffordshire, ST16 2SA",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm"
     }
   ]
 }
