@@ -6,7 +6,7 @@ import {ArrowLeft,Camera,Image as ImageIcon,Ruler,Undo2,Bookmark,Trash2} from 'l
 import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
 import {theme} from './theme';
 import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './LiveCameraMeasure';
-import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,formatMeasurement} from './lib/cameraMeasure.mjs';
+import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement} from './lib/cameraMeasure.mjs';
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement} from './lib/cameraMeasureRecords.mjs';
@@ -149,6 +149,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const widthMm=decimalValue(rectangleWidth,1,100000),rectangleHeightMm=decimalValue(rectangleHeight,1,100000);
  const calibration={mode:method,focal35:lens??NaN,distanceMm:(distanceM??NaN)*1000,yaw:yawDeg??NaN,pitch:pitchDeg??NaN,roll:rollDeg??NaN,heightMm:(heightM??NaN)*1000,downAngle:tiltDeg??NaN,lensFromPhoto,referenceMm:reference??NaN,widthMm:widthMm??NaN,rectangleHeightMm:rectangleHeightMm??NaN,referenceAngle};
  const result=method==='reference'?(referenceAngle?estimateReferencePlaneMillimetres(points,reference??NaN,frame,calibration):estimateMillimetres(points,reference??NaN,frame)):method==='rectangle'?estimateRectangleMillimetres(points,widthMm??NaN,rectangleHeightMm??NaN,frame):estimateCameraMillimetres(points,frame,calibration);
+ const geometryAdvice=result==null?[]:photoGeometryAdvice(points,frame,method);
  const sensitivity=result==null?null:estimateSensitivity(points,frame,method==='rectangle'?{...calibration,heightMm:rectangleHeightMm??NaN}:calibration);
  const sensitivityText=sensitivity?.unstable?'Sensitive to small changes. Retake closer and straighter, or use a larger known rectangle.':sensitivity?'Input sensitivity: '+formatMeasurement(sensitivity.lowMm,outputUnit)+' to '+formatMeasurement(sensitivity.highMm,outputUnit)+'.':'';
  const sensitivityNote=method==='quick'?'Range illustrates ±10% distance, small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks; assumes the reference is correct.':'Range illustrates ±2 screen-pixel marks; assumes the known dimensions are correct.';
@@ -290,6 +291,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      <Text style={s.link}>ESTIMATED LENGTH</Text>
      <Text accessibilityLiveRegion="polite" style={s.number}>{formatted??'—'}</Text>
      <Text style={s.body}>{formatted?method==='rectangle'?'Perspective-corrected length on the same flat plane as the reference.':method==='reference'?(referenceAngle?'Scaled to your reference and corrected for the entered surface angles.':'Scaled to your reference object on the same plane.'):method==='floor'?'Calculated from camera height, tilt and lens.':'Calculated from camera distance, lens and surface angle. Not automatically measured depth.':status}</Text>
+     {geometryAdvice.map(hint=><Text key={hint} style={s.body}>{hint}</Text>)}
      {!!sensitivityText&&<View style={s.accuracy}><Text style={sensitivity?.unstable?s.error:s.label}>{sensitivityText}</Text><Text style={s.body}>{sensitivityNote} Not a guaranteed error bound; camera crop, distortion and non-flat surfaces may add error.</Text></View>}
      {unitsRow(outputUnit,setOutputUnit,'Output unit')}
      {formatted&&result!=null&&<>

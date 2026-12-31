@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fitPhoto,estimateMillimetres,estimateRectangleMillimetres,rectangleMetricTransform,estimateCameraMillimetres,estimateSensitivity,estimateReferencePlaneMillimetres,photoLensCalibration,photoLensEquivalent} from '../lib/cameraMeasure.mjs';
+import {fitPhoto,estimateMillimetres,estimateRectangleMillimetres,rectangleMetricTransform,estimateCameraMillimetres,estimateSensitivity,estimateReferencePlaneMillimetres,photoLensCalibration,photoLensEquivalent,photoGeometryAdvice} from '../lib/cameraMeasure.mjs';
 const rad=d=>d*Math.PI/180;
 const frame=fitPhoto(480,480,4032,3024);
 const f=Math.hypot(frame.w,frame.h)*26/Math.hypot(36,24);
@@ -121,3 +121,6 @@ console.log(JSON.stringify({floorScenes:newFloor.length,oldRollMedianPct:percent
 const tinyReference=[{x:.3,y:.3},{x:.34,y:.3},{x:.34,y:.36},{x:.3,y:.36},{x:.6,y:.6},{x:.65,y:.65}];
 const tinyRange=estimateSensitivity(tinyReference,frame,{mode:'rectangle',widthMm:210,heightMm:297});
 assert.ok(tinyRange==null||tinyRange.unstable||tinyRange.relative>rectRange.relative);
+assert.ok(photoGeometryAdvice(tinyReference,frame,'rectangle').some(s=>s.includes('Small reference')));
+assert.ok(photoGeometryAdvice(tinyReference,frame,'rectangle').some(s=>s.includes('far from the target')));
+assert.ok(photoGeometryAdvice([{x:.01,y:.5},{x:.7,y:.5}],frame,'quick').some(s=>s.includes('image edge')));
