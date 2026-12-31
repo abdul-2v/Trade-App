@@ -4551,6 +4551,1545 @@
       "isClosed": true,
       "statusNotice": "Jewson confirms its Chorley branch has closed. Check the official page for nearby alternative branches.",
       "statusSource": "https://www.jewson.co.uk/branch-finder/chorley"
+    },
+    {
+      "ids": [
+        "node/12673444913"
+      ],
+      "name": "City Plumbing",
+      "postcode": "DN31 2TX",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/1355/grimsby",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/1355/grimsby",
+      "checkedAt": "2026-12-31",
+      "address": "unit 5, estate road no 5, south humberside ind est, grimsby, DN31 2TX",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01472 252020",
+      "email": "cpsgrimsby@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice",
+        "Bathroom showroom",
+        "Heating spares support"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "way/1356989823"
+      ],
+      "name": "City Plumbing",
+      "postcode": "ST6 2EB",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/3120/burslem-stoke-on-trent",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/3120/burslem-stoke-on-trent",
+      "checkedAt": "2026-12-31",
+      "address": "city heating spares, unit c5/c6 sneyd hill ind est, burslem, stoke on trent, ST6 2EB",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01782 810536",
+      "email": "stokeph@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "node/10582197723"
+      ],
+      "name": "City Plumbing",
+      "postcode": "WA9 5JD",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/4151/st-helens",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/4151/st-helens",
+      "checkedAt": "2026-12-31",
+      "address": "unit 1a, roundwood drive, sherdley rd indust est, st. helens, WA9 5JD",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01744 453874",
+      "email": "cpssthelens@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice",
+        "Bathroom showroom"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "way/1036816803"
+      ],
+      "name": "City Plumbing",
+      "postcode": "HD6 1QQ",
+      "source": "https://www.cityplumbing.co.uk/branch/4290",
+      "website": "https://www.cityplumbing.co.uk/branch/4290",
+      "checkedAt": "2026-12-31",
+      "address": "city heating spares, wakefield road, brighouse, west yorkshire, HD6 1QQ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01484 720321",
+      "email": "cpsbrighouse@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "node/12969276125"
+      ],
+      "name": "City Plumbing",
+      "postcode": "OX4 2RD",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/4118/oxford",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/4118/oxford",
+      "checkedAt": "2026-12-31",
+      "address": "unit h 17 pony road, horspath ind est, cowley, oxford, OX4 2RD",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01865 718722",
+      "email": "cpsoxford@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice",
+        "Bathroom showroom"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "way/713151544"
+      ],
+      "name": "City Plumbing",
+      "postcode": "IP22 4HG",
+      "source": "https://www.cityplumbing.co.uk/branch/1229",
+      "website": "https://www.cityplumbing.co.uk/branch/1229",
+      "checkedAt": "2026-12-31",
+      "address": "unit v17, vinces road, diss, norfolk, IP22 4HG",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01379 651303",
+      "email": "cpsdiss@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice",
+        "Bathroom showroom",
+        "Heating spares support"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "way/1353475664"
+      ],
+      "name": "City Plumbing",
+      "postcode": "SS14 3WN",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/4165/basildon",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/4165/basildon",
+      "checkedAt": "2026-12-31",
+      "address": "unit 16, carnival park, carnival close, basildon, SS14 3WN",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01268 418858",
+      "email": "cpsbasildon@cityplumbing.co.uk"
+    },
+    {
+      "ids": [
+        "node/3278598896"
+      ],
+      "name": "City Plumbing",
+      "postcode": "KT15 2SD",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/4284/addlestone-surrey",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/4284/addlestone-surrey",
+      "checkedAt": "2026-12-31",
+      "address": "city heating spares, 5 hamm moor lane, addlestone, surrey, KT15 2SD",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01932 859093",
+      "email": "cpsweybridge@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice",
+        "Heating spares support"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "node/12311794364"
+      ],
+      "name": "City Plumbing",
+      "postcode": "GU1 1EH",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/4189/guildford",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/4189/guildford",
+      "checkedAt": "2026-12-31",
+      "address": "woodbridge business park, woodbridge road, guildford, GU1 1EH",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01483 566655",
+      "email": "cpsguildford@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice",
+        "Bathroom showroom",
+        "Heating spares support"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "way/178017001"
+      ],
+      "name": "City Plumbing",
+      "postcode": "PL25 3HQ",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/6172/st-austell",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/6172/st-austell",
+      "checkedAt": "2026-12-31",
+      "address": "manfield way, st. austell, st. austell, PL25 3HQ",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01726 624020",
+      "email": "6172.sales@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "way/609337960"
+      ],
+      "name": "City Plumbing",
+      "postcode": "TW18 3AY",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/9434/staines",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/9434/staines",
+      "checkedAt": "2026-12-31",
+      "address": "unit 5, hawthorn road, the causeway, staines, TW18 3AY",
+      "openingHours": "Mon–Fri 07:00–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01784 843576",
+      "email": "stainescps@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "way/819258488"
+      ],
+      "name": "City Plumbing",
+      "postcode": "GU10 4PL",
+      "source": "https://www.cityplumbing.co.uk/branch-locator/4112/farnham",
+      "website": "https://www.cityplumbing.co.uk/branch-locator/4112/farnham",
+      "checkedAt": "2026-12-31",
+      "address": "unit 4, grovebell estate, farnham, GU10 4PL",
+      "openingHours": "Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed",
+      "phone": "01252 783800",
+      "email": "cpsfarnham@cityplumbing.co.uk",
+      "products": [
+        "Click & Collect",
+        "Plumbing & heating advice"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Branch advertises delivery and collection; confirm cost, availability and timing directly."
+    },
+    {
+      "ids": [
+        "node/539811830"
+      ],
+      "name": "B&Q",
+      "postcode": "S40 2WG",
+      "source": "https://www.diy.com/store/1335",
+      "website": "https://www.diy.com/store/1335",
+      "checkedAt": "2026-12-31",
+      "address": "Spire Walk Business Park, Derby Road, Chesterfield, DERBYSHIRE, S40 2WG",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/4012889618"
+      ],
+      "name": "B&Q",
+      "postcode": "DY5 1SY",
+      "source": "https://www.diy.com/store/3041",
+      "website": "https://www.diy.com/store/3041",
+      "checkedAt": "2026-12-31",
+      "address": "Units 2-4, Merry Hill Shopping Centre, Pedmore Road, Brierley Hill, Dudley, DY5 1SY",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Next-day collection"
+      ]
+    },
+    {
+      "ids": [
+        "node/4136177032"
+      ],
+      "name": "B&Q",
+      "postcode": "B98 7ER",
+      "source": "https://www.diy.com/store/1027",
+      "website": "https://www.diy.com/store/1027",
+      "checkedAt": "2026-12-31",
+      "address": "Jinnah Road, off Tunnel Drive, Smallwood, Redditch, WORCESTERSHIRE, B98 7ER",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01527 591306",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/10946856124"
+      ],
+      "name": "B&Q",
+      "postcode": "NG24 1GJ",
+      "source": "https://www.diy.com/store/2829",
+      "website": "https://www.diy.com/store/2829",
+      "checkedAt": "2026-12-31",
+      "address": "The Maltings, Northgate, Newark, Nottinghamshire, NG24 1GJ",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "phone": "01636 392799",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Van hire",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service",
+        "Next-day collection"
+      ]
+    },
+    {
+      "ids": [
+        "way/26625219"
+      ],
+      "name": "B&Q",
+      "postcode": "ST1 5SF",
+      "source": "https://www.diy.com/store/1145",
+      "website": "https://www.diy.com/store/1145",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 6, Festival Park, Cobridge Road, Hanley, Stoke-on-Trent, STAFFORDSHIRE, ST1 5SF",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/34006698"
+      ],
+      "name": "B&Q",
+      "postcode": "DN21 1AF",
+      "source": "https://www.diy.com/store/1252",
+      "website": "https://www.diy.com/store/1252",
+      "checkedAt": "2026-12-31",
+      "address": "Lea Road, Gainsborough, Gainsborough, Lincolnshire, DN21 1AF",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/41422031"
+      ],
+      "name": "B&Q",
+      "postcode": "DN15 8GR",
+      "source": "https://www.diy.com/store/1218",
+      "website": "https://www.diy.com/store/1218",
+      "checkedAt": "2026-12-31",
+      "address": "Gallagher Retail Park, 2 Doncaster Road, Gunness, Scunthorpe, LINCOLNSHIRE, DN15 8GR",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/45254345"
+      ],
+      "name": "B&Q",
+      "postcode": "WS10 9QY",
+      "source": "https://www.diy.com/store/1276",
+      "website": "https://www.diy.com/store/1276",
+      "checkedAt": "2026-12-31",
+      "address": "Axletree Way, Park Lane, Wednesbury, WEST MIDLANDS, WS10 9QY",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/83739827"
+      ],
+      "name": "B&Q",
+      "postcode": "B35 7RD",
+      "source": "https://www.diy.com/store/1302",
+      "website": "https://www.diy.com/store/1302",
+      "checkedAt": "2026-12-31",
+      "address": "Dunlop Way, off Chester Road, Castle Vale, Erdington, Birmingham, WEST MIDLANDS, B35 7RD",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/85447063"
+      ],
+      "name": "B&Q",
+      "postcode": "CV37 0HZ",
+      "source": "https://www.diy.com/store/1141",
+      "website": "https://www.diy.com/store/1141",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A, The Maybird Centre, Birmingham Road, Stratford-upon-Avon, WARWICKSHIRE, CV37 0HZ",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01789 415446",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/110278735"
+      ],
+      "name": "B&Q",
+      "postcode": "NG16 3NZ",
+      "source": "https://www.diy.com/store/1039",
+      "website": "https://www.diy.com/store/1039",
+      "checkedAt": "2026-12-31",
+      "address": "Derby Road, Eastwood, Nottingham, NOTTINGHAMSHIRE, NG16 3NZ",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01773 530290",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/115413422"
+      ],
+      "name": "B&Q",
+      "postcode": "LN11 0LQ",
+      "source": "https://www.diy.com/store/1333",
+      "website": "https://www.diy.com/store/1333",
+      "checkedAt": "2026-12-31",
+      "address": "Belvoir Road, Louth, Louth, Lincolnshire, LN11 0LQ",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/164173125"
+      ],
+      "name": "B&Q",
+      "postcode": "TF3 4PB",
+      "source": "https://www.diy.com/store/1122",
+      "website": "https://www.diy.com/store/1122",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 2, Telford Bridge Retail Park, Old Park, Telford, SHROPSHIRE, TF3 4PB",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/200715327"
+      ],
+      "name": "B&Q",
+      "postcode": "SY1 4PP",
+      "source": "https://www.diy.com/store/1069",
+      "website": "https://www.diy.com/store/1069",
+      "checkedAt": "2026-12-31",
+      "address": "Featherbed Lane, Shrewsbury, SHROPSHIRE, SY1 4PP",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/225903945"
+      ],
+      "name": "B&Q",
+      "postcode": "DN32 9AW",
+      "source": "https://www.diy.com/store/1204",
+      "website": "https://www.diy.com/store/1204",
+      "checkedAt": "2026-12-31",
+      "address": "Peakes Parkway, Robinson Street West, Grimsby, LINCOLNSHIRE, DN32 9AW",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/241177387"
+      ],
+      "name": "B&Q",
+      "postcode": "LN6 7DJ",
+      "source": "https://www.diy.com/store/1133",
+      "website": "https://www.diy.com/store/1133",
+      "checkedAt": "2026-12-31",
+      "address": "Beevor Street, off Tritton Road, Lincoln, LINCOLNSHIRE, LN6 7DJ",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/266741809"
+      ],
+      "name": "B&Q",
+      "postcode": "WR3 8HP",
+      "source": "https://www.diy.com/store/3082",
+      "website": "https://www.diy.com/store/3082",
+      "checkedAt": "2026-12-31",
+      "address": "Elgar Retail Park, Blackpole Road, Worcester, WR3 8HP",
+      "openingHours": "Mon 7am–8pm; Tue 9am–8pm; Wed–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01386 258332",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/348416930"
+      ],
+      "name": "B&Q",
+      "postcode": "NN8 2DP",
+      "source": "https://www.diy.com/store/b-q-wellingborough/BQ_WLR858",
+      "website": "https://www.diy.com/store/b-q-wellingborough/BQ_WLR858",
+      "checkedAt": "2026-12-31",
+      "address": "Castlefields Retail Park, London Road, Wellingborough, NORTHAMPTONSHIRE, NN8 2DP",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01933 275611",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/634443473"
+      ],
+      "name": "B&Q",
+      "postcode": "HU7 0DJ",
+      "source": "https://www.diy.com/store/1235",
+      "website": "https://www.diy.com/store/1235",
+      "checkedAt": "2026-12-31",
+      "address": "Ferry Lane, Stoneferry Road, Kingston upon Hull, EAST RIDING, HU7 0DJ",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/2472720040"
+      ],
+      "name": "B&Q",
+      "postcode": "LS14 6UF",
+      "source": "https://www.diy.com/store/1210",
+      "website": "https://www.diy.com/store/1210",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 9, killingbeck retail park, killingbeck drive, York Road, Leeds, WEST YORKSHIRE, LS14 6UF",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/12057841302"
+      ],
+      "name": "B&Q",
+      "postcode": "M8 8EP",
+      "source": "https://www.diy.com/store/1311",
+      "website": "https://www.diy.com/store/1311",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1, Manchester Fort Shopping Park, Cheetham Hill Road, Manchester, GREATER MANCHESTER, M8 8EP",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 11am–5pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "relation/20741938"
+      ],
+      "name": "B&Q",
+      "postcode": "WF2 9SE",
+      "source": "https://www.diy.com/store/1270",
+      "website": "https://www.diy.com/store/1270",
+      "checkedAt": "2026-12-31",
+      "address": "Cathedral Retail Park, Charlesworth Way, Wakefield, WEST YORKSHIRE, WF2 9SE",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/14368870"
+      ],
+      "name": "B&Q",
+      "postcode": "HU3 4SA",
+      "source": "https://www.diy.com/store/1168",
+      "website": "https://www.diy.com/store/1168",
+      "checkedAt": "2026-12-31",
+      "address": "St Andrews Quay, Clive Sullivan Way, Kingston upon Hull, EAST RIDING, HU3 4SA",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/24337078"
+      ],
+      "name": "B&Q",
+      "postcode": "YO30 4XU",
+      "source": "https://www.diy.com/store/1232",
+      "website": "https://www.diy.com/store/1232",
+      "checkedAt": "2026-12-31",
+      "address": "Clifton Moor Retail Park, Rawcliffe, York, NORTH YORKSHIRE, YO30 4XU",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/27804897"
+      ],
+      "name": "B&Q",
+      "postcode": "WA14 5GR",
+      "source": "https://www.diy.com/store/3081",
+      "website": "https://www.diy.com/store/3081",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1, George Richards Way, Broadheath, Altrincham, WA14 5GR",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint counter",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/31507657"
+      ],
+      "name": "B&Q",
+      "postcode": "WA2 8RD",
+      "source": "https://www.diy.com/store/1269",
+      "website": "https://www.diy.com/store/1269",
+      "checkedAt": "2026-12-31",
+      "address": "Delph Lane, Newton Road, Winwick, Warrington, CHESHIRE, WA2 8RD",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/35581655"
+      ],
+      "name": "B&Q",
+      "postcode": "L9 5AN",
+      "source": "https://www.diy.com/store/1132",
+      "website": "https://www.diy.com/store/1132",
+      "checkedAt": "2026-12-31",
+      "address": "Racecourse Retail Park, 1 Ormskirk Road, Aintree, Liverpool, MERSEYSIDE, L9 5AN",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "0151 524 1001",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/41310355"
+      ],
+      "name": "B&Q",
+      "postcode": "WA9 1JF",
+      "source": "https://www.diy.com/store/1054",
+      "website": "https://www.diy.com/store/1054",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1, Milverny Way, Ravenhead Retail Park, St Helens Linkway, St Helens, MERSEYSIDE, WA9 1JF",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/49188859"
+      ],
+      "name": "B&Q",
+      "postcode": "S2 4DR",
+      "source": "https://www.diy.com/store/1248",
+      "website": "https://www.diy.com/store/1248",
+      "checkedAt": "2026-12-31",
+      "address": "Queens Road, Sheffield, SOUTH YORKSHIRE, S2 4DR",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/53011849"
+      ],
+      "name": "B&Q",
+      "postcode": "CW9 5LY",
+      "source": "https://www.diy.com/store/1144",
+      "website": "https://www.diy.com/store/1144",
+      "checkedAt": "2026-12-31",
+      "address": "Northwich Retail Park, Manchester Road, Northwich, CHESHIRE, CW9 5LY",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/54606026"
+      ],
+      "name": "B&Q",
+      "postcode": "S6 2GF",
+      "source": "https://www.diy.com/store/1224",
+      "website": "https://www.diy.com/store/1224",
+      "checkedAt": "2026-12-31",
+      "address": "701 Penistone Road, Hillsborough, Sheffield, SOUTH YORKSHIRE, S6 2GF",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/56248586"
+      ],
+      "name": "B&Q",
+      "postcode": "BL1 2SL",
+      "source": "https://www.diy.com/store/1057",
+      "website": "https://www.diy.com/store/1057",
+      "checkedAt": "2026-12-31",
+      "address": "Bolton Gate Retail Park, Roundhill Way, Bolton, GREATER MANCHESTER, BL1 2SL",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01204 365676",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/63950678"
+      ],
+      "name": "B&Q",
+      "postcode": "OL1 2PH",
+      "source": "https://www.diy.com/store/1304",
+      "website": "https://www.diy.com/store/1304",
+      "checkedAt": "2026-12-31",
+      "address": "Westhulme Way, Oldham, GREATER MANCHESTER, OL1 2PH",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/80769686"
+      ],
+      "name": "B&Q",
+      "postcode": "YO15 3PE",
+      "source": "https://www.diy.com/store/1106",
+      "website": "https://www.diy.com/store/1106",
+      "checkedAt": "2026-12-31",
+      "address": "Bessingby Road, Bridlington, EAST RIDING OF YORKSHIRE, YO15 3PE",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/98395593"
+      ],
+      "name": "B&Q",
+      "postcode": "YO10 3JA",
+      "source": "https://www.diy.com/store/1356",
+      "website": "https://www.diy.com/store/1356",
+      "checkedAt": "2026-12-31",
+      "address": "Hull Road, York, NORTH YORKSHIRE, YO10 3JA",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/151251596"
+      ],
+      "name": "B&Q",
+      "postcode": "S73 0TB",
+      "source": "https://www.diy.com/store/1189",
+      "website": "https://www.diy.com/store/1189",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A, Corton Wood Retail Park, Brampton, Wath upon Dearne, Barnsley, SOUTH YORKSHIRE, S73 0TB",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/177692408"
+      ],
+      "name": "B&Q",
+      "postcode": "PR7 1QD",
+      "source": "https://www.diy.com/store/1097",
+      "website": "https://www.diy.com/store/1097",
+      "checkedAt": "2026-12-31",
+      "address": "Highfield Industrial Estate, North Street, Chorley, LANCASHIRE, PR7 1QD",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01257 260361",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/218496035"
+      ],
+      "name": "B&Q",
+      "postcode": "FY4 5LU",
+      "source": "https://www.diy.com/store/1313",
+      "website": "https://www.diy.com/store/1313",
+      "checkedAt": "2026-12-31",
+      "address": "Whitehills Retail Park, Preston New Road, Blackpool, LANCASHIRE, FY4 5LU",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01253 798111",
+      "products": [
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/221216918"
+      ],
+      "name": "B&Q",
+      "postcode": "PR5 6BZ",
+      "source": "https://www.diy.com/store/1291",
+      "website": "https://www.diy.com/store/1291",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 1, Craven Drive, Southrings Business Park, Bamber Bridge, Preston, LANCASHIRE, PR5 6BZ",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/256304377"
+      ],
+      "name": "B&Q",
+      "postcode": "CH1 4LS",
+      "source": "https://www.diy.com/store/1250",
+      "website": "https://www.diy.com/store/1250",
+      "checkedAt": "2026-12-31",
+      "address": "Sealand Road, Chester, CHESHIRE, CH1 4LS",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/388045492"
+      ],
+      "name": "B&Q",
+      "postcode": "SK11 6XF",
+      "source": "https://www.diy.com/store/1379",
+      "website": "https://www.diy.com/store/1379",
+      "checkedAt": "2026-12-31",
+      "address": "Statham Street, Macclesfield, CHESHIRE, SK11 6XF",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/548488592"
+      ],
+      "name": "B&Q",
+      "postcode": "HG1 3HT",
+      "source": "https://www.diy.com/store/1367",
+      "website": "https://www.diy.com/store/1367",
+      "checkedAt": "2026-12-31",
+      "address": "Oak Beck Road, Skipton Road, Harrogate, NORTH YORKSHIRE, HG1 3HT",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/936815909"
+      ],
+      "name": "B&Q",
+      "postcode": "N15 4QD",
+      "source": "https://www.diy.com/store/1154",
+      "website": "https://www.diy.com/store/1154",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 7 Tottenham Hale Retail Park, Broad Lane, Tottenham, LONDON, N15 4QD",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 11am–5pm",
+      "phone": "020 8365 1699",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/2325905133"
+      ],
+      "name": "B&Q",
+      "postcode": "IG2 6QG",
+      "source": "https://www.diy.com/store/1056",
+      "website": "https://www.diy.com/store/1056",
+      "checkedAt": "2026-12-31",
+      "address": "2 Springfield Drive, Ilford, LONDON, IG2 6QG",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "020 8554 6653",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "node/2429830340"
+      ],
+      "name": "B&Q",
+      "postcode": "SW17 0RG",
+      "source": "https://www.diy.com/store/2695",
+      "website": "https://www.diy.com/store/2695",
+      "checkedAt": "2026-12-31",
+      "address": "14 Tooting High Street, Tooting, Tooting, London, SW17 0RG",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 11am–5pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Paint mixing",
+        "Key cutting",
+        "TradePoint collection",
+        "Installation service",
+        "Next-day collection",
+        "Rapid delivery via Deliveroo"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Store lists rapid delivery via Deliveroo; check eligibility and charges."
+    },
+    {
+      "ids": [
+        "node/8812030149"
+      ],
+      "name": "B&Q",
+      "postcode": "SW18 4AQ",
+      "source": "https://www.diy.com/store/2641",
+      "website": "https://www.diy.com/store/2641",
+      "checkedAt": "2026-12-31",
+      "address": "25 Garratt Lane, Wandsworth, Wandsworth, London, SW18 4AQ",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Paint mixing",
+        "Key cutting",
+        "TradePoint collection",
+        "Installation service",
+        "Next-day collection",
+        "Rapid delivery via Deliveroo"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Store lists rapid delivery via Deliveroo; check eligibility and charges."
+    },
+    {
+      "ids": [
+        "node/9192908855"
+      ],
+      "name": "B&Q",
+      "postcode": "N22 6BX",
+      "source": "https://www.diy.com/store/2719",
+      "website": "https://www.diy.com/store/2719",
+      "checkedAt": "2026-12-31",
+      "address": "48-50 High Road, Wood Green, London, N22 6BX",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 11am–5pm",
+      "phone": "02088 818417",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Next-day collection",
+        "Rapid delivery via Deliveroo"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Store lists rapid delivery via Deliveroo; check eligibility and charges."
+    },
+    {
+      "ids": [
+        "way/4380267"
+      ],
+      "name": "B&Q",
+      "postcode": "RM20 3WJ",
+      "source": "https://www.diy.com/store/1255",
+      "website": "https://www.diy.com/store/1255",
+      "checkedAt": "2026-12-31",
+      "address": "Heron Way, Lakeside Retail Park, West Thurrock, Grays, ESSEX, RM20 3WJ",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01708 682700",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/9898283"
+      ],
+      "name": "B&Q",
+      "postcode": "BS10 7TX",
+      "source": "https://www.diy.com/store/1081",
+      "website": "https://www.diy.com/store/1081",
+      "checkedAt": "2026-12-31",
+      "address": "Cribbs Causeway, Lysander Road, Bristol, GLOUCESTERSHIRE, BS10 7TX",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/25954588"
+      ],
+      "name": "B&Q",
+      "postcode": "PE29 7DZ",
+      "source": "https://www.diy.com/store/1352",
+      "website": "https://www.diy.com/store/1352",
+      "checkedAt": "2026-12-31",
+      "address": "Unit A, Huntingdon Retail Park, St. Peters Road, Huntingdon, Cambridgeshire, PE29 7DZ",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "phone": "01480 445000",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/26503738"
+      ],
+      "name": "B&Q",
+      "postcode": "E6 6LG",
+      "source": "https://www.diy.com/store/1271",
+      "website": "https://www.diy.com/store/1271",
+      "checkedAt": "2026-12-31",
+      "address": "Unit 3, Gateway Retail Park, 8 Clapsgate Lane, Beckton Triangle, Beckton, London, LONDON, E6 6LG",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Bedroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service",
+        "Rapid delivery via Deliveroo"
+      ],
+      "delivery": "yes",
+      "deliveryNote": "Store lists rapid delivery via Deliveroo; check eligibility and charges."
+    },
+    {
+      "ids": [
+        "way/28769019"
+      ],
+      "name": "B&Q",
+      "postcode": "IP3 9SN",
+      "source": "https://www.diy.com/store/1315",
+      "website": "https://www.diy.com/store/1315",
+      "checkedAt": "2026-12-31",
+      "address": "4 The Sandlings, Euro Retail Park, off Ransomes Way, Warren Heath, Ipswich, SUFFOLK, IP3 9SN",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "phone": "01473 237400",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
+    },
+    {
+      "ids": [
+        "way/30545662"
+      ],
+      "name": "B&Q",
+      "postcode": "E10 5NH",
+      "source": "https://www.diy.com/store/1263",
+      "website": "https://www.diy.com/store/1263",
+      "checkedAt": "2026-12-31",
+      "address": "Units A&B Leyton Mills, Marshall Road, Leyton, London, LONDON, E10 5NH",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 11am–5pm",
+      "phone": "020 8988 1010",
+      "products": [
+        "Click & Collect",
+        "Design appointments",
+        "Kitchen showroom",
+        "Bathroom showroom",
+        "Paint mixing",
+        "Timber cutting",
+        "Carpet cleaner hire",
+        "TradePoint collection",
+        "Installation service"
+      ]
     }
   ]
 }

@@ -156,3 +156,22 @@ const chorley=enrich({id:'way/567175513',name:'Jewson',address:'Lyons Lane Chorl
 assert.equal(chorley.isClosed,true);assert.equal(chorley.phone,undefined);assert.equal(chorley.openingHours,undefined);
 assert.equal(enrich({id:'way/567175513',name:'Jewson',address:'Other branch WN5 9BX'}).isClosed,undefined);
 console.log('Verified Jewson and Travis Perkins branch data and closure scope passed.');
+
+// Official City Plumbing branches and B&Q facilities: usual hours, never holiday hours.
+const grimsby=enrich({id:'node/12673444913',name:'City Plumbing',address:'Estate Road No 5 Grimsby DN31 2TX'});
+assert.equal(grimsby.phone,'01472 252020');
+assert.equal(grimsby.email,'cpsgrimsby@cityplumbing.co.uk');
+assert.equal(grimsby.openingHours,'Mon–Fri 07:30–17:00; Sat 08:00–12:00; Sun closed');
+assert.equal(grimsby.deliveryScope,'branch');
+assert.ok(grimsby.researchedProducts.includes('Bathroom showroom'));
+assert.equal(enrich({id:'node/12673444913',name:'City Plumbing',address:'Wrong branch DN32 9AW'}).email,undefined);
+const chesterfield=enrich({id:'node/539811830',name:'B&Q',address:'Derby Road Chesterfield S40 2WG'});
+assert.equal(chesterfield.openingHours,'Mon–Sat 7am–8pm; Sun 10am–4pm');
+assert.ok(chesterfield.researchedProducts.includes('Timber cutting'));
+assert.equal(chesterfield.phone,undefined); // shared support number is not a direct branch number
+const reddit=enrich({id:'node/4136177032',name:'B&Q',address:'Jinnah Road Redditch B98 7ER'});
+assert.equal(reddit.phone,'01527 591306');
+const tooting=enrich({id:'node/2429830340',name:'B&Q',address:'14 Tooting High Street London SW17 0RG'});
+assert.equal(tooting.deliveryScope,'branch');
+assert.ok(tooting.researchedProducts.includes('Rapid delivery via Deliveroo'));
+console.log('B&Q and City Plumbing exact-branch information passed.');
