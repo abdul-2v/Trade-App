@@ -1,0 +1,683 @@
+{
+  "checkedAt": "2026-12-31",
+  "brands": {
+    "B&Q": {
+      "source": "https://www.diy.com/customer-support/delivery",
+      "description": "Home improvement retailer supplying building materials, tools, decorating, plumbing, electrical and garden products.",
+      "products": [
+        "Building materials",
+        "Tools & hardware",
+        "Paint & decorating",
+        "Plumbing & electrical",
+        "Garden & landscaping",
+        "Click & Collect"
+      ],
+      "delivery": "Online delivery offered by B&Q; postcode, item and stock restrictions apply.",
+      "website": "https://www.diy.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "Screwfix": {
+      "source": "https://www.screwfix.com/help/aboutus",
+      "description": "Trade counter and online retailer for tools, fixings, plumbing, electrical equipment and site essentials.",
+      "products": [
+        "Power & hand tools",
+        "Fixings & fasteners",
+        "Plumbing & heating",
+        "Electrical supplies",
+        "PPE & workwear",
+        "Click & Collect"
+      ],
+      "delivery": "Screwfix offers delivery to home or site; confirm availability for your order.",
+      "website": "https://www.screwfix.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "Toolstation": {
+      "source": "https://www.toolstation.com/help-and-advice/about-us",
+      "description": "Trade retailer for tools, screws, fixings and electrical and plumbing essentials.",
+      "products": [
+        "Tools",
+        "Screws & fixings",
+        "Electrical supplies",
+        "Plumbing supplies",
+        "Trade essentials",
+        "Click & Collect"
+      ],
+      "delivery": "Toolstation offers home or site delivery; options depend on product and postcode.",
+      "website": "https://www.toolstation.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "Wickes": {
+      "source": "https://www.wickes.co.uk/deliverydetails",
+      "description": "Home improvement and building supplies retailer with trade services and online ordering.",
+      "products": [
+        "Building supplies",
+        "Timber & sheet materials",
+        "DIY tools",
+        "Kitchens & bathrooms",
+        "Click & Collect"
+      ],
+      "delivery": "Wickes offers delivery including bulky items; check order eligibility.",
+      "website": "https://www.wickes.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "Travis Perkins": {
+      "source": "https://www.travisperkins.co.uk/trade-corner/receiving-your-materials",
+      "description": "Builders' merchant serving construction projects with materials and trade ordering.",
+      "products": [
+        "Building materials",
+        "Timber & sheet goods",
+        "Landscaping supplies",
+        "Trade ordering",
+        "Click & Collect"
+      ],
+      "delivery": "Travis Perkins offers delivery to site on eligible products; branch options vary.",
+      "website": "https://www.travisperkins.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "Jewson": {
+      "source": "https://www.jewson.co.uk/need-help/delivery-collection-information",
+      "description": "Builders' merchant supplying materials for construction, repair and landscaping projects.",
+      "products": [
+        "Timber",
+        "Bricks & blocks",
+        "Aggregates",
+        "Landscaping materials",
+        "Click & Collect"
+      ],
+      "delivery": "Jewson offers delivery including bulky materials; confirm locally.",
+      "website": "https://www.jewson.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "Selco Builders Warehouse": {
+      "source": "https://www.selcobw.com/info/express-delivery",
+      "description": "Trade-focused builders' warehouse for construction, renovation and maintenance supplies.",
+      "products": [
+        "Building materials",
+        "Timber",
+        "Landscaping",
+        "Tools & equipment",
+        "Click & Collect"
+      ],
+      "delivery": "Selco offers collection and delivery services, subject to availability and location.",
+      "website": "https://www.selcobw.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "City Plumbing": {
+      "source": "https://www.cityplumbing.co.uk/content/delivery",
+      "description": "Specialist plumbing, heating and bathroom merchant for installers, businesses and homeowners.",
+      "products": [
+        "Boilers & heating",
+        "Radiators",
+        "Pipework & fittings",
+        "Bathrooms",
+        "Click & Collect"
+      ],
+      "delivery": "City Plumbing offers site or home delivery on eligible orders.",
+      "website": "https://www.cityplumbing.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "CEF": {
+      "source": "https://www.cef.co.uk/",
+      "description": "Electrical wholesaler for installers and contractors, with trade and online ordering.",
+      "products": [
+        "Electrical cable",
+        "Accessories & fittings",
+        "EV & solar equipment",
+        "Lighting",
+        "Power tools"
+      ],
+      "delivery": "CEF advertises next-working-day delivery for eligible online orders.",
+      "website": "https://www.cef.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "Howdens Joinery": {
+      "source": "https://www.howdens.com/help-and-advice/about-us/trade-kitchen-suppliers",
+      "description": "Trade kitchen and joinery supplier with local depots, kitchen design and hardware ranges.",
+      "products": [
+        "Kitchens",
+        "Joinery",
+        "Doors",
+        "Hardware",
+        "Trade kitchens"
+      ],
+      "website": "https://www.howdens.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "Halfords": {
+      "source": "https://www.halfords.com/motoring/advice/halfords-car-parts-express-how-does-it-work.html",
+      "description": "Motoring retailer supplying vehicle parts, accessories and maintenance equipment.",
+      "products": [
+        "Car parts",
+        "Batteries",
+        "Oils & fluids",
+        "Vehicle accessories",
+        "Click & Collect"
+      ],
+      "delivery": "Halfords offers delivery and collection on eligible motoring orders.",
+      "website": "https://www.halfords.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "Euro Car Parts": {
+      "source": "https://www.eurocarparts.com/delivery-information",
+      "description": "Motor factor supplying replacement vehicle parts, consumables and accessories.",
+      "products": [
+        "Replacement car parts",
+        "Filters & servicing",
+        "Vehicle accessories",
+        "Click & Collect"
+      ],
+      "delivery": "Euro Car Parts offers home delivery and branch collection for eligible items.",
+      "website": "https://www.eurocarparts.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "GSF Car Parts": {
+      "source": "https://www.gsfcarparts.com/click-and-collect",
+      "description": "Vehicle parts supplier with branch collection and online ordering.",
+      "products": [
+        "Vehicle parts",
+        "Batteries",
+        "Oils & fluids",
+        "Tools & accessories",
+        "Click & Collect"
+      ],
+      "delivery": "GSF offers UK delivery on eligible orders.",
+      "website": "https://www.gsfcarparts.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "Brewers": {
+      "source": "https://www.brewers.co.uk/about/click-and-collect",
+      "description": "Decorator centre supplying paint, wallpaper, decorating equipment and accessories.",
+      "products": [
+        "Paint & coatings",
+        "Wallpaper",
+        "Decorating tools",
+        "Click & Collect"
+      ],
+      "delivery": "Brewers offers delivery for orders; check the merchant's current terms.",
+      "website": "https://www.brewers.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "Timpson": {
+      "source": "https://www.timpson.co.uk/repairs",
+      "description": "High-street service shop offering key cutting and repairs. Specialist services vary by location.",
+      "products": [
+        "Key cutting",
+        "Car key services",
+        "Shoe repairs",
+        "Phone repairs"
+      ],
+      "website": "https://www.timpson.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "Kwik Fit": {
+      "source": "https://www.kwik-fit.com/mot-and-service",
+      "description": "Vehicle maintenance and tyre fitting centres; book the required service at the local centre.",
+      "products": [
+        "Tyres",
+        "MOT testing",
+        "Vehicle servicing",
+        "Brakes & batteries"
+      ],
+      "website": "https://www.kwik-fit.com/",
+      "checkedAt": "2026-12-31"
+    },
+    "Tapi Carpets": {
+      "source": "https://www.tapi.co.uk/services/fitting",
+      "description": "Flooring retailer with carpet and hard-floor ranges and independently arranged fitting.",
+      "products": [
+        "Carpets",
+        "Laminate",
+        "Luxury vinyl tiles",
+        "Engineered wood",
+        "Flooring fitting"
+      ],
+      "delivery": "Tapi can arrange delivery and fitting; availability depends on the order.",
+      "website": "https://www.tapi.co.uk/",
+      "checkedAt": "2026-12-31"
+    },
+    "Halfords Autocentre": {
+      "source": "https://www.halfords.com/locations/northampton-autocentre/",
+      "website": "https://www.halfords.com/",
+      "description": "Vehicle maintenance and repair centres; confirm the service and appointment availability at your chosen garage.",
+      "products": [
+        "MOT testing",
+        "Servicing",
+        "Vehicle repairs",
+        "Tyre fitting"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    "Topps Tiles": {
+      "source": "https://www.toppstiles.co.uk/delivery",
+      "website": "https://www.toppstiles.co.uk/",
+      "description": "Tile and flooring supplier with specialist trade ordering and fitting accessories.",
+      "products": [
+        "Wall & floor tiles",
+        "Flooring",
+        "Tiling tools",
+        "Samples",
+        "Collection"
+      ],
+      "delivery": "Topps Tiles offers store collection and kerbside delivery on eligible items.",
+      "checkedAt": "2026-12-31"
+    },
+    "Wolseley": {
+      "source": "https://www.wolseley.co.uk/plumb-centre/",
+      "website": "https://www.wolseley.co.uk/",
+      "description": "Specialist plumbing and heating merchant; ranges vary between Plumb Centre, Pipe Centre and other branches.",
+      "products": [
+        "Heating products",
+        "Plumbing fittings",
+        "Pipes & valves",
+        "Bathroom supplies"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    "Robert Dyas": {
+      "source": "https://www.robertdyas.co.uk/",
+      "website": "https://www.robertdyas.co.uk/",
+      "description": "Home, garden and everyday DIY retailer with online and in-store shopping.",
+      "products": [
+        "DIY hardware",
+        "Homewares",
+        "Garden supplies",
+        "Electrical accessories",
+        "Click & Collect"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    "Johnstone's": {
+      "source": "https://www.johnstonesdc.com/johnstones",
+      "website": "https://www.johnstonesdc.com/",
+      "description": "Decorator centre specialising in trade paints, wood treatments and performance coatings.",
+      "products": [
+        "Trade paints",
+        "Woodcare",
+        "Coatings",
+        "Decorating supplies"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    "Dulux Decorator Centre": {
+      "source": "https://www.duluxdecoratorcentre.co.uk/customer-service/collection-deliveries",
+      "website": "https://www.duluxdecoratorcentre.co.uk/",
+      "description": "Decorator merchant supplying paints and accessories for professional decorating.",
+      "products": [
+        "Paint",
+        "Decorating tools",
+        "Coatings",
+        "Collection"
+      ],
+      "delivery": "Dulux Decorator Centre offers delivery and collection; confirm the order with the branch.",
+      "checkedAt": "2026-12-31"
+    },
+    "Huws Gray": {
+      "source": "https://www.huwsgray.co.uk/building-materials",
+      "website": "https://www.huwsgray.co.uk/",
+      "description": "Building materials merchant supplying projects from repairs to new construction.",
+      "products": [
+        "Building materials",
+        "Aggregates",
+        "Landscaping",
+        "Metalwork",
+        "Branch collection"
+      ],
+      "delivery": "Huws Gray offers delivery and local pickup on eligible orders.",
+      "checkedAt": "2026-12-31"
+    },
+    "Machine Mart": {
+      "source": "https://www.machinemart.co.uk/",
+      "website": "https://www.machinemart.co.uk/",
+      "description": "Specialist retailer of tools, machinery and workshop equipment.",
+      "products": [
+        "Power tools",
+        "Hand tools",
+        "Workshop machinery",
+        "Welding equipment",
+        "Garage equipment"
+      ],
+      "delivery": "Machine Mart advertises delivery on eligible orders.",
+      "checkedAt": "2026-12-31"
+    },
+    "YESSS Electrical": {
+      "source": "https://www.yesss.co.uk/",
+      "website": "https://www.yesss.co.uk/",
+      "description": "Electrical wholesale supplier for trades and the public.",
+      "products": [
+        "Electrical supplies",
+        "Cable",
+        "Lighting",
+        "Accessories"
+      ],
+      "delivery": "YESSS offers UK delivery; eligibility depends on the order.",
+      "checkedAt": "2026-12-31"
+    },
+    "Rexel": {
+      "source": "https://www.rexel.co.uk/uki/",
+      "website": "https://www.rexel.co.uk/uki/",
+      "description": "Electrical distributor serving electricians, contractors and industrial customers.",
+      "products": [
+        "Electrical supplies",
+        "Cable",
+        "Lighting",
+        "Industrial equipment"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    "Easy Bathrooms": {
+      "source": "https://www.easybathrooms.com/delivery",
+      "website": "https://www.easybathrooms.com/",
+      "description": "Bathroom and tile supplier with showrooms and online ordering.",
+      "products": [
+        "Bathrooms",
+        "Wall & floor tiles",
+        "Fittings",
+        "Showroom collection"
+      ],
+      "delivery": "Easy Bathrooms offers delivery and eligible showroom collection.",
+      "checkedAt": "2026-12-31"
+    },
+    "Eurocell": {
+      "source": "https://www.eurocell.co.uk/fascia-and-soffits",
+      "website": "https://www.eurocell.co.uk/",
+      "description": "Supplier of PVC building products including roofline and window accessories.",
+      "products": [
+        "Fascias & soffits",
+        "Guttering",
+        "Trims",
+        "Ventilation products"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    "CTD Tiles": {
+      "source": "https://www.ctdtiles.co.uk/categories/fixing-products/adhesive-ready-mixed",
+      "website": "https://www.ctdtiles.co.uk/",
+      "description": "Tile supplier with fixing products for residential and commercial tiling.",
+      "products": [
+        "Tiles",
+        "Tile adhesive",
+        "Fixing products"
+      ],
+      "delivery": "CTD advertises delivery on eligible products.",
+      "checkedAt": "2026-12-31"
+    }
+  },
+  "branches": [
+    {
+      "ids": [
+        "node/7478453645"
+      ],
+      "name": "Cranbrook DIY",
+      "postcode": "TN17 3EE",
+      "source": "https://cranbrookdiyltd.wixsite.com/cranbrookdiyltd",
+      "phone": "01580 712076",
+      "email": "cranbrookdiyltd@live.co.uk",
+      "website": "https://cranbrookdiyltd.wixsite.com/cranbrookdiyltd",
+      "openingHours": "Mon–Sat 7:30am–5pm; Sun 8am–1pm (website also lists 5:30pm closing; check before visiting)",
+      "description": "Independent hardware shop serving DIY and professional building and decorating projects.",
+      "products": [
+        "Timber & sheet material",
+        "Hand & power tools",
+        "Plumbing & electrical fittings",
+        "Paint mixing",
+        "Glass cutting",
+        "Key cutting & engraving"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "way/229102141"
+      ],
+      "name": "B&Q",
+      "postcode": "SS2 4DQ",
+      "source": "https://www.diy.com/store/1372",
+      "phone": "0333 014 3529",
+      "openingHours": "Mon–Sat 7am–8pm; Sun 10am–4pm",
+      "address": "Fossetts Way, Eastern Avenue, Southend-on-Sea, SS2 4DQ",
+      "products": [
+        "Paint mixing",
+        "Timber cutting",
+        "Key cutting",
+        "TradePoint collection",
+        "Kitchen & bathroom showrooms",
+        "Carpet cleaner hire"
+      ],
+      "website": "https://www.diy.com/store/1372",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "node/9460690667"
+      ],
+      "name": "B&Q",
+      "postcode": "RH1 6QL",
+      "source": "https://www.diy.com/store/2663",
+      "phone": "01737 763569",
+      "openingHours": "Mon–Sat 8am–8pm; Sun 10am–4pm",
+      "address": "Brighton Road Retail Park, 12 Brighton Road, Redhill, RH1 6QL",
+      "products": [
+        "Paint mixing",
+        "Key cutting",
+        "TradePoint collection",
+        "Kitchen & bathroom showrooms"
+      ],
+      "website": "https://www.diy.com/store/2663",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "way/952716096"
+      ],
+      "name": "Ashdown Home Store",
+      "postcode": "RH19 4LZ",
+      "source": "https://www.ebay.co.uk/str/ashdownhomestore",
+      "website": "https://www.ashdownhomestore.co.uk/",
+      "description": "Online specialist in lighting, electrical accessories and ironmongery. Confirm customer collection before travelling to the listed premises.",
+      "products": [
+        "Light switches & sockets",
+        "Ironmongery",
+        "Door & cabinet hardware",
+        "Lighting",
+        "Kitchen & bathroom fittings"
+      ],
+      "deliveryNote": "Online orders offered; confirm current shipping and collection options with the retailer.",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-screwfix-craven"
+      ],
+      "name": "Screwfix",
+      "postcode": "LE1 4BX",
+      "source": "https://www.screwfix.com/stores/JX5/leicester-craven-street",
+      "website": "https://www.screwfix.com/stores/JX5/leicester-craven-street",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-screwfix-ulverscroft"
+      ],
+      "name": "Screwfix",
+      "postcode": "LE4 6BZ",
+      "source": "https://www.screwfix.com/stores/MB4/leicester-ulverscroft",
+      "website": "https://www.screwfix.com/stores/MB4/leicester-ulverscroft",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-screwfix-thurmaston"
+      ],
+      "name": "Screwfix",
+      "postcode": "LE4 9HU",
+      "source": "https://www.screwfix.com/stores/CB4/leicester-thurmaston",
+      "website": "https://www.screwfix.com/stores/CB4/leicester-thurmaston",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-screwfix-braunstone"
+      ],
+      "name": "Screwfix",
+      "postcode": "LE3 1UQ",
+      "source": "https://www.screwfix.com/stores/JY8/leicester-braunstone",
+      "website": "https://www.screwfix.com/stores/JY8/leicester-braunstone",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-toolstation-ravensbridge"
+      ],
+      "name": "Toolstation",
+      "postcode": "LE4 0BX",
+      "source": "https://www.toolstation.com/branches/leicester-ravensbridge",
+      "website": "https://www.toolstation.com/branches/leicester-ravensbridge",
+      "openingHours": "Mon–Fri 7am–7pm; Sat 7am–6pm; Sun 9am–4pm",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "way/408940083"
+      ],
+      "name": "Toolstation",
+      "postcode": "LE2 7SR",
+      "source": "https://www.toolstation.com/branches/leicester-freemens-common",
+      "website": "https://www.toolstation.com/branches/leicester-freemens-common",
+      "address": "71 Commercial Square, Leicester, LE2 7SR",
+      "openingHours": "Mon–Fri 7am–8pm; Sat 7am–6pm; Sun 9am–4pm",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-selco",
+        "way/318343340"
+      ],
+      "name": "Selco",
+      "postcode": "LE4 0JP",
+      "source": "https://www.selcobw.com/branches/branch/view/county/eastmidlands/name/leicester",
+      "address": "47 Parker Drive, Leicester, LE4 0JP",
+      "phone": "0116 234 4900",
+      "website": "https://www.selcobw.com/branches/branch/view/county/eastmidlands/name/leicester",
+      "openingHours": "Mon–Fri 6:30am–6pm; Sat 7am–4pm; Sun 10am–4pm",
+      "products": [
+        "Building materials",
+        "Timber",
+        "Brick matching",
+        "Bulk delivery",
+        "Click & Collect"
+      ],
+      "delivery": "yes",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-travis-ravensbridge",
+        "relation/9235805"
+      ],
+      "name": "Travis Perkins",
+      "postcode": "LE4 0BX",
+      "source": "https://www.travisperkins.co.uk/branch-locator/9121",
+      "phone": "0116 262 8567",
+      "email": "leicsraven@travisperkins.co.uk",
+      "website": "https://www.travisperkins.co.uk/branch-locator/9121",
+      "address": "Unit 1 Ravensbridge Drive, Leicester, LE4 0BX",
+      "openingHours": "Mon–Fri 7am–5pm; Sat 7am–11am; Sun closed",
+      "products": [
+        "Timber",
+        "Bricks & brick matching",
+        "Drainage & insulation",
+        "Doors & joinery",
+        "Kitchen design",
+        "Tool hire"
+      ],
+      "delivery": "yes",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-jewson-welford",
+        "way/90122780"
+      ],
+      "name": "Jewson",
+      "postcode": "LE2 6BA",
+      "source": "https://www.jewson.co.uk/branch-finder/leicester-welford-road-branch",
+      "phone": "0116 254 1434",
+      "website": "https://www.jewson.co.uk/branch-finder/leicester-welford-road-branch",
+      "address": "150 Welford Road, Leicester, LE2 6BA",
+      "openingHours": "Mon–Fri 7am–4:30pm; Sat 8am–12pm; check Sunday",
+      "products": [
+        "Timber",
+        "Bricks",
+        "Landscaping",
+        "Tool hire"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-matsons-drainage"
+      ],
+      "name": "Matsons Builders Merchants",
+      "postcode": "LE5 0EG",
+      "source": "https://www.matsons.co.uk/get-in-touch",
+      "phone": "0116 262 6185",
+      "email": "info@matsons.co.uk",
+      "website": "https://www.matsons.co.uk/",
+      "openingHours": "Mon–Fri 7am–5pm; Sat 8am–12pm; Sun closed",
+      "description": "Local builders' merchant serving trade and public with construction, plumbing and landscaping materials.",
+      "products": [
+        "Timber & sheet materials",
+        "Drainage supplies",
+        "Decking & fencing",
+        "Sealants & adhesives",
+        "Paint & tools",
+        "Click & Collect"
+      ],
+      "delivery": "yes",
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-leicester-bearings"
+      ],
+      "name": "Leicester Bearings",
+      "postcode": "LE2 7TF",
+      "source": "https://leicesterbearings.co.uk/contact-us/",
+      "phone": "0116 254 9886",
+      "email": "sales@leicesterbearings.co.uk",
+      "website": "https://leicesterbearings.co.uk/trade-counter/",
+      "openingHours": "Mon–Fri 7:30am–5pm; Sat 8:30am–11:45am; Sun closed",
+      "description": "Industrial parts trade counter with technical advice and emergency call-out service (charges apply).",
+      "products": [
+        "Bearings",
+        "Power tools",
+        "PPE",
+        "Industrial parts"
+      ],
+      "checkedAt": "2026-12-31"
+    },
+    {
+      "ids": [
+        "leicester-ian-davies-welding"
+      ],
+      "name": "Ian Davies Welding Equipment",
+      "postcode": "LE4 9HR",
+      "source": "https://iandavieswelding.co.uk/contact-us",
+      "phone": "0116 246 4100",
+      "website": "https://iandavieswelding.co.uk/",
+      "description": "Welding equipment specialist selling new and used machinery, with servicing, repairs and equipment hire.",
+      "products": [
+        "Welding machinery",
+        "Cutting equipment",
+        "Machine servicing",
+        "Calibration",
+        "Equipment hire"
+      ],
+      "checkedAt": "2026-12-31"
+    }
+  ]
+}

@@ -13,13 +13,18 @@ import { MotionPressable,useReducedMotion } from './Motion';
 import {usePhoneViewport} from './PhoneLayout';
 import {MAP_MOTION_BRIDGE,updateMapMotionScript} from './lib/mapMotionBridge.mjs';
 import {merchantFields,merchantPhone,merchantEmail,safeMerchantWebsite,merchantCategories,merchantDelivery,merchantOsmId} from './lib/merchantProfile.mjs';
+import {createMerchantResearch,mergeMerchantMissing} from './lib/merchantResearch.mjs';
+import merchantResearchData from './data/merchant-research.json';
 import { Phone, Mail, Globe, Clock3, Bookmark, Truck, ExternalLink, Crosshair, RotateCw, X, Navigation, Store, ChevronRight, ChevronUp, ChevronDown, Search, Check, MapPin, SlidersHorizontal, List } from 'lucide-react-native';
+
+const researchedMerchant=createMerchantResearch(merchantResearchData);
 
 type TradeName = 'Plumber' | 'Electrician' | 'Builder' | 'Heating' | 'Locksmith' | 'Carpenter' | 'Roofer' | 'Multi-trade' | 'Mechanic' | 'Engineer' | 'Gas Engineer' | 'Handyman' | 'Painter & Decorator' | 'Plasterer' | 'Tiler' | 'Bricklayer' | 'Landscaper' | 'Groundworker' | 'Glazier' | 'Flooring Fitter' | 'Drainage Engineer' | 'HVAC Engineer' | 'Welder' | 'Joiner' | 'Appliance Repair' | 'Other';
 type Coordinates = { latitude: number; longitude: number };
 type Supplier = {
   id: string;
   name: string;
+  brand?: string;
   latitude: number;
   longitude: number;
   address: string;
@@ -130,15 +135,16 @@ function localDirectorySuppliers(near: Coordinates, radiusMiles: number): Suppli
 }
 
 function mergeMerchantSources(directory: Supplier[], live: Supplier[]): Supplier[] {
-  const combined = [...live];
+  const combined = live.map(shop=>({...shop}));
   const ids=new Set(live.map(shop=>shop.id));
+  const indexById=new Map(live.map((shop,i)=>[shop.id,i]));
   const names=new Map<string,Supplier[]>();
   const approximate:Supplier[]=[];
   const key=(shop:Supplier)=>shop.name.toLowerCase().replace(/[^a-z0-9]/g,'');
   const index=(shop:Supplier)=>{const name=key(shop);const matches=names.get(name)||[];matches.push(shop);names.set(name,matches);if(shop.postcodeApproximate)approximate.push(shop);};
-  for(const shop of live)index(shop);
+  for(const shop of combined)index(shop);
   for (const shop of directory) {
-    if(ids.has(shop.id))continue;
+    if(ids.has(shop.id)){const i=indexById.get(shop.id)!;if(key(combined[i])===key(shop)){const merged=mergeMerchantMissing(combined[i],shop);Object.assign(combined[i],merged);}continue;}
     const b=key(shop);
     const candidates=shop.postcodeApproximate?combined:[...(names.get(b)||[]),...approximate];
     const duplicate = candidates.find(other => {
@@ -149,7 +155,7 @@ function mergeMerchantSources(directory: Supplier[], live: Supplier[]): Supplier
           { latitude: shop.latitude, longitude: shop.longitude }
         ) < (shop.postcodeApproximate||other.postcodeApproximate?0.35:0.09);
     });
-    if (!duplicate){combined.push(shop);ids.add(shop.id);index(shop);}
+    if (!duplicate){indexById.set(shop.id,combined.length);const copy={...shop};combined.push(copy);ids.add(shop.id);index(copy);}
     else if(shop.postcodeApproximate&&!shop.general&&!duplicate.general&&key(shop)===key(duplicate)){const ix=combined.indexOf(duplicate);combined[ix]={...duplicate,kinds:[...new Set([...duplicate.kinds,...shop.kinds])]};}
   }
   return combined.sort((a, b) => a.distance - b.distance);
@@ -238,6 +244,7 @@ function convertResults(elements: OsmElement[], near: Coordinates, radiusMiles: 
     const supplier:Supplier={
       id,
       name,
+      brand: tags.brand,
       latitude,
       longitude,
       distance,
@@ -1380,8 +1387,9 @@ function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,
    const g=bodyTouch.current;bodyTouch.current=null;
    if(g?.active)bodyDrag.end(e);
  };
- const phone=merchantPhone(selected.phone),email=merchantEmail(selected.email),website=safeMerchantWebsite(selected.website);
- const categories=merchantCategories(selected.kinds,selected.general);
+ const profile=researchedMerchant(selected);
+ const phone=merchantPhone(profile.phone),email=merchantEmail(profile.email),website=safeMerchantWebsite(profile.website);
+ const categories=profile.researchedProducts.length?profile.researchedProducts:merchantCategories(selected.kinds,selected.general);
  const openLink=(url:string)=>void Linking.openURL(url).catch(()=>Alert.alert('Unable to open link','Try again or contact the branch another way.'));
  const row=(Icon:any,label:string,value:string,href?:string)=><Pressable key={label} disabled={!href} onPress={()=>href&&openLink(href)} accessibilityRole={href?'link':undefined} style={P.row}><Icon size={20} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={P.label}>{label}</Text><Text style={[P.value,href&&{color:theme.colors.teal}]}>{value}</Text></View>{href?<ExternalLink size={16} color={theme.colors.teal}/>:null}</Pressable>;
  return <View style={[P.surface,{height}]}>
@@ -1399,20 +1407,22 @@ function SelectedSupplierDetails({selected,height,stackSupplierActions,distance,
      onScroll={e=>{bodyScrollY.current=Math.max(0,e.nativeEvent.contentOffset.y);}}
      keyboardShouldPersistTaps="handled">
     <View style={P.hero}><View style={P.glyph}><Store size={30} color={theme.colors.teal}/></View><View style={{flex:1,minWidth:0}}><Text style={P.title}>{selected.name}</Text><Text style={P.subtitle}>{selected.general?'General merchant':'Specialist merchant'}</Text><Text style={P.distance}>{distance.toFixed(1)} mi {distanceOrigin}</Text></View></View>
-    <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{merchantDelivery(selected.delivery)}</Text><Text style={P.note}>Contact the branch for stock, delivery times and prices.</Text></View></View>
+    <View style={P.delivery}><Truck size={20} color={theme.colors.teal}/><View style={{flex:1}}><Text style={P.deliveryTitle}>{profile.deliveryNote?(profile.deliveryScope==='brand'?'Brand delivery options':'Delivery & collection information'):merchantDelivery(profile.delivery)}</Text><Text style={P.note}>{profile.deliveryNote||'Contact the branch for stock, delivery times and prices.'}</Text></View></View>
     <Text style={P.heading}>Contact & opening hours</Text>
     <View style={P.details}>
-     {row(MapPin,'Address',selected.address||'Not published')}
+     {row(MapPin,'Address',profile.address||'Not published')}
      {row(Phone,'Telephone',phone?.label||'Not published',phone?.href)}
      {row(Mail,'Email',email||'Not published',email?'mailto:'+email:undefined)}
-     {row(Globe,'Website',website?website.replace(/^https?:\/\//,''):'Not published',website||undefined)}
-     {row(Clock3,'Opening hours',selected.openingHours||'Not published · check with branch')}
+     {row(Globe,profile.websiteScope||'Website',website?website.replace(/^https?:\/\//,''):'Not published',website||undefined)}
+     {row(Clock3,profile.branchSource?'Usual opening hours':'Opening hours',profile.openingHours||'Not published · check with branch')}
     </View>
     <Text style={P.heading}>About</Text>
-    <Text style={P.body}>{selected.description||(selected.general?'A general merchant listed in the local supplier directory.':'A specialist supplier listed for '+categories.join(', ').toLowerCase()+'.')}</Text>
+    <Text style={P.body}>{profile.description||(selected.general?'A general merchant listed in the local supplier directory.':'A specialist supplier listed for '+categories.join(', ').toLowerCase()+'.')}</Text>
     <Text style={P.heading}>Products & services</Text>
     <View style={P.chips}>{categories.map(category=><View key={category} style={P.chip}><Text style={P.chipText}>{category}</Text></View>)}</View>
-    <Text style={P.note}>Categories are based on directory classifications, not a confirmed stock list. {selected.postcodeApproximate?'Pin is an approximate postcode location. ':' '}Distances are straight-line. Check branch details before visiting.</Text>
+    <Text style={P.note}>{profile.productScope==='mixed'?'Published branch facilities and wider brand product range; check availability.':profile.productScope==='branch'?'Published branch services; confirm stock and holiday hours.':profile.productScope==='brand'?'Brand-wide range and services; availability varies by branch.':'Categories are based on directory classifications, not a confirmed stock list.'} {selected.postcodeApproximate?'Pin is an approximate postcode location. ':' '}Distances are straight-line. Check branch details before visiting.</Text>
+    {profile.branchSource?<Pressable onPress={()=>openLink(profile.branchSource!)} accessibilityRole="link"><Text style={P.source}>Branch information · checked {profile.researchDate} ↗</Text></Pressable>:null}
+    {profile.brandSource?<Pressable onPress={()=>openLink(profile.brandSource!)} accessibilityRole="link"><Text style={P.source}>Brand services &amp; information ↗</Text></Pressable>:null}
     {merchantOsmId(selected.id)?<Pressable onPress={()=>openLink('https://www.openstreetmap.org/'+merchantOsmId(selected.id).slice(4).replace('-','/'))} accessibilityRole="link"><Text style={P.source}>View OpenStreetMap listing ↗</Text></Pressable>:null}
    </ScrollView>
    </View>

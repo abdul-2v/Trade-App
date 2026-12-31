@@ -20,7 +20,7 @@ BRAND = re.compile(RULES['brandPattern'], re.I)
 SHOPS = set(RULES['shopTypes'])
 TAGS = {'name','brand','operator','shop','trade','wholesale','shop:trade','addr:housenumber','addr:street',
         'addr:city','addr:town','addr:village','addr:suburb','addr:postcode','contact:phone','phone',
-        'contact:website','website','opening_hours','disused','abandoned','closed','building','highway',
+        'contact:website','website','contact:email','email','opening_hours','description','delivery','disused','abandoned','closed','building','highway',
         'public_transport','railway','disused:shop','craft','amenity'}
 CLOSED = {'vacant','closed','disused','abandoned'}
 

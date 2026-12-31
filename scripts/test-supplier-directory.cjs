@@ -43,7 +43,8 @@ if(process.argv.includes('--logic')){
  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.None}}).outputText;
  const policy=new Function(fs.readFileSync('lib/merchantRelevance.mjs','utf8').replaceAll('export ','')+'\nreturn {classifyMerchant,merchantMatches};')();
  const profile=new Function(fs.readFileSync('lib/merchantProfile.mjs','utf8').replaceAll('export ','')+'\nreturn {merchantFields};')();
- const f=new Function('theme','supplierRules','classifyMerchant','merchantMatches','merchantFields',js)({colors:{}},rules,policy.classifyMerchant,policy.merchantMatches,profile.merchantFields);
+ const research=new Function(fs.readFileSync('lib/merchantResearch.mjs','utf8').replaceAll('export ','')+'\nreturn {mergeMerchantMissing};')();
+ const f=new Function('theme','supplierRules','classifyMerchant','merchantMatches','merchantFields','mergeMerchantMissing',js)({colors:{}},rules,policy.classifyMerchant,policy.merchantMatches,profile.merchantFields,research.mergeMerchantMissing);
  assert.ok(f.classifyShop({shop:'hardware',name:'Independent Hardware'}).general);
  assert.deepEqual(f.classifyShop({shop:'hardware',name:'Halfords'}),{kinds:['Mechanic'],general:false});
  assert.deepEqual(f.classifyShop({craft:'car_repair',name:'Local Garage'}),{kinds:['Mechanic'],general:false});
@@ -68,6 +69,7 @@ if(process.argv.includes('--logic')){
  const nearby=f.convertResults(pts,centre,10);
  assert.equal(nearby.length,250,'No silent cap, duplicate or out-of-radius point');
  assert.equal(f.mergeMerchantSources(nearby,nearby).length,250,'Live and snapshot ID dedup');
+ assert.equal(f.mergeMerchantSources([{...nearby[0],openingHours:'09:00–17:00',phone:'0116 1234567'}],[{...nearby[0],phone:undefined}])[0].openingHours,'09:00–17:00');
  const work={deduped:[],byName:new Map(),seenIds:new Set()};
  for(let i=0;i<pts.length;i+=17)f.convertResults(pts.slice(i,i+17),centre,10,work);
  assert.deepEqual(work.deduped.sort((a,b)=>a.distance-b.distance),nearby,'Chunked conversion must preserve all records, ordering and cross-batch dedup');

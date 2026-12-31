@@ -86,3 +86,28 @@ assert.match(source,/onTouchMove=\{trackBodyPull\}/);
 assert.match(source,/bodyScrollY\.current=Math\.max\(0,e\.nativeEvent\.contentOffset\.y\)/);
 assert.match(source,/bodyDrag=\{\{point,start:startDragAt,move:moveDrag,end:endDrag,cancel:cancelDrag\}\}/);
 console.log('Merchant content pull handoff, scrolling direction and top boundary passed.');
+
+import {createMerchantResearch,mergeMerchantMissing} from '../lib/merchantResearch.mjs';
+const researchedData=JSON.parse(readFileSync(new URL('../data/merchant-research.json',import.meta.url),'utf8'));
+const enrich=createMerchantResearch(researchedData);
+const cran=enrich({id:'node/7478453645',name:'Cranbrook DIY',address:'39 High Street, Cranbrook, TN17 3EE'});
+assert.equal(cran.phone,'01580 712076');assert.equal(cran.email,'cranbrookdiyltd@live.co.uk');assert.ok(cran.researchedProducts.includes('Glass cutting'));
+const redhill=enrich({id:'osm-node-9460690667',name:'B&Q',address:'Redhill RH1 6QL',phone:'01737 789849'});
+assert.equal(redhill.phone,'01737 763569');assert.equal(redhill.productScope,'mixed');assert.ok(redhill.researchedProducts.includes('Paint mixing'));
+const otherBQ=enrich({id:'way/123',name:'B&Q',address:'Bristol BS1 1AA'});
+assert.equal(otherBQ.phone,undefined);assert.equal(otherBQ.openingHours,undefined);assert.equal(otherBQ.websiteScope,'Brand website');assert.equal(otherBQ.deliveryScope,'brand');
+assert.equal(enrich({id:'node/9460690667',name:'B&Q',address:'Wrong branch BS1 1AA'}).phone,undefined);
+assert.equal(enrich({id:'node/7478453645',name:'Different Store',address:'TN17 3EE'}).email,undefined);
+assert.equal(enrich({id:'way/1',name:'Screwfix independent repair'}).brandSource,undefined);
+const saved=enrich({id:'leicester-travis-ravensbridge',name:'Travis Perkins Ravensbridge',address:'Leicester LE4 0BX'});
+assert.equal(saved.email,'leicsraven@travisperkins.co.uk');assert.equal(saved.delivery,'yes');
+assert.equal(mergeMerchantMissing({id:'way/123',name:'Fixture',phone:'0116 1234567',openingHours:undefined},{id:'way/123',name:'Fixture',phone:'0123 1234567',openingHours:'09:00–17:00'}).openingHours,'09:00–17:00');
+assert.equal(mergeMerchantMissing({id:'way/123',name:'Fixture',phone:'0116 1234567'},{id:'way/123',name:'Fixture',phone:'0123 1234567'}).phone,'0116 1234567');
+const ids=new Set();
+for(const b of researchedData.branches){assert.ok(safeMerchantWebsite(b.source));for(const id of b.ids){assert.ok(!ids.has(id));ids.add(id);}}
+for(const b of Object.values(researchedData.brands)){assert.ok(safeMerchantWebsite(b.source));assert.ok(safeMerchantWebsite(b.website));}
+console.log('Sourced merchant branch and brand enrichment, scope guards and missing-field merge passed.');
+assert.equal(safeMerchantWebsite('www.example.com/branch'),'https://www.example.com/branch');
+assert.equal(safeMerchantWebsite('example.com@evil.com'),'');
+assert.equal(merchantFields({'contact:phone':'unknown',phone:'01234 567890'}).phone,'01234 567890');
+assert.equal(merchantFields({'contact:website':'invalid',website:'www.example.com'}).website,'https://www.example.com/');
