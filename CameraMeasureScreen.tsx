@@ -1,12 +1,12 @@
 import {toolInterface} from './ToolInterface';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Image,Keyboard,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,Share} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {ArrowLeft,Camera,Image as ImageIcon,Ruler,Undo2,Bookmark,Trash2} from 'lucide-react-native';
 import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
 import {theme} from './theme';
 import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './LiveCameraMeasure';
-import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement} from './lib/cameraMeasure.mjs';
+import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,calibratePhotoLens,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement} from './lib/cameraMeasure.mjs';
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement} from './lib/cameraMeasureRecords.mjs';
@@ -15,11 +15,12 @@ type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;created
 const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR'};
 type Point={x:number;y:number};
 type Unit='mm'|'cm'|'m'|'in';
-type DistanceMode='axis'|'midpoint'|'first'|'second'|'perpendicular';
-const distanceLabels:Record<DistanceMode,string>={axis:'Centre of photo',midpoint:'Middle of length',first:'First mark',second:'Second mark',perpendicular:'Perpendicular to surface'};
+type DistanceMode='axis'|'midpoint'|'first'|'second'|'perpendicular'|'both';
+const distanceLabels:Record<DistanceMode,string>={axis:'Centre of photo',midpoint:'Middle of length',first:'First mark',second:'Second mark',perpendicular:'Perpendicular to surface',both:'Both endpoints (3D)'};
 const units:Unit[]=['mm','cm','m','in'];
 const steps=['Tap one end of the known length.','Tap the other end of the known length.','Tap the first point you want to measure.','Tap the second point you want to measure.'];
 const rectangleSteps=['Tap the top-left corner of your reference.','Tap the top-right corner (across its known width).','Tap the bottom-right corner.','Tap the bottom-left corner.','Tap the first point you want to measure.','Tap the second point you want to measure.'];
+const precisionSteps=[...rectangleSteps.slice(0,4),'Tap the physically marked halfway point on the top edge.','Tap the physically marked halfway point on the right edge.','Tap the physically marked halfway point on the bottom edge.','Tap the physically marked halfway point on the left edge.',...rectangleSteps.slice(4)];
 const C=theme.colors;
 export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [live,setLive]=useState<LiveMeasureComponent|null>(null);
@@ -29,12 +30,17 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [points,setPoints]=useState<Point[]>([]);
  const [method,setMethod]=useState<Exclude<Method,'live'>>('quick');
  const [distance,setDistance]=useState('');
+ const [secondDistance,setSecondDistance]=useState('');
  const [distanceMode,setDistanceMode]=useState<DistanceMode>('axis');
  const [distanceBasisOpen,setDistanceBasisOpen]=useState(false);
  const [focal,setFocal]=useState('26');
  const [lensFromPhoto,setLensFromPhoto]=useState(false);
  const [lensWarning,setLensWarning]=useState('');
  const [lensSource,setLensSource]=useState('');
+ const [photoLensHint,setPhotoLensHint]=useState<number|null>(null);
+ const [lensSetup,setLensSetup]=useState(false);
+ const [lensRange,setLensRange]=useState('');
+ const [lensPreset,setLensPreset]=useState<{focal35:number;aspect:number}|null>(null);
  const [yaw,setYaw]=useState('0');
  const [pitch,setPitch]=useState('0');
  const [roll,setRoll]=useState('0');
@@ -42,9 +48,11 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [tilt,setTilt]=useState('');
  const [advanced,setAdvanced]=useState(false);
  const [referenceAngle,setReferenceAngle]=useState(false);
+ const [precision,setPrecision]=useState(false);
  const [rectangleWidth,setRectangleWidth]=useState('210');
  const [rectangleHeight,setRectangleHeight]=useState('297');
  const [refine,setRefine]=useState(false);
+ const [magnify,setMagnify]=useState(3);
  const [selectedPoint,setSelectedPoint]=useState(0);
  const [outputUnit,setOutputUnit]=useState<Unit>('cm');
  const [name,setName]=useState('');
@@ -70,7 +78,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   const load=(id:string|null)=>{
    if(!active)return;
    if(owner.current===id&&id!==null)return;
-   if(owner.current&&owner.current!==id){photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');}
+   if(owner.current&&owner.current!==id){photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);}
    owner.current=id;setRecords([]);setNotice('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
@@ -140,34 +148,39 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    const asset=result.assets[0];
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
    const detected=photoLensCalibration(asset.exif,asset.width,asset.height);
-   photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setLensWarning(detected.warning);
-   setKnown('');setReferenceAngle(false);setDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
+   photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
+   setKnown('');setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
    if(mounted.current&&pickerOwner===owner.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
  };
- const frame=photo&&fitPhoto(box.width,box.height,photo.width,photo.height);
+ const frame=useMemo(()=>photo&&fitPhoto(box.width,box.height,photo.width,photo.height),[box.width,box.height,photo?.width,photo?.height]);
  const reference=referenceMillimetres(known,unit);
  const lens=decimalValue(focal,8,300);
- const distanceM=decimalValue(distance,.05,50);
+ const distanceM=decimalValue(distance,.05,50),secondDistanceM=decimalValue(secondDistance,.05,50);
  const heightM=decimalValue(height,.1,10);
  const yawDeg=decimalValue(yaw,-75,75),pitchDeg=decimalValue(pitch,-75,75),tiltDeg=decimalValue(tilt,5,90);
  const rollDeg=decimalValue(roll,-90,90);
  const widthMm=decimalValue(rectangleWidth,1,100000),rectangleHeightMm=decimalValue(rectangleHeight,1,100000);
- const calibration={mode:method,focal35:lens??NaN,distanceMm:(distanceM??NaN)*1000,distanceMode,yaw:yawDeg??NaN,pitch:pitchDeg??NaN,roll:rollDeg??NaN,heightMm:(heightM??NaN)*1000,downAngle:tiltDeg??NaN,lensFromPhoto,referenceMm:reference??NaN,widthMm:widthMm??NaN,rectangleHeightMm:rectangleHeightMm??NaN,referenceAngle};
- const result=method==='reference'?(referenceAngle?estimateReferencePlaneMillimetres(points,reference??NaN,frame,calibration):estimateMillimetres(points,reference??NaN,frame)):method==='rectangle'?estimateRectangleMillimetres(points,widthMm??NaN,rectangleHeightMm??NaN,frame):estimateCameraMillimetres(points,frame,calibration);
- const geometryAdvice=result==null?[]:photoGeometryAdvice(points,frame,method);
- const sensitivity=result==null?null:estimateSensitivity(points,frame,method==='rectangle'?{...calibration,heightMm:rectangleHeightMm??NaN}:calibration);
+ const lensRangeM=decimalValue(lensRange,.1,20);
+ const lensFit=method==='rectangle'&&lensSetup&&lensRangeM!=null&&!lensWarning?calibratePhotoLens(points.slice(0,4),widthMm??NaN,rectangleHeightMm??NaN,lensRangeM*1000,frame):null;
+ const samePresetAspect=!!frame&&!!lensPreset&&Math.abs(Math.max(frame.w,frame.h)/Math.min(frame.w,frame.h)/lensPreset.aspect-1)<.015;
+ const presetEligible=samePresetAspect&&!lensWarning&&(photoLensHint==null||!!lensPreset&&Math.abs(photoLensHint/lensPreset.focal35-1)<.1);
+ const calibration=useMemo(()=>({mode:method,focal35:lens??NaN,distanceMm:(distanceM??NaN)*1000,secondDistanceMm:(secondDistanceM??NaN)*1000,distanceMode,yaw:yawDeg??NaN,pitch:pitchDeg??NaN,roll:rollDeg??NaN,heightMm:(heightM??NaN)*1000,downAngle:tiltDeg??NaN,lensFromPhoto,referenceMm:reference??NaN,widthMm:widthMm??NaN,rectangleHeightMm:rectangleHeightMm??NaN,referenceAngle,precision}),[method,lens,distanceM,secondDistanceM,distanceMode,yawDeg,pitchDeg,rollDeg,heightM,tiltDeg,lensFromPhoto,reference,widthMm,rectangleHeightMm,referenceAngle,precision]);
+ const result=useMemo(()=>method==='reference'?(referenceAngle?estimateReferencePlaneMillimetres(points,reference??NaN,frame,calibration):estimateMillimetres(points,reference??NaN,frame)):method==='rectangle'?(precision?estimatePrecisionRectangleMillimetres(points,widthMm??NaN,rectangleHeightMm??NaN,frame):estimateRectangleMillimetres(points,widthMm??NaN,rectangleHeightMm??NaN,frame)):estimateCameraMillimetres(points,frame,calibration),[method,referenceAngle,precision,points,reference,widthMm,rectangleHeightMm,frame,calibration]);
+ const geometryAdvice=useMemo(()=>result==null?[]:photoGeometryAdvice(points,frame,method),[result,points,frame,method]);
+ const sensitivity=useMemo(()=>result==null?null:estimateSensitivity(points,frame,method==='rectangle'?{...calibration,heightMm:rectangleHeightMm??NaN}:calibration),[result,points,frame,method,calibration,rectangleHeightMm]);
  const sensitivityText=sensitivity?.unstable?'Sensitive to small changes. Retake closer and straighter, or use a larger known rectangle.':sensitivity?'Input sensitivity: '+formatMeasurement(sensitivity.lowMm,outputUnit)+' to '+formatMeasurement(sensitivity.highMm,outputUnit)+'.':'';
- const sensitivityNote=method==='quick'?'Range illustrates ±10% distance, small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks; assumes the reference is correct.':'Range illustrates ±2 screen-pixel marks; assumes the known dimensions are correct.';
+ const sensitivityNote=method==='quick'&&distanceMode==='both'?'Range illustrates independent ±10% endpoint range errors, lens uncertainty and ±2 screen-pixel marks.':method==='quick'?'Range illustrates ±10% distance, small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks; assumes the reference is correct.':'Range illustrates ±2 screen-pixel marks; assumes the known dimensions are correct.';
  const formatted=result==null?null:formatMeasurement(result,outputUnit);
- const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration]);
- const calibrationText=method==='rectangle'?rectangleWidth+' × '+rectangleHeight+' mm planar reference':method==='reference'?String(known)+' '+unit+' reference'+(referenceAngle?' · lens '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°':''):method==='floor'?height+' m camera height · '+tilt+'° down · '+focal+' mm equivalent · roll '+roll+'°':distance+' m camera distance ('+distanceLabels[distanceMode]+') · '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°';
- const needed=method==='rectangle'?6:method==='reference'?4:2;
+ const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration,lensSource]);
+ const calibrationText=method==='rectangle'?rectangleWidth+' × '+rectangleHeight+' mm planar reference'+(precision?' · 8 measured reference points':''):method==='reference'?String(known)+' '+unit+' reference'+(referenceAngle?' · lens '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°':''):method==='floor'?height+' m camera height · '+tilt+'° down · '+focal+' mm equivalent · roll '+roll+'°':distanceMode==='both'?distance+' m to start · '+secondDistance+' m to end · lens '+focal+' mm equivalent':distance+' m camera distance ('+distanceLabels[distanceMode]+') · '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°';
+ const lensProvenance=lensSource==='reference-calibrated'&&(method==='quick'||method==='floor'||method==='reference'&&referenceAngle)?' · same-lens reference calibration used':'';
+ const needed=method==='rectangle'?(precision?10:6):method==='reference'?4:2;
  const referenceMode=method==='reference'||method==='rectangle';
- const referenceCount=method==='rectangle'?4:method==='reference'?2:0;
- const status=points.length<needed?(method==='rectangle'?rectangleSteps[points.length]:method==='reference'?steps[points.length]:points.length===0?'Tap the start of the length.':'Tap the end of the length.'):formatted?'Length calculated. Adjust calibration to refine it.':method==='quick'&&distanceM==null?'Two points marked. Enter your approximate camera-to-surface distance below.':method==='reference'&&reference==null?'Enter the known reference length below.':method==='rectangle'?'Check the four corners, dimensions and same-plane target. Retake with a larger reference if needed.':method==='floor'&&(heightM==null||tiltDeg==null)?'Enter your actual camera height and tilt below.':'Check the calibration and angles. The selected rays may not reach the surface.';
- const lines=method==='rectangle'?[[0,1],[1,2],[2,3],[3,0],[4,5]]:[[0,1],[2,3]];
+ const referenceCount=method==='rectangle'?(precision?8:4):method==='reference'?2:0;
+ const status=points.length<needed?(method==='rectangle'?(precision?precisionSteps:rectangleSteps)[points.length]:method==='reference'?steps[points.length]:points.length===0?'Tap the start of the length.':'Tap the end of the length.'):formatted?'Length calculated. Adjust calibration to refine it.':method==='quick'&&distanceMode==='both'&&(distanceM==null||secondDistanceM==null)?'Enter the straight-line range from the camera lens to both marks.':method==='quick'&&distanceM==null?'Two points marked. Enter your approximate camera-to-surface distance below.':method==='reference'&&reference==null?'Enter the known reference length below.':method==='rectangle'?(precision?'Check the four corners and four physically marked midpoints. A wrong mark or bent reference can invalidate the fit. Use Refine points or turn precision mode off.':'Check the four corners, dimensions and same-plane target. Retake with a larger reference if needed.'):method==='floor'&&(heightM==null||tiltDeg==null)?'Enter your actual camera height and tilt below.':'Check the calibration and angles. The selected rays may not reach the surface.';
+ const lines=method==='rectangle'?[[0,1],[1,2],[2,3],[3,0],[referenceCount,referenceCount+1]]:[[0,1],[2,3]];
  const screenPoint=(p:Point)=>frame?{x:frame.x+p.x*frame.w,y:frame.y+p.y*frame.h}:{x:0,y:0};
  const add=(x:number,y:number)=>{
   if(!frame||pending.current)return;
@@ -192,6 +205,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   {numeric('35 mm equivalent focal length',focal,v=>{setFocal(v);setLensFromPhoto(false);setLensSource('manual');},'26')}
   <View style={s.row}>{[['13','0.5×'],['26','1×'],['52','2×']].map(([f,label])=><Pressable key={f} accessibilityRole="button" accessibilityState={{selected:focal===f}} style={[s.unit,focal===f&&s.primary]} onPress={()=>{setFocal(f);setLensFromPhoto(false);setLensSource('manual');}}><Text style={focal===f?s.white:s.link}>{label}</Text></Pressable>)}</View>
   <Text style={s.body}>Presets are approximate. Use your actual lens equivalent; avoid cropped or digitally zoomed photos.</Text>
+  {lensPreset&&<><Pressable accessibilityRole="button" accessibilityLabel="Use calibrated lens" disabled={!presetEligible} style={[s.action,s.secondary,!presetEligible&&s.disabled]} onPress={()=>{if(!presetEligible)return;setFocal(lensPreset.focal35.toFixed(2));setLensFromPhoto(false);setLensSource('reference-calibrated');}}><Text style={s.link}>Use {lensPreset.focal35.toFixed(2)} mm reference-calibrated lens</Text></Pressable><Text style={s.body}>{presetEligible?'Only select if this is the same camera, physical lens, zoom and uncropped photo mode.':'Calibration does not match this photo’s lens metadata, aspect or crop warning.'} The calibration is kept only while this tool is open.</Text></>}
+
   {lens==null&&<Text style={s.error}>Enter a lens equivalent between 8 and 300 mm.</Text>}
  </>;
  const angleFields=<><View style={s.row}>{numeric('Side angle (°)',yaw,setYaw,'0',true)}{numeric('Vertical angle (°)',pitch,setPitch,'0',true)}</View><Text style={s.body}>0° for straight-on. Positive angles mean the right/bottom edge is closer; negative means farther.</Text></>;
@@ -212,6 +227,10 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     <Text style={s.heading}>Photo measure</Text>
     <View style={s.row}>{(['quick','floor','reference','rectangle'] as const).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:method===mode}} onPress={()=>setMode(mode)} style={[s.mode,method===mode&&s.primary]}><Text style={method===mode?s.white:s.link}>{mode==='quick'?'Quick estimate':mode==='floor'?'Floor':mode==='reference'?'Known reference':'4-corner reference'}</Text></Pressable>)}</View>
     <Text style={s.body}>{method==='quick'?'Take an uncropped 1× photo. Keep the length near the middle of the frame. Enter the distance along the centre of the image, or choose a different distance basis.':method==='floor'?'Photograph a flat floor. Enter the actual camera height and downward tilt.':method==='rectangle'?'Best photo option for angled surfaces: put a flat A4 sheet or known rectangle on the same surface, with all four corners visible. No camera distance or lens input needed.':'Place an object of known length on the same flat surface. Photograph it straight on.'}</Text>
+    {method==='rectangle'&&<View style={s.refinement}>
+     <Pressable accessibilityRole="button" accessibilityLabel="Precision reference" accessibilityState={{selected:precision}} style={[s.action,s.secondary]} onPress={()=>{setPrecision(v=>!v);markRef.current=markRef.current.slice(0,4);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setRefine(false);setMarkError('');setSavedKey('');setNotice('');}}><Text style={s.link}>{precision?'✓ 8-point precision on':'Use 8-point precision'}</Text></Pressable>
+     <Text style={s.body}>{precision?'Before the photo, use a ruler to mark the exact halfway point of each edge of a flat rectangle. Mark the 4 corners, then the 4 marked midpoints clockwise from the top. Do not guess midpoints on an angled photo.':'Optional: 4 extra measured edge midpoints can reduce the effect of small tapping errors. Use a ruler to mark the physical midpoints first.'}</Text>
+    </View>}
     <View style={s.row}>
      {Platform.OS!=='web'&&<Pressable style={[s.action,s.primary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void choose(true)}><Camera size={18} color="white"/><Text style={s.white}>{photo?'Retake photo':'Take photo'}</Text></Pressable>}
      <Pressable style={[s.action,s.secondary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void choose(false)}><ImageIcon size={18} color={C.teal}/><Text style={s.link}>{photo?'Replace photo':'Choose photo'}</Text></Pressable>
@@ -250,16 +269,17 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     {!!points.length&&<Pressable accessibilityRole="button" accessibilityState={{expanded:refine}} style={[s.action,s.secondary]} onPress={()=>{setSelectedPoint(Math.min(selectedPoint,points.length-1));setRefine(v=>!v);}}><Text style={s.link}>{refine?'Hide point refinement':'Refine points'}</Text></Pressable>}
     {refine&&frame&&points[selectedPoint]&&<View style={s.refinement}>
      <Text style={s.label}>Select a point, tap the magnified detail or use small steps</Text>
+     <View style={s.row}>{[3,6,9].map(z=><Pressable key={z} style={[s.unit,magnify===z&&s.primary]} accessibilityRole="button" accessibilityLabel={'Refinement zoom '+z+'x'} accessibilityState={{selected:magnify===z}} onPress={()=>setMagnify(z)}><Text style={magnify===z?s.white:s.link}>{z}×</Text></Pressable>)}</View>
      <View style={s.row}>{points.map((_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={'Select point '+(i+1)} accessibilityState={{selected:i===selectedPoint}} style={[s.unit,i===selectedPoint&&s.primary]} onPress={()=>setSelectedPoint(i)}><Text style={i===selectedPoint?s.white:s.link}>{i+1}</Text></Pressable>)}</View>
      <View style={s.row}>
-      <Pressable style={s.magnifier} accessibilityRole="button" accessibilityLabel={'Magnified point '+(selectedPoint+1)} accessibilityHint="Tap the exact feature to align the crosshair or use the arrow buttons" onPress={event=>nudge((event.nativeEvent.locationX-70)/3,(event.nativeEvent.locationY-56)/3)}>
-       <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={{uri:photo.uri}} resizeMode="stretch" style={{position:'absolute',width:frame.w*3,height:frame.h*3,left:70-points[selectedPoint].x*frame.w*3,top:56-points[selectedPoint].y*frame.h*3}}/></View>
+      <Pressable style={s.magnifier} accessibilityRole="button" accessibilityLabel={'Magnified point '+(selectedPoint+1)} accessibilityHint="Tap the exact feature to align the crosshair or use the arrow buttons" onPress={event=>nudge((event.nativeEvent.locationX-70)/magnify,(event.nativeEvent.locationY-56)/magnify)}>
+       <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={{uri:photo.uri}} resizeMode="stretch" style={{position:'absolute',width:frame.w*magnify,height:frame.h*magnify,left:70-points[selectedPoint].x*frame.w*magnify,top:56-points[selectedPoint].y*frame.h*magnify}}/></View>
        <View pointerEvents="none" style={s.crossH}/><View pointerEvents="none" style={s.crossV}/>
       </Pressable>
       <View style={s.nudge}>
-       <Pressable style={s.unit} accessibilityRole="button" accessibilityLabel="Move point up" onPress={()=>nudge(0,-.75)}><Text style={s.link}>↑</Text></Pressable>
-       <View style={s.row}>{[[-.75,0,'left','←'],[.75,0,'right','→']].map(([dx,dy,direction,glyph])=><Pressable key={direction} style={s.unit} accessibilityRole="button" accessibilityLabel={'Move point '+direction} onPress={()=>nudge(Number(dx),Number(dy))}><Text style={s.link}>{glyph}</Text></Pressable>)}</View>
-       <Pressable style={s.unit} accessibilityRole="button" accessibilityLabel="Move point down" onPress={()=>nudge(0,.75)}><Text style={s.link}>↓</Text></Pressable>
+       <Pressable style={s.unit} accessibilityRole="button" accessibilityLabel="Move point up" onPress={()=>nudge(0,-.75*3/magnify)}><Text style={s.link}>↑</Text></Pressable>
+       <View style={s.row}>{[[-.75,0,'left','←'],[.75,0,'right','→']].map(([dx,dy,direction,glyph])=><Pressable key={direction} style={s.unit} accessibilityRole="button" accessibilityLabel={'Move point '+direction} onPress={()=>nudge(Number(dx)*3/magnify,Number(dy)*3/magnify)}><Text style={s.link}>{glyph}</Text></Pressable>)}</View>
+       <Pressable style={s.unit} accessibilityRole="button" accessibilityLabel="Move point down" onPress={()=>nudge(0,.75*3/magnify)}><Text style={s.link}>↓</Text></Pressable>
       </View>
      </View>
     </View>}
@@ -274,6 +294,15 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
       <View style={s.row}>{numeric('Reference width (mm)',rectangleWidth,setRectangleWidth,'210')}{numeric('Reference height (mm)',rectangleHeight,setRectangleHeight,'297')}</View>
       <Text style={s.body}>Use blank, flat paper or a precisely measured rectangle. Keep it large and near the length, flat against the surface; avoid the outer edges of an ultra-wide photo.</Text>
       {(widthMm==null||rectangleHeightMm==null)&&<Text style={s.error}>Enter both dimensions between 1 mm and 100 m.</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Calibrate lens from reference" accessibilityState={{expanded:lensSetup}} style={[s.action,s.secondary]} onPress={()=>setLensSetup(v=>!v)}><Text style={s.link}>{lensSetup?'Hide lens calibration':'Calibrate lens for another photo (optional)'}</Text></Pressable>
+      {lensSetup&&<View style={s.refinement}>
+       <Text style={s.body}>Use an uncropped, unzoomed photo of a large flat rectangle near the centre, square to the camera. Measure the perpendicular distance from the lens to its surface with a tape or laser. This estimates the effective field of view only; it does not correct lens distortion.</Text>
+       {numeric('Measured perpendicular reference distance (m)',lensRange,setLensRange,'e.g. 0.6')}
+       {!!lensWarning&&<Text style={s.error}>Retake an uncropped, unzoomed calibration photo. {lensWarning}</Text>}
+       {lensFit?<><Text style={s.label}>Estimated lens: {lensFit.focal35.toFixed(2)} mm equivalent</Text><Text style={s.body}>Four side estimates agree within {(lensFit.sideSpread*100).toFixed(1)}%. This is a geometry consistency check, not an accuracy guarantee.</Text><Pressable accessibilityRole="button" accessibilityLabel="Keep lens calibration" style={[s.action,s.primary]} onPress={()=>{setLensPreset({focal35:lensFit.focal35,aspect:lensFit.aspect});setNotice('Lens calibration available for another photo in this session.');}}><Text style={s.white}>Keep lens calibration</Text></Pressable></>:<Text style={s.body}>Need four clearly marked corners, actual dimensions and measured range. If no result, take a larger, straighter photo.</Text>}
+       {lensPreset&&<Text style={s.label}>Calibration kept: {lensPreset.focal35.toFixed(2)} mm. Select it in Lens & angle settings on the next photo.</Text>}
+      </View>}
+
     </>:method==='reference'?<>
       {numeric('Known reference length in '+unit,known,setKnown,'e.g. 30')}
       {unitsRow(unit,setUnit,'Reference unit')}
@@ -282,31 +311,32 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
       {referenceAngle&&<><Text style={s.body}>Use angles only if you know them. The known line still supplies scale, so no camera-distance estimate is needed. A four-corner reference corrects perspective automatically.</Text>{!!lensWarning&&<Text style={s.error}>{lensWarning}</Text>}{lensFields}{angleFields}{rollField}</>}
     </>:<>
       {method==='quick'?<>
-       {numeric(distanceMode==='axis'?'Distance to centre of surface (m)':distanceMode==='midpoint'?'Camera to middle of length (m)':distanceMode==='first'?'Camera to first mark (m)':distanceMode==='second'?'Camera to second mark (m)':'Perpendicular camera distance (m)',distance,setDistance,'e.g. 2.5')}
+       {numeric(distanceMode==='axis'?'Distance to centre of surface (m)':distanceMode==='midpoint'?'Camera to middle of length (m)':(distanceMode==='first'||distanceMode==='both')?'Camera to first mark (m)':distanceMode==='second'?'Camera to second mark (m)':'Perpendicular camera distance (m)',distance,setDistance,'e.g. 2.5')}
+       {distanceMode==='both'&&numeric('Camera to second mark (m)',secondDistance,setSecondDistance,'e.g. 3.2')}
        <View style={s.row}>{['0.5','1','2','3','5'].map(d=><Pressable key={d} accessibilityRole="button" accessibilityState={{selected:distance===d}} style={[s.unit,distance===d&&s.primary]} onPress={()=>setDistance(d)}><Text style={distance===d?s.white:s.link}>{d} m</Text></Pressable>)}</View>
-       <Text style={s.body}>{distanceMode==='axis'?'Estimate along the camera’s centre line, not to the nearest endpoint.':distanceMode==='perpendicular'?'Use the shortest distance from the camera to the plane.':distanceMode==='midpoint'?'Use the straight-line distance from the camera lens to the physical middle of the length.':'Use the straight-line distance from the camera lens to the selected mark.'} A 10% distance error creates about a 10% length error.</Text>
+       <Text style={s.body}>{distanceMode==='both'?'Measure both straight-line distances from the same camera-lens position. Works for points at different depths without assuming a flat surface. Guessed ranges can be very inaccurate.':distanceMode==='axis'?'Estimate along the camera’s centre line, not to the nearest endpoint.':distanceMode==='perpendicular'?'Use the shortest distance from the camera to the plane.':distanceMode==='midpoint'?'Use the straight-line distance from the camera lens to the physical middle of the length.':'Use the straight-line distance from the camera lens to the selected mark.'}{distanceMode==='both'?'':' A 10% distance error creates about a 10% length error.'}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Choose distance basis" accessibilityState={{expanded:distanceBasisOpen}} style={[s.action,s.secondary]} onPress={()=>setDistanceBasisOpen(v=>!v)}><Text style={s.link}>Distance basis: {distanceLabels[distanceMode]} {distanceBasisOpen?'▴':'▾'}</Text></Pressable>
-       {distanceBasisOpen&&<View style={s.row}>{(['axis','midpoint','first','second','perpendicular'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" accessibilityState={{selected:distanceMode===kind}} style={[s.mode,distanceMode===kind&&s.primary]} onPress={()=>{if(distanceMode!==kind){setDistanceMode(kind);setDistance('');}}}><Text style={distanceMode===kind?s.white:s.link}>{distanceLabels[kind]}</Text></Pressable>)}</View>}
+       {distanceBasisOpen&&<View style={s.row}>{(['axis','midpoint','first','second','perpendicular','both'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" accessibilityState={{selected:distanceMode===kind}} style={[s.mode,distanceMode===kind&&s.primary]} onPress={()=>{if(distanceMode!==kind){setDistanceMode(kind);setDistance('');setSecondDistance('');}}}><Text style={distanceMode===kind?s.white:s.link}>{distanceLabels[kind]}</Text></Pressable>)}</View>}
       </>:<>
        <View style={s.row}>{numeric('Camera height (m)',height,setHeight,'1.5')}{numeric('Downward tilt (°)',tilt,setTilt,'45')}</View>
        <Text style={s.body}>Height measured vertically from the floor. 90° means looking straight down; 0° is the horizon. Use actual height and tilt, not the examples. Avoid measurements near the horizon.</Text>
       </>}
-      <Pressable accessibilityRole="button" accessibilityState={{expanded:advanced}} style={[s.action,s.secondary]} onPress={()=>setAdvanced(v=>!v)}><Text style={s.link}>{advanced?'Hide lens & angle settings':'Lens & angle settings'} · {focal} mm {lensFromPhoto?(lensSource==='focal-plane'?'(calibrated from metadata)':'(photo metadata)'):'(approximate)'}</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:advanced}} style={[s.action,s.secondary]} onPress={()=>setAdvanced(v=>!v)}><Text style={s.link}>{advanced?'Hide lens & angle settings':'Lens & angle settings'} · {focal} mm {lensFromPhoto?(lensSource==='focal-plane'?'(calibrated from metadata)':'(photo metadata)'):lensSource==='reference-calibrated'?'(reference-calibrated estimate)':'(approximate)'}</Text></Pressable>
       {!!lensWarning&&<Text style={s.error}>{lensWarning}</Text>}
-      {advanced&&<>{lensFields}{method==='quick'&&angleFields}{rollField}</>}
+      {advanced&&<>{lensFields}{method==='quick'&&distanceMode!=='both'&&angleFields}{!(method==='quick'&&distanceMode==='both')&&rollField}</>}
       {!advanced&&lens==null&&<Text style={s.error}>Enter a lens equivalent between 8 and 300 mm.</Text>}
     </>}
     <View style={s.result}>
      <Text style={s.link}>ESTIMATED LENGTH</Text>
      <Text accessibilityLiveRegion="polite" style={s.number}>{formatted??'—'}</Text>
-     <Text style={s.body}>{formatted?method==='rectangle'?'Perspective-corrected length on the same flat plane as the reference.':method==='reference'?(referenceAngle?'Scaled to your reference and corrected for the entered surface angles.':'Scaled to your reference object on the same plane.'):method==='floor'?'Calculated from camera height, tilt and lens.':'Calculated from camera distance, lens and surface angle. Not automatically measured depth.':status}</Text>
+     <Text style={s.body}>{formatted?method==='rectangle'?(precision?'Perspective fit using eight marked reference points on the same flat plane.':'Perspective-corrected length on the same flat plane as the reference.'):method==='reference'?(referenceAngle?'Scaled to your reference and corrected for the entered surface angles.':'Scaled to your reference object on the same plane.'):method==='floor'?'Calculated from camera height, tilt and lens.':distanceMode==='both'?'Calculated from the two entered endpoint ranges and lens. Not automatically measured depth.':'Calculated from camera distance, lens and surface angle. Not automatically measured depth.':status}</Text>
      {geometryAdvice.map(hint=><Text key={hint} style={s.body}>{hint}</Text>)}
      {!!sensitivityText&&<View style={s.accuracy}><Text style={sensitivity?.unstable?s.error:s.label}>{sensitivityText}</Text><Text style={s.body}>{sensitivityNote} Not a guaranteed error bound; camera crop, distortion and non-flat surfaces may add error.</Text></View>}
      {unitsRow(outputUnit,setOutputUnit,'Output unit')}
      {formatted&&result!=null&&<>
       <TextInput accessibilityLabel="Measurement name" value={name} maxLength={80} onChangeText={setName} placeholder="Name (optional, e.g. TV width)" placeholderTextColor={C.muted} style={s.input}/>
-      <Pressable accessibilityRole="button" disabled={saving||savedKey===key} style={[s.action,s.primary,(saving||savedKey===key)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
-      <Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving||savedKey===key} style={[s.action,s.primary,(saving||savedKey===key)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+lensProvenance+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
+      <Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+lensProvenance+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
      </>}
     </View>
    </View>}

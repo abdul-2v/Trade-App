@@ -28,6 +28,7 @@ const React={
  Fragment:'Fragment',createElement:(type,props,...children)=>({type,props:props??{},children:children.flat(Infinity)}),
  useState(initial){const i=index++;if(!(i in stack))stack[i]=typeof initial==='function'?initial():initial;return [stack[i],value=>{stack[i]=typeof value==='function'?value(stack[i]):value}];},
  useRef(value){const i=index++;return stack[i]??(stack[i]={current:value});},
+ useMemo(fn,deps){const i=index++;const prior=stack[i];if(!prior||deps.length!==prior.deps.length||deps.some((v,j)=>!Object.is(v,prior.deps[j])))stack[i]={deps,value:fn()};return stack[i].value;},
  useEffect(fn){const i=index++;if(!(i in stack)){stack[i]=true;effects.push(fn);}}
 };
 const rn=Object.fromEntries(['Image','Pressable','ScrollView','Text','TextInput','View'].map(x=>[x,x]));
@@ -36,12 +37,13 @@ const icons=new Proxy({}, {get:(_,x)=>String(x)});
 const storage=new Map();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
 const session={user:{id:'camera-fixture'}};
+let sensitivityCalls=0;
 let changeAuth,readSession=async()=>({data:{session},error:null}),liveAvailable=false,loadLive=async()=>null;
 const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-image-picker':{
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -79,6 +81,12 @@ await press('Middle of length');assert.equal(input('Camera to middle of length (
 input('Camera to middle of length (m)').props.onChangeText('2');
 const midpointBasis=measure.estimateCameraMillimetres([{x:.125,y:.5},{x:.375,y:.5}],wide,{mode:'quick',focal35:26,distanceMm:2000,distanceMode:'midpoint',yaw:0,pitch:0});
 has(new RegExp(measure.formatMeasurement(midpointBasis,'cm')));
+await press('Both endpoints (3D)');assert.equal(input('Camera to first mark (m)').props.value,'');
+input('Camera to first mark (m)').props.onChangeText('2');has(/Enter the straight-line range from the camera lens to both marks/);
+input('Camera to second mark (m)').props.onChangeText('3');
+const bothBasis=measure.estimateCameraMillimetres([{x:.125,y:.5},{x:.375,y:.5}],wide,{mode:'quick',focal35:26,distanceMm:2000,secondDistanceMm:3000,distanceMode:'both'});
+has(new RegExp(measure.formatMeasurement(bothBasis,'cm')));
+assert.ok(!ui().some(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Side angle (°)'));
 await press('Centre of photo');assert.equal(input('Distance to centre of surface (m)').props.value,'');input('Distance to centre of surface (m)').props.onChangeText('2');
 await press('Choose distance basis');
 await press('Undo point');assert.ok(!ui().some(n=>n.type==='Text'&&text(n)===expected));
@@ -98,12 +106,35 @@ await press('Refine points');await press('Select point 6');await press('Move poi
 await press('Move point left');has(/≈ 10 cm/);
 button('Magnified point 6').props.onPress({nativeEvent:{locationX:73,locationY:56}});has(/≈ 10.3 cm/);
 button('Magnified point 6').props.onPress({nativeEvent:{locationX:67,locationY:56}});has(/≈ 10 cm/);
-input('Measurement name').props.onChangeText('Perspective test');
+await press('Refinement zoom 9x');
+await press('Move point right');has(/≈ 10.1 cm/);
+await press('Move point left');has(/≈ 10 cm/);
+await press('Refinement zoom 3x');
+await press('Calibrate lens from reference');
+input('Measured perpendicular reference distance (m)').props.onChangeText('0.8');
+has(/Estimated lens: /);await press('Keep lens calibration');has(/Calibration kept:/);
+const priorSensitivityCalls=sensitivityCalls;
+input('Measurement name').props.onChangeText('Perspective test');ui();
+assert.equal(sensitivityCalls,priorSensitivityCalls,'typing a label does not recalculate geometry sensitivity');
 await press('Save measurement');
 assert.equal(records.readMeasurements(localStorage,session.user.id)[0].method,'rectangle');
 assert.ok(Math.abs(records.readMeasurements(localStorage,session.user.id)[0].mm-100)<1e-8);
 await press('New distance, same reference');has(/Tap the first point you want to measure/);
 tap(180,160);tap(210,160);has(/≈ 10 cm/);
+await press('Precision reference');has(/physically marked halfway point on the top edge/);
+tap(89.55,105);tap(134.1,136.5);tap(89.55,168);tap(45,136.5);
+tap(180,160);tap(210,160);has(/≈ 10 cm/);has(/eight marked reference points/);
+await press('Precision reference');has(/Tap the first point you want to measure/);
+tap(180,160);tap(210,160);has(/≈ 10 cm/);
+await press('Quick estimate');
+// Session-only calibration is not applied automatically and requires a matching image aspect.
+ui().find(n=>n.type==='Pressable'&&text(n).startsWith('Lens & angle settings')).props.onPress();
+await press('Use calibrated lens');has(/reference-calibrated estimate/);
+pickerResult={canceled:false,assets:[{uri:'file://other-lens.jpg',width:4000,height:2000,exif:{FocalLengthIn35mmFilm:52}}]};await press('Replace photo');
+assert.equal(button('Use calibrated lens').props.disabled,true,'unrelated photo lens must not reuse calibration');
+// Matching photo dimensions but a different crop/zoom must also be rejected.
+pickerResult={canceled:false,assets:[{uri:'file://zoomed.jpg',width:4000,height:2000,exif:{DigitalZoomRatio:2}}]};await press('Replace photo');
+assert.equal(button('Use calibrated lens').props.disabled,true);
 await press('Known reference');
 pickerResult={canceled:false,assets:[{uri:'file://different.jpg',width:2000,height:4000}]};await press('Replace photo');has(/Tap one end of the known length/);
 assert.equal(input('Known reference length in cm').props.value,'');
@@ -128,6 +159,8 @@ changeAuth('SIGNED_IN',newOwner);
 resolveSession({data:{session:newOwner},error:null});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(records.readMeasurements(localStorage,newOwner.user.id).length,0,'in-flight old measurement cannot leak to a new signed-in account');
+pickerResult={canceled:false,assets:[{uri:'file://new-account.jpg',width:4000,height:2000}]};await press('Take photo');
+assert.ok(!ui().some(n=>n.type==='Pressable'&&n.props.accessibilityLabel==='Use calibrated lens'),'reference lens calibration is cleared when account changes');
 // Opening live camera can also be asynchronous. An old account's camera
 // request must not re-open a modal after switching to a different user.
 liveAvailable=true;

@@ -24,6 +24,7 @@ jobs:
       - run: node scripts/test-camera-perspective.mjs
       - run: node scripts/test-camera-checkerboard.mjs
       - run: node scripts/test-camera-oneplus.mjs
+      - run: node scripts/test-camera-precision.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: node scripts/test-camera-measure.mjs
       - run: node scripts/test-live-camera-measure.mjs

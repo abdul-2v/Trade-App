@@ -1,10 +1,10 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 import {AppState,Modal,PixelRatio,Pressable,StyleSheet,Text,View,ScrollView,Share} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {ViroARScene,ViroARSceneNavigator,ViroMaterials,ViroPolyline,ViroSphere,ViroText,type ViroAnchor,ViroTelemetry,ViroTrackingStateConstants,isARSupportedOnDevice} from '@reactvision/react-viro';
+import {ViroARScene,ViroARSceneNavigator,ViroMaterials,ViroPolyline,ViroSphere,ViroText,type ViroAnchor,type ViroCameraTransform,ViroTelemetry,ViroTrackingStateConstants,isARSupportedOnDevice} from '@reactvision/react-viro';
 import {Crosshair,Undo2,X,Plus,Check} from 'lucide-react-native';
 import type {LiveMeasureProps} from './LiveCameraMeasure';
-import {measuredSurfaceSample,stableSurfaceSamples,distanceMetres} from './lib/liveCameraMeasure.mjs';
+import {measuredSurfaceSample,stableSurfaceSamples,distanceMetres,cameraPose,cameraPoseMoved,observedSpread} from './lib/liveCameraMeasure.mjs';
 
 type Point=[number,number,number];
 const normal=ViroTrackingStateConstants.TRACKING_NORMAL;
@@ -22,12 +22,12 @@ export async function checkLiveMeasure(){
  try{return (await timed(isARSupportedOnDevice(),6000)).isARSupported;}
  catch{return false;}
 }
-const SceneContext=createContext<{points:Point[];sceneRef:React.RefObject<ViroARScene|null>;formatted:(m:number|null)=>string;onPlane:(anchor?:ViroAnchor)=>void;onPlaneRemoved:(anchor?:ViroAnchor)=>void}|null>(null);
+const SceneContext=createContext<{points:Point[];sceneRef:React.RefObject<ViroARScene|null>;formatted:(m:number|null)=>string;onPlane:(anchor?:ViroAnchor)=>void;onPlaneRemoved:(anchor?:ViroAnchor)=>void;onCameraPose:(transform:ViroCameraTransform)=>void}|null>(null);
 function MeasurementScene(){
  const session=useContext(SceneContext);
  if(!session)return <ViroARScene/>;
- const {points,sceneRef,formatted,onPlane,onPlaneRemoved}=session;
- return <ViroARScene ref={sceneRef} anchorDetectionTypes={['PlanesHorizontal','PlanesVertical']} onAnchorFound={onPlane} onAnchorRemoved={onPlaneRemoved}>
+ const {points,sceneRef,formatted,onPlane,onPlaneRemoved,onCameraPose}=session;
+ return <ViroARScene ref={sceneRef} anchorDetectionTypes={['PlanesHorizontal','PlanesVertical']} onAnchorFound={onPlane} onAnchorRemoved={onPlaneRemoved} onCameraTransformUpdate={onCameraPose}>
   {points.map((p,i)=><ViroSphere key={i} position={p} radius={.013} widthSegmentCount={12} heightSegmentCount={8} materials={['tradarMeasurePoint']}/>)}
   {points.filter((_,i)=>i%2===1).map((p,i)=>{
    const a=points[i*2];
@@ -46,6 +46,11 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  const [points,setPoints]=useState<Point[]>([]);
  const marks=useRef<Point[]>([]);
  const sources=useRef<string[]>([]);
+ const spreads=useRef<number[]>([]);
+ const lastPose=useRef<ReturnType<typeof cameraPose>>(null);
+ const capturePose=useRef<ReturnType<typeof cameraPose>>(null);
+ const cameraMoved=useRef(false);
+ const viewportChanged=useRef(false);
  const [unit,setUnit]=useState<'cm'|'in'>('cm');
  const [review,setReview]=useState(false);
  const [saving,setSaving]=useState(false);
@@ -63,7 +68,7 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  const sceneRef=useRef<ViroARScene|null>(null);
  const layout=useRef({width:0,height:0});
  const reset=useCallback(()=>{
-  generation.current++;pending.current=false;setMeasuring(false);marks.current=[];sources.current=[];setPoints([]);setMessage('');setReview(false);
+  generation.current++;pending.current=false;setMeasuring(false);marks.current=[];sources.current=[];spreads.current=[];capturePose.current=null;lastPose.current=null;cameraMoved.current=false;setPoints([]);setMessage('');setReview(false);
  },[]);
  useEffect(()=>{
   const sub=AppState.addEventListener('change',state=>{
@@ -83,6 +88,15 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  const onPlaneRemoved=useCallback((anchor?:ViroAnchor)=>{
   if(anchor?.anchorId&&planes.current.delete(anchor.anchorId)&&!planes.current.size)setHasPlane(false);
  },[]);
+ const onCameraPose=useCallback((transform:ViroCameraTransform)=>{
+  const pose=cameraPose(transform);
+  if(!pose)return;
+  lastPose.current=pose;
+  if(pending.current){
+   if(!capturePose.current)capturePose.current=pose;
+   else if(cameraPoseMoved(capturePose.current,pose))cameraMoved.current=true;
+  }
+ },[]);
  const close=()=>{generation.current++;ready.current=false;onClose();};
  const unavailable=()=>{generation.current++;ready.current=false;onUnavailable('Live tracking couldn’t start. Try again, check Google Play Services for AR on Android, or use Photo Estimate.');};
  const mark=async(x:number,y:number)=>{
@@ -90,19 +104,23 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
   if(!ready.current||!scene||pending.current||marks.current.length>=16)return;
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=layout.current.width||y>=layout.current.height)return;
   const ticket=generation.current;
-  pending.current=true;setMeasuring(true);setMessage('');
+  pending.current=true;capturePose.current=lastPose.current;cameraMoved.current=false;viewportChanged.current=false;setMeasuring(true);setMessage('');
   try{
    const px=PixelRatio.getPixelSizeForLayoutSize(x),py=PixelRatio.getPixelSizeForLayoutSize(y);
    const samples:ReturnType<typeof measuredSurfaceSample>[]=[];
    const started=Date.now();
-   for(let i=0;i<3;i++){
+   for(let i=0;i<5;i++){
     if(i)await new Promise(resolve=>setTimeout(resolve,55));
     if(ticket!==generation.current||!ready.current)return;
+    if(viewportChanged.current){setMessage('Camera view changed while marking. Line up the point again.');return;}
+    if(cameraMoved.current){setMessage('Camera moved while marking. Hold still and tap again.');return;}
     const remaining=2500-(Date.now()-started);
     if(remaining<=0)throw new Error('AR timed out');
     const hits=await timed(Promise.resolve(scene.performARHitTestWithPoint(px,py)),remaining);
     if(ticket!==generation.current||!ready.current)return;
-    const sample=measuredSurfaceSample(hits);
+    if(viewportChanged.current){setMessage('Camera view changed while marking. Line up the point again.');return;}
+    if(cameraMoved.current){setMessage('Camera moved while marking. Hold still and tap again.');return;}
+    const sample=measuredSurfaceSample(hits,lastPose.current);
     if(sample.conflict){setMessage('Depth and the detected plane disagree. Aim at a clear surface and try again.');return;}
     if(!sample.point){setMessage('No stable surface at that point. Move slowly, then hold still and try again.');return;}
     samples.push(sample);
@@ -111,7 +129,7 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
    if(!stable){setMessage('The surface moved between readings. Hold steady and mark the point again.');return;}
    const point=stable.point as Point;
    if(marks.current.length%2===1&&distanceMetres(marks.current[marks.current.length-1],point)==null){setMessage('Choose a second point a little farther away.');return;}
-   sources.current=[...sources.current,stable.source??'plane'];marks.current=[...marks.current,point];setPoints(marks.current);
+   spreads.current=[...spreads.current,observedSpread(samples.map(s=>s.point))??0];sources.current=[...sources.current,stable.source??'plane'];marks.current=[...marks.current,point];setPoints(marks.current);
   }catch{
    if(ticket===generation.current)setMessage('Couldn’t place that point. Hold steady and try again.');
   }finally{
@@ -120,16 +138,17 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  };
  const measurements=points.filter((_,i)=>i%2===1).map((p,i)=>distanceMetres(points[i*2],p));
  const formatted=(m:number|null)=>m==null?'—':unit==='in'?'≈ '+(m/.0254).toFixed(1)+' in':'≈ '+Math.round(m*100)+' cm';
- const undo=()=>{generation.current++;pending.current=false;setMeasuring(false);marks.current=marks.current.slice(0,-1);sources.current=sources.current.slice(0,-1);setPoints(marks.current);setMessage('');};
+ const undo=()=>{generation.current++;pending.current=false;capturePose.current=null;cameraMoved.current=false;setMeasuring(false);marks.current=marks.current.slice(0,-1);sources.current=sources.current.slice(0,-1);spreads.current=spreads.current.slice(0,-1);setPoints(marks.current);setMessage('');};
  const prompt=message||(measuring?'Hold still · checking point…':!tracking?stateCopy:points.length>=16?'Review your measurements or undo a point.':points.length%2?'Line up the end and tap +':points.length?'Tap + to add another':'Line up the start and tap +');
  const lineSource=(i:number)=>{const a=sources.current[i*2],b=sources.current[i*2+1];return a===b?sourceCopy[a]??'Plane tracking':'Mixed surface readings';};
+ const repeatability=(i:number)=>{const a=spreads.current[i*2],b=spreads.current[i*2+1];return Number.isFinite(a)&&Number.isFinite(b)?Math.ceil((a+b)*1000):null;};
  const lineKeys=measurements.map((_,i)=>JSON.stringify([points[i*2],points[i*2+1]]));
- const unsaved=measurements.flatMap((m,i)=>m!=null&&!savedLines.current.has(lineKeys[i])?[{mm:m*1000,key:lineKeys[i],source:lineSource(i)}]:[]);
+ const unsaved=measurements.flatMap((m,i)=>m!=null&&!savedLines.current.has(lineKeys[i])?[{mm:m*1000,key:lineKeys[i],source:lineSource(i),spread:repeatability(i)}]:[]);
  const save=async()=>{
   if(!onSave||savePending.current||!unsaved.length)return;
   savePending.current=true;setSaving(true);
   try{
-   if(await onSave(unsaved.map(v=>v.mm),unit,'Stable surface samples: '+[...new Set(unsaved.map(v=>v.source))].join(', '))){unsaved.forEach(v=>savedLines.current.add(v.key));setMessage('Measurements saved on this device.');}
+   if(await onSave(unsaved.map(v=>v.mm),unit,'Five stable surface samples per point: '+[...new Set(unsaved.map(v=>v.source))].join(', ')+' · maximum observed combined endpoint spread '+Math.max(...unsaved.map(v=>v.spread??0))+' mm (not accuracy)')){unsaved.forEach(v=>savedLines.current.add(v.key));setMessage('Measurements saved on this device.');}
    else setMessage('Could not save. Make sure you are signed in and try again.');
   }catch{setMessage('Could not save. Try again.');}
   finally{savePending.current=false;setSaving(false);}
@@ -137,8 +156,8 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  const share=()=>void Share.share({message:'Tradar camera estimates\n'+measurements.map((m,i)=>'Line '+(i+1)+': '+formatted(m)+' ('+lineSource(i)+')').join('\n')+'\nCheck with a tape or laser before cutting or fitting.'}).catch(()=>setMessage('Could not share. Please try again.'));
  return <Modal visible animationType="fade" onRequestClose={review?()=>setReview(false):close} presentationStyle="fullScreen" statusBarTranslucent>
   <View style={s.screen}>
-   <View style={StyleSheet.absoluteFill} onLayout={e=>{layout.current=e.nativeEvent.layout;}}>
-    {active&&<SceneContext.Provider value={{points,sceneRef,formatted,onPlane,onPlaneRemoved}}>
+   <View style={StyleSheet.absoluteFill} onLayout={e=>{const next=e.nativeEvent.layout;if(pending.current&&(Math.abs(next.width-layout.current.width)>1||Math.abs(next.height-layout.current.height)>1))viewportChanged.current=true;layout.current=next;}}>
+    {active&&<SceneContext.Provider value={{points,sceneRef,formatted,onPlane,onPlaneRemoved,onCameraPose}}>
      <ViroARSceneNavigator initialScene={initialScene} style={StyleSheet.absoluteFill}
       provider="none" autofocus depthCaptureEnabled onTrackingUpdated={track} onARSessionError={unavailable} />
     </SceneContext.Provider>}
@@ -171,11 +190,11 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
     <SafeAreaView accessibilityViewIsModal style={s.sheet} edges={['bottom']}>
      <View style={s.grabber}/><Text accessibilityRole="header" style={s.sheetTitle}>Review measurements</Text>
      <Text style={s.sheetCopy}>{measurements.length} camera estimate{measurements.length===1?'':'s'}</Text>
-     <ScrollView style={s.sheetList}>{measurements.map((m,i)=><View key={i} style={s.line}><View style={[s.dot,{backgroundColor:i%2?'#287E69':'#E9633D'}]}/><View style={s.spacer}><Text style={s.dark}>Line {i+1}</Text><Text style={s.sheetCopy}>{lineSource(i)}{m!=null&&(m<.1||m>5)?' · check this span':''}</Text></View><Text style={s.dark}>{formatted(m)}</Text></View>)}</ScrollView>
+     <ScrollView style={s.sheetList}>{measurements.map((m,i)=><View key={i} style={s.line}><View style={[s.dot,{backgroundColor:i%2?'#287E69':'#E9633D'}]}/><View style={s.spacer}><Text style={s.dark}>Line {i+1}</Text><Text style={s.sheetCopy}>{lineSource(i)}{m!=null&&(m<.1||m>5)?' · check this span':''}{repeatability(i)!=null?' · observed spread '+repeatability(i)+' mm':''}{m!=null&&repeatability(i)!=null&&(repeatability(i)??0)>m*1000*.05?' · recheck short span':''}</Text></View><Text style={s.dark}>{formatted(m)}</Text></View>)}</ScrollView>
      {onSave&&<Pressable accessibilityRole="button" disabled={saving||!unsaved.length} style={[s.share,(saving||!unsaved.length)&&s.disabled]} onPress={()=>void save()}><Text style={s.white}>{saving?'Saving…':unsaved.length?'Save measurements':'Saved'}</Text></Pressable>}
      <View style={s.sheetActions}><Pressable accessibilityRole="button" style={s.done} onPress={()=>setReview(false)}><Text style={s.dark}>Measure more</Text></Pressable><Pressable accessibilityRole="button" style={s.share} onPress={share}><Text style={s.white}>Share estimates</Text></Pressable></View>
      {!!message&&<Text accessibilityLiveRegion="polite" style={s.sheetCopy}>{message}</Text>}
-     <Text style={s.sheetCopy}>Check with a tape or laser before ordering, cutting or fitting.</Text>
+     <Text style={s.sheetCopy}>Observed spread shows repeatability, not measurement accuracy. Check with a tape or laser before ordering, cutting or fitting.</Text>
     </SafeAreaView>
    </View>}
   </View>
