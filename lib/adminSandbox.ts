@@ -74,5 +74,5 @@ export function advanceSandboxJob(state:SandboxState,id:string,stage:string,to:s
 // Startup visibility uses only the signed role; access is separately checked
 // against the current trusted identity and AAL2 by TradarrAdminGateway.
 export function sandboxStaffClaim(user:undefined|null|{id:string;app_metadata?:Record<string,unknown>},expectedId?:string){
- return !!user?.id&&(!expectedId||user.id===expectedId)&&user.app_metadata?.tradarr_staff===true;
+ return user?.id==='a69fc047-498d-4c6e-9bcc-8b81e5c10b9d'&&(!expectedId||user.id===expectedId)&&user.app_metadata?.tradarr_staff===true;
 }

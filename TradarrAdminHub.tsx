@@ -14,6 +14,7 @@ import TradarrAdminAnalyticsScreen from './TradarrAdminAnalyticsScreen';
 import TradarrAdminModerationScreen from './TradarrAdminModerationScreen';
 import {TradarrAdminMemberControls,TradarrAdminReviewControls} from './TradarrAdminAccountControls';
 import {theme} from './theme';
+import TradarrAdminMarketplaceScreen,{AdminMarketplaceOverview,type MarketplaceSection} from './TradarrAdminMarketplaceScreen';
 
 type Section='overview'|'analytics'|'moderation'|'users'|'traders'|'jobs'|'finance'|'appointments'|'reviews'|'cases'|'audit'|'verification'|'support';
 type AdminRecord=Record<string,any>;
@@ -128,6 +129,7 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
  goBack:()=>void;goToCustomer?:()=>void;goToTradesperson?:()=>void;openSandbox?:()=>void;
 }){
  const [section,setSection]=useState<Section>('overview');
+ const [marketplaceSection,setMarketplaceSection]=useState<MarketplaceSection|null>(null);
  const [overview,setOverview]=useState<Summary|null>(null);
  const [rows,setRows]=useState<AdminRecord[]>([]);
  const [paused,setPaused]=useState<Record<string,boolean>>({});
@@ -286,13 +288,14 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
  const goPrevious=()=>selected?setSelected(null):section==='overview'?goBack():changeSection('overview');
  const totals=overview||{};
  const summary=useMemo(()=>[
-  ['Total accounts',count(totals.users),'+'+count(totals.new_users_7d)+' in 7 days'],
+  ['Total accounts',overview?count(totals.users):'—','+'+count(totals.new_users_7d)+' in 7 days'],
   ['Trade profiles',count(totals.traders),count(totals.verified_traders)+' verified'],
   ['Jobs created',count(totals.jobs),count(totals.active_jobs)+' active'],
   ['Urgent requests',count(totals.urgent_jobs),count(totals.open_urgent)+' open'],
   ['Invoices',count(totals.invoices),'Trade-issued documents'],
   ['Open support',count(totals.open_support),count(totals.urgent_support)+' urgent'],
  ],[overview]);
+ if(marketplaceSection)return <TradarrAdminMarketplaceScreen key={marketplaceSection} section={marketplaceSection} goBack={()=>setMarketplaceSection(null)}/>;
  if(section==='verification'||section==='support')
   return <TradarrStaffScreen key={section} initialTab={section==='support'?'cases':'credentials'}
    goBack={()=>changeSection('overview')}/>;
@@ -305,8 +308,8 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
     <ArrowLeft size={21} color={C.ink}/>
    </MotionPressable>
    <View style={{flex:1,gap:3}}>
-    <Text style={s.overline}>TRADAR / SECURE CONTROL CENTRE</Text>
-    <Text style={s.heading}>{selected?'Record details':section==='overview'?'Admin Gateway':headerTitle}</Text>
+    <Text style={s.overline}>TRADAR · OWNER WORKSPACE</Text>
+    <Text style={s.heading}>{selected?'Record details':section==='overview'?'Administration':headerTitle}</Text>
    </View>
    <MotionPressable style={s.refresh} onPress={()=>{void load(true)}}
      accessibilityRole="button" accessibilityLabel="Refresh admin information">
@@ -323,11 +326,46 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
    {!selected&&section==='overview'?<>
     <View style={s.hero}>
      <View style={s.heroTop}><ShieldCheck color="#D7EDE5" size={26}/>
-       <Text style={s.heroTopText}>MFA-PROTECTED ADMINISTRATION</Text></View>
-     <Text style={s.heroTitle}>Your entire platform, in view.</Text>
-     <Text style={s.heroBody}>Monitor the marketplace, review users and jobs, manage trust, and track every admin action without altering private customer records.</Text>
+       <Text style={s.heroTopText}>OWNER ACCESS · MFA VERIFIED</Text></View>
+     <Text style={s.heroTitle}>Platform control centre</Text>
+     <Text style={s.heroBody}>Marketplace activity, decisions and system health.</Text>
      <Text style={s.heroFoot}>Last synced {lastLoaded||'not yet'} · Figures from Supabase</Text>
     </View>
+    {loading?<ActivityIndicator color={C.teal} size="large" style={{marginVertical:35}}/>:overview?<>
+     <Text style={s.sectionTitle}>Platform overview</Text>
+     <View style={s.metrics}>{summary.map(([title,value,note])=>
+      <Stat key={title} title={title} value={value} note={note}/>)}</View>
+     <View style={s.financial}>
+      <View style={s.financeIcon}><Wallet size={21} color={C.teal}/></View>
+      <View style={{flex:1}}>
+       <Text style={s.financeEyebrow}>TRADE INVOICES · NOT PLATFORM REVENUE</Text>
+       <Text style={s.financeTotal}>{money(totals.issued_invoice_total_gbp)}</Text>
+       <Text style={s.muted}>Issued/paid invoices · {money(totals.unpaid_invoice_total_gbp)} marked unpaid</Text>
+      </View>
+     </View>
+     <AdminMarketplaceOverview onNavigate={setMarketplaceSection} onModeration={()=>changeSection('moderation')} refreshKey={lastLoaded}/>
+     <Text style={s.sectionTitle}>Needs your attention</Text>
+     <View style={s.quickRow}>
+      <MotionPressable style={s.quick} onPress={()=>changeSection('verification')}>
+       <ShieldCheck size={20} color={C.teal}/>
+       <Text style={s.quickNumber}>{count(totals.credential_queue)}</Text>
+       <Text style={s.quickText}>Credential reviews</Text>
+      </MotionPressable>
+      <MotionPressable style={s.quick} onPress={()=>changeSection('support')}>
+       <MessageSquare size={20} color={C.teal}/>
+       <Text style={s.quickNumber}>{count(totals.open_support)}</Text>
+       <Text style={s.quickText}>Support cases</Text>
+      </MotionPressable>
+      <MotionPressable style={s.quick} onPress={()=>changeSection('finance')}>
+       <FileText size={20} color={C.teal}/>
+       <Text style={s.quickNumber}>{count(totals.pending_approvals)}</Text>
+       <Text style={s.quickText}>Quotes awaiting replies</Text>
+      </MotionPressable>
+     </View>
+     <Text style={s.sectionTitle}>Platform management</Text>
+     {sections.filter(x=>x.id!=='overview').map(item=><SectionTile key={item.id}
+      item={item} onClick={()=>changeSection(item.id)}/>)}
+     <Text style={s.sectionTitle}>System health</Text>
     {openSandbox?<MotionPressable style={s.tile} onPress={openSandbox} accessibilityRole="button" accessibilityLabel="Open Admin Sandbox Jobs">
      <View style={s.tileIcon}><FlaskConical color={C.teal} size={20}/></View>
      <View style={{flex:1,minWidth:0,gap:4}}><Text style={s.tileTitle}>Admin sandbox</Text>
@@ -356,46 +394,14 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
       {gatewayCheckBusy?<ActivityIndicator size="small" color={C.teal}/>:<ShieldCheck size={18} color={C.teal}/>}
       <Text style={{fontWeight:'900',fontSize:12,color:C.teal}}>Run admin health check</Text>
      </MotionPressable>
-    {loading?<ActivityIndicator color={C.teal} size="large" style={{marginVertical:35}}/>:<>
-     <Text style={s.sectionTitle}>Platform overview</Text>
-     <View style={s.metrics}>{summary.map(([title,value,note])=>
-      <Stat key={title} title={title} value={value} note={note}/>)}</View>
-     <View style={s.financial}>
-      <View style={s.financeIcon}><Wallet size={21} color={C.teal}/></View>
-      <View style={{flex:1}}>
-       <Text style={s.financeEyebrow}>TRADE INVOICES · NOT PLATFORM REVENUE</Text>
-       <Text style={s.financeTotal}>{money(totals.issued_invoice_total_gbp)}</Text>
-       <Text style={s.muted}>Issued/paid invoices · {money(totals.unpaid_invoice_total_gbp)} marked unpaid</Text>
-      </View>
-     </View>
+
      <TradarrOperationsHealth/>
      <TradarrAdminEmailHealth/>
-     <Text style={s.sectionTitle}>Needs your attention</Text>
-     <View style={s.quickRow}>
-      <MotionPressable style={s.quick} onPress={()=>changeSection('verification')}>
-       <ShieldCheck size={20} color={C.teal}/>
-       <Text style={s.quickNumber}>{count(totals.credential_queue)}</Text>
-       <Text style={s.quickText}>Credential reviews</Text>
-      </MotionPressable>
-      <MotionPressable style={s.quick} onPress={()=>changeSection('support')}>
-       <MessageSquare size={20} color={C.teal}/>
-       <Text style={s.quickNumber}>{count(totals.open_support)}</Text>
-       <Text style={s.quickText}>Support cases</Text>
-      </MotionPressable>
-      <MotionPressable style={s.quick} onPress={()=>changeSection('finance')}>
-       <FileText size={20} color={C.teal}/>
-       <Text style={s.quickNumber}>{count(totals.pending_approvals)}</Text>
-       <Text style={s.quickText}>Quotes awaiting replies</Text>
-      </MotionPressable>
-     </View>
-     <Text style={s.sectionTitle}>Platform management</Text>
-     {sections.filter(x=>x.id!=='overview').map(item=><SectionTile key={item.id}
-      item={item} onClick={()=>changeSection(item.id)}/>)}
      <View style={s.securityNote}>
       <LockKeyhole size={20} color={C.teal}/>
       <Text style={[s.muted,{flex:1}]}>Account passwords, full billing addresses and private customer location coordinates are intentionally excluded. Admin changes require a reason and are recorded.</Text>
      </View>
-    </>}
+    </>:<Text style={s.muted}>Dashboard unavailable. Refresh to try again.</Text>}
    </>:selected?<>
     <View style={s.record}>
      <Text style={s.overline}>{description(section,selected).eyebrow}</Text>
@@ -542,22 +548,22 @@ export default function TradarrAdminHub({goBack,goToCustomer,goToTradesperson,op
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:C.customerBackground},
+ root:{flex:1,backgroundColor:'#FFFFFF'},
  head:{padding:16,flexDirection:'row',gap:12,alignItems:'center'},
  back:{width:44,height:44,backgroundColor:'#FFFFFF',borderRadius:15,alignItems:'center',justifyContent:'center'},
  refresh:{width:44,height:44,backgroundColor:'#FFFFFF',borderRadius:15,alignItems:'center',justifyContent:'center'},
  overline:{fontSize:10,fontWeight:'900',letterSpacing:1,color:C.teal},
  heading: {fontFamily:theme.font.editorial,fontSize:24,fontWeight:'900',color:C.ink},
  page:{paddingHorizontal:17,paddingBottom:110,gap:12},
- hero:{backgroundColor:C.darkTeal,borderRadius:24,padding:22,gap:10},
+ hero:{backgroundColor:'#112F35',borderRadius:20,padding:17,gap:7},
  heroTop:{flexDirection:'row',alignItems:'center',gap:9},
  heroTopText:{fontSize:10,letterSpacing:1,fontWeight:'900',color:'#D6ECE5'},
- heroTitle:{fontSize:25,fontWeight:'900',color:'#FFFFFF',marginTop:4},
+ heroTitle:{fontSize:24,fontWeight:'800',color:'#FFFFFF',marginTop:4},
  heroBody:{fontSize:12,lineHeight:20,color:'#D9EDE6'},
  heroFoot:{fontSize:10,color:'#CCE5DA',marginTop:8},
- sectionTitle:{fontSize:16,fontWeight:'900',color:C.ink,marginTop:9},
+ sectionTitle:{fontSize:20,fontWeight:'800',color:C.ink,marginTop:9},
  metrics:{flexDirection:'row',flexWrap:'wrap',gap:10},
- stat:{width:'48%',minHeight:112,backgroundColor:'#FFFFFF',borderRadius:18,padding:16,gap:7},
+ stat:{width:'48%',flexGrow:1,minHeight:100,backgroundColor:'#F7FAF9',borderColor:'#E0E8E5',borderWidth:1,borderRadius:15,padding:15,gap:5},
  statLabel:{fontSize:11,color:C.muted,fontWeight:'700'},
  statValue:{fontSize:25,fontWeight:'900',color:C.ink},
  statNote:{fontSize:10,color:C.teal},
@@ -567,12 +573,12 @@ const s=StyleSheet.create({
  financeTotal:{fontSize:23,fontWeight:'900',color:C.ink,marginTop:5,marginBottom:4},
  muted:{fontSize:12,lineHeight:19,color:C.muted},
  quickRow:{flexDirection:'row',gap:9},
- quick:{flex:1,padding:12,backgroundColor:'#FFFFFF',borderRadius:17,gap:7,alignItems:'flex-start'},
+ quick:{flex:1,padding:12,backgroundColor:'#F3F8F5',borderRadius:15,gap:7,alignItems:'flex-start'},
  quickNumber:{fontSize:23,fontWeight:'900',color:C.ink},
  quickText:{fontSize:10,lineHeight:14,color:C.muted,fontWeight:'800'},
- tile:{backgroundColor:'#FFFFFF',borderRadius:17,padding:15,flexDirection:'row',gap:12,alignItems:'center'},
+ tile:{backgroundColor:'#FFFFFF',borderBottomColor:'#DEE7E5',borderBottomWidth:1,paddingVertical:12,paddingHorizontal:4,flexDirection:'row',gap:12,alignItems:'center'},
  tileIcon:{height:39,width:39,borderRadius:13,backgroundColor:'#EAF4EF',justifyContent:'center',alignItems:'center'},
- tileTitle:{fontSize:14,fontWeight:'900',color:C.ink},
+ tileTitle:{fontSize:15,fontWeight:'700',color:C.ink},
  tileNote:{fontSize:11,lineHeight:16,color:C.muted},
  securityNote:{padding:14,flexDirection:'row',gap:10,alignItems:'flex-start'},
  listHead:{backgroundColor:'#FFFFFF',padding:15,borderRadius:19,gap:12},
@@ -583,7 +589,7 @@ const s=StyleSheet.create({
  itemStatus:{backgroundColor:'#EAF3EE',borderRadius:10,paddingVertical:6,paddingHorizontal:9,alignSelf:'flex-start'},
  itemStatusText:{fontSize:10,fontWeight:'800',color:C.teal},
  empty:{backgroundColor:'#FFFFFF',padding:28,borderRadius:20,alignItems:'center',gap:10},
- record:{backgroundColor:'#FFFFFF',padding:18,borderRadius:20,gap:12},
+ record:{backgroundColor:'#FFFFFF',borderColor:'#DEE7E5',borderWidth:1,padding:18,borderRadius:15,gap:12},
  recordTitle:{fontSize:19,fontWeight:'900',color:C.ink},
  detailRow:{gap:5,paddingVertical:7,borderBottomWidth:1,borderBottomColor:'#E9EFEC'},
  detailName:{fontSize:11,fontWeight:'800',color:C.muted},

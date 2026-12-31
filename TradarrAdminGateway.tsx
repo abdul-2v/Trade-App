@@ -59,6 +59,8 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
     }
    }
    if(aal?.currentLevel==='aal2'){
+    if(!sandbox){const gate=await supabase.rpc('tradarr_admin_dashboard');
+    if(gate.error||!gate.data){setStep('denied');return;}}
     if(sandbox)approvedToken.current=verifiedToken??null;
     setCode('');setSecret('');setStep('ready');return;
    }
@@ -155,7 +157,7 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
    {error?<View style={s.error}><Text style={s.errorText}>{error}</Text></View>:null}
    {step==='loading'?<ActivityIndicator size="large" color={C.teal} style={{marginTop:34}}/>:null}
    {step==='denied'?<View style={s.card}>
-    <Text style={s.cardTitle}>Staff access unavailable</Text>
+    <Text style={s.cardTitle}>Owner access unavailable</Text>
     <Text style={s.muted}>This account either does not have an administrator role or access could not be verified. Your ordinary Tradarr account is unaffected.</Text>
     <MotionPressable style={s.secondary} onPress={()=>{void check()}}>
      <Text style={s.secondaryText}>Check access again</Text>
@@ -197,7 +199,7 @@ export default function TradarrAdminGateway({goBack,goToCustomer,goToTradesperso
  </View>;
 }
 const s=StyleSheet.create({
- root:{flex:1,backgroundColor:theme.colors.customerBackground},
+ root:{flex:1,backgroundColor:'#FFFFFF'},
  head:{flexDirection:'row',gap:12,alignItems:'center',padding:18},
  back:{width:44,height:44,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center',borderRadius:16},
  eyebrow:{fontSize:10,fontWeight:'900',letterSpacing:1,color:theme.colors.teal},

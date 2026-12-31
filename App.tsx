@@ -1379,7 +1379,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       initialProfilePage={accountSettingsEntry.current??'overview'} navigateFromSettings={navigateFromAccountSettings}
       preferencesBackHome={profileFromHome.current?()=>navigateTrade('tradeHome'):undefined}
       clearHomePreferenceEntry={()=>{profileFromHome.current=false;}}
-      staffAccess={session?.user.app_metadata?.tradarr_staff===true}
+      staffAccess={sandboxStaffClaim(session?.user)}
       onTradeProfileActivated={()=>setAccountType('tradesperson')}
       signOut={() => signOutFromTradarr()} />;
     return <TradeHomeScreen {...tradeProps} openWorkPreferences={openTradeWorkPreferences} openActivity={()=>{setNativeActivity(true);navigateTrade('tradeMessages');}} />;
@@ -1772,7 +1772,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         }}
         signOut={() => signOutFromTradarr()}
         accountType={accountType==='crew'?'customer':accountType}
-        staffAccess={session?.user.app_metadata?.tradarr_staff===true}
+        staffAccess={sandboxStaffClaim(session?.user)}
       />
     );
   }

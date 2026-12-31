@@ -6,8 +6,8 @@ const {randomUUID:makeClientWriteId}=require('node:crypto');
 const {act,create}=require('react-test-renderer');
 global.IS_REACT_ACT_ENVIRONMENT=true;
 const mockError=new Error('sandbox must never call Supabase data APIs');
-let verificationCalls=0,mode='staff',assurance='aal2',verifyId='owner';
-let token='fixture-original-session', currentId='owner', rotatedToken=null, changedId=null;
+let verificationCalls=0,mode='staff',assurance='aal2',verifyId='a69fc047-498d-4c6e-9bcc-8b81e5c10b9d';
+let token='fixture-original-session', currentId='a69fc047-498d-4c6e-9bcc-8b81e5c10b9d', rotatedToken=null, changedId=null;
 const authEvents=new Set();
 let alertDialog=null;
 const appState=new Set();
@@ -103,8 +103,10 @@ const {createSandbox,sendSandboxReply,advanceSandboxJob,sandboxStaffClaim,sandbo
 assert.equal(new Set(fixtures.jobs.map(job=>job.title)).size,13);
 assert.equal(new Set(fixtures.jobs.map(job=>job.stage)).size,13);
 assert.ok(fixtures.jobs.every(job=>job.messages.length>=2));
-assert.equal(sandboxStaffClaim({id:'owner',user_metadata:{tradarr_staff:true}}),false);
-assert.equal(sandboxStaffClaim({id:'other',app_metadata:{tradarr_staff:true}},'owner'),false);
+assert.equal(sandboxStaffClaim({id:'a69fc047-498d-4c6e-9bcc-8b81e5c10b9d',user_metadata:{tradarr_staff:true}}),false);
+assert.equal(sandboxStaffClaim({id:'other',app_metadata:{tradarr_staff:true}},'a69fc047-498d-4c6e-9bcc-8b81e5c10b9d'),false);
+assert.equal(sandboxStaffClaim({id:'a69fc047-498d-4c6e-9bcc-8b81e5c10b9d',app_metadata:{tradarr_staff:true}}),true);
+assert.equal(sandboxStaffClaim({id:'other',app_metadata:{tradarr_staff:true}}),false);
 const zero=createSandbox();
 assert.equal(sendSandboxReply(zero,'TEST-2012','customer','No late send','2026-12-05T09:15:00Z'),zero);
 assert.equal(sendSandboxReply(zero,'TEST-2013','tradesperson','No late send','2026-12-05T09:15:00Z'),zero);
@@ -125,7 +127,7 @@ const asyncPress=async(label)=>{const target=button(label);assert.ok(target,'Mis
  assert.equal(!!target.props.disabled,false,'Cannot press disabled '+label);
  await act(async()=>target.props.onPress());
 };
-const render=async(role,view,goBack=()=>{})=>{await act(async()=>{tree=create(React.createElement(Session,{userId:'owner',role,view,goBack}));});};
+const render=async(role,view,goBack=()=>{})=>{await act(async()=>{tree=create(React.createElement(Session,{userId:'a69fc047-498d-4c6e-9bcc-8b81e5c10b9d',role,view,goBack}));});};
 const unmount=()=>act(()=>tree.unmount());
 async function entryPointTests(){
  const app=fs.readFileSync('App.tsx','utf8');
@@ -191,11 +193,11 @@ async function replicationBoundaries(){
 (async()=>{
  await replicationBoundaries();
  await entryPointTests();
- mode='ordinary';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);assert.doesNotMatch(content(),/Kitchen mixer dripping/);unmount();
+ mode='ordinary';await render('customer','jobs');assert.match(content(),/Owner access unavailable/);assert.doesNotMatch(content(),/Kitchen mixer dripping/);unmount();
  mode='staff';assurance='aal1';await render('customer','jobs');assert.match(content(),/Confirm it’s you/);assert.doesNotMatch(content(),/Kitchen mixer dripping/);unmount();
- assurance='aal2';verifyId='wrong-user';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);unmount();
- verifyId='owner';changedId='wrong-user';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);unmount();
- changedId=null;currentId='owner';rotatedToken='fixture-rotated-token';await render('customer','jobs');assert.match(content(),/Staff access unavailable/);
+ assurance='aal2';verifyId='wrong-user';await render('customer','jobs');assert.match(content(),/Owner access unavailable/);unmount();
+ verifyId='a69fc047-498d-4c6e-9bcc-8b81e5c10b9d';changedId='wrong-user';await render('customer','jobs');assert.match(content(),/Owner access unavailable/);unmount();
+ changedId=null;currentId='a69fc047-498d-4c6e-9bcc-8b81e5c10b9d';rotatedToken='fixture-rotated-token';await render('customer','jobs');assert.match(content(),/Owner access unavailable/);
  assert.doesNotMatch(content(),/Kitchen mixer dripping/);unmount();
  assert.equal(reads,0,'unauthorized entry must not call sandbox RPC');
  rotatedToken=null;let returned=false;await render('tradesperson','jobs',()=>{returned=true;});
@@ -226,7 +228,7 @@ async function replicationBoundaries(){
  assert.doesNotMatch(content(),/The reference on the invoice is correct/);
  // Foreground revalidation hides all existing examples after staff is revoked.
  mode='ordinary';
- await act(async()=>{emitAppState('active');});assert.match(content(),/Staff access unavailable/);
+ await act(async()=>{emitAppState('active');});assert.match(content(),/Owner access unavailable/);
  assert.doesNotMatch(content(),/Fit two bathroom extractor fans/);
  assert.ok(verificationCalls>=6);
  unmount();
