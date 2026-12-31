@@ -21,10 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
       - run: node scripts/test-trade-storefront.mjs
       - run: node scripts/test-account-settings-polish.mjs
       - run: node scripts/test-customer-profile-edits.mjs
-      - run: npm install --ignore-scripts --no-audit --no-fund
       - run: node scripts/test-trade-storefront-interactions.mjs
       - run: npm run check:syntax
       - run: npm run check:ux
