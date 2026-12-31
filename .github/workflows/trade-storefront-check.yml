@@ -8,6 +8,7 @@ on:
       - 'lib/tradeStorefront*'
       - 'supabase/migrations/*tradarr_trade_storefronts.sql'
       - 'scripts/test-trade-storefront.mjs'
+      - 'scripts/test-trade-storefront-interactions.mjs'
       - '.github/workflows/trade-storefront-check.yml'
   workflow_dispatch:
 permissions:
@@ -24,5 +25,6 @@ jobs:
       - run: node scripts/test-account-settings-polish.mjs
       - run: node scripts/test-customer-profile-edits.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node scripts/test-trade-storefront-interactions.mjs
       - run: npm run check:syntax
       - run: npm run check:ux
