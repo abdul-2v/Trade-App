@@ -36,12 +36,12 @@ const icons=new Proxy({}, {get:(_,x)=>String(x)});
 const storage=new Map();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
 const session={user:{id:'camera-fixture'}};
-let changeAuth;
+let changeAuth,readSession=async()=>({data:{session},error:null});
 const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-image-picker':{
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return {data:{session},error:null}},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>false}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':measure,'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>false}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -113,6 +113,17 @@ await press('Replace photo');tap(40,160);has(/Tap the other end/);
 oldLoad({nativeEvent:{source:{width:4000,height:2000}}});has(/Tap the other end/);
 await press('Saved measurements');has(/TV width/);
 await press('Delete TV width');await press('Delete Perspective test');assert.equal(records.readMeasurements(localStorage,session.user.id).length,0);
+// Account may change while the asynchronous session check is pending.
+await press('Quick estimate');
+tap(40,160);tap(120,160);input('Distance to centre of surface (m)').props.onChangeText('2');
+let resolveSession;
+readSession=()=>new Promise(resolve=>{resolveSession=resolve;});
+button('Save measurement').props.onPress();
+const newOwner={user:{id:'different-owner'}};
+changeAuth('SIGNED_IN',newOwner);
+resolveSession({data:{session:newOwner},error:null});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(records.readMeasurements(localStorage,newOwner.user.id).length,0,'in-flight old measurement cannot leak to a new signed-in account');
 changeAuth('SIGNED_OUT',null);has(/Saved measurements \(\s*0\s*\)/);
 await press('Back to tools');assert.equal(back,1);
 const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8');

@@ -70,7 +70,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   const load=(id:string|null)=>{
    if(!active)return;
    if(owner.current===id&&id!==null)return;
-   if(owner.current&&owner.current!==id){photoUriRef.current=null;setPhoto(null);markRef.current=[];setPoints([]);setName('');setSavedKey('');}
+   if(owner.current&&owner.current!==id){photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');}
    owner.current=id;setRecords([]);setNotice('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
@@ -83,11 +83,13 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const setMode=(mode:Exclude<Method,'live'>)=>{if(method!==mode){setMethod(mode);clearMarks();}};
  const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string)=>{
   if(savingRef.current)return false;
+  const expectedOwner=owner.current;
+  if(!expectedOwner){setNotice('Sign in to save measurements.');return false;}
   savingRef.current=true;setSaving(true);setNotice('');
   try{
    const {data,error}=await supabase.auth.getSession();
    const id=data.session?.user.id;
-   if(error||!id||id!==owner.current)throw new Error('Sign in to save measurements.');
+   if(error||!id||id!==expectedOwner||owner.current!==expectedOwner)throw new Error('Sign in to save measurements.');
    const stamp=new Date().toISOString();
    const entries=mmValues.map((mm,i)=>({id:stamp+'-'+Math.random().toString(36).slice(2,10)+'-'+i,name:label.trim()||('Measurement '+new Date(stamp).toLocaleDateString('en-GB')+(mmValues.length>1?' · Line '+(i+1):'')),mm,unit:displayUnit,method:kind,createdAt:stamp,calibration}));
    const next=appendMeasurements(localStorage,id,entries);
@@ -178,7 +180,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   setMarkError('');setNotice('');setSavedKey('');markRef.current=[...previous,p];setPoints(markRef.current);setSelectedPoint(previous.length);
  };
  const nudge=(dx:number,dy:number)=>{
-  if(!frame||!markRef.current[selectedPoint])return;
+  if(!frame||!markRef.current[selectedPoint]||!Number.isFinite(dx)||!Number.isFinite(dy))return;
   const p=markRef.current[selectedPoint];
   const next={x:Math.max(0,Math.min(1,p.x+dx/frame.w)),y:Math.max(0,Math.min(1,p.y+dy/frame.h))};
   markRef.current=markRef.current.map((v,i)=>i===selectedPoint?next:v);setPoints(markRef.current);setSavedKey('');setNotice('');setMarkError('');
