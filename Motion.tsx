@@ -59,9 +59,9 @@ export function MotionPressable({
   onPress,
   ...rest
 }: MotionPressableProps) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const flash = useRef(new Animated.Value(0)).current;
-  const lift = useRef(new Animated.Value(0)).current;
+  const [scale] = React.useState(()=>new Animated.Value(1));
+  const [flash] = React.useState(()=>new Animated.Value(0));
+  const [lift] = React.useState(()=>new Animated.Value(0));
   // Match the existing button/card shape instead of drawing a square halo
   // over circular avatar buttons or pill-shaped primary actions.
   const flattenedStyle=StyleSheet.flatten(style as StyleProp<ViewStyle>);
@@ -142,24 +142,24 @@ export function MotionPressable({
 }
 
 /** Polished feature entrance: visible, restrained fade with no overshoot. */
-export function FadeSlideIn({ children, delay = 0, style }: React.PropsWithChildren<{ delay?: number; style?: StyleProp<ViewStyle> }>) {
+export function FadeSlideIn({ children, delay = 0, style, quick=false }: React.PropsWithChildren<{ delay?: number; style?: StyleProp<ViewStyle>; quick?:boolean }>) {
   const reduced=useReducedMotion();
   const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
 
   useEffect(() => {
     if (reduced) { progress.stopAnimation();progress.setValue(1); return; }
     const animation = Animated.timing(progress, {
-      toValue: 1, delay, duration: 290,
-      easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      toValue: 1, delay:quick?0:delay, duration: quick?135:290,
+      easing: Easing.out(Easing.cubic), useNativeDriver: true,isInteraction:false,
     });
     animation.start();
     return () => animation.stop();
-  }, [delay, progress, reduced]);
+  }, [delay, progress, reduced,quick]);
 
   return (
     <Animated.View style={[style,{
-      opacity: progress,
-      transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [17, 0] }) }],
+      opacity: quick?progress.interpolate({inputRange:[0,1],outputRange:[.94,1]}):progress,
+      transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [quick?5:17, 0] }) }],
     }]}>{children}</Animated.View>
   );
 }
@@ -169,12 +169,14 @@ export function FadeSlideIn({ children, delay = 0, style }: React.PropsWithChild
  * of every screen moving right. Reduced-motion users see an immediate change.
  */
 const lastTabIndex:{customer:number;trade:number}={customer:-1,trade:-1};
+let lastTradeRoute='';
 const customerTabs:Record<string,number>={home:0,map:1,discover:2,requests:3,messages:4,
  customerProfile:5,grid:2,oneJob:2,firstFix:2,rescue:2,priceLens:2,collective:2,
  customerQuotes:3,myHome:5,requestDetail:3,assurance:3,profile:1};
 const tradeTabs:Record<string,number>={tradeHome:0,tradeJobs:1,tradeMap:2,tradeMessages:3,
  tradeTools:4,tradeProfile:5,tradeGrid:4,tradeCollective:4,tradeQuotes:4,
- tradeInvoices:4,tradeCustomers:4,tradeDiary:4,tradeProfit:4,tradeMaterials:4,tradeAssurance:1};
+ tradeInvoices:4,tradeCustomers:4,tradeDiary:4,tradeProfit:4,tradeMaterials:4,tradeAssurance:1,
+ tradeReceiptScanner:4,tradeCameraMeasure:4,tradeDocuments:4,tradeCrew:4,tradeCrewManager:4,tradeBusinessSuite:4,tradeRoutes:4,tradeNext:4,tradePro:4,tradeHours:4,tradeTrust:5,tradeSupport:5,tradeSafety:5,tradeStaff:5,tradePulse:1};
 export function ScreenReveal({children,scope='customer',route='',active=true}:
  React.PropsWithChildren<{scope?:'customer'|'trade';route?:string;active?:boolean}>){
   const reduced=useReducedMotion();
@@ -184,29 +186,40 @@ export function ScreenReveal({children,scope='customer',route='',active=true}:
   // Chat must stay at x=0 while the keyboard and safe area resize. The inbox
   // already has its own Messages/Activity animation, so no outer slide is needed.
   const fixedFrame=heavyMap||route==='messages'||route==='tradeMessages';
-  const transition=useRef({route:'',scope:'',direction:0});
-  if(transition.current.route!==route||transition.current.scope!==scope){
+  const trade=scope==='trade';
+  // Home and Jobs contain WebViews: no translation or scaling of their native
+  // surfaces. For ordinary screens use a small, fast GPU-driven slide.
+  const nativeSurface=trade&&(route==='tradeHome'||route==='tradeJobs');
+  const transition=useRef({route:'',scope:'',active:false,direction:0});
+  if(transition.current.route!==route||transition.current.scope!==scope||transition.current.active!==active){
     const previous=lastTabIndex[scope];
-    transition.current={route,scope,direction:previous<0||index<0||previous===index?0:index>previous?1:-1};
+    const sameGroup=trade&&active&&lastTradeRoute!==''&&lastTradeRoute!==route&&previous===index;
+    transition.current={route,scope,active,direction:!active||previous<0||index<0?0:previous===index?(sameGroup?1:0):index>previous?1:-1};
   }
   const direction=transition.current.direction;
-  const [progress]=React.useState(()=>new Animated.Value(reduced||fixedFrame||direction===0?1:0));
+  const animateFrame=active&&!reduced&&direction!==0&&(!fixedFrame||trade);
+  const [progress]=React.useState(()=>new Animated.Value(animateFrame?0:1));
   useLayoutEffect(()=>{
-    if(!active)return;
+    if(!active){progress.stopAnimation();progress.setValue(1);return;}
     if(index>=0)lastTabIndex[scope]=index;
-    if(reduced||fixedFrame||direction===0){progress.setValue(1);return;}
+    if(trade)lastTradeRoute=route;
+    if(!animateFrame){progress.setValue(1);return;}
     progress.setValue(0);
     const animation=Animated.timing(progress,{
-      toValue:1,duration:100,easing:Easing.out(Easing.cubic),
+      toValue:1,duration:trade?145:100,easing:Easing.out(Easing.cubic),
       useNativeDriver:true,isInteraction:false
     });
     animation.start();
     return ()=>animation.stop();
-  },[route,index,progress,scope,reduced,fixedFrame,direction,active]);
-  if(fixedFrame)return <View style={{flex:1,minWidth:0,minHeight:0,alignSelf:'stretch'}}>{children}</View>;
+  },[route,index,progress,scope,animateFrame,active,trade]);
+  const veil=trade&&animateFrame?<Animated.View pointerEvents="none" accessibilityElementsHidden
+    importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill,{backgroundColor:theme.colors.white,
+      opacity:progress.interpolate({inputRange:[0,1],outputRange:[.12,0]})}]}/>:null;
+  if(fixedFrame)return <View style={{flex:1,minWidth:0,minHeight:0,alignSelf:'stretch'}}>{children}{veil}</View>;
+  if(nativeSurface)return <View style={{flex:1,minWidth:0,minHeight:0,alignSelf:'stretch'}}>{children}{veil}</View>;
   // One direction, one transform, no opacity, scale, spring or outgoing reset.
   return <Animated.View style={{flex:1,
-   transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*16,0]})}]
+   transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[direction*(trade?8:16),0]})}]
   }}>{children}</Animated.View>;
 }
 
@@ -269,7 +282,7 @@ export function StatusSwap({value,children}:React.PropsWithChildren<{value:strin
  * Only the content moves, never the scroll container or navigation header.
  * It does not unmount cards or replay when data refreshes in the same filter.
  */
-export function ContentSwap({value,children,style}:React.PropsWithChildren<{value:string;style?:StyleProp<ViewStyle>}>){
+export function ContentSwap({value,children,style,quick=false}:React.PropsWithChildren<{value:string;style?:StyleProp<ViewStyle>;quick?:boolean}>){
  const reduced=useReducedMotion();
  const previous=useRef(value);
  const motion=useRef(new Animated.Value(1)).current;
@@ -280,14 +293,14 @@ export function ContentSwap({value,children,style}:React.PropsWithChildren<{valu
    previous.current=value;
    motion.stopAnimation();motion.setValue(0);
    const animation=Animated.timing(motion,{
-     toValue:1,duration:250,easing:Easing.out(Easing.cubic),
-     useNativeDriver:true
+     toValue:1,duration:quick?135:250,easing:Easing.out(Easing.cubic),
+     useNativeDriver:true,isInteraction:false
    });
    animation.start();return()=>animation.stop();
- },[value,reduced,motion]);
+ },[value,reduced,motion,quick]);
  return <Animated.View style={[style,{
-   opacity:motion.interpolate({inputRange:[0,1],outputRange:[.62,1]}),
-   transform:[{translateY:motion.interpolate({inputRange:[0,1],outputRange:[10,0]})}]
+   opacity:motion.interpolate({inputRange:[0,1],outputRange:[quick ? .94 : .62,1]}),
+   transform:[{translateY:motion.interpolate({inputRange:[0,1],outputRange:[quick?4:10,0]})}]
  }]}>
   {children}
  </Animated.View>;
@@ -451,9 +464,11 @@ export function JobMatchJourney(){
 export function LiveStatusDot({
   online,
   style,
+  active=true,
 }: {
   online: boolean;
   style?: StyleProp<ViewStyle>;
+  active?:boolean;
 }) {
   const reduced=useReducedMotion();
   const foreground=useAppForeground();
@@ -462,7 +477,7 @@ export function LiveStatusDot({
   useEffect(() => {
     pulse.stopAnimation();
     pulse.setValue(0);
-    if (!online || reduced || !foreground) return;
+    if (!active || !online || reduced || !foreground) return;
 
     const cycle = Animated.loop(
       Animated.sequence([
@@ -470,19 +485,19 @@ export function LiveStatusDot({
           toValue: 1,
           duration: 1450,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
+          useNativeDriver: true,isInteraction:false,
         }),
         Animated.timing(pulse, {
           toValue: 0,
           duration: 1450,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
+          useNativeDriver: true,isInteraction:false,
         }),
       ])
     );
     cycle.start();
     return () => cycle.stop();
-  }, [online, pulse, reduced, foreground]);
+  }, [online, pulse, reduced, foreground,active]);
 
   return (
     <Animated.View

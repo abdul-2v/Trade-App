@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LEICESTER_SUPPLIER_SEEDS } from './TradeSuppliersLeicester';
@@ -12,10 +12,16 @@ type WorkAreaMapPreviewProps = {
   secondaryTrades?: string[];
   demandZones?: {lat:number;lng:number;band:string}[];
   demandRadius?: number;
+  active?: boolean;
+  immediate?: boolean;
 };
 
 /** Lightweight, view-only map. The full merchant finder lives in the Map tab. */
-export default function WorkAreaMapPreview({ latitude, longitude, showPin, trade = '', secondaryTrades, demandZones, demandRadius=20 }: WorkAreaMapPreviewProps) {
+function WorkAreaMapPreview({ latitude, longitude, showPin, trade = '', secondaryTrades, demandZones, demandRadius=20,active=true,immediate=false }: WorkAreaMapPreviewProps) {
+  const web=useRef<WebView>(null);
+  const activeRef=useRef(active);activeRef.current=active;
+  const syncVisibility=()=>web.current?.injectJavaScript('document.documentElement.classList.toggle("preview-paused",'+String(!activeRef.current)+');true;');
+  useEffect(()=>{syncVisibility();},[active]);
   const lat = Number.isFinite(latitude) && Math.abs(latitude) <= 90 ? Number(latitude.toFixed(4)) : 52.6369;
   const lon = Number.isFinite(longitude) && Math.abs(longitude) <= 180 ? Number(longitude.toFixed(4)) : -1.1398;
   const nearby = useMemo(() => {
@@ -64,6 +70,7 @@ box-shadow:0 0 0 6px rgba(206,112,82,.20),0 4px 14px #203E5555;box-sizing:border
 .pin:before,.pin:after{content:"";position:absolute;left:-5px;top:-5px;width:23px;height:23px;box-sizing:border-box;border:2.5px solid #F07850;border-radius:50%;pointer-events:none;animation:homeSonar 2.8s ease-out infinite}
 .pin:after{animation-delay:1.4s}
 .shop-pin{animation:merchantPop .46s cubic-bezier(.2,.8,.26,1) both,merchantGlow .8s ease-out 1 both;animation-delay:var(--delay,0ms),calc(var(--delay,0ms) + 460ms)}
+.preview-paused .pin:before,.preview-paused .pin:after,.preview-paused .shop-pin,.preview-paused .preview-sheen{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){.pin:before,.pin:after,.shop-pin,.preview-sheen{animation:none!important}}
 .maplibregl-control-container{display:none}
 #attribution{position:absolute;z-index:4;right:5px;bottom:3px;background:#ffffffc4;color:#637683;font-size:8px;padding:2px 4px;border-radius:4px}
@@ -76,11 +83,11 @@ ${MAP_LABEL_LAYOUT_SOURCE}
 try {
   var map = new maplibregl.Map({
     container:'map',style:'https://tiles.openfreemap.org/styles/${demandZones?'positron':'liberty'}',
-    center:[${lon},${lat}],zoom:${demandZones?Math.max(8,Math.min(12,12-Math.log2(Math.max(1,demandRadius)/5))):11.25},interactive:${Boolean(demandZones)},attributionControl:false,fadeDuration:200
+    center:[${lon},${lat}],zoom:${demandZones?Math.max(8,Math.min(12,12-Math.log2(Math.max(1,demandRadius)/5))):immediate?11.9:11.25},interactive:${Boolean(demandZones)},attributionControl:false,fadeDuration:200
   });
   map.on('load',function(){
     document.getElementById('fallback').style.display='none';
-    if(!${Boolean(demandZones)} && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(!${Boolean(demandZones)} && !${immediate} && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       map.easeTo({center:[${lon},${lat}],zoom:11.9,duration:870,
         easing:function(t){return 1-Math.pow(1-t,3)}});
     }else if(!${Boolean(demandZones)}){map.jumpTo({zoom:11.9});}
@@ -125,12 +132,16 @@ try {
     }
   });
 }catch(error){ document.getElementById('fallback').textContent='Map temporarily unavailable'; }
-</script></body></html>`, [lat, lon, showPin, nearby,demandZones,demandRadius]);
+</script></body></html>`, [lat, lon, showPin, nearby,demandZones,demandRadius,immediate]);
 
+  // Keep the exact source object stable during Home's countdown/profile refreshes.
+  const source=useMemo(()=>({html}),[html]);
   return (
     <View style={styles.frame}>
       <WebView
-        source={{ html }}
+        ref={web}
+        source={source}
+        onLoadEnd={syncVisibility}
         originWhitelist={['*']}
         javaScriptEnabled
         scrollEnabled={false}
@@ -140,6 +151,8 @@ try {
     </View>
   );
 }
+
+export default React.memo(WorkAreaMapPreview);
 
 const styles = StyleSheet.create({
   frame: { width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#0F2A30' },

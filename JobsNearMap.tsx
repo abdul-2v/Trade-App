@@ -21,7 +21,8 @@ export default function JobsNearMap({origin,areas,onSelect}:{origin:Point;areas:
  });map.once('error',function(){if(!map.loaded())document.getElementById('status').textContent='Map temporarily unavailable'});
  }catch(e){document.getElementById('status').textContent='Map temporarily unavailable'}
  </script></body></html>`,[payload,origin.lat,origin.lng]);
+ const source=useMemo(()=>({html}),[html]);
  return <View style={{flex:1,overflow:'hidden',backgroundColor:'#E8EEEB'}}>
-  <WebView source={{html}} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} style={{flex:1,backgroundColor:'#E8EEEB'}} onMessage={e=>{const id=e.nativeEvent.data;if(areas.some(a=>a.id===id))onSelect(id)}}/>
+  <WebView source={source} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} style={{flex:1,backgroundColor:'#E8EEEB'}} onMessage={e=>{const id=e.nativeEvent.data;if(areas.some(a=>a.id===id))onSelect(id)}}/>
  </View>;
 }

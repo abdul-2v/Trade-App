@@ -189,7 +189,7 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
      </View>
     </View>
    </View>}
-   {view.section==='category'&&group&&<FadeSlideIn key={group.id}>
+   {view.section==='category'&&group&&<FadeSlideIn quick key={group.id}>
     {!!featured.length&&<><Text accessibilityRole="header" style={s.categorySectionTitle}>{headings[0]}</Text><View style={[s.featureGrid,!wideCategory&&s.featureGridStack]}>{featured.map((item,i)=>categoryCard(item,i,true))}</View></>}
     {(remaining.length>0||!!categoryQuery||!categoryTools.length)&&<View style={s.catalogHeading}><Text accessibilityRole="header" style={s.categorySectionTitle}>{categoryQuery?'Search results':currentPage===0?headings[1]:'More tools'}</Text>{!!categoryQuery&&<Text style={s.categoryMeta} accessibilityLiveRegion="polite">{categoryTools.length} found</Text>}</View>}
     {!!remaining.length?<View style={s.catalogList}>{remaining.map((item,i)=>categoryCard(item,i+featured.length,false))}</View>:!categoryTools.length?<View style={s.empty}><Text style={s.catalogTitle}>No matching tools</Text><Text style={s.catalogDetail}>Try a different name or task.</Text></View>:null}
@@ -224,7 +224,7 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
      <ArrowRight size={19} color={C.teal}/>
     </MotionPressable>}
    </>}
-   {view.section==='playbooks'&&<FadeSlideIn>
+   {view.section==='playbooks'&&<FadeSlideIn quick>
     <View style={s.list}>{playbooks.map((p,i)=><MotionPressable key={p.id} onPress={()=>onChange({section:'playbooks',playbook:p.id})}
      accessibilityLabel={p.title} accessibilityState={{selected:playbook?.id===p.id}}
      style={[s.toolRow,i>0&&s.rowBorder,playbook?.id===p.id&&s.playbookSelected]}>

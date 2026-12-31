@@ -15,9 +15,9 @@ export function usePhoneViewport(){
 
 // Match the status-bar inset to the page header independently of the bottom
 // navigation surround. Keep exactly one top inset on every workspace screen.
-export function WorkspaceSafeArea({children,backgroundColor,topBackgroundColor=backgroundColor,barStyle='dark-content'}:React.PropsWithChildren<{backgroundColor:string;topBackgroundColor?:string;barStyle?:StatusBarStyle}>){
+export function WorkspaceSafeArea({children,backgroundColor,topBackgroundColor=backgroundColor,barStyle='dark-content',manageStatusBar=true}:React.PropsWithChildren<{backgroundColor:string;topBackgroundColor?:string;barStyle?:StatusBarStyle;manageStatusBar?:boolean}>){
  return <SafeAreaView edges={['left','right','bottom']} style={[styles.fill,{backgroundColor}]}>
-  <StatusBar barStyle={barStyle} backgroundColor={topBackgroundColor}/>
+  {manageStatusBar&&<StatusBar barStyle={barStyle} backgroundColor={topBackgroundColor}/>}
   <SafeAreaView edges={['top']} style={{backgroundColor:topBackgroundColor,flexShrink:0}}/>
   {children}
  </SafeAreaView>;

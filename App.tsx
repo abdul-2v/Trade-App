@@ -1274,6 +1274,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       },
     };
 
+    const destination=()=>{
     if (tradeScreen === 'tradeInvoices') return <TradeShell current="tradeInvoices" navigate={navigateTrade} swipeActions={{back:invoiceBack}} swipeEdgeOnly={false}><TradeInvoicesScreen
       jobTarget={tradeJobLink?.job} initialPreviewId={invoicePreviewId} returnFromPreview={!!returnInvoiceToCustomer} initialCreate={tradeCreateEntry==='tradeInvoices'} initialVoiceDraft={voiceInvoiceDraft} onCreateOpened={()=>{setTradeCreateEntry(null);setVoiceInvoiceDraft(null);}} goBack={invoiceBack} /></TradeShell>;
     if (tradeScreen === 'tradeQuotes') return <TradeShell current="tradeQuotes" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeQuotesScreen
@@ -1382,7 +1383,12 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       staffAccess={sandboxStaffClaim(session?.user)}
       onTradeProfileActivated={()=>setAccountType('tradesperson')}
       signOut={() => signOutFromTradarr()} />;
-    return <TradeHomeScreen {...tradeProps} openWorkPreferences={openTradeWorkPreferences} openActivity={()=>{setNativeActivity(true);navigateTrade('tradeMessages');}} />;
+    return null;
+    };
+    return <TradeWorkspace key={session.user.id} route={tradeScreen}
+      home={<TradeHomeScreen {...tradeProps} active={tradeScreen==='tradeHome'} openWorkPreferences={openTradeWorkPreferences} openActivity={()=>{setNativeActivity(true);navigateTrade('tradeMessages');}}/>}>
+      {tradeScreen==='tradeHome'?null:destination()}
+    </TradeWorkspace>;
   }
 
   if (customerScreen === 'map') {
@@ -6616,6 +6622,29 @@ function CustomerProfileScreen({
   );
 }
 
+// One bounded warm screen per signed-in trader. Keeping the Home map mounted
+// avoids rebuilding its WebView, loading the same tiles and re-fetching all
+// the profile data merely because another tab was visited. Inactive Home
+// never receives touches, accessibility focus, or its own status bar.
+const TradeRouteContext=React.createContext<{route:TradeScreen;active:boolean}|null>(null);
+function TradeWorkspace({route,home,children}:React.PropsWithChildren<{route:TradeScreen;home:React.ReactNode}>){
+  const homeActive=route==='tradeHome';
+  const visited=useRef(homeActive);
+  useLayoutEffect(()=>{if(homeActive)visited.current=true;},[homeActive]);
+  return <View style={{flex:1,minHeight:0,minWidth:0}}>
+    {(homeActive||visited.current)&&<TradeRouteContext.Provider value={{route:'tradeHome',active:homeActive}}>
+      <View style={[StyleSheet.absoluteFill,!homeActive&&{opacity:0}]}
+        pointerEvents={homeActive?'auto':'none'} accessibilityElementsHidden={!homeActive}
+        importantForAccessibility={homeActive?'auto':'no-hide-descendants'}>
+        {home}
+      </View>
+    </TradeRouteContext.Provider>}
+    {!homeActive&&<TradeRouteContext.Provider value={{route,active:true}}>
+      <View style={{flex:1,minHeight:0,minWidth:0}}>{children}</View>
+    </TradeRouteContext.Provider>}
+  </View>;
+}
+
 function TradeShell({
   children,
   current,
@@ -6637,7 +6666,10 @@ function TradeShell({
   navigate: (screen: TradeScreen) => void;
   swipeActions?:SwipeActions;swipeEdgeOnly?:boolean;onTabReselect?:()=>void;
 }) {
-  const actions=swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate);
+  const workspace=React.useContext(TradeRouteContext);
+  const activePage=workspace?.active??true;
+  const transitionRoute=workspace?.route??current;
+  const actions=activePage?(swipeActions??adjacentTabs(tradeSwipeTabs,current,navigate)):{};
   const {bar,tab,keyboardShown,androidLabelled,androidBar,androidTab,tradeLabelled}=useResponsiveTabs();
   const labelled=androidLabelled||tradeLabelled;
   const items = [
@@ -6652,25 +6684,23 @@ function TradeShell({
   const darkAndroidHeader=ANDROID_TRADE_UI&&androidHeader&&!hideNavigation;
   const headerBackground=darkAndroidHeader?theme.colors.darkTeal:topBackgroundColor??(current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor);
   return (
-    <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground} barStyle={darkAndroidHeader?'light-content':'dark-content'}>
-      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={current} scope="trade">{children}</ScreenReveal></SwipeNavigation>
+    <WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground} barStyle={darkAndroidHeader?'light-content':'dark-content'} manageStatusBar={activePage}>
+      <SwipeNavigation actions={actions} edgeOnly={swipeEdgeOnly??['tradeHome','tradeMap','tradeProfile'].includes(current)}><ScreenReveal route={transitionRoute} scope="trade" active={activePage}>{children}</ScreenReveal></SwipeNavigation>
       {!keyboardShown&&!hideNavigation?<View style={[styles.premiumTabBar,bar,androidLabelled&&androidBar]}>
         {items.map(({ label, Icon, route }) => {
           const active = current === route || (route === 'tradeTools' && ['tradeInvoices','tradeQuotes','tradeCustomers','tradeDiary','tradeProfit','tradeMaterials','tradeGrid','tradeCollective','tradeCrew','tradeCrewManager','tradeBusinessSuite','tradeNext','tradePro'].includes(current));
           return (
-            <MotionPressable
+            <Pressable
               key={route}
               onPress={() => {if(route===current&&onTabReselect)onTabReselect();else navigate(route);}}
-              pressScale={0.985}
-              disableFlash
-              style={[styles.premiumTab,tab,active&&styles.referenceTabActive,labelled&&styles.tradeLabelledTab,androidLabelled&&androidTab]}
+              style={({pressed})=>[styles.premiumTab,tab,active&&styles.referenceTabActive,labelled&&styles.tradeLabelledTab,androidLabelled&&androidTab,pressed&&{opacity:.84}]}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
             >
               <Icon size={androidLabelled?20:22} strokeWidth={2} color={active?theme.colors.ink:'#BBCBCD'}/>
               {androidLabelled?<Text numberOfLines={1} style={[styles.androidTradeTabLabel,active&&styles.androidTradeTabLabelActive]}>{label}</Text>:tradeLabelled?<Text numberOfLines={1} style={[styles.tradeTabLabel,active&&styles.tradeTabLabelActive]}>{label}</Text>:null}
-            </MotionPressable>
+            </Pressable>
           );
         })}
       </View>:null}
@@ -6752,12 +6782,14 @@ function HomeQuietRadar(){
 
 function TradeHomeScreen({
   navigate,
+  active=true,
   switchToCustomer,
   openJobs,
   openActivity,
   openWorkPreferences,
 }: {
   screen: TradeScreen;
+  active?:boolean;
   navigate: (screen: TradeScreen) => void;
   switchToCustomer: () => void;
   openJobs: (view: TradeJobsEntry['view'], filter?: TradeJobsEntry['filter'], detailKey?:string) => void;
@@ -6813,7 +6845,13 @@ function TradeHomeScreen({
     setLastHiddenHomeOfferId(null);setHomeOfferIndex(0);
   };
   const [homeRequestFilter,setHomeRequestFilter]=useState<'all'|'urgent'|'flexible'|'route'|'street_run'>('all');
-  const [homeClock,setHomeClock]=useState(Date.now);useEffect(()=>{const timer=setInterval(()=>setHomeClock(Date.now()),1000);return()=>clearInterval(timer)},[]);
+  const homeFocused=useRef(active);
+  homeFocused.current=active;
+  const [homeClock,setHomeClock]=useState(Date.now);
+  useEffect(()=>{if(!active)return;setHomeClock(Date.now());const timer=setInterval(()=>setHomeClock(Date.now()),1000);return()=>clearInterval(timer)},[active]);
+  // Native Modals aren't descendants of the hidden View. Close them when the
+  // route changes (including notification deep links).
+  useLayoutEffect(()=>{if(!active){setShowHomeOffers(false);setShowHomeExtras(false);setShowHomeMore(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false);}},[active]);
   const homeMatch=(o:HomeOffer)=>jobMatch(o,profileTrade,profileSecondaryTrades,radius);
   const currentHomeOffers=allHomeOffers.filter(o=>o.source!=='urgent'||urgentRemaining(o.requestCreatedAt,homeClock)!==0);
   const availableHomeOffers=currentHomeOffers.filter(o=>!hiddenHomeOfferIds.includes(o.offerId)).sort((a,b)=>Number(b.source==='urgent')-Number(a.source==='urgent')||(homeMatch(b)??-1)-(homeMatch(a)??-1));
@@ -6844,6 +6882,7 @@ function TradeHomeScreen({
   const reduceOfferMotion=useReducedMotion();
   const offerDirection=useRef(1);
   const lastOfferId=useRef<string|undefined>(undefined);
+  useLayoutEffect(()=>{if(!active){offerSlide.stopAnimation();offerSlide.setValue(0);swipeStart.current=null;}},[active,offerSlide]);
   const moveHomeOffer=(next:number)=>{
     const target=Math.max(0,Math.min(homeOffers.length-1,next));
     if(target===offerIndex){Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start();return;}
@@ -6864,14 +6903,15 @@ function TradeHomeScreen({
   const reviewIncoming=(offer:HomeOffer)=>{if(offer.source==='urgent'&&urgentRemaining(offer.requestCreatedAt)===0){Alert.alert('Call-out expired','The one-hour response window has ended.');return;}setShowHomeOffers(false);openJobs('offers',offer.source==='urgent'?'urgent':'flexible',offer.source+':'+offer.offerId);};
 
   useEffect(() => {
-    let active = true;
+    if(!active)return;
+    let mounted = true;
 
     const load = async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
 
-      if (!user || !active) return;
+      if (!user || !mounted) return;
 
       const [{ data: person }, { data: availability }, { data: tradeProfile }, { data: mapPresence }, { data: workingHours }] = await Promise.all([
         supabase.from('profiles').select('first_name').eq('id', user.id).single(),
@@ -6893,7 +6933,7 @@ function TradeHomeScreen({
           .eq('tradesperson_id',user.id),
       ]);
 
-      if (!active) return;
+      if (!mounted) return;
 
       if (person?.first_name) setFirstName(person.first_name);
       if (availability) {
@@ -6928,7 +6968,7 @@ function TradeHomeScreen({
       if (tradeProfile) {
         setProfileName(tradeProfile.display_name || person?.first_name || 'Your business');
         setProfileTrade(tradeProfile.primary_trade || 'Trade professional');
-        setProfileSecondaryTrades(tradeProfile.secondary_trades||[]);
+        setProfileSecondaryTrades(previous=>{const next=tradeProfile.secondary_trades||[];return previous.length===next.length&&previous.every((item,index)=>item===next[index])?previous:next;});
         setProfileAvatar(tradeProfile.avatar_url || null);
         // Profile completion covers the editable public profile only.
         // ID and insurance are not part of the setup checklist.
@@ -6946,9 +6986,9 @@ function TradeHomeScreen({
 
     load();
     return () => {
-      active = false;
+      mounted = false;
     };
-  }, []);
+  }, [active]);
 
   // Match Jobs: do not show offline for a failed check or accept a stale
   // read over a later write. Realtime keeps the Home toggle current across devices.
@@ -6999,10 +7039,10 @@ function TradeHomeScreen({
     };
     void start().catch(()=>{if(active)void refreshHomeAvailability();});
     const foreground=AppState.addEventListener('change',state=>{
-      if(state==='active')void refreshHomeAvailability(userId);
+      if(state==='active'&&homeFocused.current)void refreshHomeAvailability(userId);
     });
     const interval=setInterval(()=>{
-      if(AppState.currentState==='active')void refreshHomeAvailability(userId);
+      if(AppState.currentState==='active'&&homeFocused.current)void refreshHomeAvailability(userId);
     },30000);
     return ()=>{
       active=false;
@@ -7012,22 +7052,29 @@ function TradeHomeScreen({
       if(channel)void supabase.removeChannel(channel);
     };
   },[refreshHomeAvailability]);
+  const homeAvailabilityWasFocused=useRef(active);
+  useEffect(()=>{
+    if(active&&!homeAvailabilityWasFocused.current)void refreshHomeAvailability();
+    homeAvailabilityWasFocused.current=active;
+  },[active,refreshHomeAvailability]);
 
   // Pending invitations from BOTH job systems. Realtime invalidates the
   // authoritative participant-scoped reads; foreground polling closes missed events.
   useEffect(()=>{
-    let active=true,revision=0;
+    if(!active)return;
+    setHomeOffersLoading(true);
+    let mounted=true,revision=0;
     let userId:string|undefined;
     let channel:ReturnType<typeof supabase.channel>|null=null;
     let timer:ReturnType<typeof setTimeout>|null=null;
     let loading=false,dirty=false;
     const loadIncoming=async()=>{
-      if(!active)return;
+      if(!mounted)return;
       if(loading){dirty=true;return;}
       loading=true;const seq=++revision;
       try{
         if(!userId){const {data:{user},error}=await supabase.auth.getUser();if(error||!user)throw error||new Error('Session unavailable');userId=user.id;}
-        if(!active)return;
+        if(!mounted)return;
         const [urgent,market]=await Promise.all([
           supabase.from('urgent_request_offers').select('id,request_id,distance_miles,eta_minutes,offered_at').eq('tradesperson_id',userId).eq('status','offered').order('offered_at',{ascending:false}).limit(100),
           supabase.from('job_offers').select('id,job_id,distance_miles,eta_minutes,offered_at').eq('tradesperson_id',userId).eq('status','offered').order('offered_at',{ascending:false}).limit(100)
@@ -7045,14 +7092,14 @@ function TradeHomeScreen({
         for(const o of u){const j=um.get(o.request_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&j.status==='searching')result.push({offerId:o.id,requestId:j.id,source:'urgent',requestCreatedAt:j.created_at,trade:j.trade,issue:j.issue,urgency:j.urgency,distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
         for(const o of m){const j=mm.get(o.job_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&['posted','offered'].includes(j.status)&&(!j.flexible_deadline||Date.parse(j.flexible_deadline)>Date.now()))result.push({offerId:o.id,requestId:j.id,source:'market',locationLabel:j.location_label,trade:j.trade,issue:j.issue,jobMode:j.job_mode||'normal',urgency:j.job_mode==='route'?'On My Way':j.job_mode==='street_run'?'Street Run':j.timing||'Flexible request',distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
         result.sort((a,b)=>Number(b.source==='urgent')-Number(a.source==='urgent')||Date.parse(b.offeredAt)-Date.parse(a.offeredAt));
-        if(active&&seq===revision){setIncomingOffers(result);setHomeOffersError(false);}
-      }catch{if(active&&seq===revision)setHomeOffersError(true);}
-      finally{loading=false;if(active){setHomeOffersLoading(false);if(dirty){dirty=false;void loadIncoming();}}}
+        if(mounted&&seq===revision){setIncomingOffers(result);setHomeOffersError(false);}
+      }catch{if(mounted&&seq===revision)setHomeOffersError(true);}
+      finally{loading=false;if(mounted){setHomeOffersLoading(false);if(dirty){dirty=false;void loadIncoming();}}}
     };
-    const invalidate=()=>{if(!active||AppState.currentState!=='active'||timer!==null)return;timer=setTimeout(()=>{timer=null;void loadIncoming();},180);};
+    const invalidate=()=>{if(!mounted||AppState.currentState!=='active'||timer!==null)return;timer=setTimeout(()=>{timer=null;void loadIncoming();},180);};
     const start=async()=>{
       const {data:{user},error}=await supabase.auth.getUser();
-      if(!active)return;
+      if(!mounted)return;
       if(error||!user){setHomeOffersError(true);setHomeOffersLoading(false);return;}
       userId=user.id;
       try{
@@ -7065,37 +7112,38 @@ function TradeHomeScreen({
       }catch{if(channel){void supabase.removeChannel(channel);channel=null;}}
       void loadIncoming();
     };
-    void start().catch(()=>{if(active){setHomeOffersError(true);setHomeOffersLoading(false);}});
+    void start().catch(()=>{if(mounted){setHomeOffersError(true);setHomeOffersLoading(false);}});
     const foreground=AppState.addEventListener('change',state=>{if(state==='active')void loadIncoming();});
     const poll=setInterval(()=>{if(AppState.currentState==='active')void loadIncoming();},15000);
-    return()=>{active=false;revision++;foreground.remove();clearInterval(poll);if(timer!==null)clearTimeout(timer);if(channel)void supabase.removeChannel(channel);};
-  },[offersRefreshKey]);
+    return()=>{mounted=false;revision++;foreground.remove();clearInterval(poll);if(timer!==null)clearTimeout(timer);if(channel)void supabase.removeChannel(channel);};
+  },[active,offersRefreshKey]);
 
   useEffect(() => {
-    let active = true;
+    if(!active)return;
+    let mounted = true;
     const loadActive = async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
-        if (!active || !user) return;
+        if (!mounted || !user) return;
         const [standard, urgent] = await Promise.all([
           supabase.from('jobs').select('id,status').eq('accepted_tradesperson_id', user.id),
           supabase.from('urgent_requests').select('id,status').eq('accepted_tradesperson_id', user.id),
         ]);
         if (standard.error || urgent.error) {
-          if (active) setActiveJobCount(null);
+          if (mounted) setActiveJobCount(null);
           return;
         }
         const open = new Set(['accepted', 'en_route', 'arrived', 'in_progress', 'active']);
         const total = [...(standard.data || []), ...(urgent.data || [])]
           .filter(job => open.has(String(job.status))).length;
-        if (active) setActiveJobCount(total);
+        if (mounted) setActiveJobCount(total);
       } catch {
-        if (active) setActiveJobCount(null);
+        if (mounted) setActiveJobCount(null);
       }
     };
     loadActive();
-    return () => { active = false; };
-  }, [offersRefreshKey]);
+    return () => { mounted = false; };
+  }, [active,offersRefreshKey]);
 
   const durationToUntil = (value: string) => {
     const now = new Date();
@@ -7144,13 +7192,14 @@ function TradeHomeScreen({
         const area=operation.area;
         setLocationMode('work_area');
         setPreviewArea({latitude:area.lat,longitude:area.lng,label:area.name});
-        Alert.alert('Work area updated','Your work area is now '+area.name+'.');
+        if(homeFocused.current)Alert.alert('Work area updated','Your work area is now '+area.name+'.');
       }
     }catch(error){
       if(!homeAvailabilityMounted.current)return;
       // Re-read after a lost response instead of guessing whether it committed.
       setAvailable(null);
       setAvailabilityReadFailed(true);
+      if(!homeFocused.current)return;
       if(error&&typeof error==='object'&&'code' in error&&error.code==='23503'){
         Alert.alert('Complete your tradesperson profile',
           'Set up and save your professional profile before receiving job offers. Your customer view will remain available.',[
@@ -7220,7 +7269,7 @@ function TradeHomeScreen({
             <Text style={[styles.referenceGreeting,ANDROID_TRADE_UI&&styles.androidHeaderSecondary]}>Good {greetingSecond.toLowerCase()}</Text>
             <Text style={[styles.referenceHomeName,ANDROID_TRADE_UI&&styles.androidHomeName]} numberOfLines={ANDROID_TRADE_UI?2:1} adjustsFontSizeToFit={!ANDROID_TRADE_UI} minimumFontScale={0.8}>{firstName}</Text>
           </View>
-          <GuideButton role="tradesperson" topic="home" light={ANDROID_TRADE_UI}/>
+          {active&&<GuideButton role="tradesperson" topic="home" light={ANDROID_TRADE_UI}/>}
           <MotionPressable style={[styles.referenceHomeBell,ANDROID_TRADE_UI&&styles.androidHomeBell]} onPress={openActivity} accessibilityRole="button" accessibilityLabel="Open notifications">
             <Bell size={23} strokeWidth={1.9} color={ANDROID_TRADE_UI?theme.colors.white:theme.colors.ink}/>
           </MotionPressable>
@@ -7235,13 +7284,15 @@ function TradeHomeScreen({
                 showPin={Boolean(previewArea)}
                 trade={profileTrade}
                 secondaryTrades={profileSecondaryTrades}
+                active={active}
+                immediate
               />
             </View>
             <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
               accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
             <View pointerEvents="none" style={[styles.referenceMapStatus,{width:homeOnline===null?132:91},ANDROID_TRADE_UI&&styles.androidHomeMapStatus]}>
               <StatusSwap value={homeOnline}>
-                <LiveStatusDot online={homeOnline===true} style={{width:8,height:8}}/>
+                <LiveStatusDot active={active} online={homeOnline===true} style={{width:8,height:8}}/>
                 <Text style={[styles.referenceMapStatusText,ANDROID_TRADE_UI&&{color:theme.colors.ink}]} numberOfLines={1}>{homeOnline===null?'Checking status':homeOnline?'Online':'Offline'}</Text>
               </StatusSwap>
             </View>
@@ -7284,16 +7335,16 @@ function TradeHomeScreen({
                 kind={urgentHomeOffer?'Urgent · ASAP':homeRequestKind(newestOffer)==='route'?'On my way':homeRequestKind(newestOffer)==='street_run'?'Street run':'Flexible'}
                 age={homeOfferAge(newestOffer.offeredAt,homeClock)} distance={newestOffer.distance} score={homeScore}
                 urgent={urgentHomeOffer} countdown={countdownLabel(homeRemaining)}
-                budget={urgentHomeOffer?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(newestOffer.issue),newestOffer.price)} stale={homeOffersError}
+                budget={urgentHomeOffer?'Confirm fee':customerBudgetLabel(budgetRangeFromIssue(newestOffer.issue),newestOffer.price)} stale={homeOffersError||homeOffersLoading}
                 onPass={()=>hideHomeOffer(newestOffer.offerId)} onReview={()=>reviewIncoming(newestOffer)}/>
             </Animated.View>
           </View>:emptyHomeRadar?<View style={{backgroundColor:'white',borderRadius:22,padding:19,gap:12,alignItems:'center',borderWidth:1,borderColor:'#E2E9E6'}}>
-          <HomeQuietRadar/>
+          {active?<HomeQuietRadar/>:null}
           <Text style={{fontSize:11,fontWeight:'800',letterSpacing:1.3,color:'#788B8C'}}>{currentHomeOffers.length?'NO REQUESTS LEFT TO REVIEW':'NO REQUESTS YET'}</Text>
           <Text style={{fontWeight:'900',fontSize:22,color:'#10272C',letterSpacing:-.7,textAlign:'center'}}>It's quiet {quietDistrict?'in '+quietDistrict:'in your area'} right now</Text>
           <Text style={{color:'#566B6F',fontSize:14,lineHeight:20,textAlign:'center'}}>{available===null?'Check your saved availability to receive new requests.':available?"You're online. New requests matching your trade and work area will appear here.":"You're offline, so you won't receive new live job offers. Go online to receive matching requests."}</Text>
           <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'center',gap:8}}>
-            {available===true?<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:10}}><LiveStatusDot online style={{width:9,height:9}}/><Text style={{fontSize:12,fontWeight:'800',color:'#236F5B'}}>Online · ready for requests</Text></View>:<MotionPressable accessibilityRole="button" disabled={savingAvailability||(available===null&&!availabilityReadFailed)} onPress={()=>changeAvailable(true)} style={{backgroundColor:'#10272C',borderRadius:25,paddingHorizontal:17,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:7,opacity:savingAvailability?.6:1}}><Power size={17} color="white"/><Text style={{fontWeight:'800',fontSize:13,color:'white'}}>{savingAvailability?'Updating…':available===null?'Check status':'Go online'}</Text></MotionPressable>}
+            {available===true?<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:10}}><LiveStatusDot active={active} online style={{width:9,height:9}}/><Text style={{fontSize:12,fontWeight:'800',color:'#236F5B'}}>Online · ready for requests</Text></View>:<MotionPressable accessibilityRole="button" disabled={savingAvailability||(available===null&&!availabilityReadFailed)} onPress={()=>changeAvailable(true)} style={{backgroundColor:'#10272C',borderRadius:25,paddingHorizontal:17,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:7,opacity:savingAvailability?.6:1}}><Power size={17} color="white"/><Text style={{fontWeight:'800',fontSize:13,color:'white'}}>{savingAvailability?'Updating…':available===null?'Check status':'Go online'}</Text></MotionPressable>}
             <MotionPressable accessibilityRole="button" accessibilityState={{expanded:showQuietRadius}} onPress={()=>setShowQuietRadius(v=>!v)} style={{borderWidth:1,borderColor:'#D4DFDB',borderRadius:25,paddingHorizontal:15,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:6}}><Crosshair size={17} color="#10272C"/><Text style={{fontWeight:'800',fontSize:13,color:'#10272C'}}> {radius>=50?'Work area':'Widen my area'}</Text></MotionPressable>
           </View>
           {showQuietRadius&&<View style={{alignSelf:'stretch',padding:12,gap:8,backgroundColor:'#F4F7F5',borderRadius:14}}><Text style={{fontWeight:'800',color:'#10272C'}}>Work radius · {radius} mi</Text><Text style={{fontSize:12,color:'#566B6F'}}>Choose how far you're happy to travel.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{[5,10,15,25,50].map(value=><MotionPressable key={value} accessibilityRole="button" accessibilityState={{selected:radius===value}} disabled={savingAvailability} onPress={()=>{if(value===radius)setShowQuietRadius(false);else changeRadius(value)}} style={{borderWidth:1,borderColor:'#D4DFDB',backgroundColor:radius===value?'#10272C':'white',paddingHorizontal:11,paddingVertical:9,borderRadius:18}}><Text style={{fontWeight:'800',fontSize:12,color:radius===value?'white':'#10272C'}}>{value} mi</Text></MotionPressable>)}</View></View>}
@@ -7344,10 +7395,10 @@ function TradeHomeScreen({
         </MotionPressable>
 
       </CompactDashboardFrame>
-      <Modal visible={showHomeOffers} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowHomeOffers(false)}>
+      <Modal visible={active&&showHomeOffers} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowHomeOffers(false)}>
         <ModalSafeArea style={{flex:1,backgroundColor:'#F1F5F3'}}><View style={[styles.dashboardDetailHeader,{paddingVertical:12}]}><View style={{flex:1}}><Text style={styles.tradeDiscoverTitle}>Job offers</Text><Text style={{color:theme.colors.muted}}>{currentHomeOffers.length} ready to review</Text></View><MotionPressable accessibilityRole="button" accessibilityLabel="Close job offers" onPress={()=>setShowHomeOffers(false)} style={styles.dashboardPageButton}><X size={22} color={theme.colors.teal}/></MotionPressable></View><ScrollView contentContainerStyle={{padding:16,gap:12,paddingBottom:28}}>{currentHomeOffers.map(o=><View key={o.offerId} style={{backgroundColor:'white',borderRadius:18,padding:15,gap:10,borderWidth:1,borderColor:o.source==='urgent'?'#B42318':'#DCE7E2'}}>{o.source==='urgent'&&<View style={{backgroundColor:'#B42318',borderRadius:9,padding:8,flexDirection:'row',alignItems:'center',gap:6}}><Zap size={15} color="white"/><Text style={{color:'white',fontWeight:'900'}}>URGENT CALL-OUT · ASAP</Text></View>}<Text style={{color:theme.colors.teal,fontWeight:'800'}}>{o.trade} · {o.source==='urgent'?'ASAP':o.urgency}</Text><Text style={{fontWeight:'900',fontSize:18,color:theme.colors.ink}}>{postedBrief(o.issue).title||o.issue}</Text><Text style={{color:theme.colors.muted}}>{Number.isFinite(o.distance)?o.distance.toFixed(1)+' mi · ':''}{o.source==='urgent'?'Confirm your call-out fee':'Customer budget (not agreed): '+customerBudgetLabel(budgetRangeFromIssue(o.issue),o.price)}</Text><MotionPressable accessibilityRole="button" onPress={()=>reviewIncoming(o)} style={[styles.homeIncomingReview,o.source==='urgent'&&{backgroundColor:'#B42318'}]}><Text style={styles.homeIncomingReviewText}>{o.source==='urgent'?'Review urgent call-out':'Review offer'}</Text><ArrowRight size={18} color="white"/></MotionPressable></View>)}{!currentHomeOffers.length&&<Text style={{color:theme.colors.muted}}>{homeOffersError?'Could not refresh offers.':homeOffersLoading?'Loading offers…':'No job offers waiting.'}</Text>}<MotionPressable accessibilityRole="button" onPress={()=>setOffersRefreshKey(v=>v+1)} style={styles.compactUtilityRow}><RotateCw size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Refresh offers</Text></MotionPressable></ScrollView></ModalSafeArea>
       </Modal>
-      <Modal visible={showHomeExtras} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowHomeExtras(false)}>
+      <Modal visible={active&&showHomeExtras} animationType="slide" presentationStyle="pageSheet" onRequestClose={()=>setShowHomeExtras(false)}>
         <ModalSafeArea style={styles.dashboardDetail}>
           <View style={styles.dashboardDetailHeader}>
             <Text style={styles.tradeDiscoverTitle}>More</Text>
@@ -8367,7 +8418,7 @@ function TradeJobsScreen({
           })}
         </View>
         </View>
-        <ContentSwap value={jobsView+':'+offerFilter+':'+flexibleMode+':'+testPack+':'+savedJobsOnly}>
+        <ContentSwap quick value={jobsView+':'+offerFilter+':'+flexibleMode+':'+testPack+':'+savedJobsOnly}>
         {jobsView==='offers'?<>
           <View style={{marginHorizontal:16,flexDirection:'row',alignItems:'center',minHeight:ANDROID_TRADE_UI?50:43,gap:7}}>
             <View style={{width:8,height:8,borderRadius:4,backgroundColor:isReceivingOffers===true?'#278759':'#A4AEAD'}}/>

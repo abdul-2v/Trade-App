@@ -6,6 +6,10 @@ on:
       - 'PhoneLayout.tsx'
       - 'HomeReferenceUI.tsx'
       - 'TradeToolsHub.tsx'
+      - 'Motion.tsx'
+      - 'WorkAreaMapPreview.tsx'
+      - 'JobsNearMap.tsx'
+      - 'scripts/test-trade-navigation-motion.mjs'
       - 'JobWorkspace.tsx'
       - 'AccountOnboardingScreen.tsx'
       - 'lib/phoneLayout.*'
@@ -24,6 +28,8 @@ jobs:
           node-version: 22
       - run: node scripts/test-trader-ux.mjs
       - run: node scripts/test-accepted-job-navigation.mjs
+      - run: node scripts/test-trade-navigation-motion.mjs
+      - run: node scripts/test-swipe-navigation.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run check:syntax
       - run: npm run typecheck
