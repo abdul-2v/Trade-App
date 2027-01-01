@@ -5,6 +5,7 @@ import ts from 'typescript';
 import * as records from '../lib/cameraMeasureRecords.mjs';
 import './test-camera-geometry.mjs';
 import * as measure from '../lib/cameraMeasure.mjs';
+import * as metricPose from '../lib/cameraMetricPose.mjs';
 import * as refinement from '../lib/cameraReferenceRefinement.mjs';
 import * as pixelCache from '../lib/cameraPixelCache.mjs';
 import * as referenceCheck from '../lib/cameraReferenceCheck.mjs';
@@ -52,7 +53,7 @@ const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'ex
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraMeasurePhoto':{persistMeasurementPhoto:(...args)=>persistPhoto(...args),measurementPhotoUri:(owner,id)=>photos.get(owner+':'+id)??null,deleteMeasurementPhoto:(owner,id)=>photos.delete(owner+':'+id)},'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:()=>{pixelReads++;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMetricPose.mjs':metricPose,'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraMeasurePhoto':{persistMeasurementPhoto:(...args)=>persistPhoto(...args),measurementPhotoUri:(owner,id)=>photos.get(owner+':'+id)??null,deleteMeasurementPhoto:(owner,id)=>photos.delete(owner+':'+id)},'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:()=>{pixelReads++;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -76,6 +77,9 @@ input('Distance to centre of surface (m)').props.onChangeText('2');
 const mm=measure.estimateCameraMillimetres([{x:.125,y:.5},{x:.375,y:.5}],wide,{mode:'quick',focal35:26,distanceMm:2000,yaw:0,pitch:0});
 const expected=measure.formatMeasurement(mm,'cm');
 has(new RegExp(expected));
+input('Measured distance tolerance (mm, optional)').props.onChangeText('20');has(/±20 mm measured range tolerance/);
+input('Measured distance tolerance (mm, optional)').props.onChangeText('9999');assert.equal(button('Save measurement').props.disabled,true);
+input('Measured distance tolerance (mm, optional)').props.onChangeText('');
 // Expanded workspace: keep the original image-space marks and calibration through
 // zoom, pan, drag, undo and close. Render the child with its own hook slots.
 await press('Expand photo');
@@ -222,6 +226,18 @@ assert.ok(!ui().some(n=>n.type==='Modal'));
 
 await press('Compare Perspective test');await press('Compare Perspective repeat');has(/Repeat check · *2 *readings/);has(/spread *0.0 *mm/);await press('Save repeat median');assert.equal(records.readMeasurements(localStorage,session.user.id)[0].method,'repeat');
 await press('Delete Repeat check');await press('Delete Perspective repeat');await press('Delete TV width');await press('Delete Perspective test');assert.equal(records.readMeasurements(localStorage,session.user.id).length,0);assert.equal(photos.size,0,'deleting every photo reading removes its saved image');
+// Lens-assisted reference entry uses the actual EXIF lens, not default 26 mm.
+pickerResult={canceled:false,assets:[{uri:'file://metric.jpg',width:4000,height:3000,exif:{FocalLengthIn35mmFilm:26}}]};
+await press('Replace photo');
+await press('4-corner reference');
+canvas().props.onLayout({nativeEvent:{layout:{width:320,height:320}}});
+const metricFrame=measure.fitPhoto(320,320,4000,3000),metricF=Math.hypot(metricFrame.w,metricFrame.h)*26/Math.hypot(36,24);
+await press('Lens-assisted long-range mode');
+const physical=[[-105,-148.5],[105,-148.5],[105,148.5],[-105,148.5],[-460,280],[460,280]];
+physical.forEach(([x,y])=>tap(metricFrame.x+metricFrame.w/2+metricF*x/3000,metricFrame.y+metricFrame.h/2+metricF*y/3000));
+has(/Estimated reference range: 3.00 m/);has(/≈ 92 cm/);
+await press('Lens-assisted long-range mode');
+await press('Quick estimate');await press('Replace photo');
 // Account may change while the asynchronous session check is pending.
 await press('Quick estimate');
 tap(40,160);tap(120,160);input('Distance to centre of surface (m)').props.onChangeText('2');
