@@ -7,6 +7,7 @@ export type SpecialistResult={results:{label:string;value:string}[];error:string
 export const specialistCategories:SpecialistCategory[];
 export const specialistTools:SpecialistEntry[];
 export const specialistCount:number;
+export function lengthUnitForLabel(label:string):string|null;
 export function searchSpecialistTools(query:string):SpecialistEntry[];
 export function hasSpecialistCalculation(id:string):boolean;
 export function specialistExamples(tool:SpecialistTool):Record<number,string>;

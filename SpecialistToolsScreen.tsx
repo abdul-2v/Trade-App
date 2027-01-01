@@ -8,7 +8,7 @@ import AutomotiveScreen from './AutomotiveScreen';
 import ToolCategoryCards from './ToolCategoryCards';
 import GuideButton from './TradarGuide';
 import {readSpecialistHistory,saveSpecialistCalculation,deleteSpecialistCalculation,savedSpecialistCalculationReport,specialistSnapshotChanged,type SpecialistHistoryRecord} from './lib/specialistHistory.mjs';
-import {specialistCategories,specialistTools,calculateSpecialist,specialistExamples,specialistReport,searchSpecialistTools,type SpecialistVisual} from './lib/specialistTools.mjs';
+import {specialistCategories,specialistTools,calculateSpecialist,specialistExamples,specialistReport,searchSpecialistTools,lengthUnitForLabel,type SpecialistVisual} from './lib/specialistTools.mjs';
 const C=theme.colors;
 const tone=(key:string)=>key==='warn'?'#BB4D32':key==='alt'?'#E39A70':key==='muted'?'#D5DFDA':'#245758';
 const ToolIcon=({type,color=C.teal,size=21}:{type:string;color?:string;size?:number})=>{const Icon=type==='Cut plan'||type==='Optimiser'?Scissors:type==='Layout'?LayoutGrid:type==='Comparison'?BarChart3:type==='Fit check'?Ruler:Calculator;return <Icon size={size} color={color}/>};
@@ -25,6 +25,7 @@ export default function SpecialistToolsScreen({view,onChange,onBack,onAutomotive
  const [query,setQuery]=useState(view.query??'');
  const [drafts,setDrafts]=useState<Record<string,{values:Record<number,string>;example:boolean}>>({});
  const [sharing,setSharing]=useState(false);
+ const [unitKeyboard,setUnitKeyboard]=useState(false);
  const [history,setHistory]=useState<SpecialistHistoryRecord[]>([]);
  const [historyOpen,setHistoryOpen]=useState(false);
  const [historyQuery,setHistoryQuery]=useState('');
@@ -35,7 +36,7 @@ export default function SpecialistToolsScreen({view,onChange,onBack,onAutomotive
  const ownerRef=useRef(ownerId);ownerRef.current=ownerId;
  const restoredRef=useRef<{toolId:string;name:string;notice:string}|null>(null);
  useEffect(()=>{
-  restoredRef.current=null;setDrafts({});setHistory([]);setHistoryOpen(false);setHistoryQuery('');setHistoryLimit(20);setSaveName('');setHistoryNotice('');setHistoryError('');
+  restoredRef.current=null;setDrafts({});setUnitKeyboard(false);setHistory([]);setHistoryOpen(false);setHistoryQuery('');setHistoryLimit(20);setSaveName('');setHistoryNotice('');setHistoryError('');
   if(ownerId)try{setHistory(readSpecialistHistory(localStorage,ownerId));}catch(e){setHistoryError(e instanceof Error?e.message:'Saved calculations could not be read.');}
  },[ownerId]);
  useEffect(()=>{const restored=restoredRef.current;restoredRef.current=null;setSaveName(restored&&restored.toolId===tool?.id?restored.name:'');setHistoryNotice(restored&&restored.toolId===tool?.id?restored.notice:'');},[tool?.id]);
@@ -109,7 +110,7 @@ export default function SpecialistToolsScreen({view,onChange,onBack,onAutomotive
 
    <View style={s.sampleRow}><Text style={[s.small,s.flex]}>Enter real values or try an example.</Text><MotionPressable style={s.sampleButton} onPress={()=>update(specialistExamples(tool),true)} accessibilityLabel="Load example values"><Text style={s.link}>Try example</Text></MotionPressable></View>
    {draft.example&&<Text style={s.exampleNotice}>Example values loaded. Replace these with your own measurements.</Text>}
-   <View style={s.inputPanel}><View style={s.inputHeading}><Text accessibilityRole="header" style={s.section}>Your inputs</Text><Text style={s.small}>{tool.fields.filter((f,i)=>!f.optional&&String(draft.values[i]??'').trim()).length}/{tool.fields.filter(f=>!f.optional).length} required</Text></View>{tool.fields.map((f,i)=><View key={f.label} style={s.field}><Text style={s.label}>{f.label}{f.optional?' · optional':''}</Text><TextInput accessibilityLabel={f.label} value={draft.values[i]??''} onChangeText={value=>update({...draft.values,[i]:value},draft.example)} style={s.input} placeholder={'e.g. '+f.example} placeholderTextColor={C.muted} keyboardType={f.numeric?'numbers-and-punctuation':'default'} multiline={!f.numeric} maxLength={2000}/></View>)}</View>
+   <View style={s.inputPanel}><View style={s.inputHeading}><Text accessibilityRole="header" style={s.section}>Your inputs</Text><Text style={s.small}>{tool.fields.filter((f,i)=>!f.optional&&String(draft.values[i]??'').trim()).length}/{tool.fields.filter(f=>!f.optional).length} required</Text></View>{tool.fields.some(f=>lengthUnitForLabel(f.label))&&<><MotionPressable accessibilityRole="button" accessibilityLabel="Toggle length unit keyboard" accessibilityState={{selected:unitKeyboard}} style={s.sampleButton} onPress={()=>setUnitKeyboard(v=>!v)}><Text style={s.link}>{unitKeyboard?'Use number keyboard':'Type metric or imperial units'}</Text></MotionPressable><Text style={s.small}>Bare numbers use the field units. Enter 120 cm, 4 ft or 2 1/2 in; separate lists with commas or new lines.</Text></>}{tool.fields.map((f,i)=><View key={f.label} style={s.field}><Text style={s.label}>{f.label}{f.optional?' · optional':''}</Text><TextInput accessibilityLabel={f.label} value={draft.values[i]??''} onChangeText={value=>update({...draft.values,[i]:value},draft.example)} style={s.input} placeholder={'e.g. '+f.example} placeholderTextColor={C.muted} keyboardType={f.numeric&&!(unitKeyboard&&lengthUnitForLabel(f.label))?'numbers-and-punctuation':'default'} multiline={!f.numeric} maxLength={2000}/></View>)}</View>
    <View style={s.result}><Text style={s.section}>Live results</Text>{ready?<>{result?.results.map((r,i)=><View key={i} style={s.resultRow}><Text style={[s.small,s.flex]}>{r.label}</Text><Text selectable style={s.value}>{r.value}</Text></View>)}</>:<Text accessibilityRole="text" style={s.muted}>{hasInput?result?.error:'Complete the inputs to see your results.'}</Text>}</View>
    {ready&&result?.visual&&<Visual visual={result.visual}/>}
    {ownerId&&ready&&!historyError&&<View style={s.inputPanel}><Text style={s.section}>Save this calculation</Text><TextInput accessibilityLabel="Calculation name" style={s.input} value={saveName} maxLength={80} onChangeText={setSaveName} placeholder="Optional name, e.g. Kitchen pipe lengths" placeholderTextColor={C.muted}/><MotionPressable accessibilityRole="button" accessibilityLabel="Save calculation" style={s.sampleButton} onPress={saveResult}><Text style={s.link}>{draft.example?'Save labelled example':'Save calculation'}</Text></MotionPressable></View>}
