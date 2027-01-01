@@ -229,7 +229,7 @@ await press('Delete Repeat check');await press('Delete Perspective repeat');awai
 // Lens-assisted reference entry uses the actual EXIF lens, not default 26 mm.
 pickerResult={canceled:false,assets:[{uri:'file://metric.jpg',width:4000,height:3000,exif:{FocalLengthIn35mmFilm:26}}]};
 await press('Replace photo');
-await press('4-corner reference');
+await press('4-corner reference');await press('A4 portrait');
 canvas().props.onLayout({nativeEvent:{layout:{width:320,height:320}}});
 const metricFrame=measure.fitPhoto(320,320,4000,3000),metricF=Math.hypot(metricFrame.w,metricFrame.h)*26/Math.hypot(36,24);
 await press('Lens-assisted long-range mode');
