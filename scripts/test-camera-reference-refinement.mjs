@@ -52,3 +52,38 @@ assert.equal(refineImageCorner(uniform,{x:.5,y:.5},10),null);
 for(let i=0;i<5;i++){const noisy={gray:new Uint8Array(width*height),width,height};for(let k=0;k<noisy.gray.length;k++)noisy.gray[k]=Math.floor(random()*256);assert.equal(suggestReferenceCorners(noisy,ref,frame),null,'unrelated texture is not a reference rectangle');}
 assert.throws(()=>luminanceImage(new Uint8Array(10),640,480));
 console.log('Optional local corner proposals: reject weak or invalid evidence, geometric and JPEG fixture improvement verified.');
+
+
+// A sheet occupying only ~4.5% of a 4m-like preview can retain 88 pixels of
+// actual image detail. Require coherent real edges and user confirmation;
+// standard refinement must not silently loosen its previous threshold.
+const farW=1960,farH=1470,farFrame={x:0,y:0,w:320,h:240},farGray=new Uint8Array(farW*farH).fill(45);
+const farX=930,farY=650,farWidth=88,farHeight=124;
+for(let y=farY;y<=farY+farHeight;y++)for(let x=farX;x<=farX+farWidth;x++)farGray[y*farW+x]=230;
+const farCorners=[[farX,farY],[farX+farWidth,farY],[farX+farWidth,farY+farHeight],[farX,farY+farHeight]].map(([x,y])=>({x:x/farW,y:y/farH}));
+const shifts=[[4,3],[-3,4],[-4,-3],[3,-4]];
+const farMarks=farCorners.map((p,i)=>({x:p.x+shifts[i][0]/farW,y:p.y+shifts[i][1]/farH}));
+const farImage={gray:farGray,width:farW,height:farH};
+assert.equal(suggestReferenceCorners(farImage,farMarks,farFrame),null);
+const refinedFar=suggestReferenceCorners(farImage,farMarks,farFrame,{longRange:true});
+assert.ok(refinedFar);
+const error=(list)=>list.reduce((sum,p,i)=>sum+Math.hypot((p.x-farCorners[i].x)*farW,(p.y-farCorners[i].y)*farH),0)/4;
+assert.ok(error(refinedFar.corners)<error(farMarks)*.25);
+assert.equal(suggestReferenceCorners({...farImage,gray:new Uint8Array(farW*farH).fill(120)},farMarks,farFrame,{longRange:true}),null);
+assert.equal(suggestReferenceCorners(farImage,[farMarks[0],farMarks[2],farMarks[1],farMarks[3]],farFrame,{longRange:true}),null);
+console.log('Long-range reference refinement: tiny high-resolution sheet recovered; no weak or crossed-mark proposal.');
+
+{
+const width=1960,height=1470,frame={w:320,h:240};let seed=818;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
+let b=[],a=[],reject=0;
+for(let n=0;n<40;n++){
+ const angle=(rand()-.5)*.7,c=Math.cos(angle),s=Math.sin(angle),W=42+rand()*90,H=W*1.414,tx=width*(.3+rand()*.4),ty=height*(.3+rand()*.4),pts=[[-W/2,-H/2],[W/2,-H/2],[W/2,H/2],[-W/2,H/2]].map(([x,y])=>[tx+x*c-y*s,ty+x*s+y*c]);
+ const gray=new Uint8Array(width*height).fill(48),edges=pts.map((p,i)=>{const q=pts[(i+1)%4],dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy);return [p,dx/l,dy/l];});
+ for(let y=Math.floor(ty-H);y<Math.ceil(ty+H);y++)for(let x=Math.floor(tx-H);x<Math.ceil(tx+H);x++){
+  const d=Math.min(...edges.map(([p,dx,dy])=>dx*(y-p[1])-dy*(x-p[0])));gray[y*width+x]=Math.round(48+180*Math.max(0,Math.min(1,.5+d/1.8))+(rand()-.5)*8);
+ }
+ const truePts=pts.map(([x,y])=>({x:x/width,y:y/height})),marks=truePts.map(p=>({x:p.x+(rand()-.5)*10/width,y:p.y+(rand()-.5)*10/height})),candidate=suggestReferenceCorners({gray,width,height},marks,frame,{longRange:true});if(!candidate){reject++;continue;}
+ const e=list=>list.reduce((sum,p,i)=>sum+Math.hypot((p.x-truePts[i].x)*width,(p.y-truePts[i].y)*height),0)/4;b.push(e(marks));a.push(e(candidate.corners));
+}
+const med=x=>x.sort((a,b)=>a-b)[Math.floor(x.length/2)];console.log("Synthetic distant-corner benchmark", {accepted:b.length,reject,before:med(b),after:med(a)});assert.ok(b.length>=30&&med(a)<med(b)*.25);
+}
