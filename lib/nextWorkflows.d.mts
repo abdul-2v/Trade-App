@@ -21,3 +21,5 @@ export function calendarICS(appointments:R[],now?:Date):string;
 
 export function splitBasketPlan(items:R[],observations:R[],now?:number):{complete:boolean;total:number|null;groups:{merchant:string;total:number;items:{name:string;quantity:number;unit:string;total:number}[]}[];missing:string[];stale:number;bestSingle:string|null;saving:number|null};
 export function landedBasketPlan(items:R[],observations:R[],fees:Record<string,string|number>,now?:number):{status:'ready'|'empty'|'too-many'|'missing-prices'|'missing-fees';merchants:string[];missing:string[];total:number|null;goods:number|null;fees:number|null;groups:{merchant:string;goods:number;fee:number;total:number;items:{name:string;quantity:number;unit:string;total:number}[]}[]};
+export function accountingIdentityRows(items:R[],kind:'issued'|'costs'|'recordedPayments',from:string,to:string):{records:R[];invalid:{kind:string;id:string;reason:string}[]};
+export function ukAccountingTaxYear(reference?:Date|string,previous?:number):{from:string;to:string}|null;

@@ -151,3 +151,19 @@ assert.match(accountingLedgerCSV([{id:'p',paid_on:'2026-06-01',amount:'bad'}],'2
 assert.match(accountingCSV([{id:'i',status:'sent',invoice_date:'2026-06-01',subtotal:100,discount_amount:10,vat_amount:18,total:108}],[],'2026-06-01','2026-06-30'),/"90.00","18.00","108.00"/);
 
 const duplicateAccounting=accountingOverview({payments:[{id:'p',paid_on:'2026-06-01',amount:10},{id:'p',paid_on:'2026-06-01',amount:20}]},'2026-06-01','2026-06-30');assert.equal(duplicateAccounting.recordedPayments,0);assert.equal(duplicateAccounting.invalid.length,1);
+const {accountingIdentityRows,ukAccountingTaxYear}=await import('../lib/nextWorkflows.mjs');
+const repeatedFinance={...finances,invoices:[invoices[0],{...invoices[0],total:'120.00'},invoices[1]],costs:[finances.costs[0],{...finances.costs[0]}],payments:[...finances.payments,{...finances.payments[0]}]};
+const reconciled=accountingOverview(repeatedFinance,'2026-06-01','2026-06-30');
+assert.equal(reconciled.invoiceCount,1);assert.equal(reconciled.costCount,1);assert.equal(reconciled.paymentCount,2);assert.equal(reconciled.issued,120);assert.equal(reconciled.recordedPayments,49.55);
+assert.equal(accountingCSV(repeatedFinance.invoices,repeatedFinance.costs,'2026-06-01','2026-06-30').split('\r\n').length,3);
+assert.equal(accountingLedgerCSV(repeatedFinance.payments,'2026-06-01','2026-06-30').split('\r\n').length,3);
+const mixedDates=[{id:'same',paid_on:'2026-06-20',amount:10,invoice_id:'a'},{id:'same',paid_on:'2026-07-20',amount:10,invoice_id:'a'}];
+assert.equal(accountingOverview({payments:mixedDates},'2026-06-01','2026-06-30').recordedPayments,0);
+assert.equal(accountingIdentityRows(mixedDates,'recordedPayments','2026-06-01','2026-06-30').invalid.length,1);
+assert.doesNotMatch(accountingLedgerCSV(mixedDates,'2026-06-01','2026-06-30'),/"10\.00"/);
+assert.equal(accountingOverview({costs:[{id:'x',spent_on:'2026-02-30',amount:100}]},'2026-06-01','2026-06-30').invalid[0].reason,'Missing or invalid accounting date');
+assert.equal(accountingOverview({costs:[{id:'x',spentOn:'2026-06-07',amount:100}]},'2026-06-01','2026-06-30').costs,100);
+assert.deepEqual(ukAccountingTaxYear('2027-04-05'),{from:'2026-04-06',to:'2027-04-05'});
+assert.deepEqual(ukAccountingTaxYear('2027-04-06'),{from:'2027-04-06',to:'2028-04-05'});
+assert.deepEqual(ukAccountingTaxYear('2027-04-06',1),{from:'2026-04-06',to:'2027-04-05'});
+console.log('Accounting export de-duplicates exact IDs, withholds conflicting date/identity records and handles UK tax year boundaries.');

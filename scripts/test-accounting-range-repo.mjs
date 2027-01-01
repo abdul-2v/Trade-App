@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {loadAccountingRange,verifyAccountingOwner} from '../lib/accountingRangeRepo.mjs';
+const owner='owner-accounting',other='other-account',from='2026-04-06',to='2027-04-05';
+let active=owner,switchAfter=false,wrong=false,fail=false,logged=[];
+const fixture={trade_invoices:[{id:'i',tradesperson_id:owner,invoice_date:from,status:'sent',total:100,subtotal:100,vat_amount:0},{id:'outside',tradesperson_id:owner,invoice_date:'2026-04-05',status:'sent',total:100},{id:'draft',tradesperson_id:owner,invoice_date:from,status:'draft',total:100},{id:'other',tradesperson_id:other,invoice_date:from,status:'sent',total:100}],trade_invoice_payments:[{id:'p',tradesperson_id:owner,paid_on:to,invoice_id:'old-invoice',amount:20}],trade_job_costs:[{id:'c',tradesperson_id:owner,spent_on:to,amount:10},{id:'d',tradesperson_id:owner,spent_on:to,amount:20}]};
+const db={auth:{getUser:async()=>({data:{user:{id:active}},error:null})},from(table){let records=fixture[table],filters=[];const q={select(columns){assert(!columns.includes('*'));return q;},eq(k,v){filters.push([k,v]);records=records.filter(r=>r[k]===v);return q;},gte(k,v){filters.push([k,v]);records=records.filter(r=>r[k]>=v);return q;},lte(k,v){filters.push([k,v]);records=records.filter(r=>r[k]<=v);return q;},in(k,v){records=records.filter(r=>v.includes(r[k]));return q;},order(){return q;},async limit(n){logged.push({table,filters,n});if(switchAfter)active=other;return fail?{data:null,error:{message:'offline'}}:{data:wrong?[{...records[0],tradesperson_id:other}]:records.slice(0,n),error:null};}};return q;}};
+const result=await loadAccountingRange(db,from,to,owner);
+assert.deepEqual(result.data.invoices.map(i=>i.id),['i']);assert.deepEqual(result.data.payments.map(i=>i.id),['p']);assert.equal(result.data.payments[0].invoice_id,'old-invoice');assert.equal(result.data.costs.length,2);assert.deepEqual(result.limited,[]);
+assert.equal(logged.length,3);assert(logged.every(x=>x.filters.some(([k,v])=>k==='tradesperson_id'&&v===owner)&&x.n===501));
+assert.deepEqual((await loadAccountingRange(db,from,to,owner,1)).limited,['costs']);
+wrong=true;await assert.rejects(()=>loadAccountingRange(db,from,to,owner),/did not match/);wrong=false;
+fail=true;await assert.rejects(()=>loadAccountingRange(db,from,to,owner),/complete/);fail=false;
+switchAfter=true;await assert.rejects(()=>loadAccountingRange(db,from,to,owner),/same account/);switchAfter=false;
+await assert.rejects(()=>verifyAccountingOwner(db,owner),/same account/);active=owner;
+await assert.rejects(()=>loadAccountingRange(db,'2026-02-30',to,owner),/valid date range/);
+console.log('Exact accounting repo: owner/date/status scope, payments from older invoices, bounded/capped result, failed reads, account switch, no broad private fields.');
