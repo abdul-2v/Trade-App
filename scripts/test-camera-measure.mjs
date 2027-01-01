@@ -46,11 +46,13 @@ for(let y=0;y<320;y++)for(let x=0;x<640;x++)cornerImage.gray[y*640+x]=(x>=90&&x<
 for(let y=160;y<245;y++)for(let x=420;x<560;x++)cornerImage.gray[y*640+x]=225;
 let pixelReads=0,readPixels=async()=>cornerImage;
 let changeAuth,readSession=async()=>({data:{session},error:null}),liveAvailable=false,loadLive=async()=>null;
+const photos=new Map();
+let persistPhoto=async(owner,id,asset)=>{photos.set(owner+':'+id,asset.uri);return {id,width:asset.width,height:asset.height};};
 const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-image-picker':{
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:()=>{pixelReads++;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraMeasurePhoto':{persistMeasurementPhoto:(...args)=>persistPhoto(...args),measurementPhotoUri:(owner,id)=>photos.get(owner+':'+id)??null,deleteMeasurementPhoto:(owner,id)=>photos.delete(owner+':'+id)},'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:()=>{pixelReads++;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -110,8 +112,15 @@ assert.deepEqual(expandedProps().points,beforePinch,'pinch does not create or mo
 editorButton('Done marking points').onPress();assert.ok(!ui().some(n=>n.type===exp.ExpandedPhotoMeasure));
 has(new RegExp(expected));
 input('Measurement name').props.onChangeText('TV width');
-await press('Save measurement');has(/Measurement saved on this device/);
+await press('Save measurement');has(/Measurement and marked photo saved on this device/);
 assert.equal(records.readMeasurements(localStorage,session.user.id)[0].name,'TV width');
+const savedPhoto=records.readMeasurements(localStorage,session.user.id)[0].photo;
+assert.deepEqual(savedPhoto.points,originalPoints);
+assert.equal(savedPhoto.referenceCount,0);
+assert.deepEqual(savedPhoto.lines,[[0,1]]);
+assert.ok(photos.has(session.user.id+':'+savedPhoto.id));
+assert.ok(!JSON.stringify(savedPhoto).includes('file://'));
+
 assert.ok(Math.abs(records.readMeasurements(localStorage,session.user.id)[0].mm-mm)<1e-6);
 assert.equal(button('Saved').props.disabled,true);
 await press('Choose distance basis');await press('First mark');
@@ -165,7 +174,7 @@ await press('New distance, same reference');has(/Tap the first point you want to
 tap(180,160);tap(210,160);has(/≈ 10 cm/);
 input('Reference dimension tolerance (mm, optional)').props.onChangeText('1');has(/entered ±1 mm reference dimension tolerance/);
 input('Reference dimension tolerance (mm, optional)').props.onChangeText('999');assert.equal(button('Save measurement').props.disabled,true);
-input('Reference dimension tolerance (mm, optional)').props.onChangeText('1');input('Measurement name').props.onChangeText('Perspective repeat');await press('Save measurement');has(/Measurement saved on this device/);
+input('Reference dimension tolerance (mm, optional)').props.onChangeText('1');input('Measurement name').props.onChangeText('Perspective repeat');await press('Save measurement');has(/Measurement and marked photo saved on this device/);
 await press('Precision reference');has(/physically marked halfway point on the top edge/);
 tap(89.55,105);tap(134.1,136.5);tap(89.55,168);tap(45,136.5);
 tap(180,160);tap(210,160);has(/≈ 10 cm/);has(/eight marked reference points/);
@@ -206,8 +215,13 @@ pickerResult={canceled:false,assets:[{uri:'file://newer.jpg',width:4000,height:2
 await press('Replace photo');tap(40,160);has(/Tap the other end/);
 oldLoad({nativeEvent:{source:{width:4000,height:2000}}});has(/Tap the other end/);
 await press('Saved measurements');has(/TV width/);
+await press('View saved photo for TV width');
+assert.ok(ui().some(n=>n.type==='Modal'));
+await press('Close saved photo');
+assert.ok(!ui().some(n=>n.type==='Modal'));
+
 await press('Compare Perspective test');await press('Compare Perspective repeat');has(/Repeat check · *2 *readings/);has(/spread *0.0 *mm/);await press('Save repeat median');assert.equal(records.readMeasurements(localStorage,session.user.id)[0].method,'repeat');
-await press('Delete Repeat check');await press('Delete Perspective repeat');await press('Delete TV width');await press('Delete Perspective test');assert.equal(records.readMeasurements(localStorage,session.user.id).length,0);
+await press('Delete Repeat check');await press('Delete Perspective repeat');await press('Delete TV width');await press('Delete Perspective test');assert.equal(records.readMeasurements(localStorage,session.user.id).length,0);assert.equal(photos.size,0,'deleting every photo reading removes its saved image');
 // Account may change while the asynchronous session check is pending.
 await press('Quick estimate');
 tap(40,160);tap(120,160);input('Distance to centre of surface (m)').props.onChangeText('2');
@@ -247,5 +261,6 @@ assert.match(app,/customerScreen === 'cameraMeasure'.*CameraMeasureScreen/);
 assert.match(app,/ids:\['cameraMeasure'/);
 assert.match(catalog,/tool\('camera-measure'.*route:'tradeCameraMeasure'/);
 console.log('Camera Measure: geometry, permissions, mark/undo, cancel/replace, and both app entry points passed.');
+
 
 
