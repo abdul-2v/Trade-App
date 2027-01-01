@@ -7,6 +7,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=process.env.TRADARR_NATIVE_QA_ROOT||fileURLToPath(new URL('..',import.meta.url));
 const materials=await import(pathToFileURL(resolve(root,'lib/smartMaterials.mjs')));
+const profit=await import(pathToFileURL(resolve(root,'lib/nativeProfitTools.mjs')));
 const alerts=[];
 const rows=[{id:'kit',tradesperson_id:'fixture',name:'Fixture job',job_address:null,created_at:'2026-12-04T10:00:00Z',updated_at:'2026-12-04T10:00:00Z',
  items:[{id:'pipe',name:'Copper pipe',qty:1.5,unit:'metre',unit_cost:5.25,merchant:'Fixture',done:false,price_known:true,quantity_confirmed:true}]}];
@@ -66,7 +67,7 @@ const modules={
  './PhoneLayout':{ModalSafeArea:'ModalSafeArea'},'./SwipeNavigation':{useSwipeActions(){}},
  react:{...runtime,__esModule:true,default:runtime},'react-native':reactNative,'lucide-react-native':icons,
  './lib/supabase':{supabase},'./theme':{theme:{colors:icons,font:icons}},'./SavedWorkLibrary':{DocumentPresetBar:'DocumentPresetBar'},
- './lib/smartMaterials.mjs':materials,'./lib/workspaceSync':{watchWorkspace:()=>()=>{}}
+ './lib/smartMaterials.mjs':materials,'./lib/nativeProfitTools.mjs':profit,'./lib/workspaceSync':{watchWorkspace:()=>()=>{}}
 };
 modules['./ToolWorkspaceSummary']=loadToolWorkspace(modules,root);
 new Function('exports','require',compiled)(exp,name=>{assert.ok(name in modules,'unexpected import '+name);return modules[name]});

@@ -1,5 +1,5 @@
 export type MaterialItem={id:string;name:string;qty:number;unit:string;unit_cost:number;merchant:string;done:boolean;price_known?:boolean;quantity_confirmed?:boolean};
-type Summary={total:number;remaining:number;unknown:number;unconfirmed:number;ready:number;count:number;percent:number};
+type Summary={total:number;remaining:number;unknown:number;unconfirmed:number;unpricedRemaining:number;ready:number;count:number;percent:number};
 export const jobTypes:{id:string;label:string;items:string[][]}[];
 export function knownPrice(i:MaterialItem):boolean;
 export function cleanItems(items:unknown):MaterialItem[];
@@ -24,3 +24,7 @@ export function confirmMaterialCreate<T extends MaterialCreateAttempt>(options:{
  write:()=>PromiseLike<{data:T|null;error:unknown}>;
  verify:()=>PromiseLike<{data:T|null;error:unknown}>;
 }):Promise<T>;
+
+export function parseMaterialQuantity(value:unknown):number|null;
+export function materialLinePence(item:MaterialItem):number|null;
+export function packPurchasePlan(need:unknown,coverage:unknown,wastePercent:unknown,packPrice:unknown):{count:number;required:number;purchased:number;surplus:number;unitPrice:number|null;total:number|null}|null;

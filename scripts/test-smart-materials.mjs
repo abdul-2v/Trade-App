@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {jobTypes,starterFor,quoteItems,cleanItems,summarize,priorMaterials,materialGroups} from '../lib/smartMaterials.mjs';
+import {jobTypes,starterFor,quoteItems,cleanItems,summarize,priorMaterials,materialGroups,packPurchasePlan,materialLinePence,parseMaterialQuantity} from '../lib/smartMaterials.mjs';
 let n=0;const id=()=>String(++n);
 for(const t of jobTypes){const items=starterFor(t.id,id);assert.ok(items.length>2);assert.equal(summarize(items).unknown,items.length);assert.equal(summarize(items).unconfirmed,items.length);assert.deepEqual(cleanItems(items),items);}
 const imported=quoteItems({items:[{kind:'material',description:'Pipe',quantity:2,unit:'metre',unit_price:90},{kind:'labour',description:'Work',quantity:1}]},id);
@@ -69,3 +69,15 @@ await assert.rejects(confirmMaterialCreate({...first,
 attempts.forget(first.attempt);
 assert.notEqual(attempts.prepare(draft).attempt.id,first.attempt.id,'a later intentional creation has a new operation ID');
 console.log('Materials creation reconciliation checks passed');
+
+const pack=packPurchasePlan('10','2.4','10','19.95');assert.equal(pack.count,5);assert.equal(pack.required,11);assert.equal(pack.purchased,12);assert.equal(pack.surplus,1);assert.equal(pack.total,99.75);
+assert.equal(packPurchasePlan('0.3','0.1','0','1').count,3);
+assert.equal(packPurchasePlan('0.3001','0.1','0','1').count,4);
+assert.equal(packPurchasePlan('10','0','0','1'),null);
+assert.equal(packPurchasePlan('10','2','1e2','1'),null);
+assert.equal(parseMaterialQuantity('0x1'),null);
+assert.equal(materialLinePence({...priced,qty:1.5,unit_cost:19.95}),2993);
+assert.equal(materialLinePence({...priced,qty:10000,unit_cost:1000000}),1000000000000);
+assert.equal(summarize([{...priced,quantity_confirmed:false}]).total,0);
+assert.equal(summarize([{...priced,quantity_confirmed:false}]).unpricedRemaining,1);
+assert.equal(materialGroups([priced,{...priced,id:'d',merchant:'  supplier  '}]).length,1);

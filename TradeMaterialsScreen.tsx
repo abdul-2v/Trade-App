@@ -9,7 +9,8 @@ import {ArrowLeft,Bookmark,Check,CheckCheck,ChevronRight,Coins,FileText,Layers,M
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {DocumentPresetBar} from './SavedWorkLibrary';
-import {jobTypes,starterFor,quoteItems,cleanItems,summarize,knownPrice,materialGroups,priorMaterials,createMaterialMutationGate,nextMaterialRevision,shoppingChecklist,makeMaterialCreateAttempts,confirmMaterialCreate,type MaterialItem} from './lib/smartMaterials.mjs';
+import {jobTypes,starterFor,quoteItems,cleanItems,summarize,knownPrice,parseMaterialQuantity,materialLinePence,packPurchasePlan,materialGroups,priorMaterials,createMaterialMutationGate,nextMaterialRevision,shoppingChecklist,makeMaterialCreateAttempts,confirmMaterialCreate,type MaterialItem} from './lib/smartMaterials.mjs';
+import {parseProfitPence} from './lib/nativeProfitTools.mjs';
 import {watchWorkspace} from './lib/workspaceSync';
 const C=theme.colors;
 type Item=MaterialItem;
@@ -18,9 +19,8 @@ const makeId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
 type SourceJob={id:string;trade:string|null;issue:string|null;location_label:string|null;status:string};
 type Kit={source_quote_id?:string|null;id:string;tradesperson_id:string;name:string;job_address:string|null;items:Item[];created_at:string;updated_at:string};
 const pounds=(n:number)=>'£'+Number(n||0).toFixed(2);
-const number=(s:string)=>Number(s.replace(',','.'));
 function Field({label,value,set,placeholder}:{label:string;value:string;set:(v:string)=>void;placeholder?:string}){
- return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput value={value} onChangeText={set}
+ return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={set}
  placeholder={placeholder} placeholderTextColor="#8D9C9C" style={s.input}/></View>;
 }
 export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,initialKitId,jobTitle}:{
@@ -54,6 +54,9 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const [filter,setFilter]=useState<'all'|'needed'|'review'>('all');
  const [part,setPart]=useState(''),[qty,setQty]=useState('1'),[unit,setUnit]=useState('each'),[cost,setCost]=useState(''),[merchant,setMerchant]=useState('');
  const [busyId,setBusyId]=useState<string|null>(null);
+ const [packOpen,setPackOpen]=useState(false),[packSize,setPackSize]=useState(''),[packWaste,setPackWaste]=useState('0'),[packCost,setPackCost]=useState('');
+ const packPlan=packPurchasePlan(qty,packSize,packWaste,packCost);
+ const resetPack=()=>{setPackOpen(false);setPackSize('');setPackWaste('0');setPackCost('');};
  const selected=kits.find(k=>k.id===selectedId)||null;
  const selectedProgress=selected?summarize(selected.items):null;
  const visibleGroups=materialGroups((selected?.items||[]).filter(i=>filter==='all'||(filter==='needed'?!i.done:!knownPrice(i)||i.quantity_confirmed===false)));
@@ -140,15 +143,15 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
  const addPart=async()=>{
   if(!selected||busyId)return;
   if(editing&&editRevision.current!==selected.updated_at){Alert.alert('List changed','The list changed on another device. Reopen this material to edit the latest version.');return;}
-  if(!part.trim()||!Number.isFinite(number(qty))||number(qty)<=0||number(qty)>10000
-    ||(cost.trim()!==''&&(!Number.isFinite(number(cost))||number(cost)<0||number(cost)>1000000))){
+  if(!part.trim()||parseMaterialQuantity(qty)===null
+    ||(cost.trim()!==''&&(parseProfitPence(cost)===null))){
    Alert.alert('Check item','Enter a part name, a positive quantity and a valid estimated unit price.');return;
   }
-  const item:Item={id:editing||makeId(),name:part.trim(),qty:number(qty),
-   unit,unit_cost:cost.trim()?Math.round(number(cost)*100)/100:0,merchant:merchant.trim(),done:editing?!!selected.items.find(i=>i.id===editing)?.done:false,price_known:cost.trim()!=='',quantity_confirmed:true};
+  const item:Item={id:editing||makeId(),name:part.trim(),qty:parseMaterialQuantity(qty)!,
+   unit,unit_cost:cost.trim()?(parseProfitPence(cost)??0)/100:0,merchant:merchant.trim(),done:editing?!!selected.items.find(i=>i.id===editing)?.done:false,price_known:cost.trim()!=='',quantity_confirmed:true};
   if(!editing&&selected.items.length>=150){Alert.alert('List limit','Use a separate list for more than 150 materials.');return;}
   if(await updateItems(selected,editing?selected.items.map(i=>i.id===editing?item:i):[...selected.items,item])){
-   setPart('');setQty('1');setCost('');setMerchant('');setUnit('each');setAdding(false);setEditing(null);
+   setPart('');setQty('1');setCost('');setMerchant('');setUnit('each');resetPack();setAdding(false);setEditing(null);
   }
  };
  const remove=(kit:Kit)=>Alert.alert('Delete materials list?',kit.name,[{text:'Cancel',style:'cancel'},
@@ -165,7 +168,7 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
   })}]);
  const share=async(kit:Kit)=>{
   const text=[kit.name,kit.job_address||'', 'MATERIALS CHECKLIST',...kit.items.map(i=>
-   (i.done?'✓ ':'□ ')+i.qty+' '+i.unit+' '+i.name+(i.merchant?' · '+i.merchant:'')
+   (i.done?'✓ ':'□ ')+i.qty+' '+i.unit+' '+i.name+(i.quantity_confirmed===false?' (confirm quantity)':'')+(i.merchant?' · '+i.merchant:'')
   )].filter(Boolean).join('\n');
   try{await Share.share({message:text})}catch(e){Alert.alert('Could not share list',String(e))}
  };
@@ -256,18 +259,20 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
    <View style={s.hero}><Text style={s.heroSmall}>JOB MATERIALS</Text><Text style={s.heroTitle}>{selected.name}</Text>
     {selected.job_address?<Text style={s.heroAddress}>{selected.job_address}</Text>:null}
     <View style={s.heroRow}><View><Text style={s.heroMetric}>{selectedProgress?.ready||0}/{selected.items.length}</Text><Text style={s.heroLabel}>Ready to go</Text></View>
-     <View><Text style={s.heroMetric}>{pounds(remaining(selected.items))}</Text><Text style={s.heroLabel}>Still to buy (est.)</Text></View></View>
-    {selectedProgress?.count?<View accessible accessibilityRole="progressbar" accessibilityLabel="Materials ready"
+     <View><Text style={s.heroMetric}>{pounds(remaining(selected.items))}</Text><Text style={s.heroLabel}>Known cost to buy</Text></View></View>
+    {selectedProgress?.unpricedRemaining?<Text style={s.heroLabel}>{selectedProgress.unpricedRemaining} remaining lines need quantity or price confirmation.</Text>:null}{selectedProgress?.count?<View accessible accessibilityRole="progressbar" accessibilityLabel="Materials ready"
      accessibilityValue={{min:0,max:selectedProgress.count,now:selectedProgress.ready}} style={s.heroProgress}>
       <View style={[s.heroProgressFill,{width:(selectedProgress.percent+'%') as `${number}%`}]}/>
     </View>:null}</View>
-   <View style={s.actions}><Pressable onPress={()=>{setEditing(null);setPart('');setQty('1');setCost('');setMerchant('');setUnit('each');setAdding(x=>!x)}} style={s.mainAction}>
+   <View style={s.actions}><Pressable onPress={()=>{setEditing(null);setPart('');setQty('1');setCost('');setMerchant('');setUnit('each');resetPack();setAdding(x=>!x)}} style={s.mainAction}>
      <Plus size={18} color="#FFFFFF"/><Text style={s.mainActionText}>Add a part</Text></Pressable>
     <Pressable onPress={()=>share(selected)} style={s.altAction}><Share2 size={18} color={C.teal}/><Text style={s.altActionText}>Share</Text></Pressable></View>
    {adding?<View style={s.card}><Text style={s.cardTitle}>{editing?'Review material':'What do you need?'}</Text>
     <Field label="Part or material *" value={part} set={setPart} placeholder="e.g. 15mm copper pipe"/>
     {past.length>0&&<><Text style={s.label}>Previously priced materials</Text>{past.map((p,i)=><Pressable key={i} style={s.sourceRow} onPress={()=>{setPart(p.name);setUnit(p.unit);setCost(String(p.unit_cost));setMerchant(p.merchant);setShowPartExtras(true);}}><Text style={s.listTitle}>{p.name}</Text><Text style={s.small}>{pounds(p.unit_cost)} / {p.unit} · previous estimate, verify current cost</Text></Pressable>)}</>}
     <Field label="Quantity" value={qty} set={setQty}/>
+    <Pressable style={s.extraToggle} accessibilityRole="button" accessibilityLabel="Calculate packs and allowance" accessibilityState={{expanded:packOpen}} onPress={()=>setPackOpen(v=>!v)}><Text style={s.extraToggleText}>{packOpen?'Hide pack calculator':'Calculate packs & allowance'}</Text></Pressable>
+    {packOpen?<View style={{gap:7}}><Text style={s.cardSub}>Quantity above is the measured requirement in {unit}. Enter the manufacturer's pack coverage in the same unit, and your own allowance.</Text><Field label="Coverage per pack" value={packSize} set={setPackSize}/><Field label="Extra allowance (%)" value={packWaste} set={setPackWaste}/><Field label="Price per pack (£, optional)" value={packCost} set={setPackCost}/>{packPlan?<><Text style={s.listTitle}>{packPlan.count} whole packs · {Number(packPlan.purchased.toFixed(4))} {unit} purchased</Text><Text style={s.small}>{Number(packPlan.required.toFixed(4))} required with allowance · {Number(packPlan.surplus.toFixed(4))} excess over that requirement{packPlan.total===null?'':' · '+pounds(packPlan.total)}</Text><Pressable onPress={()=>{const oldUnit=unit;setPart(v=>v.trim()+' (pack covers '+packSize+' '+oldUnit+')');setUnit('pack');setQty(String(packPlan.count));setCost(packPlan.unitPrice===null?'':String(packPlan.unitPrice));setShowPartExtras(true);resetPack();}} style={s.inlineAction} accessibilityRole="button" accessibilityLabel="Use calculated pack count"><Check size={16} color={C.teal}/><Text style={s.link}>Use calculated pack count</Text></Pressable></>:<Text style={s.small}>Enter valid coverage and allowance to calculate whole packs.</Text>}<Text style={s.small}>Estimate only: check batch matching, cuts, coverage and supplier stock. No price or waste allowance is assumed.</Text></View>:null}
     <Pressable style={s.extraToggle} onPress={()=>setShowPartExtras(v=>!v)} accessibilityRole="button"
       accessibilityLabel="Optional material price and supplier" accessibilityState={{expanded:showPartExtras}}>
       <Text style={s.extraToggleText}>+ Add price & supplier (optional)</Text></Pressable>
@@ -284,9 +289,9 @@ export default function TradeMaterialsScreen({goBack,openMerchants,openProfit,in
       style={[s.check,item.done&&s.checkOn]} disabled={busyId!==null} accessibilityRole="checkbox"
       accessibilityState={{checked:item.done}} accessibilityLabel={'Mark '+item.name+' as '+(item.done?'needed':'bought')}>
       {item.done?<Check size={19} color="#FFFFFF"/>:null}</Pressable>
-    <Pressable style={{flex:1,minWidth:0}} onPress={()=>{setEditing(item.id);editRevision.current=selected.updated_at;setPart(item.name);setQty(String(item.qty));setUnit(item.unit);setCost(knownPrice(item)?String(item.unit_cost):'');setMerchant(item.merchant);setShowPartExtras(true);setAdding(true);scroll.current?.scrollTo({y:0,animated:true});}} accessibilityRole="button" accessibilityLabel={'Edit '+item.name}><Text style={[s.itemName,item.done&&{textDecorationLine:'line-through',color:C.muted}]}>{item.name}</Text>
+    <Pressable style={{flex:1,minWidth:0}} onPress={()=>{resetPack();setEditing(item.id);editRevision.current=selected.updated_at;setPart(item.name);setQty(String(item.qty));setUnit(item.unit);setCost(knownPrice(item)?String(item.unit_cost):'');setMerchant(item.merchant);setShowPartExtras(true);setAdding(true);scroll.current?.scrollTo({y:0,animated:true});}} accessibilityRole="button" accessibilityLabel={'Edit '+item.name}><Text style={[s.itemName,item.done&&{textDecorationLine:'line-through',color:C.muted}]}>{item.name}</Text>
       <Text style={s.itemDetail}>{item.qty} {item.unit}{item.quantity_confirmed===false?' · confirm quantity':''}{item.merchant?' · '+item.merchant:''}</Text><Text style={s.small}>Edit material</Text></Pressable>
-    <Text style={[s.itemMoney,{maxWidth:'25%',textAlign:'right'}]}>{knownPrice(item)?pounds(item.qty*item.unit_cost):'Unpriced'}</Text>
+    <Text style={[s.itemMoney,{maxWidth:'25%',textAlign:'right'}]}>{materialLinePence(item)===null?(item.quantity_confirmed===false?'Confirm qty':'Unpriced'):pounds(materialLinePence(item)!/100)}</Text>
     <Pressable onPress={()=>updateItems(selected,selected.items.filter(i=>i.id!==item.id))}
       style={{padding:8}} disabled={busyId!==null}><Trash2 size={17} color={C.coralDark}/></Pressable>
    </View>)}</View>):<View style={s.empty}><CheckCheck size={32} color={C.teal}/><Text style={s.emptyTitle}>{selected.items.length?(filter==='needed'?'Nothing left to buy':'Nothing left to review'):'Add the parts for this job'}</Text>

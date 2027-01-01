@@ -18,3 +18,5 @@ export function basketComparison(items:R[],observations:R[]):Array<{merchant:str
 export function invoiceFromDictation(text:string):{description:string;lines:Array<{kind:'labour'|'material'|'other';description:string;quantity:number;unit:string;unit_price:number}>;warnings:string[]};
 export function accountingCSV(invoices:R[],costs:R[],from:string,to:string):string;
 export function calendarICS(appointments:R[],now?:Date):string;
+
+export function splitBasketPlan(items:R[],observations:R[],now?:number):{complete:boolean;total:number|null;groups:{merchant:string;total:number;items:{name:string;quantity:number;unit:string;total:number}[]}[];missing:string[];stale:number;bestSingle:string|null;saving:number|null};

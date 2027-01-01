@@ -7,7 +7,7 @@ import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
-import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,calendarICS} from './lib/nextWorkflows.mjs';
+import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,calendarICS} from './lib/nextWorkflows.mjs';
 import {ukSlotToISO} from './lib/scheduling';
 import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
 import {learnedBundles,learnedWork} from './lib/learnedWork.mjs';
@@ -99,7 +99,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const financeLimited=limited.includes('invoices')||limited.includes('payments');
  const day=useMemo(()=>smartDay({...data,appointments:data.appointments||[],kits:data.kits||[]}),[data,dayKey]);
  const [clockNow,setClockNow]=useState(()=>new Date());
- useEffect(()=>{if(!['timeline','homeHealth','warranties','quoteIntelligence'].includes(feature))return;setClockNow(new Date());const timer=setInterval(()=>setClockNow(new Date()),60000);return()=>clearInterval(timer);},[feature]);
+ useEffect(()=>{if(!['timeline','homeHealth','warranties','quoteIntelligence','supply'].includes(feature))return;setClockNow(new Date());const timer=setInterval(()=>setClockNow(new Date()),60000);return()=>clearInterval(timer);},[feature]);
  const allJobs=useMemo(()=>timelineRows(data.jobs,data.urgent,data.appointments,clockNow),[data,clockNow]);
  const homeReview=useMemo(()=>homeReviewSummary(data.records,clockNow),[data.records,clockNow]);
  const quoteReview=useMemo(()=>quoteComparisonInsights(data.proposals||[],selected,clockNow),[data.proposals,selected,clockNow]);
@@ -123,6 +123,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  },[feature,workspaceUid]);
  const activePrices=useMemo(()=>supplierPricesForItems(observations,items),[observations,items]);
  const comparison=useMemo(()=>basketComparison(items,activePrices),[items,activePrices]);
+ const split=useMemo(()=>splitBasketPlan(items,activePrices,clockNow.getTime()),[items,activePrices,clockNow]);
  const chooseKit=(id:string)=>{
   if(id===kitId)return;
   if(unsavedComparison)Alert.alert('Switch material list?','Unsaved prices or changes on this list will be lost.',[{text:'Stay here',style:'cancel'},{text:'Switch list',style:'destructive',onPress:()=>setSelected(id)}]);
@@ -192,7 +193,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  };
  const sharePrices=async()=>{
   if(!comparison.length)return;
-  try{await Share.share({message:[kit.name,...comparison.map(r=>r.merchant+': '+ money(r.total)+' ('+(r.complete?'complete basket':r.priced+'/'+items.length+' priced')+')'),'Manually recorded price observations, not live quotes.'].join('\n')});}
+  try{await Share.share({message:[kit.name,...comparison.map(r=>r.merchant+': '+ money(r.total)+' ('+(r.complete?'complete basket':r.priced+'/'+items.length+' priced')+')'),...(split.complete?['Lowest recent recorded split basket: '+money(split.total),...split.groups.map(g=>g.merchant+': '+money(g.total)+' · '+g.items.map(i=>i.quantity+' '+i.unit+' '+i.name).join('; '))]:[]),'Manually recorded price observations, not live quotes. Excludes stock, delivery and travel.'].join('\n')});}
   catch(e:any){Alert.alert('Could not share comparison',e?.message||'Try again.');}
  };
  const route=(v:string)=>openTool(v);
@@ -349,6 +350,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
      </View>;
     })}
     {!comparison.length?<Empty>Add confirmed prices from at least one supplier.</Empty>:null}
+    {comparison.length?<View style={s.rowBlock}><Text style={s.h2}>Lowest recorded split basket</Text>{split.complete?<><Text style={s.hero}>{money(split.total)} · {split.groups.length} supplier{split.groups.length===1?'':'s'}</Text>{split.saving!==null?<Text style={s.muted}>{money(split.saving)} below the cheapest complete single-supplier basket ({split.bestSingle}), before travel or delivery.</Text>:<Text style={s.muted}>No complete single-supplier basket at confirmed recent prices.</Text>}{split.groups.map(g=><View key={g.merchant} style={s.rowBlock}><Text style={s.rowTitle}>{g.merchant} · {money(g.total)}</Text>{g.items.map((i,n)=><Text key={n} style={s.muted}>{i.quantity} {i.unit} {i.name} · {money(i.total)}</Text>)}</View>)}</>:<Text style={s.muted}>Need recent confirmed prices for: {split.missing.join(', ')||'all open items'}.</Text>}{split.stale?<Text style={s.muted}>{split.stale} prices older than 7 days excluded. Reconfirm them before using this plan.</Text>:null}<Text style={s.muted}>Recorded prices only. Check like-for-like product specifications, VAT, stock, delivery and travel before buying.</Text></View>:null}
     <Button label="Save prices on this device" disabled={!!error||loading||!comparisonDirty} onPress={savePrices}/>
     <Button label="Share comparison" secondary disabled={!comparison.length} onPress={()=>void sharePrices()}/>
     <Button label="Open supplier map" secondary onPress={()=>route('suppliers')}/>

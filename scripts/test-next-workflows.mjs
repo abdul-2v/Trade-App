@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {ukDate,smartDay,outstanding,followUps,typicalDurations,searchRecords,healthRecords,warrantyRecords,homeReviewSummary,quoteComparison,quoteComparisonInsights,timelineRows,basketComparison,invoiceFromDictation,accountingCSV,calendarICS} from '../lib/nextWorkflows.mjs';
+import {ukDate,smartDay,outstanding,followUps,typicalDurations,searchRecords,healthRecords,warrantyRecords,homeReviewSummary,quoteComparison,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,invoiceFromDictation,accountingCSV,calendarICS} from '../lib/nextWorkflows.mjs';
 const now=new Date('2026-07-01T09:00:00Z');
 assert.equal(ukDate('2026-06-30T23:30:00Z'),'2026-07-01');
 const invoices=[{id:'a',status:'sent',total:120,due_date:'2026-06-30',invoice_date:'2026-06-01',subtotal:100,vat_amount:20,description:'=cmd'}, {id:'b',status:'void',total:500}];
@@ -130,3 +130,9 @@ assert.deepEqual(spoken.lines.map(x=>x.unit_price),[180,95]);
 for(const note of ['labour -180 pounds','labour −£180','minus £180 labour','credit note £180 labour','labour £25 and fifty pence','1.234 pounds labour'])assert.equal(reviewedDictation(note).lines.length,0,note);
 assert.match(reviewedDictation('labour 80 pounds per hour').warnings.join(' '),/per-unit/);
 console.log('Native Tool contracts: explicit price ownership, review fingerprints, scoped search, cash-vs-billed CSV, safe voice inputs PASS');
+
+const recents=[{merchant:'A',itemId:'a',unitPrice:3},{merchant:'A',itemId:'b',unitPrice:4},{merchant:'B',itemId:'a',unitPrice:5},{merchant:'B',itemId:'b',unitPrice:2}].map(x=>({...x,observedAt:now.toISOString()}));
+const split=splitBasketPlan(basket,recents,now.getTime());
+assert.equal(split.total,12);assert.equal(split.groups.length,2);assert.equal(split.bestSingle,'B');assert.equal(split.saving,4);
+assert.equal(splitBasketPlan(basket,recents,now.getTime()+8*86400000).complete,false);
+assert.equal(splitBasketPlan([{...basket[0],quantity_confirmed:false},basket[1]],recents,now.getTime()).total,null);

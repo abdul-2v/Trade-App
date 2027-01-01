@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as materials from '../lib/smartMaterials.mjs';
+import * as profit from '../lib/nativeProfitTools.mjs';
 
 // Exercise the actual Tools screen's user handlers without native rendering or Supabase.
 const hooks=[],effects=[];
@@ -51,7 +52,7 @@ const args={
  './PhoneLayout':{ModalSafeArea:'ModalSafeArea'},'./SwipeNavigation':{useSwipeActions(){}},
  './lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:{id:'trader'}}})},from:query}},
  './theme':{theme:{colors:{},font:{},shadow:{}}},'./SavedWorkLibrary':{DocumentPresetBar:'DocumentPresetBar'},
- './lib/smartMaterials.mjs':materials,'./lib/workspaceSync':{watchWorkspace:()=>()=>{}},
+ './lib/smartMaterials.mjs':materials,'./lib/nativeProfitTools.mjs':profit,'./lib/workspaceSync':{watchWorkspace:()=>()=>{}},
 };
 args['./ToolWorkspaceSummary']=loadToolWorkspace(args);
 const source=fs.readFileSync(new URL('../TradeMaterialsScreen.tsx',import.meta.url),'utf8');
@@ -125,3 +126,15 @@ button(render(),'Kitchen quoteQuote 7 · quantities only').props.onPress();
 assert.equal(requests.filter(r=>r.action==='create').length,1);
 assert.ok(button(render(),'Mark Kitchen handles as needed'));
 console.log('Materials planner screen interaction checks passed (mock Supabase, narrow/high-font viewport)');
+// Explicit pack conversion from a measured quantity and unit.
+const setField=(label,value)=>{const input=[...nodes(render())].find(n=>typeof n.type==='function'&&n.props.label===label);assert.ok(input,label);input.props.set(value);};
+button(render(),'Add a part').props.onPress();
+setField('Part or material *','Floor tiles');setField('Quantity','10');
+button(render(),'m²').props.onPress();
+button(render(),'Calculate packs and allowance').props.onPress();
+setField('Coverage per pack','2.4');setField('Extra allowance (%)','10');setField('Price per pack (£, optional)','19.95');
+button(render(),'Use calculated pack count').props.onPress();
+assert.ok([...nodes(render())].some(n=>typeof n.type==='function'&&n.props.label==='Quantity'&&n.props.value==='5'));
+button(render(),'Add to checklist').props.onPress();await nextTick();
+assert.equal(stored.items.at(-1).qty,5);assert.equal(stored.items.at(-1).unit,'pack');assert.equal(stored.items.at(-1).unit_cost,19.95);assert.match(stored.items.at(-1).name,/pack covers 2.4 m²/);
+console.log('PASS actual pack conversion and stored purchase quantity');
