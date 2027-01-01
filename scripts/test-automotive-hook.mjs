@@ -14,6 +14,10 @@ let app;await act(async()=>{app=create(React.createElement(Probe));await new Pro
 await act(async()=>{latest.editVehicle(latest.vehicle);latest.changeVehicle('model','Fiesta')});assert.equal(latest.vehicleDraft.model,'Fiesta');
 stored[0].data.model='Puma';await act(async()=>{visibility();await new Promise(r=>setTimeout(r,5))});assert.equal(latest.vehicleData.model,'Puma');assert.equal(latest.vehicleDraft.model,'Fiesta');
 await act(async()=>{await latest.saveVehicle();await new Promise(r=>setTimeout(r,5))});assert.match(latest.error,/changed on another device/);assert.equal(stored[0].data.model,'Puma');
+await act(async()=>{latest.openTool('journey');});await act(async()=>{latest.tryExample();});assert.equal(latest.sampleMode,true);assert.equal(latest.reportText(),'');
+await act(async()=>{latest.update('distance','120');});assert.equal(latest.sampleMode,true);
+await act(async()=>{await latest.save();await new Promise(r=>setTimeout(r,5));});assert.match(latest.error,/Clear example/);
+await act(async()=>{latest.reset();latest.update('powerMode','Electric (mi/kWh)');});assert.equal(latest.sampleMode,false);assert.equal(latest.draft.mpg,undefined);
 account='b';stored.push({id:'car-b',owner_id:'b',workspace:'customer',data:{make:'VW',model:'Golf'}});
 await act(async()=>{authEvent('SIGNED_IN',{user:{id:account}});await new Promise(r=>setTimeout(r,15));});assert.equal(latest.state.uid,'b');assert.equal(latest.vehicleData.model,'Golf');assert.equal(latest.vehicleDraft,null);assert(!latest.state.vehicles.some(v=>v.owner_id==='a'));
 account='';await act(async()=>{authEvent('SIGNED_OUT',null);await new Promise(r=>setTimeout(r,5));});assert.equal(latest.state.uid,'');assert.equal(latest.state.vehicles.length,0);

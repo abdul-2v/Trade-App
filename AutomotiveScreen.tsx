@@ -9,7 +9,7 @@ import {MotionPressable} from './Motion';
 import ToolCategoryCards from './ToolCategoryCards';
 import {theme} from './theme';
 import {supabase} from './lib/supabase';
-import {groups,getTools,vehicleFields,damageAreas,titleForVehicle,warningGuide,WARNING_SOURCE,calendarReminder,automotiveExamples,type AutoField} from './lib/automotive.mjs';
+import {groups,getTools,vehicleFields,damageAreas,titleForVehicle,warningGuide,WARNING_SOURCE,calendarReminder,automotiveExamples,fieldsForAutomotive,type AutoField} from './lib/automotive.mjs';
 import {useAutomotive} from './lib/useAutomotive.mjs';
 import {specialistTools} from './lib/specialistTools.mjs';
 type Role='mechanic'|'customer';
@@ -61,14 +61,15 @@ export default function AutomotiveScreen({role,onBack,onAction,onLegacy,initialT
     <View style={s.vehicleContext}><View style={{minWidth:0,gap:3}}><Text style={s.small}>Working on</Text><Text style={s.label}>{titleForVehicle(a.vehicleData)}</Text></View>{!a.vehicle&&button('Add vehicle to save records',()=>a.editVehicle())}</View><View style={s.panel}>
      {a.tool.id==='warning'&&<View style={s.result}><Text style={s.heading}>Common warning lights</Text><Text style={s.small}>Symbols vary by vehicle. Check the handbook; this is not a diagnosis or permission to drive.</Text>{warningGuide.map(w=><MotionPressable key={w.symbol} style={s.record} onPress={()=>{a.update('symbol',w.symbol);a.update('colour',w.colour);}}><Text style={[s.label,{color:w.colour==='Red'?C.coralDark:'#94621c'}]}>{w.colour} · {w.symbol}</Text><Text style={s.small}>{w.detail}</Text></MotionPressable>)}{button('Read AA warning light guide',()=>void Linking.openURL(WARNING_SOURCE))}</View>}
      {a.tool.map&&<View style={s.damage}><Text style={s.small}>Select affected vehicle panels · front at top</Text><View style={s.carBody}>{damageAreas.map(area=><MotionPressable key={area} onPress={()=>a.toggleArea(area)} accessibilityLabel={area} accessibilityState={{selected:(a.draft.areas||[]).includes(area)}} style={[s.damagePanel,['Front bumper','Bonnet','Roof','Boot / tailgate','Rear bumper'].includes(area)&&{flexBasis:'100%'},(a.draft.areas||[]).includes(area)&&s.damageSelected]}><Text style={s.damageText}>{area}</Text></MotionPressable>)}</View></View>}
-     {sample&&!a.entry&&button('Try example values',()=>{for(const [key,value] of Object.entries(sample))a.update(key,value);})}
-     {a.tool.fields.map(f=>field(f,a.draft[f.key]||'',v=>a.update(f.key,v)))}
+     {sample&&!a.entry&&!a.sampleMode&&button('Try example values',()=>{if(Object.keys(a.draft).some(k=>String(a.draft[k]??'').trim()))Alert.alert('Replace your draft with an example?','Example values are for learning only and cannot be saved.',[{text:'Keep draft',style:'cancel'},{text:'Use example',onPress:a.tryExample}]);else a.tryExample();})}
+     {a.sampleMode?<View style={s.result}><Text style={s.small}>Example only. These are not measurements from your vehicle and cannot be saved or shared as a record.</Text>{button('Clear example and enter actual values',a.reset)}</View>:null}
+     {fieldsForAutomotive(a.tool,a.draft).map(f=>field(f,a.draft[f.key]||(f.key==='powerMode'?'Fuel (UK MPG)':''),v=>a.update(f.key,v)))}
      {!a.tool.calc&&field({key:'notes',label:'Notes / next action',type:'text'},a.draft.notes||'',v=>a.update('notes',v))}
      {a.result&&<View style={s.result}><Text style={s.heading}>Results</Text>{a.result.error?<Text style={s.small}>{a.result.error}</Text>:a.result.results.map(r=><View key={r.label} style={s.row}><Text style={[s.small,s.flex]}>{r.label}</Text><Text style={s.label}>{r.value}</Text></View>)}</View>}
      {a.tool.id==='running'&&<Text style={s.label}>Total saved costs: £{a.spending.toFixed(2)}</Text>}
      {a.tool.due&&a.due.map((d,i)=><View key={i} style={s.record}><Text style={s.small}>{d.title} · {d.due} · {d.status}</Text>{button('Add calendar reminder',()=>void calendar(d.title,d.due))}</View>)}
-     {button(a.entry?'Update record':a.tool.calc?'Save result to vehicle':'Save record',()=>void a.save(),true,a.busy||a.loading||!a.vehicle)}
-     {button(a.tool.calc?'Share calculated results':'Export record',()=>void Share.share({message:a.reportText()}),false,a.busy||!!a.result?.error)}
+     {button(a.entry?'Update record':a.tool.calc?'Save result to vehicle':'Save record',()=>void a.save(),true,a.busy||a.loading||!a.vehicle||a.sampleMode||!!a.result?.error)}
+     {button(a.tool.calc?'Share calculated results':'Export record',()=>void Share.share({message:a.reportText()}),false,a.busy||!!a.result?.error||a.sampleMode)}
      {a.entry&&button('New record',a.reset)}
     </View>
     {a.tool.attachment&&<View style={s.panel}><Text style={s.heading}>Private evidence & documents</Text><Text style={s.small}>{a.entry?'PDF or photo, up to 10 MB per file.':'Save the record before attaching a file.'}</Text>{a.entry?.attachments?.map((f:any)=><MotionPressable key={f.path} onPress={()=>void openFile(f.path)} style={s.row}><Paperclip size={18} color={C.teal}/><Text style={[s.link,s.flex]}>{f.name}</Text></MotionPressable>)}{button('Attach photo or PDF',()=>void pick(),false,!a.entry||a.busy)}</View>}
