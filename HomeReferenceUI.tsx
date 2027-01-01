@@ -25,39 +25,41 @@ export function homePublicArea(value:string|null|undefined){
 }
 export function homeRequestTitle(value:string){return value?value[0].toUpperCase()+value.slice(1):'Work request';}
 export function homeRequestDetail(value:string){return (value||'').split("Customer's budget, not an agreed price:")[0].trim();}
-type AvailabilityProps={online:boolean|null;busy:boolean;failed:boolean;remaining:string;area:string;onToggle:()=>void};
-export function HomeAvailabilityButton({online,busy,failed,remaining,area,onToggle}:AvailabilityProps){
+type AvailabilityProps={online:boolean|null;busy:boolean;failed:boolean;remaining:string;area:string;compact?:boolean;onToggle:()=>void};
+export function HomeAvailabilityButton({online,busy,failed,remaining,area,compact=false,onToggle}:AvailabilityProps){
  const android=Platform.OS==='android';
  const waiting=online===null&&!failed;
  const disabled=busy||waiting;
  const title=busy?'Updating availability…':waiting?'Checking availability…':online===null?'Retry availability':online?'Go offline':'Go online';
  const subtitle=busy?'Saving your status':waiting?'Getting your saved status':online===null?'Could not check your status':online?'Online'+(remaining?' · '+remaining:area?' · '+area:''):'Start receiving urgent job offers';
- return <Pressable style={({pressed})=>[s.availability,android&&s.androidAvailability,online===true?s.availabilityOnline:online===false&&!busy?s.availabilityOffline:null,pressed&&!disabled&&s.availabilityPressed]}
+ return <Pressable style={({pressed})=>[s.availability,android&&s.androidAvailability,compact&&s.compactAvailability,online===true?s.availabilityOnline:online===false&&!busy?s.availabilityOffline:null,pressed&&!disabled&&s.availabilityPressed]}
    onPress={onToggle} disabled={disabled} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={subtitle} accessibilityState={{disabled,busy:busy||waiting}}>
-   <View style={[s.availabilityGlyph,online===false&&!busy&&s.availabilityGlyphOffline]} pointerEvents="none">{busy||waiting?<ActivityIndicator color="white"/>:<Power size={23} strokeWidth={2.1} color="white"/>}</View>
+   <View style={[s.availabilityGlyph,compact&&s.compactAvailabilityGlyph,online===false&&!busy&&s.availabilityGlyphOffline]} pointerEvents="none">{busy||waiting?<ActivityIndicator color="white"/>:<Power size={compact?20:23} strokeWidth={2.1} color="white"/>}</View>
    <View style={s.availabilityCopy}><Text style={s.availabilityTitle} numberOfLines={android?2:1}>{title}</Text><Text style={s.availabilitySubtitle} numberOfLines={android?2:1}>{subtitle}</Text></View>
    {!disabled?<ArrowRight size={19} color="white" style={{marginRight:16}}/>:null}
  </Pressable>;
 }
 
-type RequestProps={trade:string;title:string;detail:string;location?:string;kind:string;age:string;distance:number;score:number|null;urgent:boolean;countdown:string;budget:string;stale:boolean;onPass:()=>void;onReview:()=>void};
-export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,distance,score,urgent,countdown,budget,stale,onPass,onReview}:RequestProps){
+type RequestProps={trade:string;title:string;detail:string;location?:string;kind:string;age:string;distance:number;score:number|null;urgent:boolean;countdown:string;budget:string;stale:boolean;compact?:boolean;onPass:()=>void;onReview:()=>void};
+export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,distance,score,urgent,countdown,budget,stale,compact=false,onPass,onReview}:RequestProps){
  const android=Platform.OS==='android';
  const {fontScale,width}=useWindowDimensions();
  const stacked=fontScale>1.25||width<330;
+ const tight=compact&&!stacked;
+ const footerStacked=stacked||(android&&(!tight||width<360));
  const Icon=/plumb|heating|gas|drain/i.test(trade)?Droplet:Wrench;
  const known=Number.isFinite(distance)&&distance>=0;
  const label=score==null?'Fit unavailable':score>=85?'Great fit':score>=65?'Good fit':score>=40?'Partial fit':'Low fit';
  const badgeColor=score!=null&&score>=65?green:muted;
- return <View style={[s.card,android&&s.androidCard,urgent&&s.cardUrgent]}>
-  <View style={[s.requestTop,stacked&&s.androidStackedTop]}>
-   <View style={[s.distanceGraphic,android&&s.androidRadar]} accessibilityRole="image" accessibilityLabel={known?distance.toFixed(1)+' miles away':'Distance unavailable'}>
-    <View pointerEvents="none" style={s.outerRing}/><View pointerEvents="none" style={s.middleRing}/><View pointerEvents="none" style={s.innerRing}/>
-    <View pointerEvents="none" style={s.bearingLine}/><View pointerEvents="none" style={s.origin}/>
-    <View pointerEvents="none" style={[s.requestPin,urgent&&{backgroundColor:'#B42318'}]}>{urgent?<Zap size={12} color="#FFFFFF"/>:<Icon size={12} color="#FFFFFF"/>}</View>
+ return <View style={[s.card,android&&s.androidCard,tight&&s.compactCard,urgent&&s.cardUrgent]}>
+  <View style={[s.requestTop,tight&&s.compactRequestTop,stacked&&s.androidStackedTop]}>
+   <View style={[s.distanceGraphic,android&&s.androidRadar,tight&&s.compactDistanceGraphic]} accessibilityRole="image" accessibilityLabel={known?distance.toFixed(1)+' miles away':'Distance unavailable'}>
+    <View pointerEvents="none" style={[s.outerRing,tight&&s.compactOuterRing]}/><View pointerEvents="none" style={[s.middleRing,tight&&s.compactMiddleRing]}/><View pointerEvents="none" style={[s.innerRing,tight&&s.compactInnerRing]}/>
+    <View pointerEvents="none" style={[s.bearingLine,tight&&s.compactBearingLine]}/><View pointerEvents="none" style={[s.origin,tight&&s.compactOrigin]}/>
+    <View pointerEvents="none" style={[s.requestPin,tight&&s.compactRequestPin,urgent&&{backgroundColor:'#B42318'}]}>{urgent?<Zap size={12} color="#FFFFFF"/>:<Icon size={12} color="#FFFFFF"/>}</View>
     <Text style={[s.distanceText,android&&{backgroundColor:'#FCE8E0'}]}>{known?distance.toFixed(1)+' mi':'— mi'}</Text>
    </View>
-   <View style={[s.requestText,stacked&&{flexBasis:'100%'}]}>
+   <View style={[s.requestText,tight&&s.compactRequestText,stacked&&{flexBasis:'100%'}]}>
     <View style={[s.eyebrow,stacked&&{flexWrap:'wrap'}]}><Icon size={12} color={orange}/><Text style={s.tradeMeta} numberOfLines={1}>{trade}{age?' · '+age:''}</Text>
      <View style={s.fit} accessible accessibilityLabel={urgent?'Urgent call-out':label+(score==null?'':', '+score+' percent trade and proximity match, not a qualification check')}><View style={[s.fitDot,{backgroundColor:urgent?'#B42318':badgeColor}]}/><Text style={[s.fitText,{color:urgent?'#B42318':badgeColor}]} numberOfLines={1}>{urgent?'Urgent':label}</Text></View>
     </View>
@@ -70,16 +72,26 @@ export function HomeReferenceRequestCard({trade,title,detail,location,kind,age,d
     {stale?<Text style={s.urgentTimer}>Last loaded request · refresh to confirm</Text>:null}
    </View>
   </View>
-  <View style={[s.requestFooter,(android||stacked)&&s.androidFooter]}>
-   <View style={[s.budget,(android||stacked)&&s.androidBudget]}><Text style={s.budgetLabel} accessibilityLabel={urgent?'Call-out pricing':'Customer budget, not an agreed price'}>{urgent?'Call-out pricing':'Customer budget'}</Text><Text style={s.budgetValue} numberOfLines={2}>{budget}</Text></View>
+  <View style={[s.requestFooter,tight&&s.compactFooter,footerStacked&&s.androidFooter]}>
+   <View style={[s.budget,footerStacked&&s.androidBudget]}><Text style={s.budgetLabel} accessibilityLabel={urgent?'Call-out pricing':'Customer budget, not an agreed price'}>{urgent?'Call-out pricing':'Customer budget'}</Text><Text style={s.budgetValue} numberOfLines={2}>{budget}</Text></View>
    <MotionPressable accessibilityRole="button" accessibilityLabel="Hide this request from homepage" onPress={onPass} style={[s.pass,android&&s.androidPass]}><X size={19} color={muted}/></MotionPressable>
-   <MotionPressable accessibilityRole="button" accessibilityLabel={urgent?'Review urgent call-out':'View request'} onPress={onReview} style={[s.review,(android||stacked)&&s.androidReview,urgent&&{backgroundColor:'#B42318'}]}>
+   <MotionPressable accessibilityRole="button" accessibilityLabel={urgent?'Review urgent call-out':'View request'} onPress={onReview} style={[s.review,footerStacked&&s.androidReview,urgent&&{backgroundColor:'#B42318'}]}>
     <Text style={[s.reviewText,android&&{flexShrink:1,textAlign:'center'}]} numberOfLines={stacked?undefined:1}>{urgent?'View call-out':'View request'}</Text><ArrowRight size={16} color="#FFFFFF"/>
    </MotionPressable>
   </View>
  </View>;
 }
 const s=StyleSheet.create({
+ compactAvailability:{height:50,minHeight:50,paddingVertical:3,bottom:10,left:10,right:10,gap:8},
+ compactAvailabilityGlyph:{width:38,height:38,borderRadius:20,marginLeft:6},
+ compactCard:{padding:10,borderRadius:18},
+ compactRequestTop:{gap:10},compactRequestText:{gap:4},
+ compactDistanceGraphic:{width:82,minHeight:90,borderRadius:14},
+ compactOuterRing:{width:90,height:90,borderRadius:45,top:2,left:-4},
+ compactMiddleRing:{width:64,height:64,borderRadius:32,top:15,left:9},
+ compactInnerRing:{width:37,height:37,borderRadius:19,top:29,left:23},
+ compactOrigin:{top:41,left:35},compactBearingLine:{top:31,left:41,width:21},compactRequestPin:{top:11,right:9,width:24,height:24},
+ compactFooter:{paddingTop:8,marginTop:8,gap:7},
  androidAvailability:{height:undefined,minHeight:57,paddingVertical:6},
  androidCard:{borderRadius:14,padding:10},
  androidRadar:{backgroundColor:'#FCE8E0',borderRadius:13},

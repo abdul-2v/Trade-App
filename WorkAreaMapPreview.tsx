@@ -95,6 +95,7 @@ box-shadow:0 0 0 6px rgba(206,112,82,.20),0 4px 14px #203E5555;box-sizing:border
 .home-popup button{display:block;width:100%;border:0;background:white;color:#10272c;padding:9px;text-align:left;border-radius:9px;cursor:pointer;font:600 13px/17px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .home-popup button+button{border-top:1px solid #e4eae7}.home-popup small{display:block;color:#607576;font-weight:400;font-size:11px;line-height:15px;margin-top:3px}.home-popup-list{max-height:110px;overflow:auto}
 .home-area-note{position:absolute;left:12px;bottom:78px;z-index:3;font:500 10px/13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#405a5a;background:#ffffffe8;padding:4px 7px;border-radius:6px;pointer-events:none;max-width:82%}
+@media(max-height:235px){.home-area-note{left:auto;right:9px;top:61px;bottom:auto;max-width:112px;font-size:9px;line-height:11px;text-align:right;padding:3px 5px}}
 #attribution{position:absolute;z-index:4;right:5px;bottom:3px;background:#ffffffc4;color:#637683;font-size:8px;padding:2px 4px;border-radius:4px}
 </style></head><body>
 <div id="fallback">${demandZones?"Demand map loading":"Work area preview"}</div><div id="map"></div><div class="preview-sheen" aria-hidden="true"></div>

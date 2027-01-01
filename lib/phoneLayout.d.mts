@@ -16,3 +16,5 @@ export function keyboardOffset(measuredTop:number):number;
 
 export function customerHomeLayout(viewport:Pick<PhoneViewport,'width'|'height'|'fontScale'>,measuredHeight?:number):{compact:boolean;tight:boolean;mapHeight:number};
 export function fitCustomerHomeMap(mapHeight:number,viewport:number,content:number):number;
+
+export function tradeHomeFirstFold(input:Pick<PhoneViewport,'width'|'height'|'fontScale'>&{android?:boolean;viewport?:number;headerHeight?:number;requestHeight?:number;requestEstimate?:number}):{mapHeight:number;foldHeight:number;compact:boolean;topPadding:number;gap:number;fits:boolean};

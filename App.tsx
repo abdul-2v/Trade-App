@@ -3,7 +3,7 @@ import TradarMark from './TradarMark';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {SafeAreaProvider,SafeAreaView,initialWindowMetrics} from 'react-native-safe-area-context';
 import {ModalSafeArea,PhoneKeyboardFrame,WorkspaceSafeArea,usePhoneViewport,useResponsiveTabs} from './PhoneLayout';
-import {customerHomeLayout,fitCustomerHomeMap,overflowCanScroll} from './lib/phoneLayout.mjs';
+import {customerHomeLayout,fitCustomerHomeMap,overflowCanScroll,tradeHomeFirstFold} from './lib/phoneLayout.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {usePendingJobQuotes} from './lib/usePendingJobQuotes';
 import {jobQuoteCopy,canShowJobQuote} from './lib/jobQuoteSignals.mjs';
@@ -6788,11 +6788,12 @@ function TradeHomeScreen({
   const [showHomeMore,setShowHomeMore]=useState(false);
   const [showHomeOffers,setShowHomeOffers]=useState(false);
   const [showHomePulse,setShowHomePulse]=useState(false);
-  const {width:homeWidth,fontScale:homeFontScale}=usePhoneViewport();
+  const {width:homeWidth,height:homeSafeHeight,fontScale:homeFontScale}=usePhoneViewport();
   const [homeViewport,setHomeViewport]=useState(0);
+  const [homeHeaderHeight,setHomeHeaderHeight]=useState(0);
+  const [homeRequestsLayout,setHomeRequestsLayout]=useState<{key:string;height:number}>({key:'',height:0});
   const [showHomeExtras,setShowHomeExtras]=useState(false);
   const shortHome=homeViewport>0&&homeViewport<630;
-  const homeMapHeight=Math.min(shortHome?310:350,Math.max(270,Math.round(homeWidth*.83)));
   const [homeMapMode,setHomeMapMode]=useState<'jobs'|'merchants'>('jobs');
   const [homeMapCentreRequest,setHomeMapCentreRequest]=useState(0);
   const [homeMapDeviceArea,setHomeMapDeviceArea]=useState<{latitude:number;longitude:number}|null>(null);
@@ -6853,6 +6854,14 @@ function TradeHomeScreen({
   const urgentHomeOffer=newestOffer?.source==='urgent';
   const homeScore=newestOffer?homeMatch(newestOffer):null;
   const homeRemaining=newestOffer&&urgentHomeOffer?urgentRemaining(newestOffer.requestCreatedAt,homeClock):null;
+  // The job card, its budget, and its actions have priority over the map.
+  // Invalidate the previous measurement when the shown offer or layout changes.
+  const firstFoldInputs={width:homeWidth,height:homeSafeHeight,fontScale:homeFontScale,viewport:homeViewport,android:ANDROID_TRADE_UI};
+  const firstFoldCompact=tradeHomeFirstFold(firstFoldInputs).compact;
+  const requestLayoutKey=[homeWidth,homeFontScale,firstFoldCompact,newestOffer?.offerId||'none',emptyHomeRadar,homeOffersLoading,homeOffersError,Boolean(lastHiddenHomeOfferId),showQuietRadius,urgentHomeOffer].join(':');
+  const estimatedRequests=Math.ceil((newestOffer?(firstFoldCompact?302:326)+(urgentHomeOffer?24:0)+(lastHiddenHomeOfferId?44:0)+(ANDROID_TRADE_UI&&(!firstFoldCompact||homeWidth<360)?35:0)+(homeOffersLoading||homeOffersError?20:0)+(homeWidth<330?90:0):emptyHomeRadar?400:160)*Math.max(1,homeFontScale));
+  const firstFold=tradeHomeFirstFold({...firstFoldInputs,headerHeight:homeHeaderHeight,requestHeight:homeRequestsLayout.key===requestLayoutKey?homeRequestsLayout.height:0,requestEstimate:estimatedRequests});
+  const homeMapHeight=firstFold.mapHeight;
   const seenUrgentOffers=useRef(new Set<string>());
   useEffect(()=>{
     const urgentIds=availableHomeOffers.filter(o=>o.source==='urgent').map(o=>o.offerId);
@@ -7253,8 +7262,9 @@ function TradeHomeScreen({
 
   return (
     <TradeShell current="tradeHome" navigate={navigate} androidHeader onTabReselect={()=>{setShowHomeMore(false);setShowHomeExtras(false);setShowHomePulse(false);setShowPlanning(false);setShowWorkSettings(false)}}>
-      <CompactDashboardFrame backgroundColor={theme.colors.white} onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage,ANDROID_TRADE_UI&&styles.androidHomePage]}>
-        <View style={[styles.premiumTopRow,styles.refinedHomeHeader,ANDROID_TRADE_UI&&styles.androidHomeHeader]}>
+      <CompactDashboardFrame backgroundColor={theme.colors.white} onViewport={setHomeViewport} contentStyle={[styles.premiumPage,styles.refinedHomePage,shortHome&&styles.refinedHomeShortPage,ANDROID_TRADE_UI&&styles.androidHomePage,{paddingTop:firstFold.topPadding}]}>
+        <View style={{minHeight:homeViewport>0?firstFold.foldHeight:undefined,gap:firstFold.gap}}>
+        <View onLayout={e=>{const height=Math.ceil(e.nativeEvent.layout.height);setHomeHeaderHeight(prev=>prev===height?prev:height)}} style={[styles.premiumTopRow,styles.refinedHomeHeader,ANDROID_TRADE_UI&&styles.androidHomeHeader,{marginBottom:0,flexShrink:0}]}>
           <MotionPressable style={[styles.premiumHeaderAvatar,styles.referenceHomeAvatar,ANDROID_TRADE_UI&&styles.androidHomeAvatar]} onPress={() => navigate('tradeProfile')}
             accessibilityRole="button" accessibilityLabel="Open your profile">
             {profileAvatar
@@ -7272,7 +7282,7 @@ function TradeHomeScreen({
         </View>
 
         <View style={[styles.referenceHomeMapCard,ANDROID_TRADE_UI&&styles.androidHomeMapCard]}>
-          <View style={[styles.referenceHomeMapCanvas,{height:homeFontScale>1.25?Math.max(180,homeMapHeight):homeMapHeight}]}>
+          <View style={[styles.referenceHomeMapCanvas,{height:homeMapHeight}]}>
             <View style={styles.premiumMapPreview}>
               <WorkAreaMapPreview
                 latitude={homeMapDeviceArea?.latitude ?? previewArea?.latitude ?? 52.6369}
@@ -7306,13 +7316,13 @@ function TradeHomeScreen({
             <View style={styles.homeMapModes} accessibilityLabel="Map layers">
               {([{key:'jobs',label:'Jobs',Icon:BriefcaseBusiness},{key:'merchants',label:'Merchants',Icon:Package}] as const).map(({key,label,Icon})=><MotionPressable key={key} style={[styles.homeMapMode,homeMapMode===key&&styles.homeMapModeSelected]} accessibilityRole="button" accessibilityState={{selected:homeMapMode===key}} onPress={()=>setHomeMapMode(key)}><Icon size={15} color={homeMapMode===key?'white':theme.colors.ink}/><Text style={[styles.homeMapModeText,homeMapMode===key&&{color:'white'}]}>{label}</Text></MotionPressable>)}
             </View>
-            <HomeAvailabilityButton online={homeOnline} busy={savingAvailability} failed={availabilityReadFailed}
+            <HomeAvailabilityButton online={homeOnline} busy={savingAvailability} failed={availabilityReadFailed} compact={homeMapHeight<230&&homeFontScale<=1.25}
               remaining={homeAvailabilityTime(availableUntil,homeClock)} area={quietDistrict||''}
               onToggle={()=>changeAvailable(homeOnline!==true)}/>
           </View>
         </View>
 
-        <View style={[styles.referenceRequestSheet,{minHeight:Math.max(0,homeViewport-homeMapHeight-72)},ANDROID_TRADE_UI&&styles.androidRequestSheet]}>
+        <View onLayout={e=>{const height=Math.ceil(e.nativeEvent.layout.height);setHomeRequestsLayout(prev=>prev.key===requestLayoutKey&&prev.height===height?prev:{key:requestLayoutKey,height})}} style={[styles.referenceRequestSheet,ANDROID_TRADE_UI&&styles.androidRequestSheet,firstFold.compact&&styles.compactHomeRequestSheet,{flexShrink:0}]}>
           <View style={[styles.referenceRequestsHeading,ANDROID_TRADE_UI&&{flexWrap:'wrap'}]}>
             <Text accessibilityRole="header" style={styles.referenceRequestsTitle}>New requests</Text>
             {newestOffer?<View style={styles.referenceRequestsPagination}>
@@ -7333,7 +7343,7 @@ function TradeHomeScreen({
           {lastHiddenHomeOfferId&&<View style={styles.tradeInlineNotice} accessibilityLiveRegion="polite"><Text style={styles.tradeNoticeCopy}>Request hidden from Home</Text><MotionPressable accessibilityRole="button" onPress={undoHideHomeOffer} style={styles.tradeSmallTarget}><Text style={styles.tradeNoticeAction}>Undo</Text></MotionPressable></View>}
           {newestOffer?<View style={{overflow:'hidden'}} accessibilityLiveRegion="polite" onTouchStart={e=>{swipeStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}} onTouchMove={e=>{const start=swipeStart.current;if(!start||reduceOfferMotion||homeOffers.length<2)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.5)offerSlide.setValue(Math.max(-100,Math.min(100,dx*.65)));}} onTouchCancel={()=>{swipeStart.current=null;Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}} onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(!start)return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)moveHomeOffer(offerIndex+(dx<0?1:-1));else Animated.timing(offerSlide,{toValue:0,duration:160,useNativeDriver:true}).start()}}>
             <Animated.View style={{transform:[{translateX:offerSlide}]}}>
-              <HomeReferenceRequestCard trade={newestOffer.trade}
+              <HomeReferenceRequestCard trade={newestOffer.trade} compact={firstFold.compact}
                 title={homeRequestTitle(postedBrief(newestOffer.issue).title||newestOffer.issue)}
                 detail={homeRequestDetail(postedBrief(newestOffer.issue).body)}
                 location={homePublicArea(newestOffer.locationLabel)}
@@ -7356,6 +7366,7 @@ function TradeHomeScreen({
          </View>:homeOffersLoading?<View style={{padding:18,backgroundColor:'white',borderRadius:18,flexDirection:'row',alignItems:'center',gap:9}}><ActivityIndicator color="#236F5B"/><Text style={{color:'#566B6F'}}>Checking incoming requests…</Text></View>:homeOffersError?null:<View style={{backgroundColor:'white',borderRadius:16,padding:14,gap:7}}><Text style={{fontWeight:'800',fontSize:14,color:'#10272C'}}>No matching requests</Text><Text style={{fontSize:12,color:'#647976'}}>Try another filter to see available work.</Text><MotionPressable accessibilityRole="button" onPress={()=>{setHomeRequestFilter('all');setHomeOfferIndex(0)}}><Text style={{fontSize:12,color:'#20565A',fontWeight:'800'}}>Show all requests →</Text></MotionPressable></View>}
         </View>
         {homeOffersError&&!newestOffer&&<MotionPressable accessibilityRole="button" onPress={()=>setOffersRefreshKey(v=>v+1)} style={styles.homeIncomingRetry}><RotateCw size={17} color={theme.colors.coralDark}/><Text style={{flex:1,color:theme.colors.coralDark,fontSize:12,fontWeight:'700'}}>Couldn’t check incoming jobs · tap to retry</Text></MotionPressable>}
+        </View>
 
         {emptyHomeRadar?<View style={{gap:9}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:'#10272C',fontWeight:'900',fontSize:18}}>While you wait</Text><MotionPressable accessibilityRole="button" onPress={()=>setShowHomeExtras(true)}><Text style={{color:'#236F5B',fontSize:12,fontWeight:'800'}}>More ›</Text></MotionPressable></View>
           {([{title:profileCompletion===null||profileCompletion===100?'Your profile':'Finish your profile',sub:profileCompletion===null?'Review profile details':profileCompletion+'% complete',Icon:UserRound,tint:'#DEEFE7',color:'#236F5B',action:()=>navigate('tradeProfile'),progress:true},{title:'Chase an invoice',sub:'Review invoices and payments',Icon:ClipboardList,tint:'#FCF0DA',color:'#A86F1B',action:()=>navigate('tradeInvoices'),progress:false},{title:'Make a quote',sub:'Ready for your next job',Icon:FileText,tint:'#E3EBEF',color:'#35535E',action:()=>navigate('tradeQuotes'),progress:false}]).map(item=><MotionPressable key={item.title} accessibilityRole="button" onPress={item.action} style={{backgroundColor:'white',borderRadius:17,padding:11,flexDirection:'row',alignItems:'center',gap:10,borderWidth:1,borderColor:'#E2E9E6'}}><View style={{width:39,height:39,borderRadius:13,backgroundColor:item.tint,alignItems:'center',justifyContent:'center'}}><item.Icon size={21} color={item.color}/></View><View style={{flex:1,gap:3}}><Text style={{fontWeight:'900',fontSize:14,color:'#10272C'}}>{item.title}</Text><Text style={{color:'#687D80',fontSize:12}}>{item.sub}</Text>{item.progress&&profileCompletion!==null&&<View accessibilityRole="progressbar" accessibilityLabel="Profile completion" accessibilityValue={{min:0,max:100,now:profileCompletion}} style={{height:4,borderRadius:9,backgroundColor:'#E8EEEB',overflow:'hidden'}}><View style={{height:4,width:(Math.min(100,Math.max(0,profileCompletion))+'%') as `${number}%`,backgroundColor:'#28876B',borderRadius:9}}/></View>}</View><ChevronRight size={19} color="#8B9B9D"/></MotionPressable>)}</View>:<>
@@ -11259,7 +11270,8 @@ const styles = StyleSheet.create({
   referenceAvailabilityTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
   referenceAvailabilityHint:{fontSize:12,lineHeight:16,color:'#D3E3E1',marginTop:3},
   referenceAvailabilityButton:{position:'relative',bottom:undefined,left:undefined,right:undefined,minWidth:132,paddingHorizontal:15},
-  referenceRequestSheet:{marginHorizontal:-16,marginTop:0,paddingHorizontal:19,paddingTop:10,paddingBottom:16,backgroundColor:'white',borderTopLeftRadius:27,borderTopRightRadius:27,gap:10},
+  referenceRequestSheet:{marginHorizontal:-16,marginTop:0,paddingHorizontal:19,paddingTop:6,paddingBottom:6,backgroundColor:'white',borderTopLeftRadius:27,borderTopRightRadius:27,gap:8},
+   compactHomeRequestSheet:{paddingTop:3,paddingBottom:3,gap:5},
   referenceSheetHandle:{alignSelf:'center',width:36,height:4,borderRadius:3,backgroundColor:'#C9D2CF',marginBottom:5},
   referenceRequestsHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:7},
   referenceRequestsTitle:{fontFamily:theme.font.heading,fontWeight:'700',fontSize:20,lineHeight:26,letterSpacing:-.6,color:theme.colors.ink},
