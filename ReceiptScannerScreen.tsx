@@ -127,7 +127,7 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
    setObservations(cleanLines);setPhase('highlight');
    if(!reduce)await pause(650);
    if(!current())return;
-   setDraft(result);setCostAmount(result.kind==='invoice'?result.paidAmount:result.paidAmount||result.total);setCostDate(result.paymentDate||(result.kind==='receipt'?result.date:''));setConfirmedPaid(false);setPhase('review');
+   setDraft(result);setCostAmount(result.paymentUncertain?'':result.kind==='invoice'?result.paidAmount:result.paidAmount||result.total);setCostDate(result.paymentDateUncertain?'':result.paymentDate||(result.kind==='receipt'?result.date:''));setConfirmedPaid(false);setPhase('review');
   }catch(e){if(current()){
    const message=e instanceof Error?e.message:'Unable to read that document.';
    if(next.kind==='image'||next.kind==='pdf')manualReview(message.includes('kept')?message:message+' Your document has been kept.');

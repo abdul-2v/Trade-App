@@ -59,3 +59,13 @@ async function twoPass(first,second){
 }
 const improvement=await twoPass('TOOLSTATION\n23/12/2026','TOOLSTATION\n23/12/2026\nTOTAL £30.60');assert.equal(improvement.passes,2);assert.equal(improvement.parameters,1);assert.equal(parseReceipt(improvement.result.lines).total,'30.60');
 const conflict=await twoPass('TOOLSTATION\nTOTAL £30.60','TOOLSTATION\nTOTAL £38.60');assert.equal(conflict.result.lines[0].reviewWarning,'total-conflict');assert.equal(parseReceipt(conflict.result.lines).total,'');
+const numbersConflict=await twoPass('SUPPLIER\nTAX INVOICE\nInvoice date: 01/01/2027\nPayment date: 02/01/2027\nSubtotal £100.00\nVAT £20.00\nTOTAL £120.00\nAmount paid £50.00\nBalance due £70.00','SUPPLIER\nTAX INVOICE\nInvoice date: 03/01/2027\nPayment date: 04/01/2027\nSubtotal £101.00\nVAT £19.00\nTOTAL £120.00\nAmount paid £55.00\nBalance due £65.00');
+const flagged=parseReceipt(numbersConflict.result.lines);
+assert.equal(flagged.total,'120.00');
+assert.equal(flagged.subtotal,'');assert.equal(flagged.vat,'');assert.equal(flagged.paidAmount,'');assert.equal(flagged.balanceDue,'');assert.equal(flagged.date,'');assert.equal(flagged.paymentDate,'');
+assert.match(flagged.warnings.join(' '),/Photo readings disagreed on VAT/);
+const sameDate=await twoPass('DATE: 1/1/2027\nTOTAL £42.00','DATE: 01/01/2027\nTOTAL £42.00');assert.equal(parseReceipt(sameDate.result.lines).date,'2027-01-01');
+const currencies=await twoPass('TOTAL £25.00','TOTAL €25.00');assert.equal(parseReceipt(currencies.result.lines).currency,'');
+const credit=await twoPass('VAT CREDIT NOTE\nTOTAL £45.00','SUPPLIER\nTOTAL £45.00');assert.equal(parseReceipt(credit.result.lines).unsupported,true);
+const combined=await twoPass('TOTAL £120.00\nVAT £20.00','TOTAL £120.00\nVAT £21.00\nRATE NET VAT GROSS\n20% 100.00 20.00 120.00');assert.equal(parseReceipt(combined.result.lines).vat,'','A conflicting OCR field cannot be inferred from one pass');
+console.log('Independent photo-reading passes with conflicting VAT, subtotal, dates, actual payment, currencies or credit note indicators withhold those fields or block the document.');
