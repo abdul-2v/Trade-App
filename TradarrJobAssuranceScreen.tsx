@@ -1,5 +1,5 @@
 import {toolInterface} from './ToolInterface';
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Linking,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,ArrowRight,BriefcaseBusiness,CalendarCheck,CheckCircle2,Clock3,
  ClipboardCheck,FileImage,MessageSquare,RefreshCw,Send,ShieldCheck,UploadCloud,XCircle} from 'lucide-react-native';
@@ -8,6 +8,11 @@ import {supabase} from './lib/supabase';
 import {decodeChatPhotoBase64,detectChatPhotoMime} from './lib/chatPhoto';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
+import {scopeDraft,scopeImpact,handoverDraft} from './lib/jobAssuranceIntelligence.mjs';
+import {jobAssuranceRepository} from './lib/jobAssuranceRepo.mjs';
+import {createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 
 type Role='customer'|'tradesperson';
 type Job={id:string;customer_id:string;accepted_tradesperson_id:string;trade:string;issue:string;status:string;created_at:string};
@@ -18,20 +23,11 @@ type Handover={id:string;job_id:string;customer_id:string;tradesperson_id:string
  aftercare_notes:string;photo_paths:string[];status:string;created_at:string};
 type Aftercare={id:string;handover_id:string;author_id:string;body:string;created_at:string};
 const C=theme.colors;
-const money=(value:number)=>((value<0?'−':value>0?'+':'')+'£'+
+const money=(value:number)=>!Number.isFinite(value)?'Price unavailable':((value<0?'−':value>0?'+':'')+'£'+
  (Math.abs(Number(value)||0)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}));
 const nice=(value:string)=>String(value||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const date=(value:string)=>value?new Date(value).toLocaleString('en-GB',{
  day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
-function pence(value:string):number{
- const x=value.trim();
- if(!/^-?\d{1,7}(\.\d{1,2})?$/.test(x))throw new Error('Enter a valid price change in pounds with up to two decimal places.');
- const neg=x.startsWith('-'),parts=(neg?x.slice(1):x).split('.');
- const amount=Number(parts[0])*100+Number((parts[1]||'').padEnd(2,'0'));
- if(!Number.isSafeInteger(amount)||amount>100000000)throw new Error('The amount is too large.');
- return neg?-amount:amount;
-}
-const B='tradarr-finishproof';
 type InputProps={value:string;onChange:(v:string)=>void;placeholder:string;
  multiline?:boolean;height?:number;maxLength?:number};
 function Input({value,onChange,placeholder,multiline=false,height=52,maxLength=1600}:InputProps){
@@ -74,164 +70,143 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
  const [photos,setPhotos]=useState<ImagePicker.ImagePickerAsset[]>([]);
  const [reply,setReply]=useState('');
  const [handoverNote,setHandoverNote]=useState('');
+ const latest=useRef(createLatestRequest()).current;
+ const flight=useRef(createSingleFlight()).current;
+ const context=useRef({uid:'',jobId:'',role});
+ const [ready,setReady]=useState(false);
+ const [truncated,setTruncated]=useState(false);
+ const clearDrafts=useCallback(()=>{
+  setScopeTitle('');setScopeDetails('');setAmount('0.00');setExtraMinutes('0');setDecisionNote('');
+  setSummary('');setTested(false);setTidy(false);setBriefed(false);setOutstanding('');setAftercare('');setPhotos([]);setReply('');setHandoverNote('');
+ },[]);
+ const reset=useCallback((nextUid:string,nextRole:Role)=>{
+  latest.invalidate();context.current={uid:nextUid,jobId:'',role:nextRole};
+  setUid(nextUid);setJobs([]);setSelected('');setScopes([]);setHandovers([]);setUpdates([]);setReady(false);clearDrafts();
+ },[clearDrafts,latest]);
  const load=useCallback(async()=>{
-  setLoading(true);setError('');
+  const stillLatest=latest.start();
+  const request=<T,>(fn:()=>PromiseLike<T>)=>withRequestDeadline(fn,12000,'Job records could not be checked. Please reconnect.');
   try{
-   const {data:{user},error:authError}=await supabase.auth.getUser();
+   const {data:{user},error:authError}=await request(()=>supabase.auth.getUser());
+   if(!stillLatest())return;
    if(authError||!user)throw authError||new Error('Sign in to see your job assurance records.');
-   const yours=await supabase.from('jobs')
+   if(context.current.uid!==user.id||context.current.role!==role){
+    context.current={uid:user.id,jobId:'',role};clearDrafts();setUid(user.id);setSelected('');setJobs([]);setScopes([]);setHandovers([]);setUpdates([]);setReady(false);
+   }
+   const yours=await request(()=>supabase.from('jobs')
     .select('id,customer_id,accepted_tradesperson_id,trade,issue,status,created_at')
     .eq(isTrade?'accepted_tradesperson_id':'customer_id',user.id)
-    .not('accepted_tradesperson_id','is',null)
-    .order('created_at',{ascending:false}).limit(100);
+    .not('accepted_tradesperson_id','is',null).order('created_at',{ascending:false}).limit(101));
+   if(!stillLatest())return;
    if(yours.error)throw yours.error;
    const all=(yours.data||[]) as Job[];
-   if(all.length){
-    const ids=all.map(x=>x.id);
-    const [s,h]=await Promise.all([
-     supabase.from('tradarr_scope_changes').select('*').in('job_id',ids)
-      .order('created_at',{ascending:false}).limit(300),
-     supabase.from('tradarr_job_handovers').select('*').in('job_id',ids)
-      .order('created_at',{ascending:false}).limit(100)
+   const selectedJob=all.find(j=>j.id===context.current.jobId)||all[0];
+   if(context.current.jobId!==selectedJob?.id){clearDrafts();setReady(false);setScopes([]);setHandovers([]);setUpdates([]);}
+   context.current.jobId=selectedJob?.id||'';setSelected(context.current.jobId);setJobs(all.slice(0,100));
+   let limited=all.length>100;
+   if(selectedJob){
+    const owner=isTrade?'tradesperson_id':'customer_id';
+    const [scopeResult,handoverResult]=await Promise.all([
+     request(()=>supabase.from('tradarr_scope_changes').select('*').eq('job_id',selectedJob.id).eq(owner,user.id).order('created_at',{ascending:false}).limit(301)),
+     request(()=>supabase.from('tradarr_job_handovers').select('*').eq('job_id',selectedJob.id).eq(owner,user.id).maybeSingle())
     ]);
-    if(s.error||h.error)throw s.error||h.error;
-    const handoverRows=(h.data||[]) as Handover[];
-    const thread=handoverRows.length?await supabase.from('tradarr_handover_updates').select('*')
-     .in('handover_id',handoverRows.map(x=>x.id)).order('created_at',{ascending:true}).limit(300):null;
+    if(!stillLatest())return;
+    if(scopeResult.error||handoverResult.error)throw scopeResult.error||handoverResult.error;
+    const scopeRows=(scopeResult.data||[]) as Scope[],record=handoverResult.data as Handover|null;
+    const thread=record?await request(()=>supabase.from('tradarr_handover_updates').select('*').eq('handover_id',record.id).order('created_at',{ascending:false}).limit(301)):null;
+    if(!stillLatest())return;
     if(thread?.error)throw thread.error;
-    setScopes((s.data||[]) as Scope[]);setHandovers(handoverRows);
-    setUpdates((thread?.data||[]) as Aftercare[]);
+    const messages=(thread?.data||[]) as Aftercare[];
+    limited=limited||scopeRows.length>300||messages.length>300;
+    setScopes(scopeRows.slice(0,300));setHandovers(record?[record]:[]);setUpdates(messages.slice(0,300).reverse());
    }else{setScopes([]);setHandovers([]);setUpdates([]);}
-   setUid(user.id);setJobs(all);
-   setSelected(previous=>all.some(x=>x.id===previous)?previous:(all[0]?.id||''));
-  }catch(e:any){setError(e?.message||'Could not load your job records.');}
-  finally{setLoading(false);}
- },[isTrade]);
- useEffect(()=>{void load();const listener=AppState.addEventListener('change',state=>{
-   if(state==='active')void load();
-  });return()=>listener.remove();},[load]);
+   setTruncated(limited);setReady(true);setError('');
+  }catch(e:any){if(stillLatest()){setReady(false);setError(e?.message||'Could not load your job records.');}}
+  finally{if(stillLatest())setLoading(false);}
+ },[role,isTrade,latest,clearDrafts]);
+ useEffect(()=>{
+  reset('',role);setLoading(true);void load();
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+   const next=session?.user?.id||'';
+   if(context.current.uid!==next){reset(next,role);setLoading(true);setTimeout(()=>{void load()},0);}
+  });
+  const timer=setInterval(()=>{if(AppState.currentState==='active'&&!flight.busy())void load();},45000);
+  return()=>{latest.invalidate();subscription.unsubscribe();clearInterval(timer);};
+ },[load,reset,role,latest,flight]);
+ useWorkspaceRefresh(uid,'job-assurance-'+role,load,busy,true);
  const current=jobs.find(j=>j.id===selected)||null;
  const jobScopes=useMemo(()=>scopes.filter(s=>s.job_id===selected),[scopes,selected]);
+ const impact=useMemo(()=>scopeImpact(jobScopes),[jobScopes]);
  const handover=handovers.find(h=>h.job_id===selected)||null;
  const aftercareUpdates=updates.filter(u=>u.handover_id===handover?.id);
  const pending=jobScopes.find(x=>x.status==='pending');
- const execute=async(fn:()=>Promise<void>,success:string)=>{
-  if(busy)return;setBusy(true);setError('');
-  try{await fn();await load();Alert.alert('Saved',success);}
-  catch(e:any){setError(e?.message||'Could not save. Please try again.');}
-  finally{setBusy(false);}
+ const sameContext=(snapshot:{uid:string;jobId:string;role:Role})=>snapshot.uid===context.current.uid&&snapshot.jobId===context.current.jobId&&snapshot.role===context.current.role;
+ const capture=()=>({...context.current});
+ const selectJob=(id:string)=>{
+  if(flight.busy()||id===selected)return;
+  const choose=()=>{latest.invalidate();context.current.jobId=id;clearDrafts();setSelected(id);setScopes([]);setHandovers([]);setUpdates([]);setReady(false);setError('');setLoading(true);void load();};
+  const dirty=!!(scopeTitle||scopeDetails||amount!=='0.00'||extraMinutes!=='0'||summary||outstanding||aftercare||photos.length||tested||tidy||briefed||reply||decisionNote||handoverNote);
+  if(dirty)Alert.alert('Switch jobs?','Your unsent draft belongs to this job. Discard it and switch?', [{text:'Stay',style:'cancel'},{text:'Discard and switch',style:'destructive',onPress:choose}]);
+  else choose();
  };
+ const execute=async(snapshot:ReturnType<typeof capture>,fn:()=>Promise<unknown>,success:string,clear:()=>void)=>{
+  if(!sameContext(snapshot)||!ready)return;
+  const release=flight.start();if(!release)return;setBusy(true);setError('');
+  try{
+   await fn();
+   if(sameContext(snapshot)){clear();Alert.alert('Saved',success);void load();}
+  }catch(e:any){if(sameContext(snapshot))setError(e?.message||'Could not confirm the save. Refresh and retry the same draft.');}
+  finally{release();setBusy(false);}
+ };
+ const repo=()=>jobAssuranceRepository(supabase,localStorage,role,uid);
  const submitScope=()=>{
-  if(!current||!isTrade||busy)return;
-  if(scopeTitle.trim().length<5||scopeDetails.trim().length<12){
-   setError('Add a title and an accurate description of the extra work.');return;
-  }
-  let amountPence=0;
-  try{amountPence=pence(amount);}catch(e:any){setError(e.message);return;}
-  const minutes=Number(extraMinutes);
-  if(!Number.isInteger(minutes)||minutes<0||minutes>10080){
-   setError('Additional minutes must be between 0 and 10,080.');return;
-  }
-  Alert.alert('Send for customer approval?',
-   'The customer will see the proposed changes to the work, price and time. No invoice or quote is changed automatically.',
-   [{text:'Cancel',style:'cancel'},{text:'Send proposal',onPress:()=>{
-    void execute(async()=>{
-     const {error:e}=await supabase.rpc('tradarr_scope_propose',{
-      p_job_id:current.id,p_title:scopeTitle.trim(),p_details:scopeDetails.trim(),
-      p_amount_delta_pence:amountPence,p_extra_minutes:minutes
-     });if(e)throw e;
-     setScopeTitle('');setScopeDetails('');setAmount('0.00');setExtraMinutes('0');
-    },'The change is waiting for your customer to approve or decline.');
-   }}]);
+  if(!current||!isTrade||busy||!ready)return;
+  let draft;try{draft=scopeDraft({title:scopeTitle,details:scopeDetails,amount,minutes:extraMinutes});}catch(e:any){setError(e.message);return;}
+  const snapshot=capture();
+  Alert.alert('Send for customer approval?',draft.title+' · '+money(draft.amount_delta_pence)+' · +'+draft.extra_minutes+' minutes. No invoice or quote is changed automatically.',
+   [{text:'Cancel',style:'cancel'},{text:'Send proposal',onPress:()=>{void execute(snapshot,()=>repo().propose(current,draft),'The change is waiting for your customer to approve or decline.',()=>{setScopeTitle('');setScopeDetails('');setAmount('0.00');setExtraMinutes('0');});}}]);
  };
  const decideScope=(proposal:Scope,status:'approved'|'declined'|'withdrawn')=>{
+  if(!current||!ready)return;const snapshot=capture(),note=decisionNote.trim();
   Alert.alert(status==='approved'?'Approve this change?':status==='declined'?'Decline this change?':'Withdraw this proposal?',
-   'Your decision will be recorded with the price and time difference.',
-   [{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>{void execute(async()=>{
-    const {error:e}=await supabase.rpc('tradarr_scope_decide',{
-     p_id:proposal.id,p_decision:status,p_customer_note:status==='withdrawn'?'':decisionNote.trim()
-    });if(e)throw e;setDecisionNote('');
-   },'Your scope change decision has been recorded.')}}]);
+   proposal.title+' · '+money(proposal.amount_delta_pence)+' · +'+proposal.extra_minutes+' minutes.',
+   [{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>{void execute(snapshot,()=>repo().decide(current,proposal,status,note),'Your scope change decision has been recorded.',()=>setDecisionNote(''));}}]);
  };
  const pickPhotos=async()=>{
+  if(busy||!ready)return;const snapshot=capture();
   try{
-   const result=await ImagePicker.launchImageLibraryAsync({
-    mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:3,base64:true,quality:0.72
-   });
-   if(!result.canceled&&result.assets?.length){
-    if(result.assets.length>3)throw new Error('Choose up to three photos.');
+   const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:3,base64:true,quality:0.72});
+   if(sameContext(snapshot)&&!result.canceled&&result.assets?.length){
+    if(result.assets.length>3)throw Error('Choose up to three photos.');
+    for(const asset of result.assets){if(!asset.base64)throw Error('One photo could not be read. Select it again.');detectChatPhotoMime(asset.base64);const bytes=decodeChatPhotoBase64(asset.base64);if(!bytes.length||bytes.length>4*1024*1024)throw Error('Each handover photo must be 4 MB or smaller.');}
     setPhotos(result.assets);
    }
-  }catch(e:any){setError(e.message||'Could not choose photos.');}
+  }catch(e:any){if(sameContext(snapshot))setError(e.message||'Could not choose photos.');}
  };
  const sendHandover=()=>{
-  if(!current||busy)return;
-  if(summary.trim().length<12){setError('Describe the actual completed work in at least 12 characters.');return;}
-  if(outstanding.length>1200||aftercare.length>1600){setError('Shorten the handover notes.');return;}
-  Alert.alert('Send completion handover?',
-   'This factual record and any photos will be shared privately with your customer. It cannot be edited after sending.',
-   [{text:'Cancel',style:'cancel'},{text:'Send handover',onPress:()=>{void execute(async()=>{
-    const uploaded:string[]=[];
-    let committed=false;
-    try{
-     for(const asset of photos){
-      if(!asset.base64)throw new Error('One photo could not be read. Select it again.');
-      const mime=detectChatPhotoMime(asset.base64);
-      const bytes=decodeChatPhotoBase64(asset.base64);
-      if(bytes.length>4*1024*1024)throw new Error('Each handover photo must be smaller than 4 MB.');
-      const ext=mime==='image/jpeg'?'jpg':mime==='image/png'?'png':'webp';
-      const name=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,14);
-      const path=uid+'/'+current.id+'/'+name+'.'+ext;
-      const {error:uploadError}=await supabase.storage.from(B).upload(path,bytes,{
-       contentType:mime,cacheControl:'3600',upsert:false
-      });
-      if(uploadError)throw uploadError;
-      uploaded.push(path);
-     }
-     const {error:e}=await supabase.rpc('tradarr_finishproof_submit',{
-      p_job_id:current.id,p_summary:summary.trim(),
-      p_tested:tested,p_tidy:tidy,p_briefed:briefed,
-      p_outstanding:outstanding.trim(),p_aftercare:aftercare.trim(),
-      p_photo_paths:uploaded
-     });if(e)throw e;
-     committed=true;setPhotos([]);
-    }catch(e){
-     if(!committed&&uploaded.length){
-      const removed=await supabase.storage.from(B).remove(uploaded);
-      if(removed.error)console.warn('Tradar handover cleanup:',removed.error.message);
-     }
-     throw e;
-    }
-   },'The completed-work record is available to your customer.') }}]);
+  if(!current||!isTrade||busy||!ready)return;
+  let draft,files;try{
+   draft=handoverDraft({summary,tested,tidy,briefed,outstanding,aftercare});
+   files=photos.map(asset=>{if(!asset.base64)throw Error('One photo could not be read.');return {mime:detectChatPhotoMime(asset.base64),bytes:decodeChatPhotoBase64(asset.base64)};});
+  }catch(e:any){setError(e.message);return;}
+  const snapshot=capture(),unconfirmed=[!tested?'testing':null,!tidy?'site tidy':null,!briefed?'customer briefing':null].filter(Boolean);
+  Alert.alert('Send completion handover?',photos.length+' private photos. '+(unconfirmed.length?'Not confirmed: '+unconfirmed.join(', ')+'. ':'')+(outstanding.trim()?'Outstanding items recorded. ':'No outstanding items specified. ')+'It cannot be edited after sending.',
+   [{text:'Cancel',style:'cancel'},{text:'Send handover',onPress:()=>{void execute(snapshot,()=>repo().submit(current,draft,files),'The completed-work record is available to your customer.',clearDrafts);}}]);
  };
  const respondHandover=(status:'acknowledged'|'followup_requested')=>{
-  if(!handover||busy)return;
-  if(status==='followup_requested'&&handoverNote.trim().length<10){
-   setError('Explain the follow-up request in at least ten characters.');return;
-  }
-  Alert.alert(status==='acknowledged'?'Acknowledge receipt?':'Request follow-up?',
-   status==='acknowledged'?'This only confirms receiving the record; your statutory rights are unaffected.':
-    'Your written concern will be sent to the tradesperson and saved with this job.',
-   [{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>{void execute(async()=>{
-    const {error:e}=await supabase.rpc('tradarr_finishproof_respond',{
-     p_id:handover.id,p_decision:status,p_note:handoverNote.trim()
-    });if(e)throw e;setHandoverNote('');
-   },'Your handover response has been saved.')}}]);
+  if(!current||!handover||busy||!ready)return;const note=handoverNote.trim(),snapshot=capture();
+  if((status==='followup_requested'&&note.length<10)||note.length===1||note.length>1600){setError(status==='followup_requested'?'Explain the follow-up request in at least ten characters.':'Leave the note blank or enter at least two characters.');return;}
+  Alert.alert(status==='acknowledged'?'Acknowledge receipt?':'Request follow-up?',status==='acknowledged'?'This confirms receiving the record only; your statutory rights are unaffected.':'Your written concern will be sent to the tradesperson and saved with this job.',
+   [{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>{void execute(snapshot,()=>repo().respond(current,handover,status,note),'Your handover response has been saved.',()=>setHandoverNote(''));}}]);
  };
  const sendReply=()=>{
-  if(!handover||busy||reply.trim().length<2)return;
-  void execute(async()=>{
-   const {error:e}=await supabase.rpc('tradarr_finishproof_message',{
-    p_id:handover.id,p_body:reply.trim()
-   });if(e)throw e;setReply('');
-  },'Your message is now in the aftercare conversation.');
+  const body=reply.trim();if(!current||!handover||busy||!ready||body.length<2)return;
+  void execute(capture(),()=>repo().message(current,handover,body),'Your message is now in the aftercare conversation.',()=>setReply(''));
  };
  const openPhoto=async(path:string)=>{
-  try{
-   const {data,error:e}=await supabase.storage.from(B).createSignedUrl(path,90);
-   if(e||!data?.signedUrl)throw e||new Error('Private photo unavailable.');
-   await Linking.openURL(data.signedUrl);
-  }catch(e:any){Alert.alert('Photo unavailable',e?.message||'Check your connection and try again.');}
+  if(!current||!handover||!ready)return;const snapshot=capture();
+  try{const url=await repo().photo(current,handover,path);if(sameContext(snapshot))await Linking.openURL(url);}
+  catch(e:any){if(sameContext(snapshot))Alert.alert('Photo unavailable',e?.message||'Check your connection and try again.');}
  };
  return <View style={s.root}>
   <View style={s.top}>
@@ -264,9 +239,9 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
       <Text style={s.muted}>{isTrade?'Once a customer assigns you a job, you can protect extra work and send a handover here.':
        'Once a tradesperson accepts your job, you can approve changes and review the final handover.'}</Text>
      </View>:<>
-    <Text style={s.label}>SELECT AN ASSIGNED JOB</Text>
+    <Text style={s.label}>SELECT AN ASSIGNED STANDARD JOB</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.jobRow}>
-      {jobs.map(job=><MotionPressable key={job.id} onPress={()=>{setSelected(job.id);setError('')}}
+      {jobs.map(job=><MotionPressable key={job.id} onPress={()=>selectJob(job.id)} disabled={busy}
        style={[s.jobChip,selected===job.id&&s.jobChipOn]} accessibilityRole="button"
        accessibilityLabel={'Select '+job.trade+' job'}>
         <Text style={[s.jobName,selected===job.id&&s.jobNameOn]} numberOfLines={1}>{job.trade} · {job.issue.slice(0,26)}</Text>
@@ -278,10 +253,18 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
      <Text style={s.cardTitle}>{current.issue.split(' — ')[0]}</Text>
      <Text style={s.muted}>Started {date(current.created_at)} · {current.id.slice(0,8)}</Text>
     </View>:null}
+    {!ready?<View style={s.notice}><Text style={s.muted}>Records could not be verified. Refresh before sending or deciding anything.</Text></View>:null}
+    {truncated?<Text style={s.muted}>Showing recent records only; totals may be incomplete.</Text>:null}
     {tab==='scope'?<>
      <View style={s.sectionHeader}><ShieldCheck size={22} color={C.teal}/>
       <Text style={s.sectionTitle}>Written changes and costs</Text></View>
      <Text style={s.muted}>A proposal captures the extra work, price difference and time. The original quote and invoice are not changed automatically.</Text>
+     {jobScopes.length>0?<View style={s.card}><Text style={s.cardTitle}>Change summary</Text>
+      <Text style={s.label}>{truncated?'RECENT APPROVED CHANGES':'APPROVED CHANGES'} · {impact.approved}</Text>
+      <View style={s.metrics}><Text style={s.money}>{money(impact.approvedPence)}</Text><Text style={s.minutes}>+{impact.approvedMinutes} min</Text></View>
+      {impact.pending>0?<Text style={s.body}>Awaiting approval: {money(impact.pendingPence)} · +{impact.pendingMinutes} min (not included above)</Text>:null}
+      {impact.review>0?<Text style={s.errorText}>Some records contain invalid values and are excluded.</Text>:null}
+      <Text style={s.muted}>These are written changes only, not an updated invoice or payment balance.</Text></View>:null}
      {isTrade&&current&&['accepted','en_route','arrived','in_progress'].includes(current.status)&&!pending?
       <View style={s.card}>
        <Text style={s.cardTitle}>Propose a change</Text>
@@ -294,7 +277,7 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
        <Input value={amount} onChange={setAmount} placeholder="0.00" maxLength={16}/>
        <Text style={s.label}>ADDITIONAL MINUTES</Text>
        <Input value={extraMinutes} onChange={setExtraMinutes} placeholder="0" maxLength={5}/>
-       <Action busy={busy} label="Send for customer approval" onPress={submitScope}/>
+       <Action busy={busy||!ready} label="Send for customer approval" onPress={submitScope}/>
       </View>:null}
      {isTrade&&!!pending?<View style={s.notice}><Clock3 color={C.teal} size={19}/>
       <Text style={s.muted}>One change is awaiting customer approval. Wait for a decision or withdraw that proposal before creating another.</Text></View>:null}
@@ -308,11 +291,11 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
       {item.status==='pending'&&!isTrade&&item.customer_id===uid?<>
        <Text style={s.label}>OPTIONAL MESSAGE TO THE TRADER</Text>
        <Input value={decisionNote} onChange={setDecisionNote} placeholder="Your response (optional)" maxLength={800}/>
-       <View style={s.twoActions}><Action busy={busy} label="Decline" secondary onPress={()=>decideScope(item,'declined')}/>
-        <Action busy={busy} label="Approve" onPress={()=>decideScope(item,'approved')}/></View>
+       <View style={s.twoActions}><Action busy={busy||!ready} label="Decline" secondary onPress={()=>decideScope(item,'declined')}/>
+        <Action busy={busy||!ready} label="Approve" onPress={()=>decideScope(item,'approved')}/></View>
       </>:null}
       {item.status==='pending'&&isTrade&&item.tradesperson_id===uid?
-       <Action busy={busy} label="Withdraw proposal" secondary onPress={()=>decideScope(item,'withdrawn')}/>:null}
+       <Action busy={busy||!ready} label="Withdraw proposal" secondary onPress={()=>decideScope(item,'withdrawn')}/>:null}
      </View>):<View style={s.empty}><ShieldCheck size={29} color={C.teal}/>
       <Text style={s.cardTitle}>No scope changes yet</Text><Text style={s.muted}>If the work needs to change, a written proposal will be saved here.</Text></View>}
     </>:<>
@@ -347,7 +330,7 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
        photos.length+' private photo(s) selected':'Attach up to 3 private photos (4 MB each)'}</Text>
       </MotionPressable>
       <Text style={s.muted}>Photos are private to the job participants, not published on your profile.</Text>
-      <Action busy={busy} label="Send handover to customer" onPress={sendHandover}/>
+      <Action busy={busy||!ready} label="Send handover to customer" onPress={sendHandover}/>
      </View>:null}
      {!handover&&current?.status==='completed'&&!isTrade?<View style={s.empty}>
       <ClipboardCheck size={29} color={C.teal}/><Text style={s.cardTitle}>Waiting for a handover</Text>
@@ -364,15 +347,15 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
       </View>
       <Text style={s.label}>OUTSTANDING ITEMS</Text><Text style={s.body}>{handover.outstanding_items||'None specified by the tradesperson.'}</Text>
       <Text style={s.label}>AFTERCARE</Text><Text style={s.body}>{handover.aftercare_notes||'No additional guidance recorded.'}</Text>
-      {(handover.photo_paths||[]).map((path,i)=><Action busy={busy} key={path} label={'Open private photo '+(i+1)}
+      {(handover.photo_paths||[]).map((path,i)=><Action busy={busy||!ready} key={path} label={'Open private photo '+(i+1)}
        secondary onPress={()=>{void openPhoto(path)}}/>)}
       {!isTrade&&handover.customer_id===uid&&handover.status!=='acknowledged'?<>
        <Text style={s.label}>NOTE FOR THE TRADESPERSON (REQUIRED FOR FOLLOW-UP)</Text>
        <Input value={handoverNote} onChange={setHandoverNote} multiline height={84}
         placeholder="Describe an issue or anything you want to clarify…"/>
        {handover.status==='awaiting_customer'?
-        <Action busy={busy} label="Request follow-up" secondary onPress={()=>respondHandover('followup_requested')}/>:null}
-       <Action busy={busy} label="Acknowledge receipt (rights unaffected)" onPress={()=>respondHandover('acknowledged')}/>
+        <Action busy={busy||!ready} label="Request follow-up" secondary onPress={()=>respondHandover('followup_requested')}/>:null}
+       <Action busy={busy||!ready} label="Acknowledge receipt (rights unaffected)" onPress={()=>respondHandover('acknowledged')}/>
       </>:null}
       <View style={s.divider}/>
       <Text style={s.cardTitle}>Aftercare conversation</Text>
@@ -382,7 +365,7 @@ export default function TradarrJobAssuranceScreen({role,onBack}:{role:Role;onBac
       <Text style={s.label}>WRITE AN AFTERCARE MESSAGE</Text>
       <Input value={reply} onChange={setReply} multiline height={85}
        placeholder="Ask or answer a question about the completed work…"/>
-      <Action busy={busy} label="Send aftercare message" onPress={sendReply} disabled={reply.trim().length<2}/>
+      <Action busy={busy||!ready} label="Send aftercare message" onPress={sendReply} disabled={reply.trim().length<2}/>
       <Text style={s.disclaimer}>This record is supplied by the tradesperson, not an independent inspection or statutory certificate. It does not replace consumer rights.</Text>
      </View>:null}
     </>}
