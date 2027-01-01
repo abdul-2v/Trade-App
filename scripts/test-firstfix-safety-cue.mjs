@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {firstFixSafetyCue} from '../lib/firstFixSafetyCue.mjs';
+const gas=['I smell gas','smells like gas','smelt of gas','gas leak','Gas escape','GAS   SMELL','gas odour','gas odor','CO alarm','carbon monoxide detector','carbon-monoxide','Suspected gas','not a gas emergency'];
+const immediate=['the boiler is on fire','Fire in the kitchen','fire at our house','smoke coming from socket','smoke  pouring out','electrical fire','immediate danger to life'];
+const routine=['gas boiler annual service','gas engineer quote','COLOUR match','fireplace replacement','change smoke detector batteries','not heating','power cut','leaking radiator valve','blocked drain','new gas hob quote'];
+for(const text of gas)assert.deepEqual(firstFixSafetyCue('',text).flags,['gas'],text);
+for(const text of immediate)assert.deepEqual(firstFixSafetyCue(text,'').flags,['immediate'],text);
+for(const text of routine)assert.deepEqual(firstFixSafetyCue(text,'').flags,[],text);
+assert.deepEqual(firstFixSafetyCue('gas leak','boiler on fire').flags,['gas','immediate']);
+assert.notEqual(firstFixSafetyCue('gas leak','old incident').key,firstFixSafetyCue('gas leak','new incident').key);
+assert.deepEqual(firstFixSafetyCue(null,{}).flags,[]);
+console.log('FirstFix safety cue: gas/CO and explicit fire phrases, mixed flags, routine cases, historical/negated reminders, and edit-bound acknowledgement passed.');

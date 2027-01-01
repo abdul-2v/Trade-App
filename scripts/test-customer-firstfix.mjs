@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import * as confirmedWrite from '../lib/confirmedWrite.mjs';
 import * as requestDeadline from '../lib/requestDeadline.mjs';
+import * as safetyCue from '../lib/firstFixSafetyCue.mjs';
 
 const root=new URL('../',import.meta.url);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('CustomerFirstFixScreen.tsx',root),'utf8'),{
@@ -82,7 +83,7 @@ function mount(){
   'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase},
   './theme':{theme:{colors:{},shadow:{}}},'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline,
  };
- const guidanceJs=ts.transpileModule(fs.readFileSync(new URL('../lib/firstFixGuidance.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const guidance={};new Function('exports',guidanceJs)(guidance);sources['./lib/firstFixGuidance']=guidance;
+ const guidanceJs=ts.transpileModule(fs.readFileSync(new URL('../lib/firstFixGuidance.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const guidance={};new Function('exports',guidanceJs)(guidance);sources['./lib/firstFixGuidance']=guidance;sources['./lib/firstFixSafetyCue.mjs']=safetyCue;
  sources['./ToolWorkspaceSummary']=loadToolWorkspace(sources);
  const exports={};
  new Function('exports','require',outputText)(exports,name=>{assert.ok(name in sources,name);return sources[name];});
@@ -112,7 +113,14 @@ page.press('Return to routine repair');
 page.press('Mechanic');assert.ok(page.control('Warning light or message'));assert.match(page.text(),/Do not drive to reproduce the fault/);page.press('Heating');
 page.press('No heating or hot water');
 page.edit('Repair title','Private address and boiler issue');
+page.edit('What did you observe?','There is a smell of gas and smoke coming out.');
+assert.match(page.text(),/possible emergency/);assert(page.control('Review emergency help gas'));assert(page.control('Review emergency help immediate'));
+const prior= calls.filter(x=>x.action==='insert').length;await page.press('Save repair brief');assert.equal(calls.filter(x=>x.action==='insert').length,prior);assert.match(page.text(),/Review the emergency reminder/);
+page.press('Reviewed: not a current emergency');
 page.edit('What did you observe?','Unexpected hot water issue, not a gas emergency.');
+assert.equal(page.control('Reviewed: not a current emergency').accessibilityState.checked,false);
+page.press('Reviewed: not a current emergency');
+
 page.edit('Room or area (optional)','Private utility room');
 page.press('Last few days');
 page.press('Intermittent');
@@ -207,3 +215,5 @@ assert.match(helpers.firstFixDescription({observation:'An observed issue',trade:
 assert.equal(helpers.firstFixSafeCategory('Heating','Issue category: Private postcode'),undefined);
 authListener('SIGNED_IN',{user:{id:'other-customer'}});assert.doesNotMatch(reopened.text(),/Rear access notes|Private address and boiler issue/);assert.match(reopened.text(),/Your account changed/);
 console.log('FirstFix cross-platform private photo paths, safety-gated observation, valid category, MIME signature and account isolation passed.');
+
+await import('./test-firstfix-safety-cue.mjs');

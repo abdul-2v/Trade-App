@@ -63,7 +63,7 @@ export const firstFixCategories:Record<string,readonly string[]>={
 };
 export const firstFixAppearances=['Not sure','Just started','Last few days','Longer than a week'] as const;
 export const firstFixPatterns=['Not sure','Constant','Intermittent','When in use'] as const;
-export const firstFixEmergency={gas:{number:'0800 111 999',message:'In Great Britain, call the National Gas Emergency Service immediately. If there is a fire or immediate danger to life, call 999.'},immediate:{number:'999',message:'In the UK, call emergency services on 999. Do not wait to fill in a brief or book a trade.'}} as const;
+export const firstFixEmergency={gas:{number:'0800 111 999',message:'If you suspect gas or carbon monoxide in Great Britain, call the National Gas Emergency Service immediately on 0800 111 999. If someone may have been exposed to carbon monoxide, seek immediate medical help. If there is fire or immediate danger to life, call 999.'},immediate:{number:'999',message:'In the UK, call emergency services on 999. Do not wait to fill in a brief or book a trade.'}} as const;
 export function firstFixDescription(input:{observation:string;trade:string;kind?:string;where?:string;started?:string;pattern?:string;hazard?:'gas'|'immediate'|null}){
  if(input.hazard)throw Error('Get emergency help first. Do not wait to complete a repair brief.');
  const observation=input.observation.trim();

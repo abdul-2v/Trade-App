@@ -1,3 +1,4 @@
+import {firstFixSafetyCue} from './lib/firstFixSafetyCue.mjs';
 import {toolInterface} from './ToolInterface';
 import {firstFixCategories,firstFixPrompts,firstFixShareStarter,firstFixDescription,firstFixAppearances,firstFixPatterns,firstFixEmergency,firstFixSafeCategory,firstFixPhotoPath,firstFixPhotoPaths,firstFixImageType} from './lib/firstFixGuidance';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
@@ -63,7 +64,8 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
  const [showMoreDetails,setShowMoreDetails]=useState(false),[dirty,setDirty]=useState(false);
  const [trade,setTrade]=useState<Trade>(trades.includes(jobBrief?.trade as Trade)?jobBrief!.trade as Trade:'Plumber'),[title,setTitle]=useState((jobBrief?.title||'').slice(0,120)),[symptoms,setSymptoms]=useState('');
  const [kind,setKind]=useState(''),[where,setWhere]=useState(''),[started,setStarted]=useState(''),[pattern,setPattern]=useState('');
- const [hazard,setHazard]=useState<Hazard>(null);
+ const [hazard,setHazard]=useState<Hazard>(null),[safetyReviewed,setSafetyReviewed]=useState('');
+ const safetyCue=firstFixSafetyCue(title,symptoms),safetyPending=safetyCue.flags.length>0&&safetyReviewed!==safetyCue.key;
  const [preview,setPreview]=useState(false),[publicText,setPublicText]=useState('');
  const [model,setModel]=useState(''),[access,setAccess]=useState(''),[photoUrls,setPhotoUrls]=useState<Record<string,string>>({});
  const writeLock=useRef(false),owner=useRef(''),authEpoch=useRef(0);
@@ -73,7 +75,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
  const resetDraft=()=>{
   draftId.current=null;
   setTrade('Plumber');setTitle('');setSymptoms('');setKind('');setWhere('');setStarted('');setPattern('');
-  setHazard(null);setModel('');setAccess('');setDirty(false);setSaveError('');setShowMoreDetails(false);
+  setHazard(null);setSafetyReviewed('');setModel('');setAccess('');setDirty(false);setSaveError('');setShowMoreDetails(false);
  };
  const change=(setter:(v:string)=>void)=>(v:string)=>{if(!writeLock.current){setter(v);setDirty(true);setSaveError('');}};
  const requestLeave=(leave:()=>void)=>{
@@ -123,6 +125,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
  },[uid,selected?.id,selected?.photo_paths.join('|')]);
  const save=async()=>{
   if(writeLock.current||!currentOwner()||hazard)return;
+  if(safetyPending){setSaveError('Review the emergency reminder before saving this as a routine repair.');return;}
   const observation=symptoms.trim();
   if(title.trim().length<3||observation.length<8){setSaveError('Add a repair title (at least 3 characters) and describe what you observed (at least 8 characters).');return;}
   let description:string;
@@ -292,6 +295,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
        <Field label="Repair title" value={title} onChange={change(setTitle)} maxLength={160} editable={!saving} placeholder="e.g. Leaking radiator valve"/>
        <View style={s.extraToggle}><View style={{flex:1,minWidth:0}}><Text style={s.extraToggleTitle}>Helpful details for {trade.toLowerCase()} work</Text>{firstFixPrompts(trade).map(prompt=><Text key={prompt} style={s.extraToggleSub}>• {prompt}</Text>)}<Text style={s.extraToggleSub}>Only report what you already know or can see safely. Never recreate a fault to complete this brief.</Text></View></View>
        <Field label="What did you observe?" value={symptoms} onChange={change(setSymptoms)} multi maxLength={900} editable={!saving} placeholder="Describe what happened and what is affected. Only record what you can safely see."/>
+       {safetyCue.flags.length?<View style={s.warning}><ShieldAlert size={21} color={C.teal}/><View style={{flex:1,gap:7}}><Text style={s.warningText}>Your wording mentions a possible emergency. This is a text reminder, not a diagnosis. Do not wait for Tradar if there is current danger.</Text>{safetyCue.flags.map(flag=><View key={flag}><Text style={s.meta}>{firstFixEmergency[flag].message}</Text><MotionPressable accessibilityRole="button" accessibilityLabel={'Review emergency help '+flag} onPress={()=>setHazard(flag)}><Text style={s.extraToggleTitle}>Emergency help · {firstFixEmergency[flag].number}</Text></MotionPressable></View>)}<MotionPressable accessibilityRole="checkbox" accessibilityLabel="Reviewed: not a current emergency" accessibilityState={{checked:!safetyPending}} disabled={saving} onPress={()=>{setSafetyReviewed(safetyPending?safetyCue.key:'');setSaveError('');}}><Text style={s.extraToggleTitle}>{safetyPending?'○':'✓'} I reviewed this; it is historical, resolved or unrelated, not a current emergency.</Text></MotionPressable><Text style={s.meta}>This choice is not a safety assessment. If you are unsure, seek emergency help first.</Text></View></View>:null}
        <Field label="Room or area (optional)" value={where} onChange={change(setWhere)} maxLength={100} editable={!saving} placeholder="e.g. Upstairs bathroom"/>
        <Text style={s.label}>When did it start?</Text><Chips names={appearances} value={started} choose={change(setStarted)} disabled={saving}/>
        <Text style={s.label}>How often does it happen?</Text><Chips names={patterns} value={pattern} choose={change(setPattern)} disabled={saving}/>
