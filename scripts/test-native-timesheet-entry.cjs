@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),React=require('react');
+const {act}=React,{create}=require('react-test-renderer');global.IS_REACT_ACT_ENVIRONMENT=true;
+const file=path.resolve(__dirname,'../NativeTimesheetEntry.tsx'),compiled=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+const mocks={react:React,'react-native':{Pressable:'Button',StyleSheet:{create:v=>v},Text:'Text',TextInput:'Input',View:'View'},'./theme':{theme:{colors:{}}}};
+const c={exports:{}};new Function('require','module','exports',compiled)(id=>mocks[id]??require(path.resolve(path.dirname(file),id)),c,c.exports);
+const Screen=c.exports.default;let root,changed=[],hours=[],editing=[];
+const Wrapper=()=>{const [value,set]=React.useState('');return React.createElement(Screen,{value,periodStart:'2027-01-01',periodEnd:'2027-01-02',onChange:v=>{changed.push(v);set(v)},onUseHours:v=>hours.push(v),onEditing:v=>editing.push(v)});};
+const button=name=>root.root.findAllByType('Button').find(n=>n.props.accessibilityLabel===name);
+const tap=async name=>{const found=button(name);assert(found&&!found.props.disabled,name);await act(async()=>found.props.onPress());};
+const type=async(name,v)=>act(async()=>root.root.findAllByType('Input').find(n=>n.props.accessibilityLabel===name).props.onChangeText(v));
+(async()=>{await act(async()=>{root=create(React.createElement(Wrapper))});await tap('Add calculated time entry');assert(button('Add time entry to document').props.disabled);await type('Start time (HH:MM)','09:00');await type('Finish time (HH:MM)','17:00');await type('Break minutes','30');await type('Actual task','Fitting');await tap('Add time entry to document');assert.match(changed[0],/450 net min/);assert.deepEqual(editing,[true,false]);await tap('Use calculated net hours');assert.deepEqual(hours,['7.50']);await act(async()=>root.unmount());console.log('PASS actual timesheet entry: inputs, incomplete guard, exact net minutes and explicit total transfer');})().catch(async e=>{console.error(e);if(root)await act(async()=>root.unmount());process.exitCode=1});

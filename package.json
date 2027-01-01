@@ -27,7 +27,7 @@
     "test:learned-work": "node scripts/test-learned-work.mjs",
     "test:history": "node scripts/test-history-cursor.mjs",
     "test:road-schedule": "node scripts/test-road-schedule.mjs",
-    "test:professional-documents": "node scripts/test-professional-documents.mjs",
+    "test:professional-documents": "node scripts/test-professional-documents.mjs && node scripts/test-document-timesheet.mjs && node scripts/test-native-timesheet-entry.cjs",
     "test:document-drafts": "node scripts/test-document-drafts.mjs",
     "test:document-html": "node scripts/test-professional-document-html.mjs",
     "test:smart-materials": "node scripts/test-smart-materials.mjs",

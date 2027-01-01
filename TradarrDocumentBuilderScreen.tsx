@@ -14,6 +14,8 @@ import {FormFlowSteps,FormFlowFooter,useInlineDocumentFooter,DocumentPreviewRegi
 import {DocumentPresetBar} from './SavedWorkLibrary';
 import DocumentComposerOverview from './DocumentComposerOverview';
 import NativeDocumentEntry from './NativeDocumentEntry';
+import NativeTimesheetEntry from './NativeTimesheetEntry';
+import {ukDocumentToday} from './lib/documentMoney.mjs';
 import {supabase} from './lib/supabase';
 import {watchWorkspace} from './lib/workspaceSync';
 import {listDrafts,readDraft,saveDraft,deleteDraft,type DraftMeta} from './lib/documentDrafts.mjs';
@@ -21,7 +23,7 @@ import {listDrafts,readDraft,saveDraft,deleteDraft,type DraftMeta} from './lib/d
 import {templates,note,restoreValues,validateDocument,documentCategories,documentCategory,paymentProgress,cleanDraftValues,VERSION,type Role} from './lib/professionalDocuments.mjs';
 import {tradarrDocumentHtml} from './lib/professionalDocumentHtml.mjs';
 import {documentEntryColumns,documentGuide,documentPdfName,documentPrompt,documentProgress,documentReview,featuredJobDocuments} from './lib/nativeDocumentGuide.mjs';
-const localDate=()=>{const x=new Date();return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
+const localDate=()=>ukDocumentToday();
 export type NativeDocumentKind =
  'job'|'inspection'|'completion'|'variation'|'service'|'guarantee'|'domestic-contract'|'maintenance-contract'|
  'callout-contract'|'commercial-work-order'|'early-start'|'cancellation-notice'|'risk-assessment'|'method-statement'|
@@ -306,6 +308,7 @@ export default function TradarrDocumentBuilderScreen({role,goBack,initialKind,jo
       placeholderTextColor="#6B8078" keyboardType={field.amount?'decimal-pad':field.key==='traderEmail'?'email-address':field.key==='traderPhone'?'phone-pad':'default'} autoCapitalize={field.date||field.amount||field.key==='traderEmail'?'none':'sentences'}
       autoCorrect={!(field.date||field.amount||field.key==='traderEmail')}
       multiline={!!field.multi} textAlignVertical={field.multi?'top':'center'} maxLength={field.multi?4000:500}/>}
+     {selected.id==='timesheet'&&field.key==='entries'?<NativeTimesheetEntry value={values.entries??''} periodStart={values.start??''} periodEnd={values.end??''} onChange={v=>update('entries',v)} onUseHours={v=>update('hours',v)} onEditing={editing=>{if(editing)incompleteEntries.current.add('entries');else incompleteEntries.current.delete('entries');}}/>:null}
      {columns.length?<NativeDocumentEntry label={field.label} value={values[field.key]??''} columns={columns}
       onChange={value=>update(field.key,value)} onEditing={editing=>{if(editing)incompleteEntries.current.add(field.key);else incompleteEntries.current.delete(field.key);}}/>:null}
     </View>;})}

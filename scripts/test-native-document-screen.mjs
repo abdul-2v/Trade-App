@@ -11,6 +11,7 @@ import ts from 'typescript';
 import * as documentValues from '../lib/professionalDocuments.mjs';
 import * as htmlModule from '../lib/professionalDocumentHtml.mjs';
 import * as guide from '../lib/nativeDocumentGuide.mjs';
+import * as documentMoney from '../lib/documentMoney.mjs';
 
 const rendererDir=process.env.TRADARR_TEST_RENDERER;
 const rnRequire=rendererDir?createRequire(resolve(rendererDir,'..','application.cjs')):createRequire(import.meta.url);
@@ -51,7 +52,7 @@ const componentCache=new Map(),stubs={
  './lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:authId?{id:authId}:null}})}}},
  './lib/workspaceSync':{watchWorkspace:(_,fn)=>{let active=true;void fn(()=>active);return ()=>{active=false;};}},
  './lib/professionalDocuments.mjs':documentValues,
- './lib/professionalDocumentHtml.mjs':htmlModule,'./lib/nativeDocumentGuide.mjs':guide,
+ './lib/professionalDocumentHtml.mjs':htmlModule,'./lib/nativeDocumentGuide.mjs':guide,'./lib/documentMoney.mjs':documentMoney,'./NativeTimesheetEntry':{default:'NativeTimesheetEntry'},
  './lib/documentDrafts.mjs':{
   listDrafts:async()=>{listCount++;if(listCount===1)throw Error('fixture offline');return drafts;},
   readDraft:async(_db,owner,role,id)=>drafts.find(d=>d.owner===owner&&d.workspace_role===role&&d.id===id),
