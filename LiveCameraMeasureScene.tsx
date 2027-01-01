@@ -23,9 +23,18 @@ export async function checkLiveMeasure(){
  try{return (await timed(isARSupportedOnDevice(),6000)).isARSupported;}
  catch{return false;}
 }
-const SceneContext=createContext<{points:Point[];sceneRef:React.RefObject<ViroARScene|null>;formatted:(m:number|null)=>string;onPlane:(anchor?:ViroAnchor)=>void;onPlaneRemoved:(anchor?:ViroAnchor)=>void;onCameraPose:(transform:ViroCameraTransform)=>void}|null>(null);
-function MeasurementScene(){
+type CaptureResult={success:boolean;url?:string;errorCode?:number};
+type CaptureFunction=(filename:string,saveToCameraRoll:boolean)=>Promise<CaptureResult>;
+const SceneContext=createContext<{captureRef:React.RefObject<CaptureFunction|null>;points:Point[];sceneRef:React.RefObject<ViroARScene|null>;formatted:(m:number|null)=>string;onPlane:(anchor?:ViroAnchor)=>void;onPlaneRemoved:(anchor?:ViroAnchor)=>void;onCameraPose:(transform:ViroCameraTransform)=>void}|null>(null);
+function MeasurementScene({arSceneNavigator}:{arSceneNavigator?:{takeScreenshot?:CaptureFunction}}={}){
  const session=useContext(SceneContext);
+ const captureRef=session?.captureRef;
+ useEffect(()=>{
+  if(!captureRef||typeof arSceneNavigator?.takeScreenshot!=='function')return;
+  const capture:CaptureFunction=(name,save)=>arSceneNavigator.takeScreenshot!(name,save);
+  captureRef.current=capture;
+  return ()=>{if(captureRef.current===capture)captureRef.current=null;};
+ },[captureRef,arSceneNavigator]);
  if(!session)return <ViroARScene/>;
  const {points,sceneRef,formatted,onPlane,onPlaneRemoved,onCameraPose}=session;
  return <ViroARScene ref={sceneRef} anchorDetectionTypes={['PlanesHorizontal','PlanesVertical']} onAnchorFound={onPlane} onAnchorRemoved={onPlaneRemoved} onCameraTransformUpdate={onCameraPose}>
@@ -70,7 +79,7 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  const pending=useRef(false);
  const generation=useRef(0);
  const sceneRef=useRef<ViroARScene|null>(null);
- const navigatorRef=useRef<React.ElementRef<typeof ViroARSceneNavigator>|null>(null);
+ const captureRef=useRef<CaptureFunction|null>(null);
  const layout=useRef({width:0,height:0});
  const reset=useCallback(()=>{
   generation.current++;pending.current=false;setMeasuring(false);marks.current=[];sources.current=[];spreads.current=[];sampleCounts.current=[];capturePose.current=null;lastPose.current=null;cameraMoved.current=false;setPoints([]);setMessage('');setReview(false);
@@ -163,16 +172,16 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  const save=async()=>{
   if(!onSave||savePending.current||!unsaved.length)return;
   const ticket=generation.current;
-  if(!ready.current||!navigatorRef.current){setMessage('Return to the camera and find a stable surface before saving the marked photo.');return;}
+  if(!ready.current||!captureRef.current){setMessage('Return to the camera and find a stable surface before saving the marked photo.');return;}
   savePending.current=true;setSaving(true);
   const filename='tradar-live-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
   let uri:string|undefined;
   try{
    // Viro captures the camera plus the world-space marks/labels, without the
    // review sheet. Do not request camera-roll access or upload the screenshot.
-   const nav=navigatorRef.current;
+   const capture=captureRef.current;
    let abandoned=false;
-   const screenshot=await timed(nav.takeScreenshot(filename,false).then(value=>{if(abandoned&&value?.url){const path=value.url.startsWith('file://')?value.url:'file://'+value.url;cleanupLiveMeasurementScreenshot(path,filename);}return value;}),7000).catch(e=>{abandoned=true;throw e;});
+   const screenshot=await timed(capture(filename,false).then(value=>{if(abandoned&&value?.url){const path=value.url.startsWith('file://')?value.url:'file://'+value.url;cleanupLiveMeasurementScreenshot(path,filename);}return value;}),7000).catch(e=>{abandoned=true;throw e;});
    if(screenshot?.url)uri=screenshot.url.startsWith('file://')?screenshot.url:'file://'+screenshot.url;
    if(!screenshot?.success||!uri||!uri.startsWith('file:///'))throw new Error('Could not capture marked photo.');
    const {width,height}=await Image.getSize(uri);
@@ -187,8 +196,8 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  return <Modal visible animationType="fade" onRequestClose={review?()=>{if(!savePending.current)setReview(false);}:close} presentationStyle="fullScreen" statusBarTranslucent>
   <View style={s.screen}>
    <View style={StyleSheet.absoluteFill} onLayout={e=>{const next=e.nativeEvent.layout;if(pending.current&&(Math.abs(next.width-layout.current.width)>1||Math.abs(next.height-layout.current.height)>1))viewportChanged.current=true;layout.current=next;}}>
-    {active&&<SceneContext.Provider value={{points,sceneRef,formatted,onPlane,onPlaneRemoved,onCameraPose}}>
-     <ViroARSceneNavigator ref={navigatorRef} initialScene={initialScene} style={StyleSheet.absoluteFill}
+    {active&&<SceneContext.Provider value={{captureRef,points,sceneRef,formatted,onPlane,onPlaneRemoved,onCameraPose}}>
+     <ViroARSceneNavigator initialScene={initialScene} style={StyleSheet.absoluteFill}
       provider="none" autofocus depthCaptureEnabled onTrackingUpdated={track} onARSessionError={unavailable} />
     </SceneContext.Provider>}
     {!review&&<Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={e=>void mark(e.nativeEvent.locationX,e.nativeEvent.locationY)}>
