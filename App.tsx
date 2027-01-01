@@ -1916,9 +1916,9 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const showArtwork=width>=350&&fontScale<=1.2;
  const features=[
   {route:'grid' as CustomerScreen,Icon:Route,title:'Grid',subtitle:'Nearby appointment gaps',detail:'Request available appointments from local tradespeople.'},
+  {route:'cameraMeasure' as CustomerScreen,Icon:Camera,title:'Camera Measure',subtitle:'Measure walls, furniture and spaces',detail:'Use live camera tracking or a photo reference, then save your estimates.'},
   ...innovationApplicable('customer').map(x=>({route:('innovation-'+x.id) as CustomerScreen,Icon:Camera,title:x.title,subtitle:'Smart workspace',detail:x.summary})),
   {route:'innovation' as CustomerScreen,Icon:Camera,title:'Smart workspace',subtitle:'New tools and collaborative jobs',detail:'PartLens, RoomBuild, Trade Relay and more.'},
-  {route:'cameraMeasure' as CustomerScreen,Icon:Camera,title:'Camera Measure',subtitle:'Measure walls, furniture and spaces',detail:'Use live camera tracking or a photo reference, then save your estimates.'},
   {route:'oneJob' as CustomerScreen,Icon:Users,title:'OneJob',subtitle:'One project, multiple trades',detail:'Plan a kitchen, bathroom or renovation by stage.'},
   {route:'firstFix' as CustomerScreen,Icon:Camera,title:'FirstFix',subtitle:'Prepare before the visit',detail:'Create a repair brief with model details and photos.'},
   {route:'rescue' as CustomerScreen,Icon:RotateCw,title:'Rescue',subtitle:'When a booking falls through',detail:'Restart a cancelled request without retyping it.'},
@@ -1936,7 +1936,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
   {route:'quoteIntelligence' as CustomerScreen,Icon:BarChart3,title:'Quote Intelligence',subtitle:'Compare same-job proposals',detail:'Compare scope, materials, payment terms and warranties.'}
  ];
  const groups=[
-  {id:'planning',title:'Plan & price work',detail:'Camera Measure, projects, quotes and budgets',Icon:ClipboardList,ids:['innovation','innovation-part','innovation-room','innovation-fit','innovation-finish','innovation-weather','cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
+  {id:'planning',title:'Plan & price work',detail:'Camera Measure, projects, quotes and budgets',Icon:ClipboardList,ids:['cameraMeasure','innovation','innovation-part','innovation-room','innovation-fit','innovation-finish','innovation-weather','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
   {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['innovation-relay','innovation-live','innovation-stock','innovation-surplus','grid','rescue','collective','timeline']},
   {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['innovation-cover','innovation-recall','customerReceiptReader','customerDocuments','myHome','homeHealth','warranties']},
   {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['innovation-circle','customerHireCheck','customerSnags']}
