@@ -7,12 +7,13 @@ import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
+import {rescueDuplicateSummary,sameRescueWarning,type RescueWarning} from './lib/rescueMatch.mjs';
 const C=theme.colors;
 type Failed={id:string;source:'normal'|'urgent';trade:string;issue:string;status:string;created_at:string};
 const normalActive=['posted','offered','accepted','en_route','arrived','in_progress'];
 const urgentActive=['searching','matched','en_route','arrived'];
-const activeStatuses=[...normalActive,...urgentActive];
-const dateText=(s:string)=>new Date(s).toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',year:'numeric'});
+
+const dateText=(s:string)=>!Number.isFinite(Date.parse(s))?'Date unavailable':new Date(s).toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',year:'numeric'});
 export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
  goBack:()=>void;onRetry:(trade:string,issue:string,urgent:boolean)=>void;
  onStartNew?:()=>void;
@@ -20,11 +21,12 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
  const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[rows,setRows]=useState<Failed[]>([]);
  const [selected,setSelected]=useState<string|null>(null),[error,setError]=useState('');
  const [checking,setChecking]=useState(false);
- const [historyReady,setHistoryReady]=useState(false);
+ const [historyReady,setHistoryReady]=useState(false),[bounded,setBounded]=useState(false);
  const latest=useRef(createLatestRequest()).current,action=useRef(createSingleFlight()).current;
  const owner=useRef('');
  const handedOff=useRef(false);
- const clearOwner=()=>{owner.current='';setRows([]);setSelected(null);setHistoryReady(false);};
+ const clearOwner=()=>{owner.current='';setRows([]);setSelected(null);setHistoryReady(false);setBounded(false);handedOff.current=false;};
+ const checkOwner=async(id:string)=>{const auth=await supabase.auth.getUser();if(auth.error||auth.data.user?.id!==id){if(owner.current===id){latest.invalidate();clearOwner();setChecking(false);setLoading(false);setRefreshing(false);setError('Your account could not be verified. Refresh to load its requests.');}throw Error('Your account changed.');}};
  const load=async(refresh=false)=>{
   if(action.busy())return;
   const current=latest.start();
@@ -46,44 +48,44 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
      .in('status',['cancelled','expired']).order('created_at',{ascending:false}).limit(100),
    ]);
    if(!current())return;
+   await checkOwner(id);if(!current())return;
    const jobsReady=jobs.status==='fulfilled'&&!jobs.value.error;
    const urgentReady=urgent.status==='fulfilled'&&!urgent.value.error;
    const next=[
-    ...(jobsReady?jobs.value.data||[]:[]).map(x=>({...x,source:'normal' as const})),
-    ...(urgentReady?urgent.value.data||[]:[]).map(x=>({...x,source:'urgent' as const})),
+    ...(jobsReady?jobs.value.data||[]:[]).filter(x=>['cancelled','expired'].includes(x.status)).map(x=>({...x,source:'normal' as const})),
+    ...(urgentReady?urgent.value.data||[]:[]).filter(x=>['cancelled','expired'].includes(x.status)).map(x=>({...x,source:'urgent' as const})),
    ].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
-   setRows(next);setHistoryReady(jobsReady&&urgentReady);
+   setRows(next);setHistoryReady(jobsReady&&urgentReady);setBounded((jobsReady&&(jobs.value.data?.length||0)>=100)||(urgentReady&&(urgent.value.data?.length||0)>=100));
    if(!jobsReady||!urgentReady)setError('Could not load '+(!jobsReady&&!urgentReady?'your request history':!jobsReady?'standard requests':'urgent requests')+'. Try again for the full list.');
-  }catch(e:any){if(current())setError(e?.message||'Could not load your previous requests.');}
+  }catch(e:any){if(current()){clearOwner();setError(e?.message||'Could not load your previous requests.');}}
   finally{if(current()){setLoading(false);setRefreshing(false);}}
  };
- useEffect(()=>{void load();return ()=>latest.invalidate();},[]);
+ useEffect(()=>{void load();const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION'||session?.user?.id===owner.current)return;latest.invalidate();clearOwner();setChecking(false);setLoading(false);setRefreshing(false);setError('Your account changed. Refresh to load its requests.');});return ()=>{latest.invalidate();owner.current='';subscription.unsubscribe();};},[]);
  // Normal and urgent requests are stored in different tables and can share IDs.
  const picked=rows.find(x=>x.source+':'+x.id===selected)||null;
- const openReplacement=async(original:Failed,urgent:boolean)=>{
+ const openReplacement=async(original:Failed,urgent:boolean,approved?:RescueWarning)=>{
   if(!owner.current||refreshing||handedOff.current)return;
   const unlock=action.start();if(!unlock)return;
   latest.invalidate();const current=latest.start();
   setRefreshing(false);setChecking(true);
   try{
+   const verifiedOwner=owner.current;await checkOwner(verifiedOwner);if(!current()||owner.current!==verifiedOwner)return;
    const {data,error}=await supabase.from(original.source==='normal'?'jobs':'urgent_requests')
-    .select('id,trade,issue,status').eq('id',original.id).eq('customer_id',owner.current).maybeSingle();
+    .select('id,trade,issue,status').eq('id',original.id).eq('customer_id',verifiedOwner).maybeSingle();
    if(!current())return;
    if(error)throw error;
-   if(!data||!['cancelled','expired'].includes(data.status)){
+   if(!data||data.id!==original.id||!['cancelled','expired'].includes(data.status)){
     setRows(old=>old.filter(row=>row.id!==original.id||row.source!==original.source));setSelected(null);
     Alert.alert('Request no longer closed','Open Jobs to check the original request instead of posting a replacement.');return;
    }
    if(!data.trade||!data.issue?.trim()){Alert.alert('Request details unavailable','Start a new request and enter the details again.');return;}
-   const verifiedOwner=owner.current;
-   // Exact same description/trade only: duplicate warning, not a claim that two jobs are the same location.
    const duplicates=await Promise.allSettled(['jobs','urgent_requests'].map(table=>supabase.from(table)
-    .select('id,trade,issue,status').eq('customer_id',verifiedOwner).eq('trade',data.trade).eq('issue',data.issue).in('status',table==='jobs'?normalActive:urgentActive).limit(5)));
-   if(!current()||owner.current!==verifiedOwner)return;
-   const matches=duplicates.flatMap(r=>r.status==='fulfilled'&&!r.value.error?(r.value.data||[]).filter(x=>x.trade===data.trade&&x.issue===data.issue&&activeStatuses.includes(x.status)):[]);
-   const unknown=duplicates.some(r=>r.status==='rejected'||r.value.error);
+    .select('id,trade,issue,status',{count:'exact'}).eq('customer_id',verifiedOwner).eq('trade',data.trade).in('status',table==='jobs'?normalActive:urgentActive).order('created_at',{ascending:false}).limit(100)));
+   await checkOwner(verifiedOwner);if(!current()||owner.current!==verifiedOwner)return;
+   const warning={trade:data.trade,issue:data.issue,...rescueDuplicateSummary(duplicates,data,[normalActive,urgentActive])};
    const proceed=()=>{if(current()&&owner.current===verifiedOwner&&!handedOff.current){handedOff.current=true;onRetry(data.trade,data.issue,urgent);}};
-   if(matches.length||unknown){Alert.alert(matches.length?'Similar request already open':'Could not check for another open request',matches.length?'You already have an open request with this exact trade and description. Review Activity first if it is the same job. Continue only if this is a separate request.':'Review your Activity before posting another request. You can still review the copied draft.',[{text:'Cancel',style:'cancel'},{text:'Review draft anyway',onPress:proceed}]);return;}
+   if((warning.similar||warning.uncertain)&&!sameRescueWarning(approved,warning)){
+    Alert.alert(warning.similar?'Similar request already open':'Could not fully check for another open request',warning.similar?'An open request has the same trade and description, ignoring case and spacing. Review Activity first; these could still be separate jobs.':'The active history is incomplete or exceeds the check limit. Review Activity before posting another request.',[{text:'Cancel',style:'cancel'},{text:'Recheck & review draft',onPress:()=>{if(current()&&owner.current===verifiedOwner&&!handedOff.current)void openReplacement(original,urgent,warning);}}]);return;}
    proceed();
   }catch{handedOff.current=false;if(current())Alert.alert('Could not check the original request','Reconnect and try again. No replacement was posted.');}
   finally{unlock();if(current())setChecking(false);}
@@ -95,7 +97,7 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
     [{text:'Cancel',style:'cancel'},{text:'Continue',onPress:()=>void openReplacement(picked,urgent)}]);
  };
  return <View style={s.root}><View style={s.header}>
-   <MotionPressable style={s.back} accessibilityLabel="Back" accessibilityRole="button" disabled={checking} onPress={()=>{if(action.busy())return;if(selected)setSelected(null);else goBack();}}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
+   <MotionPressable style={s.back} accessibilityLabel="Back" accessibilityRole="button" disabled={checking} onPress={()=>{if(action.busy()||refreshing)return;latest.invalidate();if(selected)setSelected(null);else goBack();}}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>TRADAR RESCUE</Text><Text style={s.heading}>{picked?'Rescue a booking':'When plans fall through'}</Text></View>
   </View>
   {loading?<ActivityIndicator color={C.teal} size="large" style={{marginTop:60}}/>:
@@ -121,8 +123,8 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
       <Text style={s.fine}>This doesn't guarantee someone will accept. Your original cancelled request remains in your history, and no booking or payment is made automatically.</Text>
      </View></>:<>
     <WorkspaceSummary kind="rescue" kicker="Rescue · cancelled or expired work" title="Get your job back on track." description="Carry forward the details of an unsuccessful request before looking for another trade." metrics={historyReady?[{value:rows.filter(r=>r.status==='cancelled').length,label:'Cancelled'},{value:rows.filter(r=>r.status==='expired').length,label:'Expired'}]:[]}/>
-    <Text style={s.section}>Requests you can rescue</Text>
-    {rows.length?rows.map(v=><MotionPressable key={v.source+v.id} onPress={()=>setSelected(v.source+':'+v.id)}
+    <Text style={s.section}>Requests you can rescue</Text>{bounded?<Text style={s.meta}>Showing up to 100 closed requests of each type. Older requests may not be listed.</Text>:null}
+    {rows.length?rows.map(v=><MotionPressable key={v.source+v.id} disabled={refreshing||checking} onPress={()=>{latest.invalidate();setSelected(v.source+':'+v.id);}}
       style={s.row} accessibilityRole="button" accessibilityLabel={'Rescue '+v.issue}>
       <View style={s.icon}><RefreshCcw size={20} color={C.teal}/></View>
       <View style={{flex:1}}><Text style={s.rowTitle}>{v.issue}</Text>
