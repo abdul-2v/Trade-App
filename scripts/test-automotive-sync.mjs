@@ -22,7 +22,7 @@ function query(table){
  let patch,filters={};
  return {update(value){patch=value;return this;},insert(value){patch=value;return this;},
  eq(k,v){filters[k]=v;return this;},select(){return this;},
- maybeSingle:async()=>{rows.push({table,filters,patch});if(filters.id!==record.id||filters.owner_id!==record.owner_id||filters.workspace!==record.workspace||filters.data!==JSON.stringify(record.data))return {data:null,error:null};record={...record,...patch};return {data:record,error:null};}};
+ maybeSingle:async()=>{rows.push({table,filters,patch});if(filters.id!==record.id||filters.owner_id!==record.owner_id||filters.workspace!==record.workspace||(patch&&filters.data!==JSON.stringify(record.data)))return {data:null,error:null};if(patch)record={...record,...patch};return {data:structuredClone(record),error:null};}};
 }
 const client={auth:{getUser:async()=>({data:{user:{id:user}}})},from:query};
 const repo=automotiveRepository(client,'customer');
@@ -36,7 +36,8 @@ await assert.rejects(repo.share({},null,{}, {id:'job',customer_id:'other',accept
 console.log('Automotive shared refresh coalesces, rejects stale results/account changes, retains good reads on error and prevents overwriting cross-device edits.');
 let deleted=false,storageCalls=0;
 let liveRecord={id:'r',owner_id:'owner-a',workspace:'customer',data:{finding:'before'},attachments:[{path:'owner-a/r/file.pdf'}]};
-const deleteClient={auth:{getUser:async()=>({data:{user:{id:'owner-a'}}})},from:()=>{const filters={};return {delete(){return this;},eq(k,v){filters[k]=v;return this;},select(){return this;},maybeSingle:async()=>{
+const deleteClient={auth:{getUser:async()=>({data:{user:{id:'owner-a'}}})},from:()=>{const filters={};let removing=false;return {delete(){removing=true;return this;},eq(k,v){filters[k]=v;return this;},select(){return this;},maybeSingle:async()=>{
+ if(!removing)return {data:deleted?null:structuredClone(liveRecord),error:null};
  if(filters.data!==JSON.stringify(liveRecord.data)||filters.attachments!==JSON.stringify(liveRecord.attachments))return {data:null,error:null};
  assert.equal(filters.owner_id,'owner-a');assert.equal(filters.workspace,'customer');deleted=true;return {data:liveRecord,error:null};}};},storage:{from:()=>({remove:async()=>{assert.ok(deleted,'Do not remove a file until its exact record is deleted');storageCalls++;return {data:null,error:{message:'offline'}};}})}};
 const deletionRepo=automotiveRepository(deleteClient,'customer');
