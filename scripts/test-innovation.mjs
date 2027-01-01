@@ -44,4 +44,5 @@ assert.equal(simulateTurn({length:'100',width:'80',hallA:'60',hallB:'100'}).stat
 assert.equal(roomGeometry({polygon:'0,0\n4,0\n4,3\n2,3\n2,2\n0,2'}).area,10);
 assert.throws(()=>roomGeometry({polygon:'0,0\n4,4\n0,4\n4,0'}),/crosses/);
 assert.equal(evaluate('supplier',{order:'NN,10,2.50',delivery:'NN,8',invoice:'NN,10,2.50'}).rows[1][1],'£5.00');
+assert.equal(cleanPayload('relay',{jobId:'11111111-1111-4111-8111-111111111111',jobSource:'urgent'}).jobSource,'urgent');
 console.log('15 innovation workflows: role visibility, calculations, unknowns and input guards passed');
