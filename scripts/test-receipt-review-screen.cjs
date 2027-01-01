@@ -1,0 +1,29 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),React=require('react');
+const {act}=React,{create}=require('react-test-renderer');global.IS_REACT_ACT_ENVIRONMENT=true;
+const writes=[];let user='owner',loseAck=false,hide=false;const records=new Map();
+const query=()=>{let filters={},insert=null,single=false;const q={select(){return q;},eq(k,v){filters[k]=v;return q;},limit(){return q;},single(){single=true;return q;},maybeSingle(){single=true;return q;},insert(row){insert=row;return q;},then(resolve,reject){let result;if(insert){writes.push(insert);records.set(insert.id,insert);if(loseAck)return Promise.reject(Error('lost acknowledgement')).then(resolve,reject);result={data:insert,error:null};}else{const found=[...records.values()].filter(row=>Object.entries(filters).every(([k,v])=>row[k]===v));result={data:single?(hide?null:found[0]??null):found,error:hide?{code:'503'}:null};}return Promise.resolve(result).then(resolve,reject);}};return q;};
+const rn={ActivityIndicator:'Spinner',Alert:{alert(){}},Animated:{Value:class{setValue(){}},View:'View'},BackHandler:{addEventListener:()=>({remove(){}})},Easing:{},Image:'Image',Keyboard:{dismiss(){}},ScrollView:'Scroll',StyleSheet:{create:v=>v},Text:'Text',TextInput:'Input',View:'View'};
+const mocks={react:React,'react-native':rn,'expo':{requireNativeModule(){throw Error('no native module');}},'./ReceiptPhotoOcr':{default:()=>null},'expo-image-picker':{},'expo-document-picker':{},'lucide-react-native':new Proxy({},{get:(_,key)=>String(key)}),'./Motion':{FadeSlideIn:'View',MotionPressable:'Button',useAppForeground:()=>true,useReducedMotion:()=>true},'./PhoneLayout':{usePhoneViewport:()=>({width:390,height:850})},'./theme':{theme:{colors:{},shadow:{},font:{}}},'./lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:{id:user}},error:null})},from:query}}};
+mocks['./ToolInterface']=require('./load-tool-interface.cjs')(mocks);
+const file=path.resolve(__dirname,'../ReceiptScannerScreen.tsx'),code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+const c={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]??require(path.resolve(path.dirname(file),id)),c,c.exports);
+const Screen=c.exports.default;let root;
+const mount=async()=>{if(root)await act(async()=>root.unmount());await act(async()=>{root=create(React.createElement(Screen,{userId:'owner',goBack(){},openExpenses(){}}));});};
+const text=n=>n.findAllByType('Text').map(t=>t.children.join('')).join('\n');
+const button=label=>root.root.findAllByType('Button').find(n=>n.props.accessibilityLabel===label||text(n)===label);
+const tap=async label=>{const b=button(label);assert(b,'Missing '+label);assert(!b.props.disabled,'Disabled '+label);await act(async()=>{await b.props.onPress();});};
+const input=label=>root.root.findAllByType('Input').find(n=>n.props.accessibilityLabel===label);
+const change=async(label,v)=>{assert(input(label),'Missing '+label);await act(async()=>input(label).props.onChangeText(v));};
+(async()=>{
+ await mount();await tap('Paste text');await change('Document text','NORTHFIELD TIMBER LTD\nTax invoice\nInvoice date: 2026-12-20\nGrand total £120.00\nVAT £20.00');await tap('Read text');
+ assert.equal(input('Actual amount paid (£)').props.value,'');assert.equal(input('Actual payment date (YYYY-MM-DD)').props.value,'');assert(button('Save expense').props.disabled);
+ await change('Actual amount paid (£)','40');await change('Actual payment date (YYYY-MM-DD)','2026-12-21');await tap('Confirm actual paid expense');assert(!button('Save expense').props.disabled);
+ await change('Actual amount paid (£)','41');assert(button('Save expense').props.disabled);await tap('Confirm actual paid expense');
+ loseAck=true;hide=true; // duplicate preflight must succeed before hiding the acknowledgement.
+ hide=false;const oldQuery=mocks['./lib/supabase'].supabase.from;
+ mocks['./lib/supabase'].supabase.from=()=>{const q=oldQuery();const orig=q.insert;q.insert=p=>{hide=true;return orig(p)};return q;};
+ await tap('Save expense');assert.equal(writes.length,1);assert.equal(writes[0].amount,41);assert.equal(writes[0].spent_on,'2026-12-21');assert(button('Retry same expense'));
+ hide=false;loseAck=false;mocks['./lib/supabase'].supabase.from=oldQuery;await tap('Retry same expense');assert.equal(writes[0].id,writes[1].id);
+ await mount();await tap('Paste text');await change('Document text','NORTHFIELD\nCredit note\n01/01/2027\nTOTAL £12.00');await tap('Read text');assert(button('Confirm actual paid expense').props.disabled);assert(button('Save expense').props.disabled);
+ await act(async()=>root.unmount());console.log('PASS receipt review: invoice payment date/amount not assumed, explicit confirmation, lost ACK retains UUID, credit note blocked');
+})().catch(async e=>{console.error(e);if(root)await act(async()=>root.unmount());process.exitCode=1;});

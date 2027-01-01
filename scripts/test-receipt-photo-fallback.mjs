@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {PHOTO_OCR_HTML,photoOcrInjection,readPhotoOcrMessage} from '../lib/receiptPhotoOcr.mjs';
+import {PHOTO_OCR_HTML,photoOcrInjection,readPhotoOcrMessage,stretchReceiptContrast} from '../lib/receiptPhotoOcr.mjs';
 import {parseReceipt} from '../lib/receiptScanner.mjs';
 const screen=readFileSync(new URL('../ReceiptScannerScreen.tsx',import.meta.url),'utf8');
 const select=screen.slice(screen.indexOf('const select=async'),screen.indexOf('const change='));
@@ -34,7 +34,7 @@ const context=vm.createContext({
  ReactNativeWebView:{postMessage:raw=>messages.push(raw)},
  Tesseract:{createWorker:async(lang,mode,opts)=>{
   assert.equal(lang,'eng');assert.equal(mode,1);assert.match(opts.workerPath,/5\.1\.1/);
-  return {recognize:async actual=>{assert.equal(actual,canvas);opts.logger({status:'recognizing text',progress:.6});return {data:{lines:fixture}};},terminate:async()=>{terminated=true;}};
+  return {recognize:async actual=>{assert.equal(actual,canvas);opts.logger({status:'recognizing text',progress:.6});return {data:{lines:fixture.map(l=>({...l,bbox:Object.fromEntries(Object.entries(l.bbox).map(([k,v])=>[k,v*actual.width/1000]))})),confidence:95}};},terminate:async()=>{terminated=true;}};
  }}
 });
 context.window=context;vm.runInContext(script,context);
@@ -46,3 +46,16 @@ assert.equal(result.lines[0].width,.59);
 assert.equal(parseReceipt(result.lines).total,'30.60');
 assert.ok(terminated);
 console.log('PASS photo picker is independent of native OCR, secure bridge, font-independent receipt extraction, and manual fallback');
+
+const rgba=new Uint8ClampedArray(Array.from({length:40},(_,i)=>[i%2?170:100,i%2?170:100,i%2?170:100,255]).flat());
+assert.equal(stretchReceiptContrast(rgba),true);assert.equal(rgba[0],0);assert.equal(rgba[4],255);assert.equal(rgba[3],255);
+const blank=new Uint8ClampedArray(64).fill(200);assert.equal(stretchReceiptContrast(blank),false);
+async function twoPass(first,second){
+ const messages=[];let passes=0,parameters=0;
+ const canvas={width:0,height:0,getContext:()=>({fillRect(){},drawImage(){},getImageData(){return {data:new Uint8ClampedArray(rgba)}},putImageData(){}})};
+ const context=vm.createContext({Image:ImageFixture,document:{createElement:()=>canvas},ReactNativeWebView:{postMessage:raw=>messages.push(raw)},Tesseract:{createWorker:async()=>({recognize:async()=>({data:{text:passes++===0?first:second,confidence:passes===1?40:90}}),setParameters:async()=>{parameters++},terminate:async()=>{}})}});
+ context.window=context;vm.runInContext(script,context);await vm.runInContext(photoOcrInjection('YWJj').replace(/;true;$/,''),context);
+ return {result:messages.map(readPhotoOcrMessage).find(m=>m?.type==='result'),passes,parameters};
+}
+const improvement=await twoPass('TOOLSTATION\n23/12/2026','TOOLSTATION\n23/12/2026\nTOTAL £30.60');assert.equal(improvement.passes,2);assert.equal(improvement.parameters,1);assert.equal(parseReceipt(improvement.result.lines).total,'30.60');
+const conflict=await twoPass('TOOLSTATION\nTOTAL £30.60','TOOLSTATION\nTOTAL £38.60');assert.equal(conflict.result.lines[0].reviewWarning,'total-conflict');assert.equal(parseReceipt(conflict.result.lines).total,'');

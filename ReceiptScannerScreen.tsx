@@ -12,7 +12,7 @@ import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {parseProfitPence,saveProfitExpense,validProfitDate} from './lib/nativeProfitTools.mjs';
-import {parseReceipt,scanExpenseDescription,type ReceiptCategory,type ReceiptDraft,type ReceiptObservation} from './lib/receiptScanner.mjs';
+import {parseReceipt,receiptReview,scanExpenseDescription,type ReceiptCategory,type ReceiptDraft,type ReceiptObservation} from './lib/receiptScanner.mjs';
 
 const C=theme.colors;
 const SAMPLE=['NORTHFIELD TRADE SUPPLIES','Receipt no: DEMO-104','23/12/2026','Copper pipe 18.00','Pipe fittings 7.50','Subtotal 25.50','VAT 5.10','TOTAL £30.60'];
@@ -65,7 +65,7 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
  const [scanner]=useState(nativeScanner);
  const [phase,setPhase]=useState<Phase>('idle'),[source,setSource]=useState<Source|null>(null);
  const [observations,setObservations]=useState<ReceiptObservation[]>([]),[draft,setDraft]=useState<ReceiptDraft|null>(null);
- const [costAmount,setCostAmount]=useState(''),[error,setError]=useState(''),[choosing,setChoosing]=useState(false);
+ const [costAmount,setCostAmount]=useState(''),[costDate,setCostDate]=useState(''),[confirmedPaid,setConfirmedPaid]=useState(false),[error,setError]=useState(''),[choosing,setChoosing]=useState(false);
  const [pasteOpen,setPasteOpen]=useState(false),[pasted,setPasted]=useState(''),[showText,setShowText]=useState(false);
  const [saving,setSaving]=useState(false),[pending,setPending]=useState<Expense|null>(null),[saved,setSaved]=useState<Expense|null>(null);
  const [manual,setManual]=useState(false),[progress,setProgress]=useState<number|null>(null);
@@ -85,11 +85,11 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
  });
  const busy=phase==='scanning'||phase==='highlight'||choosing;
  const disabled=saving||!!pending;
- const reset=()=>{generation.current+=1;cancelPhoto();setManual(false);setProgress(null);setPhase('idle');setSource(null);setObservations([]);setDraft(null);setCostAmount('');setError('');setPasteOpen(false);setPasted('');setShowText(false);setPending(null);setSaved(null);};
+ const reset=()=>{generation.current+=1;cancelPhoto();setManual(false);setProgress(null);setPhase('idle');setSource(null);setObservations([]);setDraft(null);setCostAmount('');setCostDate('');setConfirmedPaid(false);setError('');setPasteOpen(false);setPasted('');setShowText(false);setPending(null);setSaved(null);};
  const enterManually=()=>{
   if(!source||source.kind==='sample'||source.kind==='text')return;
   generation.current+=1;cancelPhoto();setProgress(null);setObservations([]);
-  setDraft({...parseReceipt([]),kind:source.kind==='pdf'?'invoice':'receipt'});setCostAmount('');
+  setDraft({...parseReceipt([]),kind:source.kind==='pdf'?'invoice':'receipt'});setCostAmount('');setCostDate('');setConfirmedPaid(false);
   setManual(true);setError('');setPhase('review');
  };
  const back=()=>{
@@ -102,10 +102,10 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
  const run=async(next:Source,provided?:ReceiptObservation[],photoBase64?:string|null)=>{
   const token=++generation.current;
   const current=()=>mounted.current&&generation.current===token;
-  cancelPhoto();Keyboard.dismiss();setError('');setSource(next);setObservations([]);setDraft(null);setCostAmount('');setPasteOpen(false);setShowText(false);setManual(false);setProgress(null);
+  cancelPhoto();Keyboard.dismiss();setError('');setSource(next);setObservations([]);setDraft(null);setCostAmount('');setCostDate('');setConfirmedPaid(false);setPasteOpen(false);setShowText(false);setManual(false);setProgress(null);
   const manualReview=(message:string)=>{
    if(!current())return;
-   setObservations([]);setDraft({...parseReceipt([]),kind:next.kind==='pdf'?'invoice':'receipt'});setCostAmount('');
+   setObservations([]);setDraft({...parseReceipt([]),kind:next.kind==='pdf'?'invoice':'receipt'});setCostAmount('');setCostDate('');setConfirmedPaid(false);
    setManual(true);setPhase('review');setError(message);
   };
   if(!provided&&!scanner&&next.kind==='pdf'){
@@ -127,7 +127,7 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
    setObservations(cleanLines);setPhase('highlight');
    if(!reduce)await pause(650);
    if(!current())return;
-   setDraft(result);setCostAmount(result.total);setPhase('review');
+   setDraft(result);setCostAmount(result.kind==='invoice'?result.paidAmount:result.paidAmount||result.total);setCostDate(result.paymentDate||(result.kind==='receipt'?result.date:''));setConfirmedPaid(false);setPhase('review');
   }catch(e){if(current()){
    const message=e instanceof Error?e.message:'Unable to read that document.';
    if(next.kind==='image'||next.kind==='pdf')manualReview(message.includes('kept')?message:message+' Your document has been kept.');
@@ -161,16 +161,18 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
  };
  const change=<K extends keyof ReceiptDraft,>(key:K,value:ReceiptDraft[K])=>{
   if(disabled)return;
-  setDraft(old=>old?{...old,[key]:value}:old);setError('');
+  setDraft(old=>old?{...old,[key]:value}:old);setConfirmedPaid(false);setError('');
  };
  const save=async()=>{
   if(lock.current||!draft||!source||source.kind==='sample')return;
   const cents=parseProfitPence(costAmount,{positive:true}),total=parseProfitPence(draft.total,{positive:true}),vat=draft.vat.trim()?parseProfitPence(draft.vat):null;
-  if(!pending&&(!draft.supplier.trim()||!validProfitDate(draft.date)||draft.currency!=='GBP'||cents===null||total===null||cents>total||(draft.vat.trim()&&(vat===null||vat>total)))){
-   setError('Confirm supplier, a valid date (YYYY-MM-DD), GBP and a positive total. The recorded cost and VAT must not exceed the total.');return;
+  if(!pending&&draft.unsupported){setError('This scan appears to be a credit, refund or quote. It cannot be recorded as a new positive expense.');return;}
+  if(!pending&&!confirmedPaid){setError('Confirm the actual payment amount and date before recording an expense.');return;}
+  if(!pending&&(!draft.supplier.trim()||!validProfitDate(draft.date)||!validProfitDate(costDate)||draft.currency!=='GBP'||cents===null||total===null||cents>total||(draft.vat.trim()&&(vat===null||vat>total)))){
+   setError('Confirm supplier, document date and actual paid date (YYYY-MM-DD), GBP and a positive total. Cost and VAT must not exceed the total.');return;
   }
   let attempted=!!pending;
-  const payload=pending??{id:makeClientWriteId(),tradesperson_id:userId,invoice_id:null,quote_id:null,project_label:'Scanned document',category:draft.category,description:scanExpenseDescription(draft),amount:(cents??0)/100,spent_on:draft.date};
+  const payload=pending??{id:makeClientWriteId(),tradesperson_id:userId,invoice_id:null,quote_id:null,project_label:'Scanned document',category:draft.category,description:scanExpenseDescription(draft),amount:(cents??0)/100,spent_on:costDate};
   lock.current=true;setSaving(true);setError('');Keyboard.dismiss();
   try{
    const auth=await supabase.auth.getUser();
@@ -225,6 +227,10 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
       <Field label="Document total" value={draft.total} onChange={v=>{if(costAmount===draft.total)setCostAmount(v);change('total',v);}} disabled={disabled} decimal/>
       <Field label="Subtotal (optional)" value={draft.subtotal} onChange={v=>change('subtotal',v)} disabled={disabled} decimal/>
       <Field label="VAT (optional)" value={draft.vat} onChange={v=>change('vat',v)} disabled={disabled} decimal/>
+      {draft.paidAmount||draft.balanceDue?<Text style={s.hint}>Printed payment: {draft.paidAmount?'£'+draft.paidAmount:'Not detected'} · Printed outstanding: {draft.balanceDue?'£'+draft.balanceDue:'Not detected'}</Text>:null}
+      {[...draft.warnings,...receiptReview(draft)].map((message,i)=><Text key={i} style={s.error}>{message}</Text>)}
+      {Object.values(draft.evidence).some(v=>v.length)?<><MotionPressable onPress={()=>setShowText(!showText)} style={s.textButton}><Text style={s.secondaryText}>{showText?'Hide extraction evidence':'Review extraction evidence'}</Text></MotionPressable>{showText?Object.entries(draft.evidence).filter(([,v])=>v.length).map(([key,values])=><Text key={key} style={s.rawText}>{key}: {values.join(' / ')}</Text>):null}</>:null}
+
      </FadeSlideIn>
      <FadeSlideIn delay={215}><Text style={s.label}>Expense category</Text><View style={s.actionRow}>{(Object.keys(categoryLabels) as ReceiptCategory[]).map(k=><MotionPressable key={k} disabled={disabled} onPress={()=>change('category',k)} accessibilityState={{selected:draft.category===k}} style={[s.pill,draft.category===k&&s.pillSelected]}><Text style={[s.pillText,draft.category===k&&s.pillTextSelected]}>{categoryLabels[k]}</Text></MotionPressable>)}</View>
       <View style={s.sectionHead}><Text style={s.sheetTitle}>Line items · {draft.items.length}</Text><MotionPressable disabled={disabled||draft.items.length>=80} onPress={()=>change('items',[...draft.items,{name:'',amount:''}])} style={s.textButton}><Plus size={19} color={C.teal}/><Text style={s.secondaryText}>Add item</Text></MotionPressable></View>
@@ -233,10 +239,12 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
      </FadeSlideIn>
      {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
      {source?.kind==='sample'?<><Text style={s.hint}>This is sample data. It will not be added to your expenses.</Text><MotionPressable onPress={()=>{Keyboard.dismiss();setPhase('sampleDone');}} style={s.primary}><Text style={s.primaryText}>Preview save animation</Text></MotionPressable></>:<>
-      <Field label="Amount to record (£)" value={costAmount} onChange={setCostAmount} disabled={disabled} decimal/>
-      <Text style={s.hint}>Confirm the actual cost to record. It is not an invoice payment. Non-GBP documents can be reviewed, but not saved as sterling costs.</Text>
+      <Field label="Actual amount paid (£)" value={costAmount} onChange={v=>{setCostAmount(v);setConfirmedPaid(false)}} disabled={disabled} decimal/>
+      <Field label="Actual payment date (YYYY-MM-DD)" value={costDate} onChange={v=>{setCostDate(v);setConfirmedPaid(false)}} disabled={disabled}/>
+      <MotionPressable disabled={disabled||draft.unsupported} accessibilityRole="checkbox" accessibilityLabel="Confirm actual paid expense" accessibilityState={{checked:confirmedPaid}} onPress={()=>setConfirmedPaid(!confirmedPaid)} style={[s.secondary,confirmedPaid&&s.pillSelected]}>{confirmedPaid?<Check size={18} color={C.teal}/>:null}<Text style={s.secondaryText}>I checked the original and confirm this amount was paid</Text></MotionPressable>
+      <Text style={s.hint}>An invoice alone is not evidence of payment. Only record costs actually paid; do not assume printed VAT is reclaimable. Non-GBP documents can be reviewed but not saved as sterling costs.</Text>
       <Text style={s.hint}>Saved expense includes supplier, date, category, amount and a short description. The original file stays on your device.</Text>
-      <MotionPressable onPress={()=>void save()} disabled={saving} style={s.primary}>{saving?<ActivityIndicator color="#FFFFFF"/>:<><Check size={22} color="#FFFFFF"/><Text style={s.primaryText}>{pending?'Retry same expense':'Save expense'}</Text></>}</MotionPressable>
+      <MotionPressable onPress={()=>void save()} disabled={saving||!pending&&!confirmedPaid||draft.unsupported} style={s.primary}>{saving?<ActivityIndicator color="#FFFFFF"/>:<><Check size={22} color="#FFFFFF"/><Text style={s.primaryText}>{pending?'Retry same expense':'Save expense'}</Text></>}</MotionPressable>
       {!pending?<MotionPressable onPress={reset} disabled={saving} style={s.secondary}><Text style={s.secondaryText}>Discard and scan another</Text></MotionPressable>:null}
      </>}
     </View></FadeSlideIn>:null}

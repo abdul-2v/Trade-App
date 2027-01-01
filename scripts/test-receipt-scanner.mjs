@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseReceipt,receiptLines,scanExpenseDescription} from '../lib/receiptScanner.mjs';
+import {parseReceipt,receiptLines,receiptReview,scanExpenseDescription} from '../lib/receiptScanner.mjs';
 import {saveProfitExpense} from '../lib/nativeProfitTools.mjs';
 const read=(...lines)=>parseReceipt(lines.map(text=>({text})));
 const receipt=read('TOOLSTATION','Receipt no: TS-104','23/12/2026','Copper pipe 18.00','Pipe fittings 7.50','Subtotal 25.50','VAT 5.10','TOTAL £30.60');
@@ -31,3 +31,18 @@ const payload={id:'expense-id',tradesperson_id:'account',invoice_id:null,quote_i
 assert.deepEqual(await saveProfitExpense(async()=>{throw Error('lost response')},async()=>({data:payload,error:null}),payload),payload);
 await assert.rejects(()=>saveProfitExpense(async()=>({data:null,error:Error('lost response')}),async()=>({data:{...payload,tradesperson_id:'other'},error:null}),payload));
 console.log('PASS receipt and invoice extraction, currency/date/total ambiguity, OCR row alignment, safe expense confirmation');
+
+assert.equal(read('TOTAL -£12.00').total,'');
+assert.equal(read('TOTAL £ 10').total,'10.00');
+assert.equal(read('TOTAL 12.001').total,'');
+assert.equal(read('TAX INVOICE','Balance due £24.00').total,'');
+const paid=read('TAX INVOICE','Invoice date: 2026-12-01','Payment date: 2026-12-03','Grand total £50.00','Amount paid £20.00','Balance due £30.00');
+assert.equal(paid.date,'2026-12-01');assert.equal(paid.paymentDate,'2026-12-03');assert.equal(paid.paidAmount,'20.00');assert.equal(paid.balanceDue,'30.00');assert.equal(receiptReview(paid).length,0);
+assert.match(receiptReview({...paid,paidAmount:'21.00'}).join(' '),/do not reconcile/);
+assert.match(receiptReview({...receipt,subtotal:'20.00'}).join(' '),/does not reconcile/);
+assert.equal(read('CREDIT NOTE','TOTAL £24.00').unsupported,true);
+assert.equal(read('Pro-forma invoice','TOTAL £24.00').unsupported,true);
+assert.equal(read('Invoice date: 12/12/2026','Invoice date: 13/12/2026').date,'');
+assert.equal(read('TOTAL £12.00','TOTAL £13.00').warnings.length,1);
+assert.equal(parseReceipt([{text:'TOTAL',page:0},{text:'£24.00',page:1}]).total,'');
+assert.equal(read('TOOLSTATION','Copper pipe 18.00 A','TOTAL £18.00').items[0].amount,'18.00');
