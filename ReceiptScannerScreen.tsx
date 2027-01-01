@@ -288,7 +288,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
   finally{lock.current=false;if(mounted.current)setArchiveBusy(false);}
  };
  const openOriginal=async(record:ReceiptArchiveRecord)=>{try{const repo=archiveRepo.current??await import('./lib/nativeReceiptArchive');const uri=repo.receiptArchiveUri(userId,role,record);if(record.source.kind==='image'&&uri){if(mounted.current)setOriginalViewer({source:{...record.source,uri},observations:[]});return;}await repo.openReceiptArchive(userId,role,record);}catch(e){if(mounted.current)setArchiveNotice(e instanceof Error?e.message:'Could not open the original document.');}};
- const reopenDocument=(record:ReceiptArchiveRecord)=>{if(lock.current)return;generation.current++;archiveAttempt.current=null;setArchiveSaved(record);setArchiveDirty(false);setArchiveSelected(null);setArchiveNotice('');setDraft(record.draft);const uri=archiveRepo.current?.receiptArchiveUri(userId,role,record)??undefined;setSource({...record.source,uri});setObservations([]);setManual(true);setCostAmount(record.draft.paymentUncertain?'':record.draft.kind==='invoice'?record.draft.paidAmount:record.draft.paidAmount||record.draft.total);setCostDate(record.draft.paymentDateUncertain?'':record.draft.paymentDate||(record.draft.kind==='receipt'?record.draft.date:''));setConfirmedPaid(false);setDuplicateReview(null);setError('');setPhase('review');};
+ const reopenDocument=(record:ReceiptArchiveRecord)=>{if(lock.current||pending)return;generation.current++;archiveAttempt.current=null;setSaved(null);setPasteOpen(false);setPasted('');setShowText(false);setOriginalViewer(null);setArchiveSaved(record);setArchiveDirty(false);setArchiveSelected(null);setArchiveNotice('');setDraft(record.draft);const uri=archiveRepo.current?.receiptArchiveUri(userId,role,record)??undefined;setSource({...record.source,uri});setObservations([]);setManual(true);setCostAmount(record.draft.paymentUncertain?'':record.draft.kind==='invoice'?record.draft.paidAmount:record.draft.paidAmount||record.draft.total);setCostDate(record.draft.paymentDateUncertain?'':record.draft.paymentDate||(record.draft.kind==='receipt'?record.draft.date:''));setConfirmedPaid(false);setDuplicateReview(null);setError('');setPhase('review');};
  const removeDocument=(record:ReceiptArchiveRecord)=>Alert.alert('Delete this saved document?','Its saved local copy and extracted details will be removed. Any separately recorded expense is unchanged.',[{text:'Keep',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>{void (async()=>{try{const repo=archiveRepo.current??await import('./lib/nativeReceiptArchive');archiveRevision.current++;await repo.deleteReceiptArchive(userId,role,record.id);if(mounted.current){setArchive(old=>old.filter(r=>r.id!==record.id));setArchiveSelected(null);setArchiveNotice('Saved document deleted.');}}catch(e){if(mounted.current)setArchiveNotice(e instanceof Error?e.message:'Could not delete the saved document.');}})();}}]);
  const shareDocument=async(record:ReceiptArchiveRecord)=>{const d=record.draft;const lines=[d.supplier||record.source.name,d.kind==='invoice'?'Invoice details':'Receipt details',d.reference?'Reference: '+d.reference:'',d.date?'Document date: '+d.date:'',d.total?'Document total: '+(d.currency||'Currency unconfirmed')+' '+d.total:'',d.subtotal?'Subtotal: '+d.subtotal:'',d.vat?'VAT: '+d.vat:'',...d.items.slice(0,20).map(i=>i.name+' — '+i.amount),'Extracted from a document; check against the original.'];try{await Share.share({message:lines.filter(Boolean).join('\n')});}catch{if(mounted.current)setArchiveNotice('Could not open sharing.');}};
  const exportDocuments=async(records:ReceiptArchiveRecord[])=>{
@@ -337,7 +337,27 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
    if(mounted.current)await Sharing.shareAsync(file.uri,{mimeType:'application/pdf',dialogTitle:'Open original PDF'});
   }catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Could not open the original PDF.');}
  };
- const paste=()=>{if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}void run(source?.kind==='image'||source?.kind==='pdf'?source:{kind:'text',name:'Document text'},pasted.split(/\r?\n/).map(text=>({text})));};
+ const paste=()=>{
+  if(busy||disabled||lock.current)return;
+  if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}
+  const lines=pasted.split(/\r?\n/).map(text=>({text}));
+  // Correcting an archived document must never start a new document or copy
+  // its original again. Parse into the existing review draft, then save explicitly.
+  if(archiveSaved&&source&&draft){
+   if(lines.length>1000){setError('This document has too much text. Paste fewer pages at a time.');return;}
+   try{
+    const cleanLines=lines.filter(line=>line.text.trim());
+    const result=parseReceipt(cleanLines);
+    Keyboard.dismiss();setDraft(result);setObservations(cleanLines);
+    setCostAmount(result.paymentUncertain?'':result.kind==='invoice'?result.paidAmount:result.paidAmount||result.total);
+    setCostDate(result.paymentDateUncertain?'':result.paymentDate||(result.kind==='receipt'?result.date:''));
+    setConfirmedPaid(false);setDuplicateReview(null);setArchiveDirty(true);setArchiveNotice('');
+    setPasteOpen(false);setPasted('');setShowText(false);setError('');
+   }catch(e){setError(e instanceof Error?e.message:'Unable to read that document. Your previous details have been kept.');}
+   return;
+  }
+  void run(source?.kind==='image'||source?.kind==='pdf'?source:{kind:'text',name:'Document text'},lines);
+ };
  return <View style={s.root}>
   {originalViewer?<OriginalDocumentViewer source={originalViewer.source} observations={originalViewer.observations} onClose={()=>setOriginalViewer(null)}/>:null}
   {photoJob?<ReceiptPhotoOcr key={photoJob.token} base64={photoJob.base64} kind={photoJob.kind}
