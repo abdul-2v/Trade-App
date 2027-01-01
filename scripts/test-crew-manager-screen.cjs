@@ -9,12 +9,12 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
  const rpcPayloads=[];
  const members=[{id:'member-1',owner_id:owner,name:'Alex',role:'apprentice',status:'active',notes:'Original'}];
  const tasks=[{id:'task-1',owner_id:owner,member_id:'member-1',title:'Training review',kind:'training',due_on:'2020-01-01',status:'planned',notes:'Supervisor to confirm',actual_hours:1.5,hourly_cost:19.95}];
- const tables={crew_team_members:members,crew_team_tasks:tasks,crew_requests:[],trade_suite_crew_hours:[],crew_applications:[],crew_profiles:[],trade_collectives:[],trade_collective_offers:[]};
+ const tables={crew_team_members:members,crew_team_tasks:tasks,crew_requests:[{id:'req-a',owner_id:owner,title:'First job'},{id:'req-b',owner_id:owner,title:'Second job'}],trade_suite_crew_hours:[{id:'h1',tradesperson_id:owner,application_id:'a',worked_on:helpers.ukToday(),hours:2,hourly_cost:20},{id:'h2',tradesperson_id:owner,application_id:'b',worked_on:helpers.ukToday(),hours:3,hourly_cost:null}],crew_applications:[{id:'a',request_id:'req-a',worker_id:'worker',status:'accepted'},{id:'b',request_id:'req-b',worker_id:'worker',status:'accepted'}],crew_profiles:[{user_id:'worker',display_name:'Verified helper'}],trade_collectives:[],trade_collective_offers:[]};
  const supabase={auth:{getUser:async()=>({data:{user:{id:uid}}}),onAuthStateChange:cb=>{authListener=cb;return {data:{subscription:{unsubscribe(){}}}}}},
   rpc:async(name,payload)=>{rpc++;rpcPayloads.push(payload);assert.equal(name,'create_trade_group_offer');if(loseGroup)throw Error('connection lost');return {data:payload.p_group_id,error:null}},
-  from(table){let operation='read',payload,filters=[];const matching=()=>tables[table].filter(row=>filters.every(([key,val])=>row[key]===val));
-   const q={select(){return q},eq(k,v){filters.push([k,v]);return q},is(k,v){filters.push([k,v]);return q},order(){return q},range(start,end){return Promise.resolve({data:matching().slice(start,end+1),error:null})},
-    update(v){operation='update';payload=v;return q},insert(v){operation='insert';payload=v;return q},
+  from(table){let operation='read',payload,filters=[];const matching=()=>tables[table].filter(row=>filters.every(([key,val])=>Array.isArray(val)?val.includes(row[key]):row[key]===val));
+   const q={select(){return q},eq(k,v){filters.push([k,v]);return q},in(k,v){filters.push([k,v]);return q},is(k,v){filters.push([k,v]);return q},order(){return q},range(start,end){return Promise.resolve({data:matching().slice(start,end+1),error:null})},
+    then(resolve,reject){return Promise.resolve({data:matching(),error:null}).then(resolve,reject)},update(v){operation='update';payload=v;return q},insert(v){operation='insert';payload=v;return q},
     async maybeSingle(){
      if(operation==='insert'){write++;tables[table].push({...payload});return {data:payload,error:null}}
      if(operation==='update'){const row=matching()[0];if(row){write++;Object.assign(row,payload);}return {data:row??null,error:null}}
@@ -41,7 +41,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
  await press('Save member');assert.equal(write,1);assert.equal(members[0].notes,'Website edit');assert.equal(members[0].name,'Alex renamed');
  await press('Planner');assert.match(text(),/1\s+overdue/);await press('overdue');assert.match(text(),/Training review/);
  await press('Training review');assert.match(text(),/supervision, training objectives/);
- await press('Cancel');await press('Hours & costs');assert.match(text(),/£29.93/);
+ await press('Cancel');await press('Hours & costs');assert.match(text(),/£29.93/);assert.match(text(),/Verified helper\s+·\s+5\.00\s+h ·\s+£40\.00\s+known cost/);assert.match(text(),/1\s+rates missing/);
  uid='owner-b';await act(async()=>{authListener('SIGNED_IN',{user:{id:uid}});await new Promise(r=>setTimeout(r,20));});
  assert.doesNotMatch(text(),/Alex|Training review/);
  await act(async()=>screen.unmount());

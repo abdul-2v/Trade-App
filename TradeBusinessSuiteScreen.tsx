@@ -8,7 +8,7 @@ import {ArrowLeft,BriefcaseBusiness,Check,ChevronRight,ClipboardCheck,Lightbulb,
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,addCivilMonths,isSameReminder,quoteFollowUps,checklistProgress,vaultStatus,filterVaultDocuments,radarDeadline,recordedCostSummary,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,vaultFileMatches,vaultPathMatches,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,saveBookingContactDraft,knownNonnegative,validateRadarPrefs,saveRadarPreferences,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,diaryScheduleIssues,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,addCivilMonths,isSameReminder,quoteFollowUps,checklistProgress,vaultStatus,filterVaultDocuments,radarDeadline,recordedCostSummary,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,vaultFileMatches,vaultPathMatches,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewHoursSummary,assertCrewWorkerDay,crewPeriodStart,bookingProfileFields,bookingContactCard,saveBookingContactDraft,knownNonnegative,validateRadarPrefs,saveRadarPreferences,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,diaryScheduleIssues,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
@@ -151,7 +151,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [customerSearch,setCustomerSearch]=useState('');
  const [hoursApp,setHoursApp]=useState('');
  const [hoursDate,setHoursDate]=useState(londonDay);
- const [crewPeriod,setCrewPeriod]=useState<'week'|'all'>('week');
+ const [crewPeriod,setCrewPeriod]=useState<'week'|'month'|'all'>('week');
  const [hoursCount,setHoursCount]=useState('');
  const [hoursRate,setHoursRate]=useState('');
  const [hoursNote,setHoursNote]=useState('');
@@ -471,30 +471,19 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   const worker=list('crew_profiles').find(p=>p.user_id===a.worker_id);
   return (worker?.display_name||'Accepted team member')+' · '+(request?.title||'Crew request');
  };
- const allCrewLogs=list('trade_suite_crew_hours'),startWeek=addCivilDays(today,-6)||today;
- const visibleCrewLogs=allCrewLogs.filter(row=>crewPeriod==='all'||(String(row.worked_on)>=startWeek&&String(row.worked_on)<=today));
- const crewTotals=visibleCrewLogs.reduce((totals,row)=>({
-  hundredths:totals.hundredths+Math.round(num(row.hours)*100),
-  pence:totals.pence+(row.hourly_cost===null?0:crewCostPence(row.hours,row.hourly_cost)),
-  missing:totals.missing+(row.hourly_cost===null?1:0),
- }),{hundredths:0,pence:0,missing:0});
+ const allCrewLogs=list('trade_suite_crew_hours');
+ const crewStart=crewPeriodStart(today,crewPeriod);
+ const crewTotals=crewHoursSummary(allCrewLogs,list('crew_applications'),today,crewStart,today);
+ const visibleCrewLogs=crewTotals.visible;
+ const selectedDay=selectedCrew&&civilUKDay(hoursDate)?crewHoursSummary(allCrewLogs,list('crew_applications'),today,hoursDate,hoursDate):null;
  const logHours=()=>void run(async()=>{
   if(!selectedCrew)throw new Error('Select an accepted Crew member.');
   const row=validateCrewTime({applicationId:selectedCrew.id,date:hoursDate,hours:hoursCount,rate:hoursRate,note:hoursNote},today);
-  const applicant=await withRequestDeadline(()=>supabase.from('crew_applications').select('id,request_id,worker_id,status').eq('id',selectedCrew.id).maybeSingle(),9000,'Could not verify the Crew member.');
-  if(applicant.error||!applicant.data||applicant.data.status!=='accepted'||applicant.data.request_id!==selectedCrew.request_id)throw Error('This member is no longer available for this request. Refresh Crew.');
-  const requestId=applicant.data.request_id;
-  const request=await withRequestDeadline(()=>supabase.from('crew_requests').select('id,owner_id').eq('id',requestId).eq('owner_id',uid).maybeSingle(),9000,'Could not verify your Crew request.');
-  if(request.error||!request.data)throw Error('Could not verify your Crew request.');
-  const prior=await withRequestDeadline(()=>supabase.from('trade_suite_crew_hours').select('id,hours,worked_on,application_id,hourly_cost,note').eq('tradesperson_id',uid).eq('application_id',row.application_id).eq('worked_on',row.worked_on).limit(250),9000,'Could not check the recorded hours.');
-  if(prior.error||!prior.data||prior.data.length>=250)throw Error('Could not safely verify the existing hours.');
   const receipt=peekToolReceipt(localStorage,uid,'trade_suite_crew_hours',row);
-  const other=prior.data.filter(x=>x.id!==receipt);
-  if(other.some(x=>!Number.isFinite(Number(x.hours))||Number(x.hours)<=0||Number(x.hours)>24))throw Error('The existing hours need review before recording more.');
-  if(other.reduce((n,x)=>n+Math.round(Number(x.hours)*100),0)+Math.round(row.hours*100)>2400)throw Error('The total for this member and assignment on that date exceeds 24 hours. Review the earlier logs.');
+  await withRequestDeadline(()=>assertCrewWorkerDay(supabase,uid,row.application_id,row.worked_on,row.hours,receipt),12000,'Could not safely verify this worker’s hours across your assignments.');
   await createWorkflowRow('trade_suite_crew_hours',row);
   setHoursCount('');setHoursNote('');
-  if(row.worked_on<startWeek)setCrewPeriod('all');
+  if(crewStart&&row.worked_on<crewStart)setCrewPeriod('all');
  });
  const reminders=list('trade_suite_reminders');
  const reminderQueue=(group:'due'|'soon'|'later'|'done')=>reminders.filter(r=>reminderGroup(r,today)===group)
@@ -954,8 +943,8 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    {showTools&&feature==='crewOps'?<>
     <View style={sx.bookingPreview}>
      <Text style={sx.bookingPreviewEyebrow}>CREW TIME & AGREED COSTS</Text>
-     <Text style={sx.bookingPreviewName}>{(crewTotals.hundredths/100).toLocaleString('en-GB')} hours · {pound(crewTotals.pence/100)}</Text>
-     <Text style={sx.bookingPreviewBody}>{crewPeriod==='week'?'Last 7 UK days':'Loaded logs'} · {acceptedCrew.length} accepted team members · cost estimate, not payroll</Text>
+     <Text style={sx.bookingPreviewName}>{(crewTotals.hoursHundredths/100).toLocaleString('en-GB')} hours · {pound(crewTotals.costPence/100)+' known cost'}</Text>
+     <Text style={sx.bookingPreviewBody}>{crewPeriod==='week'?'Last 7 UK days':crewPeriod==='month'?'Last 30 UK days':'Loaded logs'} · {acceptedCrew.length} accepted team members · cost estimate, not payroll</Text>
     </View>
     <Card><Text style={sx.heading}>Log a completed shift</Text>
      <Text style={sx.label}>Accepted member and job</Text>
@@ -965,7 +954,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <View style={sx.wrap}><Pill label="Today" active={hoursDate===today} onPress={()=>setHoursDate(today)}/>
       <Pill label="Yesterday" active={hoursDate===addCivilDays(today,-1)} onPress={()=>setHoursDate(addCivilDays(today,-1)||today)}/></View>
      <Input label="Date (YYYY-MM-DD)" value={hoursDate} onChange={setHoursDate}/>
-     {selectedCrew?<Text style={sx.muted}>{allCrewLogs.filter(x=>x.application_id===hoursApp&&x.worked_on===hoursDate).reduce((n,x)=>n+Number(x.hours||0),0).toFixed(2)} hours already loaded for this assignment and date. Enter actual worked hours, not elapsed time including unpaid breaks.</Text>:null}
+     {selectedCrew?<Text style={sx.muted}>{selectedDay?.dailyViolations.some(x=>x.workerId===selectedCrew.worker_id)?'This worker-date has conflicting daily hours. Review the existing logs.':((selectedDay?.byWorker.find(x=>x.workerId===selectedCrew.worker_id)?.hoursHundredths??0)/100).toFixed(2)+' hours already reconciled across your loaded assignments for this worker/date.'} Enter actual worked hours excluding unpaid breaks.</Text>:null}
      <Input label="Hours worked" value={hoursCount} onChange={setHoursCount} number placeholder="e.g. 7.5"/>
      <Input label="Agreed hourly cost (£, optional)" value={hoursRate} onChange={setHoursRate} number/>
      <Input label="Internal note (optional)" value={hoursNote} onChange={setHoursNote} multiline/>
@@ -974,13 +963,14 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Btn label="Open Tradar Crew" secondary onPress={()=>openTool('tradeCrew')}/>
     </Card>
     <View style={sx.wrap}><Pill label="Last 7 days" active={crewPeriod==='week'} onPress={()=>setCrewPeriod('week')}/>
+     <Pill label="Last 30 days" active={crewPeriod==='month'} onPress={()=>setCrewPeriod('month')}/>
      <Pill label="All loaded logs" active={crewPeriod==='all'} onPress={()=>setCrewPeriod('all')}/></View>
-    {crewTotals.missing>0?<Text style={sx.muted}>{crewTotals.missing} entries have no rate and are excluded from the cost estimate.</Text>:null}
+    {crewTotals.missingRates>0?<Text style={sx.muted}>{crewTotals.missingRates} entries have missing or invalid rates and are excluded from known cost.</Text>:null}{crewTotals.issues.length>0?<Text style={sx.warning}>{crewTotals.issues.length} log entries need review. Totals exclude unresolved hours and rates.</Text>:null}{crewTotals.byWorker.length>0?<Card><Text style={sx.heading}>Hours by worker</Text>{crewTotals.byWorker.map(row=><Text key={row.workerId} style={sx.smallBody}>{list('crew_profiles').find(p=>p.user_id===row.workerId)?.display_name||'Crew member'} · {(row.hoursHundredths/100).toFixed(2)} h · {pound(row.costPence/100)} known cost{row.missingRates?' · '+row.missingRates+' rates missing':''}</Text>)}</Card>:null}
     {visibleCrewLogs.map(x=>{
-     const application=acceptedCrew.find(a=>a.id===x.application_id);
+     const application=list('crew_applications').find(a=>a.id===x.application_id);const verified=crewTotals.valid.find(v=>v.id===x.id);const issue=crewTotals.issues.find(v=>v.id===x.id);
      return <Card key={x.id}><Text style={sx.cardTitle}>{formatCivilDay(x.worked_on)} · {x.hours} hours</Text>
       {application?<Text style={sx.muted}>{crewLabel(application)}</Text>:null}
-      <Text style={sx.muted}>{x.hourly_cost==null?'No rate recorded':'Estimated labour cost: '+pound(crewCostPence(x.hours,x.hourly_cost)/100)}</Text>
+      <Text style={sx.muted}>{issue?issue.reason:verified?.costPence==null?'No rate recorded':'Estimated labour cost: '+pound(verified.costPence/100)}</Text>
       {x.note?<Text style={sx.smallBody}>{x.note}</Text>:null}
       <Btn label="Remove log" secondary onPress={()=>confirmDelete('Delete hours record?',()=>changeDelete('trade_suite_crew_hours',x.id))}/>
      </Card>;
