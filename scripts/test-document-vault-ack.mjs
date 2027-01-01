@@ -1,3 +1,4 @@
+import loadToolWorkspace from './load-tool-workspace.cjs';
 /* Lost acknowledgement regression for actual private Document Vault controls, no network. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,12 +15,12 @@ let readAckLost=Boolean(process.env.TRADARR_QA_VAULT_RETRY);
 const userid='owner-fixture';
 const doc={name:'sample.pdf',uri:'file:///fixture.pdf',size:11};
 const client={
- auth:{async getUser(){return {data:{user:{id:userid}}};},async getSession(){return {data:{session:{user:{id:userid}}}};}},
+ auth:{onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}}},async getUser(){return {data:{user:{id:userid}}};},async getSession(){return {data:{session:{user:{id:userid}}}};}},
  from(table){assert.equal(table,'trade_suite_documents');const criteria={};let body,removeRow=false;
   const match=()=>[...rows.values()].filter(r=>Object.entries(criteria).every(([k,v])=>r[k]===v));
   const lookup=()=>{reads.push({...criteria});return match()[0]||null;};
   const chain={
-   select(){return chain}, limit(){return chain},eq(k,v){criteria[k]=v;return chain;},
+   select(){return chain}, order(){return chain},limit(){return chain},eq(k,v){criteria[k]=v;return chain;},
    insert(payload){body=payload;return chain;}, delete(){removeRow=true;return chain;},
    then(ok,bad){
     if(removeRow){assert.equal(criteria.tradesperson_id,userid);assert.ok(criteria.id);operations.push('metadata delete');match().forEach(row=>rows.delete(row.id));}
@@ -72,7 +73,8 @@ const React={
 const modules={react:{...React,__esModule:true,default:React},'react-native':rn,'expo-document-picker':{getDocumentAsync:async()=>({canceled:false,assets:[doc]})},
  'expo-file-system':{File:class{constructor(path){assert.equal(path,doc.uri);this.size=doc.size}async bytes(){return Uint8Array.from([37,80,68,70,45,49,46,55,10,65,65]);}}},
  'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase:client},'./theme':{theme:{colors:icons,font:icons}},
- './lib/scheduling':{}, './lib/businessSuiteWorkflows.mjs':flows,'./lib/confirmedWrite.mjs':confirmed,'./lib/requestDeadline.mjs':deadline};
+ './lib/scheduling':{},'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}}, './lib/businessSuiteWorkflows.mjs':flows,'./lib/confirmedWrite.mjs':confirmed,'./lib/requestDeadline.mjs':deadline};
+modules['./ToolWorkspaceSummary']=loadToolWorkspace(modules,root);
 const compiled=ts.transpileModule(fs.readFileSync(resolve(root,'TradeBusinessSuiteScreen.tsx'),'utf8'),{
  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}
 }).outputText;

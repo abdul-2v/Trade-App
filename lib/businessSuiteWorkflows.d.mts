@@ -40,7 +40,7 @@ export function invoiceCollections<I extends CollectionInvoice>(invoices:I[],pay
  rows:CollectionRow<I>[];overdue:CollectionRow<I>[];soon:CollectionRow<I>[];later:CollectionRow<I>[];received:CollectionRow<I>[];review:CollectionRow<I>[];ageing:Array<{label:string;count:number;pence:number}>;
  outstandingPence:number;overduePence:number;recordedPence:number;paidStatusGapPence:number;
 };
-export function quotePerformance(quotes:Array<{created_at?:unknown;status?:unknown}>,cutoff:string):{
+export function quotePerformance(quotes:Array<{created_at?:unknown;status?:unknown}>,cutoff:string,end?:string|null):{
  won:number;declined:number;awaiting:number;issued:number;draft:number;winRate:number|null;
 };
 export function validateCrewTime(input:{applicationId:string;date:string;hours:PriceField;rate:PriceField;note:string},today:string):{
@@ -68,3 +68,14 @@ export function renderGrowthMessage(body:unknown,context:Partial<Record<'custome
 export function quoteHourlyLabour(hours:unknown,rate:unknown):number|null;
 
 export function diaryScheduleIssues(input:{workingHours:Hours[];appointments:Interval[];gridSlots:Interval[]}):string[];
+
+export function addCivilMonths(day:string,months:number):string|null;
+export function isSameReminder(a:Record<string,any>,b:Record<string,any>):boolean;
+export function quoteFollowUps<T extends {status?:unknown;valid_until?:any;quote_date?:any}>(quotes:T[],today:string):{expired:T[];expiring:T[];waiting:T[];unknown:T[]};
+export function checklistProgress(tasks:Record<string,any>[]):{stages:{stage:ChecklistStage|'Existing tasks';total:number;done:number}[];next:{stage:ChecklistStage|'Existing tasks';title:string}|null};
+type VaultStatus='noExpiry'|'expired'|'soon'|'current'|'review';
+export function vaultStatus(doc:Record<string,any>,today:string):VaultStatus;
+export function filterVaultDocuments<T extends Record<string,any>>(docs:T[],filters:{category?:string;search?:string;status?:string;today:string}):T[];
+export function radarDeadline(item:{job?:Record<string,any>},now?:number):{kind:'review'|'unknown'|'ended'|'open';minutes:number|null};
+
+export function recordedCostSummary(costs:Record<string,any>[]):{pence:number;review:number};

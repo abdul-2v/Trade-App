@@ -184,3 +184,42 @@ console.log('PASS reusable Growth templates, exact personalised preview, missing
 const {diaryScheduleIssues}=await import('../lib/businessSuiteWorkflows.mjs');
 assert.ok(diaryScheduleIssues({workingHours:[{weekday:1,enabled:true,start_local:'09:00',end_local:'08:00'}],appointments:[],gridSlots:[]}).length);
 assert.ok(diaryScheduleIssues({workingHours:[],appointments:[{status:'scheduled',starts_at:'bad',ends_at:'bad'}],gridSlots:[]}).length);
+
+const {addCivilMonths,isSameReminder,quoteFollowUps,checklistProgress,vaultStatus,filterVaultDocuments,radarDeadline}=await import('../lib/businessSuiteWorkflows.mjs');
+assert.equal(addCivilMonths('2028-01-31',1),'2028-02-29');
+assert.equal(addCivilMonths('2027-01-31',1),'2027-02-28');
+assert.equal(addCivilMonths('2028-02-29',12),'2029-02-28');
+assert.equal(addCivilMonths('2027-02-30',3),null);
+const rem={customer_id:'owner/customer',title:' Boiler  service ',due_on:'2027-02-28',status:'due'};
+assert(isSameReminder(rem,{...rem,title:'boiler service'}));
+assert(!isSameReminder({...rem,status:'done'},rem));
+assert(!isSameReminder(rem,{...rem,customer_id:'someone-else'}));
+const sent=[
+ {id:'expired',status:'sent',valid_until:'2026-12-31',quote_date:'2026-12-01'},
+ {id:'soon',status:'sent',valid_until:'2027-01-08',quote_date:'2026-12-01'},
+ {id:'old',status:'sent',valid_until:'2027-02-01',quote_date:'2026-12-01'},
+ {id:'draft',status:'draft',valid_until:'2026-12-31',quote_date:'2026-12-01'},
+ {id:'unknown',status:'sent',valid_until:null,quote_date:'2026-12-01'}
+];
+const followups=quoteFollowUps(sent,'2027-01-01');
+assert.deepEqual(followups.expired.map(x=>x.id),['expired']);
+assert.deepEqual(followups.expiring.map(x=>x.id),['soon']);
+assert.deepEqual(followups.waiting.map(x=>x.id),['old','unknown']);
+assert.deepEqual(followups.unknown.map(x=>x.id),['unknown']);
+assert.equal(quotePerformance([{status:'accepted',created_at:'2027-01-02T12:00:00Z'}],'2026-12-01','2027-01-01').won,0);
+const checklist=checklistProgress([{title:'[Handover] Photos',is_done:false},{title:'[Before visit] Access',is_done:false},{title:'[On site] Confirm scope',is_done:true}]);
+assert.deepEqual(checklist.next,{stage:'Before visit',title:'Access'});
+assert.deepEqual(checklist.stages.map(x=>x.done),[0,1,0]);
+const documents=[{label:'Public liability',category:'insurance',expiry_date:'2027-01-15'},{label:'Expired liability',category:'insurance',expiry_date:'2026-12-30'},{label:'Invoice',category:'receipt',expiry_date:null},{label:'Wrong date',expiry_date:'2027-02-30'}];
+assert.equal(vaultStatus(documents[3],'2027-01-01'),'review');
+assert.deepEqual(filterVaultDocuments(documents,{today:'2027-01-01',category:'insurance',search:'liability'}).map(x=>x.label),['Expired liability','Public liability']);
+assert.deepEqual(filterVaultDocuments(documents,{today:'2027-01-01',status:'soon'}).map(x=>x.label),['Public liability']);
+const now=Date.parse('2027-01-01T12:00:00Z');
+assert.deepEqual(radarDeadline({job:{flexible_deadline:'2027-01-01T12:01:01Z',requested_end:'2027-01-01T13:00:00Z'}},now),{kind:'open',minutes:2});
+assert.equal(radarDeadline({job:{requested_end:'2027-01-01T11:59:00Z'}},now).kind,'ended');
+assert.equal(radarDeadline({job:{requested_end:'bad'}},now).kind,'review');
+assert.equal(radarDeadline({job:{}},now).kind,'unknown');
+console.log('PASS business intelligence validity periods, previous quote comparison, explicit recurrence dates, duplicate detection, ordered checklist next action, document expiry/search and published Radar deadlines');
+
+const {recordedCostSummary}=await import('../lib/businessSuiteWorkflows.mjs');
+assert.deepEqual(recordedCostSummary([{amount:'0.10'},{amount:'0.20'},{amount:null},{amount:'bad'}]),{pence:30,review:2});

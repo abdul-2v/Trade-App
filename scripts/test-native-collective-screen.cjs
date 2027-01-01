@@ -46,6 +46,8 @@ const mocks={react:React,'./Motion':{MotionPressable:'Action'},'./theme':{theme:
  'lucide-react-native':new Proxy({},{get:()=> 'Icon'}),
  './lib/supabase':{supabase:{from:query,auth:{getUser:async()=>({data:{user:{id:user}},error:null}),onAuthStateChange:fn=>{authEvent=fn;return {data:{subscription:{unsubscribe(){}}}}}}}},
 };
+mocks['./CrewManagerScreen']={NewGroupOfferScreen:()=>null};
+mocks['./ToolInterface']=require('./load-tool-interface.cjs')(mocks);
 const filename=path.resolve(__dirname,'../TradeCollectiveScreen.tsx'),mod={exports:{}};
 const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 new Function('require','module','exports',compiled)(name=>mocks[name]??require(path.resolve(path.dirname(filename),name)),mod,mod.exports);

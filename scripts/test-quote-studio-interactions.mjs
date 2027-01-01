@@ -11,7 +11,7 @@ const [workflows,confirmed,deadlines]=await Promise.all(['businessSuiteWorkflows
 const store=new Map(), templates=new Map(), shares=[], handoffs=[], ledger=[];
 let userid='person-a', lostAck=true, mutations=0;
 const storage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
-const client={auth:{async getUser(){return {data:{user:{id:userid}}}},async getSession(){return {data:{session:{user:{id:userid}}}}}},
+const client={auth:{onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}}},async getUser(){return {data:{user:{id:userid}}}},async getSession(){return {data:{session:{user:{id:userid}}}}}},
  from(table){
   assert.equal(table,'trade_suite_templates');
   const criteria={};let body;
@@ -50,7 +50,7 @@ function mount(builderDraft){
   useEffect(fn,deps){const n=i++,prev=state[n];if(!prev||deps.some((d,j)=>d!==prev[0][j]))effects.push(()=>{prev?.[1]?.();state[n]=[deps,fn()];});},
   useRef(initial){const n=i++;return state[n]??(state[n]={current:initial});},useMemo:fn=>fn(),
  };
- const modules={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-document-picker':{},'expo-file-system':{},'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase:client},'./theme':{theme:{colors:icons,font:icons}},'./lib/scheduling':{},'./lib/businessSuiteWorkflows.mjs':workflows,'./lib/confirmedWrite.mjs':confirmed,'./lib/requestDeadline.mjs':deadlines};
+ const modules={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-document-picker':{},'expo-file-system':{},'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase:client},'./theme':{theme:{colors:icons,font:icons}},'./lib/scheduling':{},'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}},'./lib/businessSuiteWorkflows.mjs':workflows,'./lib/confirmedWrite.mjs':confirmed,'./lib/requestDeadline.mjs':deadlines};
  if(builderDraft){
   const quoteClient={...client,from(table){if(table==='trade_suite_templates')return client.from(table);
    const chain={select(){return chain},eq(){return chain},order(){return chain},limit(){return chain},in(){return chain},
