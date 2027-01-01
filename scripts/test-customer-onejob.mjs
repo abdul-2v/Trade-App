@@ -14,7 +14,8 @@ const compile=(path,load)=>{
  return exported;
 };
 
-const domain=compile('lib/customerOneJob.ts',()=>{throw Error('unexpected helper import');});
+const dependencyHelpers=await import('../lib/oneJobDependencies.mjs');
+const domain=compile('lib/customerOneJob.ts',name=>{assert.equal(name,'./oneJobDependencies.mjs');return dependencyHelpers;});
 assert.equal(domain.stageDateLabel('29/02/2027'),'');
 assert.equal(domain.stageDateLabel('29/02/2028'),'29/02/2028');
 assert.equal(domain.stageDateLabel('31/04/2028'),'');
@@ -110,12 +111,12 @@ assert.equal(page.control('Project name').value,'Bathroom refurbishment');
 page.press('Edit stage 2');
 page.type('Stage task','Review electrical plan');
 page.type('Private stage note (optional)','Await tiles');
-page.type('Target date (DD/MM/YYYY, optional)','31/02/2027');
+page.type('Target date / planned start (DD/MM/YYYY)','31/02/2027');
 page.press('Move stage up');
 await page.press('Save project plan');
 assert.match(page.text(),/Enter a real date.*stage 1/);
 assert.equal(writes.length,0);
-page.type('Target date (DD/MM/YYYY, optional)','24/02/2027');
+page.type('Target date / planned start (DD/MM/YYYY)','24/02/2027');
 page.guard.current(()=>{throw Error('unsafe external leave');});
 assert.equal(alerts.at(-1)[0],'Discard unsaved changes?');
 offline=true;
@@ -146,7 +147,7 @@ assert.equal(saved.stages[0].status,'planned');
 const resumed=await enter();
 resumed.press('Open project Bathroom refurbishment');
 resumed.press('Update Review electrical plan');
-assert.equal(resumed.control('Target date (DD/MM/YYYY, optional)').value,'24/02/2027');
+assert.equal(resumed.control('Target date / planned start (DD/MM/YYYY)').value,'24/02/2027');
 resumed.press('Booked (manual)');
 dropAck=true;
 await resumed.press('Save project plan');
@@ -194,5 +195,23 @@ legacyPage.type('Recorded spend (£, optional)','1e3');await legacyPage.press('S
 legacyPage.press('Carpenter');legacyPage.type('Recorded spend (£, optional)','80.01');await legacyPage.press('Save project plan');
 assert.equal(saved.stages[0].title,'Fit kitchen cabinets');assert.equal(saved.stages[0].websiteExtra,'retain');assert.equal(saved.stages[0].spent,80.01);assert.equal(saved.stages[0].trade,'Carpenter');
 assert.match(legacyPage.text(),/Remaining entered budget: +£45.49/);
-authListener('SIGNED_IN',{user:{id:'customer-B'}});assert.doesNotMatch(legacyPage.text(),/Legacy website project|Fit kitchen cabinets/);assert.match(legacyPage.text(),/Your account changed/);
+// Native editor persists chosen duration and predecessor across an exact save/reopen.
+saved.stages.push({id:'later',task:'Fit worktop',trade:'Carpenter',status:'planned',targetDate:'02/01/2027'});
+const dependencyPage=await enter();
+dependencyPage.press('Open project Legacy website project');
+dependencyPage.press('Update Fit kitchen cabinets');
+dependencyPage.press('Completed (manual)');
+dependencyPage.type('Actual completed date (DD/MM/YYYY, optional)','31/12/2020');
+await dependencyPage.press('Save project plan');
+dependencyPage.press('Update Fit worktop');
+dependencyPage.type('Duration (calendar days, optional)','3');
+dependencyPage.press('Depends on Fit kitchen cabinets');
+dependencyPage.type('Wait days after predecessor (0 if none)','2');
+await dependencyPage.press('Save project plan');
+assert.equal(saved.stages[1].dependsOnId,'legacy');assert.equal(saved.stages[1].durationDays,3);assert.equal(saved.stages[1].waitDays,2);
+assert.match(dependencyPage.text(),/Earliest linked start +03\/01\/2021/);
+assert.match(dependencyPage.text(),/Scenario finish +04\/01\/2027/);
+authListener('SIGNED_IN',{user:{id:'customer-B'}});assert.doesNotMatch(dependencyPage.text(),/Legacy website project|Fit kitchen cabinets/);assert.match(dependencyPage.text(),/Your account changed/);
 console.log('OneJob cross-platform stages: legacy website status and budget, unknown values, explicit trade selection, exact budget receipt, preservation and account isolation passed.');
+
+await import('./test-onejob-dependencies.mjs');
