@@ -1,0 +1,8 @@
+# Second tools intelligence sprint — 1 January 2027, 08:35–10:35 UK
+
+## Exact purchase plans and measurement comparisons
+Research: [CMA unit pricing](https://www.gov.uk/government/publications/unit-pricing-information-for-consumers/unit-pricing-information-for-consumers), [NIST measurement uncertainty](https://www.nist.gov/glossary-term/39291), [NIST Type A evaluation](https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-3-type-evaluation-standard-uncertainty). Observed scatter is not calibrated uncertainty; product coverage and prices are entered by the user.
+
+- Exact six-decimal integer coverage arithmetic for mixed paint tins, tile boxes, wall/roof packs, plaster bags and paving packs. The optimizer chooses least purchase cost, then least surplus, then fewest tins; shows saving versus cheapest single-size order. A real 0.000001 L/area remainder cannot be rounded away. Exact net dimensions and allowance computed from original inputs, rather than a rounded intermediate floating point area.
+- Exact pence tile purchase and markup calculations, including half-penny ties. Money outputs retain integer-pence precision. Shared reading comparisons now report count, median and observed sample deviation, without declaring pass/fail or treating repeatability as total uncertainty.
+- 1,000 independent exhaustive mixed-pack comparisons, 500 independent measured-area count comparisons, exact boundary/half-penny and actual tool fixtures. Existing specialist suite, build/CI verification tracked separately. No real product price, measurement or physical tradesperson testing claimed.
