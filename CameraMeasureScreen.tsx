@@ -9,7 +9,7 @@ import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
 import {theme} from './theme';
 import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './LiveCameraMeasure';
 import {referenceCheckKey,referenceCheckEligible,referenceCheckSummary,referenceCheckText,type CheckSummary} from './lib/cameraReferenceCheck.mjs';
-import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,calibratePhotoLens,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement,recommendedReferenceSizeMm,averageTargetScaleMm} from './lib/cameraMeasure.mjs';
+import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,calibratePhotoLens,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement,recommendedReferenceSizeMm,averageTargetScaleMm,photoLensIdentity,matchingLensIdentity,summarizeLensCalibrations} from './lib/cameraMeasure.mjs';
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement,repeatMeasurementSummary} from './lib/cameraMeasureRecords.mjs';
@@ -20,6 +20,8 @@ type SavedPhoto={kind?:'ar-rendered';id:string;width:number;height:number;points
 type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;createdAt:string;calibration?:string;captureGroup?:string;photo?:SavedPhoto};
 const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR',repeat:'Repeat check'};
 type Point={x:number;y:number};
+type LensIdentity={make:string;model:string;lens:string};
+type LensCalibrationSample={captureId:string;focal35:number;aspect:number;sideSpread:number;identity:LensIdentity};
 type Unit='mm'|'cm'|'m'|'in';
 type DistanceMode='axis'|'midpoint'|'first'|'second'|'perpendicular'|'both';
 const distanceLabels:Record<DistanceMode,string>={axis:'Centre of photo',midpoint:'Middle of length',first:'First mark',second:'Second mark',perpendicular:'Perpendicular to surface',both:'Both endpoints (3D)'};
@@ -47,7 +49,9 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [photoLensHint,setPhotoLensHint]=useState<number|null>(null);
  const [lensSetup,setLensSetup]=useState(false);
  const [lensRange,setLensRange]=useState('');
- const [lensPreset,setLensPreset]=useState<{focal35:number;aspect:number}|null>(null);
+ const [lensSamples,setLensSamples]=useState<LensCalibrationSample[]>([]);
+ const [lensIdentity,setLensIdentity]=useState<LensIdentity>({make:'',model:'',lens:''});
+ const lensPreset=useMemo(()=>summarizeLensCalibrations(lensSamples),[lensSamples]);
  const [yaw,setYaw]=useState('0');
  const [pitch,setPitch]=useState('0');
  const [roll,setRoll]=useState('0');
@@ -102,7 +106,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!active)return;
    if(owner.current===id&&id!==null)return;
    pixelCache.current.clear();
-   if(owner.current&&owner.current!==id){setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);setSnapApplied(false);photoUriRef.current=null;captureGroup.current=null;setLive(null);setPhoto(null);setExpanded(false);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
+   if(owner.current&&owner.current!==id){setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);setSnapApplied(false);photoUriRef.current=null;captureGroup.current=null;setLive(null);setPhoto(null);setExpanded(false);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensSamples([]);setLensIdentity({make:'',model:'',lens:''});setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
    owner.current=id;setOpenSavedPhoto(null);setRecords([]);setNotice('');setRepeatIds([]);setRecordSearch('');setRecordLimit(30);setReferenceTolerance('');setRangeTolerance('');setLensAssist(false);
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
@@ -194,7 +198,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!mounted.current||result.canceled||pickerOwner!==owner.current)return;
    const asset=result.assets[0];
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
-   const detected=photoLensCalibration(asset.exif,asset.width,asset.height);
+   const detected=photoLensCalibration(asset.exif,asset.width,asset.height);setLensIdentity(photoLensIdentity(asset.exif));
    setExpanded(false);pixelCache.current.clear();photoUriRef.current=asset.uri;captureGroup.current='photo-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
    setKnown('');setReferenceTolerance('');setRangeTolerance('');setLensAssist(false);setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
@@ -216,7 +220,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const toleranceInvalid=(method==='rectangle'||method==='reference')&&!!referenceTolerance.trim()&&toleranceMm==null;
  const lensFit=method==='rectangle'&&lensSetup&&lensRangeM!=null&&!lensWarning?calibratePhotoLens(points.slice(0,4),widthMm??NaN,rectangleHeightMm??NaN,lensRangeM*1000,frame):null;
  const samePresetAspect=!!frame&&!!lensPreset&&Math.abs(Math.max(frame.w,frame.h)/Math.min(frame.w,frame.h)/lensPreset.aspect-1)<.015;
- const presetEligible=samePresetAspect&&!lensWarning&&(photoLensHint==null||!!lensPreset&&Math.abs(photoLensHint/lensPreset.focal35-1)<.1);
+ const presetEligible=samePresetAspect&&!lensWarning&&matchingLensIdentity(lensIdentity,lensPreset?.identity)&&(photoLensHint==null||!!lensPreset&&Math.abs(photoLensHint/lensPreset.focal35-1)<.1);
  const rangeToleranceMm=rangeTolerance.trim()?decimalValue(rangeTolerance,1,Math.min(10000,(distanceM??0)*500,distanceMode==='both'?(secondDistanceM??0)*500:10000)):null;
  const rangeToleranceInvalid=method==='quick'&&!!rangeTolerance.trim()&&rangeToleranceMm==null;
  const posePresetEligible=presetEligible&&!!lensPreset&&(photoLensHint==null||Math.abs(photoLensHint/lensPreset.focal35-1)<.03);
@@ -232,6 +236,17 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const sensitivityText=sensitivity?.unstable?'Sensitive to small changes. Retake closer and straighter, or use a larger known rectangle.':sensitivity?'Input sensitivity: '+formatMeasurement(sensitivity.lowMm,outputUnit)+' to '+formatMeasurement(sensitivity.highMm,outputUnit)+'.':'';
  const sensitivityNote=(useMetricPose?'Selected scenarios: ±2 screen-pixel marks and ±'+(lensSource==='reference-calibrated'?'5':'3')+'% lens FOV.':method==='quick'&&distanceMode==='both'?'Range illustrates independent '+(rangeToleranceMm!=null?'±'+rangeToleranceMm+' mm measured range tolerance':'±10% endpoint range errors')+', lens uncertainty and ±2 screen-pixel marks.':method==='quick'?'Range illustrates '+(rangeToleranceMm!=null?'±'+rangeToleranceMm+' mm measured range tolerance':'±10% distance')+', small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks.':'Range illustrates ±2 screen-pixel marks.')+((method==='reference'||method==='rectangle')&&toleranceMm!=null?' Also includes entered ±'+toleranceMm+' mm reference dimension tolerance.':(method==='reference'||method==='rectangle')?' Reference-dimension error is not included.':'');
  const formatted=result==null?null:formatMeasurement(result,outputUnit);
+ const keepLensCalibration=()=>{
+   if(!lensFit||!photo)return;
+   if(photoLensHint!=null&&Math.abs(lensFit.focal35/photoLensHint-1)>.10){setNotice('The measured lens calibration differs substantially from the photo metadata. Check the reference dimensions, range and camera alignment before keeping it.');return;}
+   const captureId=photo.assetId?'asset:'+photo.assetId:'uri:'+photo.uri;
+   const candidate:LensCalibrationSample={...lensFit,captureId,identity:lensIdentity};
+   const prior=lensSamples.filter(v=>v.captureId!==captureId);
+   const next=[...prior,candidate];
+   const summary=summarizeLensCalibrations(next);
+   if(!summary){setNotice('Calibration samples disagree or use different lenses. Retake a straight-on photo at a measured distance, or clear the saved lens before changing lens.');return;}
+   setLensSamples(next);setNotice(summary.count===1?'Lens calibration available for another photo in this session.':summary.count+' photo calibrations kept for the same lens.');
+ };
  const referenceSizeHint=recommendedReferenceSizeMm(frame,lens??NaN,metricPose?.rangeMm??(distanceM??NaN)*1000);
  const approximateScale=averageTargetScaleMm(points,frame,result??NaN);
  const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration,lensSource,snapApplied,targetApplied]);
@@ -323,7 +338,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   {numeric('35 mm equivalent focal length',focal,v=>{setFocal(v);setLensFromPhoto(false);setLensSource('manual');},'26')}
   <View style={s.row}>{[['13','0.5×'],['26','1×'],['52','2×']].map(([f,label])=><Pressable key={f} accessibilityRole="button" accessibilityState={{selected:focal===f}} style={[s.unit,focal===f&&s.primary]} onPress={()=>{setFocal(f);setLensFromPhoto(false);setLensSource('manual');}}><Text style={focal===f?s.white:s.link}>{label}</Text></Pressable>)}</View>
   <Text style={s.body}>Presets are approximate. Use your actual lens equivalent; avoid cropped or digitally zoomed photos.</Text>
-  {lensPreset&&<><Pressable accessibilityRole="button" accessibilityLabel="Use calibrated lens" disabled={!presetEligible} style={[s.action,s.secondary,!presetEligible&&s.disabled]} onPress={()=>{if(!presetEligible)return;setFocal(lensPreset.focal35.toFixed(2));setLensFromPhoto(false);setLensSource('reference-calibrated');}}><Text style={s.link}>Use {lensPreset.focal35.toFixed(2)} mm reference-calibrated lens</Text></Pressable><Text style={s.body}>{presetEligible?'Only select if this is the same camera, physical lens, zoom and uncropped photo mode.':'Calibration does not match this photo’s lens metadata, aspect or crop warning.'} The calibration is kept only while this tool is open.</Text></>}
+  {lensPreset&&<><Pressable accessibilityRole="button" accessibilityLabel="Use calibrated lens" disabled={!presetEligible} style={[s.action,s.secondary,!presetEligible&&s.disabled]} onPress={()=>{if(!presetEligible)return;setFocal(lensPreset.focal35.toFixed(2));setLensFromPhoto(false);setLensSource('reference-calibrated');}}><Text style={s.link}>Use {lensPreset.focal35.toFixed(2)} mm reference-calibrated lens</Text></Pressable><Text style={s.body}>{presetEligible?'Only select if this is the same camera, physical lens, zoom and uncropped photo mode.':'Calibration does not match this photo’s camera, lens metadata, aspect or crop warning.'} The calibration is kept only while this tool is open.</Text></>}
 
   {lens==null&&<Text style={s.error}>Enter a lens equivalent between 8 and 300 mm.</Text>}
  </>;
@@ -437,8 +452,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
        <Text style={s.body}>Use an uncropped, unzoomed photo of a large flat rectangle near the centre, square to the camera. Measure the perpendicular distance from the lens to its surface with a tape or laser. This estimates the effective field of view only; it does not correct lens distortion.</Text>
        {numeric('Measured perpendicular reference distance (m)',lensRange,setLensRange,'e.g. 0.6')}
        {!!lensWarning&&<Text style={s.error}>Retake an uncropped, unzoomed calibration photo. {lensWarning}</Text>}
-       {lensFit?<><Text style={s.label}>Estimated lens: {lensFit.focal35.toFixed(2)} mm equivalent</Text><Text style={s.body}>Four side estimates agree within {(lensFit.sideSpread*100).toFixed(1)}%. This is a geometry consistency check, not an accuracy guarantee.</Text><Pressable accessibilityRole="button" accessibilityLabel="Keep lens calibration" style={[s.action,s.primary]} onPress={()=>{setLensPreset({focal35:lensFit.focal35,aspect:lensFit.aspect});setNotice('Lens calibration available for another photo in this session.');}}><Text style={s.white}>Keep lens calibration</Text></Pressable></>:<Text style={s.body}>Need four clearly marked corners, actual dimensions and measured range. If no result, take a larger, straighter photo.</Text>}
-       {lensPreset&&<Text style={s.label}>Calibration kept: {lensPreset.focal35.toFixed(2)} mm. Select it in Lens & angle settings on the next photo.</Text>}
+       {lensFit?<><Text style={s.label}>Estimated lens: {lensFit.focal35.toFixed(2)} mm equivalent</Text><Text style={s.body}>Four side estimates agree within {(lensFit.sideSpread*100).toFixed(1)}%. This is a geometry consistency check, not an accuracy guarantee.</Text><Pressable accessibilityRole="button" accessibilityLabel="Keep lens calibration" style={[s.action,s.primary]} disabled={lensSamples.length>=5&&!lensSamples.some(v=>v.captureId===(photo?.assetId?'asset:'+photo.assetId:'uri:'+photo?.uri))} onPress={keepLensCalibration}><Text style={s.white}>{lensSamples.length?'Add / update lens sample':'Keep lens calibration'}</Text></Pressable></>:<Text style={s.body}>Need four clearly marked corners, actual dimensions and measured range. If no result, take a larger, straighter photo.</Text>}
+       {lensPreset&&<><Text style={s.label}>Calibration kept: {lensPreset.focal35.toFixed(2)} mm · {lensPreset.count} photo{lensPreset.count===1?'':'s'} · {(lensPreset.spread*100).toFixed(1)}% spread.</Text><Text style={s.body}>Take two or more separate straight-on photos at different accurately measured distances using the same lens. Adding the same selected photo updates its reading rather than increasing the count. Agreement is not a guarantee of accuracy.</Text><Pressable accessibilityRole="button" accessibilityLabel="Clear lens calibration" style={[s.action,s.secondary]} onPress={()=>{setLensSamples([]);setRecordedCheck(null);pixelCache.current.clear();setSnapProposal(null);setTargetProposal(null);if(lensSource==='reference-calibrated'){setFocal(String(photoLensHint??26));setLensFromPhoto(photoLensHint!=null&&!lensWarning);setLensSource(photoLensHint!=null?'metadata':'assumed');setLensAssist(false);}setSavedKey('');}}><Text style={s.link}>Clear calibration</Text></Pressable></>}
       </View>}
 
     </>:method==='reference'?<>

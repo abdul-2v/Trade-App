@@ -170,6 +170,7 @@ await press('Refinement zoom 3x');
 await press('Calibrate lens from reference');
 input('Measured perpendicular reference distance (m)').props.onChangeText('0.8');
 has(/Estimated lens: /);await press('Keep lens calibration');has(/Calibration kept:/);
+await press('Keep lens calibration');has(/Calibration kept:.*1\s*photo/);
 const priorSensitivityCalls=sensitivityCalls;
 input('Measurement name').props.onChangeText('Perspective test');ui();
 assert.equal(sensitivityCalls,priorSensitivityCalls,'typing a label does not recalculate geometry sensitivity');
