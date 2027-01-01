@@ -7,7 +7,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
 const app=fs.readFileSync('App.tsx','utf8');
 assert.match(app,/<LaunchTransition \{\.\.\.startup\}><TradarrApp onLaunchStateChange=\{setStartup\}\/>/);
 assert.match(app,/onLaunchStateChange\(\{ready:!authLoading,destination:launchDestination\}\)/);
-assert.match(app,/authError\|\|recoveringPassword\?'other':session\?'home':'auth'/);
+assert.match(app,/authError\|\|recoveringPassword\|\|Boolean\(session&&onboardingOwner===session\.user\.id\)\?'other':session\?'home':'auth'/);
 assert.match(app,/<AuthScreen initialMode="signin"/);
 const src=fs.readFileSync('LaunchTransition.tsx','utf8');
 const {outputText}=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}});

@@ -71,9 +71,9 @@ assert.ok(motion.includes('if(reduced){motion.stopAnimation();motion.setValue(1)
  'Reduced motion must disable status swapping');
 assert.ok(motion.includes('export function ContentSwap('),
  'Job view filter change should have a stable content transition');
-assert.ok(app.includes('<ContentSwap value={jobsView+'),
+assert.ok(app.includes('<ContentSwap quick value={jobsView+'),
  'Jobs must animate when the selected view or offer filter changes');
-assert.ok(app.includes("['offers','Find work'],['active','My jobs']")&&app.includes("accessibilityState={{selected:jobsView===id||id==='active'&&jobsView==='history'}}")&&app.includes('borderBottomColor:jobsView===id'),
+assert.ok(app.includes("['offers','Find work'],['active','My jobs']")&&app.includes("const selected=jobsView===id||id==='active'&&jobsView==='history';")&&app.includes('accessibilityState={{selected}}')&&app.includes('borderBottomColor:selected'),
  'Jobs screen should retain an accessible active underline and animate the content transition');
 assert.ok(motion.includes("width:'100%',height:44,flexShrink:0"),
  'Animated pill height must be bounded rather than fill an unbounded ScrollView');
@@ -84,9 +84,9 @@ assert.ok(messages.includes('<InboxEmptyMotion/>'),
 assert.ok(inboxMotion.includes('useReducedMotion()') && inboxMotion.includes('useAppForeground()') && motion.includes('reduceMotionChanged'),
  'Empty Inbox animation must respect Reduce Motion and pause in background');
 const guides=file('TradarGuide.tsx');
-assert.ok(app.includes('<GuideButton role="tradesperson" topic="jobs"/>') && guides.includes('<Modal visible={open} animationType="slide"') && guides.includes('onRequestClose={close}') && guides.includes('accessibilityLabel="Close guide"') && guides.includes('onPress={close}'),
+assert.ok(app.includes('<GuideButton role="tradesperson" topic="jobs" light={ANDROID_TRADE_UI}/>') && guides.includes('<Modal visible={open} animationType="slide"') && guides.includes('onRequestClose={close}') && guides.includes('accessibilityLabel="Close guide"') && guides.includes('onPress={close}'),
  'Job guidance needs an animated, dismissible sheet accessible from Jobs');
-assert.ok(app.includes('<JobGuideHint role="tradesperson" offer={bucket===\'offers\'}/>') && guides.includes('accessibilityState={{expanded}}'), 'Job details should provide stage-specific expandable guidance');
+assert.ok(app.includes('<JobGuideHint role="tradesperson" offer={bucket===\'offers\'} compact={bucket===\'offers\'}/>')&&app.includes('<JobGuideHint role="tradesperson" compact/>') && guides.includes('accessibilityState={{expanded}}'), 'Job details should provide stage-specific expandable guidance');
 assert.ok(motion.includes('React.useLayoutEffect('),
  'Status and content transitions should set the animation starting state before paint');
 assert.ok(motion.includes('export function MapCardReveal('));

@@ -1,3 +1,4 @@
+import {urgentRemaining} from '../lib/homeRequestMatch.mjs';
 import {withRequestDeadline} from '../lib/requestDeadline.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -59,7 +60,7 @@ function prepare(kind,config={}){
     setLoadingMarket:value=>states.loading.push(value),
     setCurrentUserId:value=>states.ids.push(value),
   };
-  const bindings={...helpers,...note,withRequestDeadline:(work,_ms,reason)=>withRequestDeadline(work,75,reason),supabase,urgentRequest:ref,marketRequest:ref,availabilityMounted:mounted};
+  const bindings={...helpers,...note,urgentRemaining,withRequestDeadline:(work,_ms,reason)=>withRequestDeadline(work,75,reason),supabase,urgentRequest:ref,marketRequest:ref,availabilityMounted:mounted};
   const load=new Function(...Object.keys(bindings),loaders+'\nreturn '+(market?'loadMarketJobs':'loadJobs')+';')(...Object.values(bindings));
   return {load,flow,calls,states,mounted,jobs,offers,locations,reference,market};
 }
@@ -142,6 +143,12 @@ for(const kind of ['urgent','market']){
   assert.ok(Number.isNaN(rows.get('legacy').eta));
   assert.ok(Number.isNaN(rows.get('legacy').distance));
 
+  if(!market){
+    f.flow.offers.push(offer('old-urgent','old-urgent'));
+    f.flow.parents.push(assignment('old-urgent','searching',null,{created_at:new Date(Date.now()-61*60000).toISOString()}));
+    await f.load(owner,true);
+    assert.equal(f.states.jobs.some(row=>row.request.id==='old-urgent'),false,'Urgent offers beyond the actual hour are hidden');
+  }
   const locationReply=f.flow.locations;
   f.flow.locations=()=>new Promise(()=>{});
   await f.load(owner,true);
