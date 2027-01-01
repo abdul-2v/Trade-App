@@ -1,4 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),React=require('react');
+const {receiptExpenseMatches}=require('../lib/receiptExpenseMatch.mjs');
+assert.deepEqual(receiptExpenseMatches({supplier:'Northfield Timber Ltd',reference:'INV-77'},[
+{id:'same',description:'NORTHFIELD TIMBER LTD · Supplier invoice · Ref INV-77 · Printed VAT £20.00'},
+{id:'other',description:'Northfield Timber Ltd · Supplier invoice · Ref INV-78'},
+{id:'possible',description:'Northfield Timber Ltd · Supplier invoice · Ref INV77'},
+{id:'manual',description:'Northfield Timber Ltd'},
+{id:'unrelated',description:'Southfield Timber Ltd · Supplier invoice · Ref INV-77'}]),{same:['same'],possible:['manual','possible']});
 const {act}=React,{create}=require('react-test-renderer');global.IS_REACT_ACT_ENVIRONMENT=true;
 const writes=[];let user='owner',loseAck=false,hide=false;const records=new Map();
 const query=()=>{let filters={},insert=null,single=false;const q={select(){return q;},eq(k,v){filters[k]=v;return q;},limit(){return q;},single(){single=true;return q;},maybeSingle(){single=true;return q;},insert(row){insert=row;return q;},then(resolve,reject){let result;if(insert){writes.push(insert);records.set(insert.id,insert);if(loseAck)return Promise.reject(Error('lost acknowledgement')).then(resolve,reject);result={data:insert,error:null};}else{const found=[...records.values()].filter(row=>Object.entries(filters).every(([k,v])=>row[k]===v));result={data:single?(hide?null:found[0]??null):found,error:hide?{code:'503'}:null};}return Promise.resolve(result).then(resolve,reject);}};return q;};
@@ -8,7 +15,7 @@ mocks['./ToolInterface']=require('./load-tool-interface.cjs')(mocks);
 const file=path.resolve(__dirname,'../ReceiptScannerScreen.tsx'),code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 const c={exports:{}};new Function('require','module','exports',code)(id=>mocks[id]??require(path.resolve(path.dirname(file),id)),c,c.exports);
 const Screen=c.exports.default;let root;
-const mount=async()=>{if(root)await act(async()=>root.unmount());await act(async()=>{root=create(React.createElement(Screen,{userId:'owner',goBack(){},openExpenses(){}}));});};
+const mount=async(owner='owner')=>{if(root)await act(async()=>root.unmount());await act(async()=>{root=create(React.createElement(Screen,{userId:owner,goBack(){},openExpenses(){}}));});};
 const text=n=>n.findAllByType('Text').map(t=>t.children.join('')).join('\n');
 const button=label=>root.root.findAllByType('Button').find(n=>n.props.accessibilityLabel===label||text(n)===label);
 const tap=async label=>{const b=button(label);assert(b,'Missing '+label);assert(!b.props.disabled,'Disabled '+label);await act(async()=>{await b.props.onPress();});};
@@ -24,6 +31,21 @@ const change=async(label,v)=>{assert(input(label),'Missing '+label);await act(as
  mocks['./lib/supabase'].supabase.from=()=>{const q=oldQuery();const orig=q.insert;q.insert=p=>{hide=true;return orig(p)};return q;};
  await tap('Save expense');assert.equal(writes.length,1);assert.equal(writes[0].amount,41);assert.equal(writes[0].spent_on,'2026-12-21');assert(button('Retry same expense'));
  hide=false;loseAck=false;mocks['./lib/supabase'].supabase.from=oldQuery;await tap('Retry same expense');assert.equal(writes[0].id,writes[1].id);
+ await mount();await tap('Paste text');await change('Document text','NORTHFIELD TIMBER LTD\nTax invoice\nInvoice date: 2026-12-20\nGrand total £120.00\nVAT £20.00');await tap('Read text');
+ await change('Actual amount paid (£)','41');await change('Actual payment date (YYYY-MM-DD)','2026-12-21');await tap('Confirm actual paid expense');
+ const priorCount=writes.length;await tap('Save expense');assert.equal(writes.length,priorCount);assert.match(text(root.root),/similar payment already exists/);assert(button('Save expense').props.disabled);
+ await tap('Confirm distinct transaction');await tap('Save expense');assert.equal(writes.length,priorCount+1);
+ // A deferred duplicate check must not initiate a write after account replacement.
+ await mount();await tap('Paste text');await change('Document text','PRIVATE SUPPLIER\nReceipt date: 2026-12-20\nTOTAL £7.00');await tap('Read text');await tap('Confirm actual paid expense');
+ let release;const lookup=new Promise(r=>release=r);const originalFrom=mocks['./lib/supabase'].supabase.from;
+ mocks['./lib/supabase'].supabase.from=()=>{const q=originalFrom();q.limit=()=>lookup;return q;};
+ const beforeWrites=writes.length;await act(async()=>{button('Save expense').props.onPress();await new Promise(r=>setImmediate(r));});
+ user='new-owner';await act(async()=>root.update(React.createElement(Screen,{userId:user,goBack(){},openExpenses(){}})));
+ await act(async()=>{release({data:[],error:null});await lookup;await new Promise(r=>setImmediate(r));});assert.equal(writes.length,beforeWrites);
+ mocks['./lib/supabase'].supabase.from=originalFrom;user='owner';
+ // An account switch cannot carry private scan content or a pending expense to another account.
+ await mount();await tap('Paste text');await change('Document text','PRIVATE SUPPLIER\nReceipt date: 2026-12-20\nTOTAL £7.00');await tap('Read text');assert.equal(input('Supplier').props.value,'PRIVATE SUPPLIER');
+ user='new-owner';await act(async()=>root.update(React.createElement(Screen,{userId:user,goBack(){},openExpenses(){}})));assert.doesNotMatch(text(root.root),/PRIVATE SUPPLIER/);assert(!input('Supplier'));assert(button('Paste text'));user='owner';
  await mount();await tap('Paste text');await change('Document text','NORTHFIELD\nCredit note\n01/01/2027\nTOTAL £12.00');await tap('Read text');assert(button('Confirm actual paid expense').props.disabled);assert(button('Save expense').props.disabled);
- await act(async()=>root.unmount());console.log('PASS receipt review: invoice payment date/amount not assumed, explicit confirmation, lost ACK retains UUID, credit note blocked');
+ await act(async()=>root.unmount());console.log('PASS receipt review: invoice payment date/amount not assumed, explicit confirmation, lost ACK retains UUID, duplicate review and owner switch, credit note blocked');
 })().catch(async e=>{console.error(e);if(root)await act(async()=>root.unmount());process.exitCode=1;});
