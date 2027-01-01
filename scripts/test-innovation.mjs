@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {innovationCatalog,applicable,evaluate,cleanPayload,defaultPayload,labelCandidates,safeHttps,materialDraft,safeTagId,appendTag,supplierOcrLines,readingCandidates,appendReading,measurementValue,simulateTurn} from '../lib/innovation.mjs';
+import {innovationCatalog,applicable,evaluate,cleanPayload,defaultPayload,labelCandidates,safeHttps,materialDraft,safeTagId,appendTag,supplierOcrLines,readingCandidates,appendReading,measurementValue,simulateTurn,roomGeometry} from '../lib/innovation.mjs';
 assert.equal(innovationCatalog.length,15);
 assert.equal(new Set(innovationCatalog.map(a=>a.id)).size,15);
 assert.equal(applicable('customer').length,12);
@@ -41,4 +41,7 @@ assert.equal(appendReading('','2027-01-01T10:00Z','12.34'),'2027-01-01T10:00Z,12
 assert.equal(measurementValue('room',1250),'1.25');assert.equal(measurementValue('fit',1250),'125');
 assert.equal(simulateTurn({length:'100',width:'20',hallA:'150',hallB:'150',margin:'2'}).status,'found');
 assert.equal(simulateTurn({length:'100',width:'80',hallA:'60',hallB:'100'}).status,'blocked');
+assert.equal(roomGeometry({polygon:'0,0\n4,0\n4,3\n2,3\n2,2\n0,2'}).area,10);
+assert.throws(()=>roomGeometry({polygon:'0,0\n4,4\n0,4\n4,0'}),/crosses/);
+assert.equal(evaluate('supplier',{order:'NN,10,2.50',delivery:'NN,8',invoice:'NN,10,2.50'}).rows[1][1],'£5.00');
 console.log('15 innovation workflows: role visibility, calculations, unknowns and input guards passed');
