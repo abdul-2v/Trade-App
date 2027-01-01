@@ -25,3 +25,10 @@ lost=true;const rescued=await saveReceiptArchiveRecord(io,'fourth','customer',in
 // A missing prior original is not advertised as an already-saved copy.
 files.delete(key(archiveScope('owner','customer'),input.id));const fresh=await saveReceiptArchiveRecord(io,'owner','customer',{...input,id:'fresh-copy'});assert.equal(fresh.reused,false);assert.equal(fresh.record.id,'fresh-copy');
 console.log('PASS private receipt archive: magic validation, original-file copy before commit, rollback, lost acknowledgement, exact duplicate, account/role isolation, missing-original re-save, no customer expense association.');
+const {receiptArchiveCsv}=await import('../lib/receiptArchiveExport.mjs');
+const exportRecord=makeReceiptArchiveRecord('owner','trade',{id:'export-1',createdAt:'2027-01-01T00:00:00Z',source:{kind:'text',name:'Private document'},draft:{...parseReceipt([{text:'Supplier: =HYPERLINK("https://example.invalid")'},{text:'Invoice no: INV-1'},{text:'Invoice date: 01/01/2027'},{text:'Total £24.00'}]),text:'PRIVATE RAW BANK 123',items:[{name:'Pipe',amount:'24.00',sku:'P-1'}]}});
+const csv=receiptArchiveCsv('owner','trade',[exportRecord]);
+assert.match(csv,/"Document gross","Printed net","Printed VAT"/);assert.match(csv,/"24.00"/);assert.match(csv,/"'=HYPERLINK/);assert.doesNotMatch(csv,/PRIVATE RAW BANK|export-1/);
+assert.throws(()=>receiptArchiveCsv('different','trade',[exportRecord]));assert.throws(()=>receiptArchiveCsv('owner','customer',[exportRecord]));
+assert.equal(filterReceiptArchive([exportRecord],'P-1').length,1);
+console.log('PASS document-register CSV formula guards, account/role isolation and no raw OCR or source paths; archive searches SKU.');
