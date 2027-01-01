@@ -1,5 +1,6 @@
 import {toolInterface} from './ToolInterface';
 import {useSwipeActions} from './SwipeNavigation';
+import {recordPence,sumRecordedPayments} from './lib/invoiceLedger.mjs';
 import {linePence} from './lib/documentMoney.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -22,6 +23,13 @@ import {readPendingInvoicePayment} from './lib/invoicePayment.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import type {VoiceDraft} from './NextWorkflowScreen';
 
+function invoicePaymentTotals(rows:Array<{id:string;invoice_id:string;amount:unknown}>):Record<string,number>|null{
+ const groups=new Map<string,Array<{id:string;amount:unknown}>>(),seen=new Map<string,string>();
+ for(const p of rows){if(!p.invoice_id||!p.id||seen.has(p.id)&&seen.get(p.id)!==p.invoice_id)return null;seen.set(p.id,p.invoice_id);const group=groups.get(p.invoice_id)||[];group.push(p);groups.set(p.invoice_id,group);}
+ const result:Record<string,number>={};
+ for(const [id,group] of groups){const cents=sumRecordedPayments(group);if(cents===null)return null;result[id]=cents/100;}
+ return result;
+}
 type InvoiceLineKind = 'labour' | 'material' | 'other';
 type LineItem = { kind?: InvoiceLineKind; description: string; quantity: number; unit_price: number; unit?: string };
 type EditableLine = { kind: InvoiceLineKind; description: string; quantity: string; unit_price: string; unit: string };
@@ -182,7 +190,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         if(invoiceAccount.current!==nextOwner){
           invoiceAccount.current=nextOwner;
           setUserId(nextOwner);setInvoices([]);setPaymentTotals({});setListReady(false);
-          setLedgerReady(false);setFocusedLedgerReady(false);setSelectedInvoiceId(null);
+          setLedgerReady(false);setFocusedLedgerReady(false);setSelectedInvoiceId(null);setPaymentInvoice(null);
           completedPayments.current.clear();
         }
         if(authError)throw authError;
@@ -205,7 +213,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
             return (jobTarget?.kind==='urgent'?query.eq('id',jobTarget.id):query).order('created_at', { ascending: false }).limit(30);})(),
           supabase.rpc('trade_invoice_customer_details'),
           supabase.from('trade_customers').select('id,name,email,address').eq('tradesperson_id', user.id).order('name'),
-          supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',user.id).limit(500),
+          supabase.from('trade_invoice_payments').select('id,invoice_id,amount').eq('tradesperson_id',user.id).limit(500),
           supabase.from('trade_quotes').select('id,items,created_at,status').eq('tradesperson_id',user.id).order('created_at',{ascending:false}).limit(100),
         ]);
         if (!alive) return;
@@ -221,13 +229,14 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         if(initialPreviewId){
           const [exact,paidForInvoice]=await Promise.all([
             supabase.from('trade_invoices').select('*').eq('tradesperson_id',user.id).eq('id',initialPreviewId).maybeSingle(),
-            supabase.from('trade_invoice_payments').select('amount').eq('tradesperson_id',user.id).eq('invoice_id',initialPreviewId)
+            supabase.from('trade_invoice_payments').select('id,amount').eq('tradesperson_id',user.id).eq('invoice_id',initialPreviewId).limit(1000)
           ]);
           if(!alive)return;
           if(!exact.error&&exact.data&&!paidForInvoice.error){
             const focused=exact.data as Invoice;
             docs=[...latestDocs.filter(doc=>doc.id!==focused.id),focused];
-            focusTotal=(paidForInvoice.data||[]).reduce((sum,p)=>sum+Number(p.amount||0),0);
+            const cents=paidForInvoice.data&&paidForInvoice.data.length<1000?sumRecordedPayments(paidForInvoice.data):null;
+            if(cents!==null)focusTotal=cents/100;
           }else{
             Alert.alert('Could not open this invoice','The invoice or its payment history could not be verified.');
           }
@@ -237,12 +246,9 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           setInvoices(current=>saved.error?[...current.filter(doc=>doc.id!==initialPreviewId),...docs]:docs);
           setWorkHistory([...(docs||[]),...(previousQuotes.data||[])]);
         }
-        setLedgerReady(!invoicePayments.error&&(invoicePayments.data||[]).length<500);
-        if (!invoicePayments.error) {
-          const totals:Record<string,number>={};
-          (invoicePayments.data||[]).forEach(entry=>{
-            totals[entry.invoice_id]=(totals[entry.invoice_id]||0)+Number(entry.amount||0);
-          });
+        const totals=!invoicePayments.error&&invoicePayments.data&&invoicePayments.data.length<500?invoicePaymentTotals(invoicePayments.data):null;
+        setLedgerReady(totals!==null&&docs.every(doc=>recordPence(doc.total)!==null&&(totals[doc.id]||0)<=Number(doc.total)));
+        if (totals) {
           if(initialPreviewId&&focusTotal!==undefined)totals[initialPreviewId]=focusTotal;
           setPaymentTotals(totals);
         }else if(initialPreviewId&&focusTotal!==undefined){
@@ -303,15 +309,17 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
       const [saved,quotes,payments,exact,exactPayments]=await Promise.all([
         supabase.from('trade_invoices').select('*').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
         supabase.from('trade_quotes').select('id,items,created_at,status').eq('tradesperson_id',userId).order('created_at',{ascending:false}).limit(100),
-        supabase.from('trade_invoice_payments').select('invoice_id,amount').eq('tradesperson_id',userId).limit(500),
+        supabase.from('trade_invoice_payments').select('id,invoice_id,amount').eq('tradesperson_id',userId).limit(500),
         initialPreviewId?supabase.from('trade_invoices').select('*').eq('tradesperson_id',userId).eq('id',initialPreviewId).maybeSingle():Promise.resolve(null),
-        initialPreviewId?supabase.from('trade_invoice_payments').select('amount').eq('tradesperson_id',userId).eq('invoice_id',initialPreviewId):Promise.resolve(null),
+        initialPreviewId?supabase.from('trade_invoice_payments').select('id,amount').eq('tradesperson_id',userId).eq('invoice_id',initialPreviewId).limit(1000):Promise.resolve(null),
       ]);
       if(!isActive())return;
       setReadIssue(saved.error?'Showing the last available records, if any.':'');
       if(!saved.error)setListReady(true);
-      setLedgerReady(!payments.error&&(payments.data||[]).length<500);
-      setFocusedLedgerReady(Boolean(exactPayments&&!exactPayments.error));
+      const totals=!payments.error&&payments.data&&payments.data.length<500?invoicePaymentTotals(payments.data):null;
+      const exactCents=exactPayments&&!exactPayments.error&&exactPayments.data&&exactPayments.data.length<1000?sumRecordedPayments(exactPayments.data):null;
+      setLedgerReady(totals!==null&&!saved.error&&((saved.data||[]) as Invoice[]).every(doc=>recordPence(doc.total)!==null&&(totals[doc.id]||0)<=Number(doc.total)));
+      setFocusedLedgerReady(exactCents!==null);
       if(!saved.error)setInvoices(current=>{
         const loaded=(saved.data||[]) as Invoice[];
         const fresh=initialPreviewId&&exact&&!exact.error?loaded.filter(doc=>doc.id!==initialPreviewId):loaded;
@@ -322,11 +330,10 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         return records.map(doc=>doc.status==='sent'&&completedPayments.current.has(doc.id)?{...doc,status:'paid'}:doc);
       });
       if(!saved.error&&!quotes.error)setWorkHistory([...(saved.data||[]),...(quotes.data||[])]);
-      if(!payments.error){const totals:Record<string,number>={};for(const p of payments.data||[])totals[p.invoice_id]=(totals[p.invoice_id]||0)+Number(p.amount||0);completedPayments.current.forEach((value,id)=>{totals[id]=Math.max(totals[id]||0,value);});
+      if(totals){completedPayments.current.forEach((value,id)=>{totals[id]=Math.max(totals[id]||0,value);});
                 setPaymentTotals(previous=>{
           if(!initialPreviewId)return totals;
-          const focusedTotal=exactPayments&&!exactPayments.error
-            ?(exactPayments.data||[]).reduce((sum,p)=>sum+Number(p.amount||0),0):previous[initialPreviewId];
+          const focusedTotal=exactCents!==null?exactCents/100:previous[initialPreviewId];
           return focusedTotal==null?totals:{...totals,[initialPreviewId]:Math.max(focusedTotal,completedPayments.current.get(initialPreviewId)||0)};
         });}
 
@@ -461,7 +468,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     if (sharing) return;
     setSharing(doc.id);
     try {
-      const html = invoiceHtml(doc,paymentTotals[doc.id]||0);
+      const html = invoiceHtml(doc,verifiedBalance(doc)?paymentTotals[doc.id]||0:null);
       if (Platform.OS === 'web') {
         await Print.printAsync({ html });
       } else {
@@ -552,16 +559,19 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
   };
   const refreshPaymentInvoice=async(id:string)=>{
     try{
-     const [invoice,ledger]=await Promise.all([
+     const [invoice,ledger,allLedger]=await Promise.all([
       withRequestDeadline(()=>supabase.from('trade_invoices')
        .select('*').eq('id',id).eq('tradesperson_id',userId).maybeSingle(),9000,'Invoice refresh timed out.'),
       withRequestDeadline(()=>supabase.from('trade_invoice_payments')
-       .select('amount').eq('invoice_id',id).eq('tradesperson_id',userId),9000,'Payment balance refresh timed out.'),
+       .select('id,amount').eq('invoice_id',id).eq('tradesperson_id',userId).limit(1000),9000,'Payment balance refresh timed out.'),
+      withRequestDeadline(()=>supabase.from('trade_invoice_payments').select('id,invoice_id,amount').eq('tradesperson_id',userId).limit(500),9000,'Payment history refresh timed out.'),
      ]);
-     if(!ledger.error){
-      const amount=(ledger.data||[]).reduce((sum,row)=>sum+Math.round(Number(row.amount||0)*100),0)/100;
-      setPaymentTotals(old=>({...old,[id]:Math.max(amount,completedPayments.current.get(id)||0)}));
-     }
+     if(invoiceAccount.current!==userId)return;
+     const amount=!ledger.error&&ledger.data&&ledger.data.length<1000?sumRecordedPayments(ledger.data):null;
+     const allTotals=!allLedger.error&&allLedger.data&&allLedger.data.length<500?invoicePaymentTotals(allLedger.data):null;
+     if(allTotals&&amount!==null&&recordPence(allTotals[id]||0)===amount&&recordPence(invoice.data?.total)!==null&&amount<=recordPence(invoice.data?.total)!&&invoices.every(doc=>recordPence(doc.total)!==null&&(allTotals[doc.id]||0)<=Number(doc.total))){allTotals[id]=amount/100;setPaymentTotals(allTotals);setLedgerReady(true);}else setLedgerReady(false);
+     if(amount!==null){setPaymentTotals(old=>({...old,[id]:Math.max(amount/100,completedPayments.current.get(id)||0)}));if(id===initialPreviewId)setFocusedLedgerReady(true);}
+     else {setLedgerReady(false);if(id===initialPreviewId)setFocusedLedgerReady(false);}
      if(!invoice.error&&invoice.data){
       const latest=invoice.data as Invoice;
       setInvoices(old=>old.map(row=>row.id===id?
@@ -569,40 +579,43 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
      }
     }catch{/* A confirmed ledger entry must not be reported as a failed write because refresh failed. */}
   };
-  const verifiedBalance=(doc:Invoice)=>ledgerReady||(initialPreviewId===doc.id&&focusedLedgerReady);
+  const verifiedBalance=(doc:Invoice)=>(ledgerReady||(initialPreviewId===doc.id&&focusedLedgerReady))&&recordPence(doc.total)!==null&&recordPence(paymentTotals[doc.id]||0)!==null&&(paymentTotals[doc.id]||0)<=Number(doc.total);
+  const pendingPayment=(doc:Invoice)=>{try{return Boolean(userId&&readPendingInvoicePayment(localStorage,userId,doc.id));}catch{return false;}};
   const recordRemainingPayment=async(doc:Invoice)=>{
-    if(doc.status!=='sent'||!userId||completedPayments.current.has(doc.id)||paymentCheck.current)return;
-    let received=paymentTotals[doc.id]||0;
-    if(!verifiedBalance(doc)){
-      paymentCheck.current=true;
-      setCheckingBalance(doc.id);
-      try{
-        const ledger=await withRequestDeadline(()=>supabase.from('trade_invoice_payments')
-          .select('amount').eq('invoice_id',doc.id).eq('tradesperson_id',userId),9000,'Payment balance refresh timed out.');
-        if(ledger.error||!ledger.data||ledger.data.length>=1000)throw Error('Unverified balance');
-        received=ledger.data.reduce((sum,row)=>sum+Math.round(Number(row.amount||0)*100),0)/100;
-        if(!Number.isFinite(received)||received<0)throw Error('Unverified balance');
-        if(invoiceAccount.current!==userId)return;
-        setPaymentTotals(old=>({...old,[doc.id]:received}));
-      }catch{
-        Alert.alert('Could not verify invoice balance','Check your connection and try marking the invoice paid again.');
-        return;
-      }finally{paymentCheck.current=false;setCheckingBalance(null);}
-    }
-    if(invoiceAccount.current!==userId||completedPayments.current.has(doc.id))return;
-    const remaining=Math.round((Number(doc.total)-received)*100)/100;
-    let pending=false;
-    try{pending=Boolean(readPendingInvoicePayment(localStorage,userId,doc.id));}catch{pending=true;}
-    if(remaining<=0&&!pending){Alert.alert('No balance remaining','This invoice has no outstanding balance.');return;}
-    setPaymentInvoice({id:doc.id,remaining,total:Number(doc.total)});
+    if(!userId||paymentCheck.current||(!pendingPayment(doc)&&(doc.status!=='sent'||completedPayments.current.has(doc.id))))return;
+    paymentCheck.current=true;setCheckingBalance(doc.id);
+    try{
+      const {data:auth,error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Account check timed out.');
+      if(authError||auth.user?.id!==userId||invoiceAccount.current!==userId)throw Error('Account unavailable');
+      const pending=readPendingInvoicePayment(localStorage,userId,doc.id);
+      if(pending){setPaymentInvoice({id:doc.id,remaining:0,total:Number(doc.total)});return;}
+      const [invoice,ledger]=await Promise.all([
+        withRequestDeadline(()=>supabase.from('trade_invoices').select('*').eq('id',doc.id).eq('tradesperson_id',userId).maybeSingle(),9000,'Invoice balance refresh timed out.'),
+        withRequestDeadline(()=>supabase.from('trade_invoice_payments').select('id,amount').eq('invoice_id',doc.id).eq('tradesperson_id',userId).limit(1000),9000,'Payment balance refresh timed out.'),
+      ]);
+      const latest=invoice.data as Invoice|null,total=recordPence(latest?.total);
+      const received=ledger.error||!ledger.data||ledger.data.length>=1000?null:sumRecordedPayments(ledger.data);
+      if(invoice.error||!latest||latest.id!==doc.id||latest.status!=='sent'||total===null||received===null||received>total)throw Error('Unverified balance');
+      if(invoiceAccount.current!==userId)return;
+      setInvoices(old=>old.map(row=>row.id===latest.id?latest:row));setPaymentTotals(old=>({...old,[doc.id]:received/100}));
+      const remaining=(total-received)/100;
+      if(remaining<=0){Alert.alert('No balance remaining','This invoice has no outstanding balance.');return;}
+      setPaymentInvoice({id:doc.id,remaining,total:total/100});
+    }catch{
+      Alert.alert('Could not verify invoice balance','Check your connection and refresh the invoice before recording a payment.');
+    }finally{paymentCheck.current=false;setCheckingBalance(null);}
   };
-  const paymentConfirmed=(id:string,total:number)=>{
-    // This screen records the whole outstanding balance. Do not add the
-    // amount to a realtime snapshot which may already contain it.
-    completedPayments.current.set(id,total);
-    setPaymentTotals(old=>({...old,[id]:Math.max(old[id]||0,total)}));
-    setInvoices(old=>old.map(row=>row.id===id&&row.status==='sent'?{...row,status:'paid'}:row));
+  const paymentConfirmed=(id:string,total:number,amount:number,remaining:number)=>{
+    // For a new full-balance entry the server has atomically marked it paid.
+    // Partial/recovered attempts require exact readback; do not add to a
+    // realtime snapshot which may already include this payment.
+    if(remaining>0&&recordPence(amount)===recordPence(remaining)){
+      completedPayments.current.set(id,total);
+      setPaymentTotals(old=>({...old,[id]:Math.max(old[id]||0,total)}));
+      setInvoices(old=>old.map(row=>row.id===id&&row.status==='sent'?{...row,status:'paid'}:row));
+    }else {setLedgerReady(false);setFocusedLedgerReady(false);}
     setPaymentInvoice(null);void refreshPaymentInvoice(id);
+    Alert.alert('Payment recorded',money(amount)+' was recorded against this invoice. No money was charged by the app.');
   };
   const draftInvoice:Invoice={
     id:'draft-preview',invoice_no:0,tradesperson_id:userId,source,app_job_id:null,urgent_request_id:null,
@@ -642,9 +655,9 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     if(formStep<3)changeFormStep(formStep+1);else setScreen('draftPreview');
   };
   const selectedInvoice = invoices.find(i => i.id === selectedInvoiceId) || null;
-  const paid = relevantInvoices.filter(i => i.status === 'paid').reduce((n, i) => n + Number(i.total), 0);
+  const paid = relevantInvoices.filter(i => i.status === 'paid').reduce((n, i) => n + (recordPence(i.total)??0), 0)/100;
   const outstanding = relevantInvoices.filter(i => i.status === 'sent').reduce((n, i) =>
-    n + Math.max(0,Number(i.total)-(paymentTotals[i.id]||0)),0);
+    n + Math.max(0,(recordPence(i.total)??0)-(recordPence(paymentTotals[i.id]||0)??0)),0)/100;
   useSwipeActions(saving?{}:{
    back:()=>{if(screen==='list'){goBack();return;}if(screen==='draftPreview'){setScreen('create');return;}if(screen==='preview'){if(returnFromPreview)goBack();else setScreen('list');return;}
     if(formStep>0)setFormStep(v=>v-1);else if(formStep===0)setFormStep(-1);else Alert.alert('Leave invoice?','Unsaved changes may be lost.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:()=>setScreen('list')}]);},
@@ -684,9 +697,9 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         </View>:null}
         {listReady?<><Text style={s.section}>Payment overview</Text>
         <View style={s.statRow}>
-          <View style={[s.stat,{backgroundColor:"#DCEEE6"}]}><Text style={s.statLabel}>Paid</Text><Text style={s.statNumber}>{money(paid)}</Text></View>
-          <View style={[s.stat,{backgroundColor:"#FBE7DF"}]}><Text style={s.statLabel}>Sent · unpaid</Text><Text style={s.statNumber}>{ledgerReady?money(outstanding):'Unavailable'}</Text></View>
-        </View>{!ledgerReady?<Text style={s.helper} accessibilityLiveRegion="polite">The payment history could not be verified. The outstanding total is hidden until it can be verified.</Text>:null}</>:null}
+          <View style={[s.stat,{backgroundColor:"#DCEEE6"}]}><Text style={s.statLabel}>Marked paid</Text><Text style={s.statNumber}>{money(paid)}</Text></View>
+          <View style={[s.stat,{backgroundColor:"#FBE7DF"}]}><Text style={s.statLabel}>Sent · outstanding</Text><Text style={s.statNumber}>{ledgerReady?money(outstanding):'Unavailable'}</Text></View>
+        </View>{relevantInvoices.length>=100?<Text style={s.helper}>Latest 100 invoices only. These are not full-business totals.</Text>:null}{!ledgerReady?<Text style={s.helper} accessibilityLiveRegion="polite">The payment history could not be verified. The outstanding total is hidden until it can be verified.</Text>:null}</>:null}
         <Text style={s.section}>Your invoices</Text>
         {!relevantInvoices.length ? listReady&&!readIssue?<View style={s.empty}><FileText color={theme.colors.teal} size={35} />
           <Text style={s.emptyTitle}>{jobTarget?'No invoices linked to this job':'No invoices yet'}</Text>
@@ -716,8 +729,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               </MotionPressable>
               {doc.status === 'draft' ? <MotionPressable style={s.action} onPress={() => setStatus(doc, 'sent')}>
                 <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>Mark sent</Text></MotionPressable> : null}
-              {doc.status === 'sent' ? <MotionPressable style={s.action} accessibilityRole="button" accessibilityLabel="Mark paid" accessibilityState={{busy:checkingBalance===doc.id}} disabled={checkingBalance!==null} onPress={() => void recordRemainingPayment(doc)}>
-                <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>{checkingBalance===doc.id?'Checking balance…':'Mark paid'}</Text></MotionPressable> : null}
+              {(doc.status === 'sent'||pendingPayment(doc)) ? <MotionPressable style={s.action} accessibilityRole="button" accessibilityLabel={pendingPayment(doc)?'Check payment':'Record payment'} accessibilityState={{busy:checkingBalance===doc.id}} disabled={checkingBalance!==null} onPress={() => void recordRemainingPayment(doc)}>
+                <Check size={17} color={theme.colors.teal} /><Text style={s.actionText}>{checkingBalance===doc.id?'Checking balance…':pendingPayment(doc)?'Check payment':'Record payment'}</Text></MotionPressable> : null}
             </View>
           </View>)}
       </ScrollView> : screen === 'preview' ? (
@@ -733,7 +746,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
           </DocumentPreviewRegion>
           <View style={s.previewPaper}>
             <WebView
-              source={{ html: invoiceHtml(selectedInvoice,paymentTotals[selectedInvoice.id]||0) }}
+              source={{ html: invoiceHtml(selectedInvoice,verifiedBalance(selectedInvoice)?paymentTotals[selectedInvoice.id]||0:null) }}
               style={s.previewWeb}
               originWhitelist={['*']}
               javaScriptEnabled={false}
@@ -751,6 +764,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               <FileText size={18} color={theme.colors.teal}/>
               <Text style={s.previewMarkSentText}>{selectedInvoice.status==='draft'&&!selectedInvoice.quote_id?'Edit all fields':'Create corrected invoice'}</Text>
             </MotionPressable>
+            {(selectedInvoice.status==='sent'||pendingPayment(selectedInvoice))?<MotionPressable style={s.previewMarkSent} onPress={()=>void recordRemainingPayment(selectedInvoice)} disabled={checkingBalance!==null} accessibilityRole="button" accessibilityLabel={pendingPayment(selectedInvoice)?'Check payment':'Record payment'}><Check size={18} color={theme.colors.teal}/><Text style={s.previewMarkSentText}>{checkingBalance===selectedInvoice.id?'Checking balance…':pendingPayment(selectedInvoice)?'Check payment':'Record payment'}</Text></MotionPressable>:null}
             {selectedInvoice.status === 'draft' ? <MotionPressable style={s.previewMarkSent} onPress={() => setStatus(selectedInvoice, 'sent')}
               accessibilityRole="button" accessibilityLabel="Mark invoice as sent">
               <Check size={18} color={theme.colors.teal} /><Text style={s.previewMarkSentText}>Mark sent</Text>
@@ -1036,7 +1050,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
       </View>}
       {paymentInvoice&&<InvoicePaymentModal key={paymentInvoice.id} invoiceId={paymentInvoice.id} ownerId={userId}
        remaining={paymentInvoice.remaining} paidOn={dateToday()} onClose={()=>setPaymentInvoice(null)}
-       onConfirmed={()=>paymentConfirmed(paymentInvoice.id,paymentInvoice.total)}
+       onConfirmed={amount=>paymentConfirmed(paymentInvoice.id,paymentInvoice.total,amount,paymentInvoice.remaining)}
        onReload={()=>{void refreshPaymentInvoice(paymentInvoice.id);}}/>}
   </View>;
 }

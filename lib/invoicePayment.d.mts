@@ -10,3 +10,5 @@ export function sameInvoicePayment(row:unknown,attempt:InvoicePayment):boolean;
 export function confirmInvoicePayment(input:{
  attempt:InvoicePayment;recoverFirst:boolean;write:()=>PromiseLike<Reply>;read:()=>PromiseLike<Reply>;
 }):Promise<'confirmed'|'conflict'|'rejected'|'unknown'>;
+
+export function parsePaymentAmount(raw:unknown,remaining:number):number|null;

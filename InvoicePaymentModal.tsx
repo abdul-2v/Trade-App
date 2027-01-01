@@ -1,24 +1,27 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Modal,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,Modal,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ModalSafeArea} from './PhoneLayout';
 import {MotionPressable,useReducedMotion} from './Motion';
 import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {createSingleFlight} from './lib/confirmedWrite.mjs';
-import {clearInvoicePayment,confirmInvoicePayment,newInvoicePayment,PAYMENT_FIELDS,persistInvoicePayment,readPendingInvoicePayment} from './lib/invoicePayment.mjs';
+import {clearInvoicePayment,confirmInvoicePayment,newInvoicePayment,parsePaymentAmount,PAYMENT_FIELDS,persistInvoicePayment,readPendingInvoicePayment} from './lib/invoicePayment.mjs';
+import {recordPence,sumRecordedPayments} from './lib/invoiceLedger.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 
-type Props={invoiceId:string;ownerId:string;remaining:number;paidOn:string;onClose:()=>void;onConfirmed:()=>void;onReload:()=>void};
+type Props={invoiceId:string;ownerId:string;remaining:number;paidOn:string;onClose:()=>void;onConfirmed:(amount:number)=>void;onReload:()=>void};
 
 export default function InvoicePaymentModal({invoiceId,ownerId,remaining,paidOn,onClose,onConfirmed,onReload}:Props){
  const reduced=useReducedMotion();
  const [initial]=useState(()=>{
   try{
    const pending=readPendingInvoicePayment(localStorage,ownerId,invoiceId);
-   return {attempt:pending??newInvoicePayment(ownerId,invoiceId,remaining,paidOn),pending:Boolean(pending),error:''};
+   return {attempt:pending,pending:Boolean(pending),error:''};
   }catch{return {attempt:null,pending:false,error:'This device could not open the payment securely. Close and refresh your invoices.'};}
  });
  const [checking,setChecking]=useState(initial.pending);
+ const [amountText,setAmountText]=useState(remaining>0?remaining.toFixed(2):''),[attempt,setAttempt]=useState(initial.attempt);
+ const parsedAmount=parsePaymentAmount(amountText,remaining);
  const [error,setError]=useState(initial.error);
  const [busy,setBusy]=useState(false);
  const [terminal,setTerminal]=useState(false);
@@ -26,29 +29,39 @@ export default function InvoicePaymentModal({invoiceId,ownerId,remaining,paidOn,
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  const dismiss=()=>{if(!flight.current.busy())onClose();};
  const submit=async()=>{
-  if(!initial.attempt||terminal)return;
+  if(terminal||(!attempt&&parsedAmount===null)||initial.error)return;
   const release=flight.current.start();
   if(!release)return;
-  const attempt=initial.attempt;
   setError('');setBusy(true);
   try{
+   const payment=attempt??newInvoicePayment(ownerId,invoiceId,parsedAmount!,paidOn);
    const {data,error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not check the signed-in account.');
-   if(authError||data.user?.id!==attempt.tradesperson_id)throw new Error('Sign in to the same account before checking this payment.');
+   if(authError||data.user?.id!==payment.tradesperson_id)throw new Error('Sign in to the same account before checking this payment.');
    if(!live.current)return;
-   const recoverFirst=persistInvoicePayment(localStorage,attempt);
-   const result=await confirmInvoicePayment({
-    attempt,recoverFirst,
-    write:()=>withRequestDeadline(()=>supabase.from('trade_invoice_payments')
-     .insert(attempt).select(PAYMENT_FIELDS).maybeSingle(),9000,'Payment acknowledgement timed out.'),
-    read:()=>withRequestDeadline(()=>supabase.from('trade_invoice_payments')
-     .select(PAYMENT_FIELDS).eq('id',attempt.id).eq('invoice_id',attempt.invoice_id)
-     .eq('tradesperson_id',attempt.tradesperson_id).maybeSingle(),9000,'Payment confirmation timed out.'),
-   });
-   if(result==='confirmed'||result==='rejected'){
-    try{clearInvoicePayment(localStorage,attempt);}catch{/* The retained identifier is still safe to check. */}
+   if(!attempt){
+    const [invoice,ledger]=await Promise.all([
+     withRequestDeadline(()=>supabase.from('trade_invoices').select('id,status,total').eq('id',invoiceId).eq('tradesperson_id',ownerId).maybeSingle(),9000,'Invoice balance refresh timed out.'),
+     withRequestDeadline(()=>supabase.from('trade_invoice_payments').select('id,amount').eq('invoice_id',invoiceId).eq('tradesperson_id',ownerId).limit(1000),9000,'Payment balance refresh timed out.'),
+    ]);
+    const total=recordPence(invoice.data?.total),received=ledger.error||!ledger.data||ledger.data.length>=1000?null:sumRecordedPayments(ledger.data);
+    if(invoice.error||invoice.data?.id!==invoiceId||invoice.data?.status!=='sent'||total===null||received===null||total-received!==recordPence(remaining)){setTerminal(true);onReload();throw Error('Your invoice balance changed or could not be verified. Reopen it before recording payment.');}
    }
    if(!live.current)return;
-   if(result==='confirmed'){onConfirmed();return;}
+   const recoverFirst=persistInvoicePayment(localStorage,payment);
+   setAttempt(payment);
+   const result=await confirmInvoicePayment({
+    attempt:payment,recoverFirst,
+    write:()=>withRequestDeadline(()=>supabase.from('trade_invoice_payments')
+     .insert(payment).select(PAYMENT_FIELDS).maybeSingle(),9000,'Payment acknowledgement timed out.'),
+    read:()=>withRequestDeadline(()=>supabase.from('trade_invoice_payments')
+     .select(PAYMENT_FIELDS).eq('id',payment.id).eq('invoice_id',payment.invoice_id)
+     .eq('tradesperson_id',payment.tradesperson_id).maybeSingle(),9000,'Payment confirmation timed out.'),
+   });
+   if(result==='confirmed'||result==='rejected'){
+    try{clearInvoicePayment(localStorage,payment);}catch{/* The retained identifier is still safe to check. */}
+   }
+   if(!live.current)return;
+   if(result==='confirmed'){onConfirmed(payment.amount);return;}
    if(result==='rejected'){
     setTerminal(true);onReload();
     setError('The invoice did not accept this payment. Close and review the latest balance before trying again.');
@@ -68,13 +81,10 @@ export default function InvoicePaymentModal({invoiceId,ownerId,remaining,paidOn,
    <ScrollView contentContainerStyle={s.position} keyboardShouldPersistTaps="handled">
     <View style={s.card} accessibilityViewIsModal>
      <Text style={s.title}>{checking?'Check payment record':'Confirm payment received'}</Text>
-     {initial.attempt?<Text style={s.body}>
-      {checking?'Check whether Tradarr recorded ':'Record that you received '}
-      {'£'+initial.attempt.amount.toFixed(2)}{checking?' for this invoice.':' in full? This will not take a card or bank payment. Use the website to record partial payments.'}
-     </Text>:null}
+     {checking&&attempt?<Text style={s.body}>Check whether Tradarr recorded £{attempt.amount.toFixed(2)} for this invoice.</Text>:<><Text style={s.body}>Outstanding balance: £{remaining.toFixed(2)}. Record money you have already received. This does not take a card or bank payment.</Text><Text style={s.body}>Amount received (£)</Text><TextInput accessibilityLabel="Amount received" keyboardType="decimal-pad" value={amountText} onChangeText={setAmountText} editable={!busy&&!terminal&&!attempt} style={s.input}/><MotionPressable disabled={busy||terminal||!!attempt} onPress={()=>setAmountText(remaining.toFixed(2))} style={s.secondary}><Text style={s.secondaryText}>Use full remaining balance</Text></MotionPressable>{parsedAmount===null?<Text style={s.error}>Enter an amount above £0 and no more than the outstanding balance.</Text>:null}</>}
      {error?<Text style={s.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Text>:null}
-     {initial.attempt&&!terminal?<MotionPressable disabled={busy} onPress={()=>void submit()} style={s.primary}
-       accessibilityLabel={checking?'Check payment':'Record payment'} accessibilityState={{busy,disabled:busy}}>
+     {!initial.error&&!terminal?<MotionPressable disabled={busy||(!attempt&&parsedAmount===null)} onPress={()=>void submit()} style={s.primary}
+       accessibilityLabel={checking?'Check payment':'Record payment'} accessibilityState={{busy,disabled:busy||(!attempt&&parsedAmount===null)}}>
        {busy?<ActivityIndicator size="small" color="#FFFFFF"/>:null}
        <Text style={s.primaryText}>{busy?'Checking…':checking?'Check payment':'Record payment'}</Text>
      </MotionPressable>:null}
@@ -95,6 +105,7 @@ const s=StyleSheet.create({
  card:{alignSelf:'center',width:'100%',maxWidth:420,padding:19,gap:12,borderRadius:22,backgroundColor:'#FFFFFF',...theme.shadow},
  title:{fontSize:18,color:C.ink,fontWeight:'600'},
  body:{color:C.muted,fontSize:13,lineHeight:20},
+ input:{minHeight:48,borderWidth:1,borderColor:C.line,borderRadius:12,padding:12,color:C.ink,fontSize:17},
  error:{color:C.ink,backgroundColor:'#FFF0E9',borderRadius:12,padding:10,fontSize:13,lineHeight:20},
  primary:{minHeight:48,paddingHorizontal:12,paddingVertical:8,borderRadius:20,backgroundColor:C.darkTeal,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8},
  primaryText:{color:'#FFFFFF',fontSize:14,fontWeight:'600',flexShrink:1,textAlign:'center'},

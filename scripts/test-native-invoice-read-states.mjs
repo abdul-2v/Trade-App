@@ -5,6 +5,8 @@ import {createRequire} from 'node:module';
 import ts from 'typescript';
 import * as money from '../lib/documentMoney.mjs';
 import * as payments from '../lib/invoicePayment.mjs';
+import * as ledger from '../lib/invoiceLedger.mjs';
+const slots=new Map();globalThis.localStorage={getItem:k=>slots.get(k)??null,setItem:(k,v)=>slots.set(k,v),removeItem:k=>slots.delete(k)};
 const requireLocal=createRequire(import.meta.url);
 const React=requireLocal('react');
 const {act,create}=requireLocal('react-test-renderer');
@@ -22,12 +24,12 @@ const query=(table)=>{
    try{
     if(table==='trade_invoices'){
      assert.equal(filters.tradesperson_id,'fixture-owner');
-     return Promise.resolve({data:savedError?null:saved,error:savedError?{code:'fixture'}:null}).then(resolve,reject);
+     return Promise.resolve({data:savedError?null:filters.id?saved.find(i=>i.id===filters.id):saved,error:savedError?{code:'fixture'}:null}).then(resolve,reject);
     }
     if(table==='trade_invoice_payments'){
      assert.equal(filters.tradesperson_id,'fixture-owner');
      if(filters.invoice_id){assert.equal(filters.invoice_id,invoice.id);exactReads++;
-      return Promise.resolve({data:exactError?null:[{amount:35}],error:exactError?{code:'fixture'}:null}).then(resolve,reject);
+      return Promise.resolve({data:exactError?null:[{id:'p1',amount:35}],error:exactError?{code:'fixture'}:null}).then(resolve,reject);
      }
      return Promise.resolve({data:ledgerError?null:[],error:ledgerError?{code:'fixture'}:null}).then(resolve,reject);
     }
@@ -45,7 +47,7 @@ const mocks={
  'lucide-react-native':new Proxy({}, {get:(_,key)=>typeof key==='string'?()=>null:undefined}),
  './Motion':{MotionPressable:propsToHost('Button')},'./SwipeNavigation':{useSwipeActions(){}},
  './lib/supabase':{supabase:{auth:{async getUser(){return {data:{user:authId?{id:authId}:null}}}},from:query,rpc:query}},
- './lib/workspaceSync':{watchWorkspace:()=>()=>{}},'./lib/documentMoney.mjs':money,'./lib/invoicePayment.mjs':payments,
+ './lib/workspaceSync':{watchWorkspace:()=>()=>{}},'./lib/documentMoney.mjs':money,'./lib/invoicePayment.mjs':payments,'./lib/invoiceLedger.mjs':ledger,
  './lib/requestDeadline.mjs':{withRequestDeadline:fn=>fn()},'./lib/tradarrInvoicePdf':{invoiceHtml:()=>'<html></html>'},
  './lib/documentUnits':{formatTradeQuantity:String,hasInvalidTradeQuantity:()=>false,unitOptionLabel:String},
  './PremiumFormFlow':{useInlineDocumentFooter:()=>false,DocumentPreviewRegion:'View'},
@@ -93,11 +95,11 @@ assert.match(text(),/Fixture customer/);
 assert.match(text(),/Unavailable/);
 assert.doesNotMatch(text(),/£120\.00\n.*Sent · unpaid/);
 exactError=true;
-await press('Mark paid');
+await press('Record payment');
 assert.equal(root.root.findAllByType('PaymentModal').length,0);
 assert.match(alerts[0][0],/Could not verify invoice balance/);
 exactError=false;
-await press('Mark paid');
+await press('Record payment');
 assert.equal(exactReads,2);
 assert.equal(root.root.findByType('PaymentModal').props.remaining,85);
 await unmount();

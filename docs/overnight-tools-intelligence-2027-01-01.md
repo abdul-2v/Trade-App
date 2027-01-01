@@ -50,3 +50,11 @@ Research: [Small Business Commissioner effective invoicing](https://www.smallbus
 - Smart Day shows merged booked minutes and possible overlapping appointments, not double-counted time; gaps remain before travel/preparation, and capped diary records block claims. Autopilot uses London calendar dates and never contacts automatically.
 - Job Profit adds an editable, non-persisted cost-rise scenario with projected contribution, margin, target price and cost headroom at the selected margin; explicit extra cost, no tax or overhead assumption. No writes to invoice or expenses.
 - Shared logic tests for duplicate/conflicting ledger IDs, invalid amounts, overpayment, and ageing; actual job profit screen, customer/trade workflow tests and current syntax/accessibility audit.
+
+## Stage 7 — invoice payment tool
+
+Research: [GOV.UK invoices and payment](https://www.gov.uk/invoicing-and-taking-payment-from-customers) distinguishes an invoice from a receipt. Existing server invoice-payment rules and exact durable receipt confirmation remain authoritative.
+
+- Native invoice tool supports an explicitly entered partial or full received amount, validated in pence, no money collected by the app. Exact owner-scoped invoice and complete ledger preflight when opening and immediately before a first submission; changed balance blocks stale writes. Invalid or incomplete ledger does not become a zero balance or false balance on PDF.
+- Stable per-operation identifiers survive lost acknowledgement; recovering a saved operation checks the same record, including already-paid invoices. Partial confirmation does not mark the whole invoice paid; refreshes exact invoice and ledger, with honest success acknowledgement separate from refresh.
+- Actual mock modal tests cover partial amount, excess input rejection, changed balance, lost acknowledgement and owner change; existing payment logic and actual native invoice preflight tests pass. No real payment was recorded, no payment taken, no migrations.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {clearInvoicePayment,confirmInvoicePayment,newInvoicePayment,persistInvoicePayment,readPendingInvoicePayment,sameInvoicePayment} from '../lib/invoicePayment.mjs';
+import {clearInvoicePayment,confirmInvoicePayment,newInvoicePayment,parsePaymentAmount,persistInvoicePayment,readPendingInvoicePayment,sameInvoicePayment} from '../lib/invoicePayment.mjs';
 
 const slots=new Map();
 const storage={
@@ -53,7 +53,10 @@ assert.equal(second.amount,first.amount);
 assert.equal(persistInvoicePayment(storage,second),false);
 
 const source=readFileSync(new URL('../InvoicePaymentModal.tsx',import.meta.url),'utf8');
-assert.match(source,/persistInvoicePayment\(localStorage,attempt\)[\s\S]*\.insert\(attempt\)/);
-assert.match(source,/\.eq\('id',attempt\.id\)\.eq\('invoice_id',attempt\.invoice_id\)\s*\.eq\('tradesperson_id',attempt\.tradesperson_id\)/);
+assert.match(source,/persistInvoicePayment\(localStorage,payment\)[\s\S]*\.insert\(payment\)/);
+assert.match(source,/\.eq\('id',payment\.id\)\.eq\('invoice_id',payment\.invoice_id\)\s*\.eq\('tradesperson_id',payment\.tradesperson_id\)/);
 assert.match(source,/accessibilityRole="alert" accessibilityLiveRegion="polite"/);
 console.log('PASS stable invoice ledger identity, wrong-scope and wrong-payload rejection, lost ACK, 42501 recovery, and legitimate same-amount attempts');
+
+for(const v of ['0','0.001','100.01','1e2','-1','0x10',''])assert.equal(parsePaymentAmount(v,100),null);
+assert.equal(parsePaymentAmount('12,30',100),12.3);assert.equal(parsePaymentAmount('£100',100),100);assert.throws(()=>newInvoicePayment('t','i',1,'2027-02-30'));
