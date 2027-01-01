@@ -1,4 +1,5 @@
 import {toolInterface} from './ToolInterface';
+import {collectiveOfferPriceReview} from './lib/collectiveScenario.mjs';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,Share,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
@@ -42,6 +43,7 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
  const selected=groups.find(v=>v.id===selectedId)||null;
  const joined=selected?members.some(m=>m.collective_id===selected.id):false;
  const offersFor=selected?offers.filter(o=>o.collective_id===selected.id&&o.status==='active'):[];
+ const offerReview=collectiveOfferPriceReview(offersFor,{complete:!offerLimited&&!offerLoading&&!offerError});
  const progress=selected?groupProgress(selected,clock):null;
  const clear=()=>{offerReads.current.invalidate();setUid('');setGroups([]);setMembers([]);setOffers([]);setNames({});setSelectedId(null);setScreen('list');setEnquiry(null);setFilter('');setTrade('Plumber');setService('');setArea('');setWindow('');setTarget('5');setCreateReview(false);setLimited(false);setOfferLimited(false);setOfferError('');};
  const load=useCallback(async(refresh=false)=>{
@@ -277,7 +279,7 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
        <Text style={s.secondaryText}>Share with neighbours</Text></MotionPressable>
      </View>
      <Text style={s.section}>Offers from tradespeople</Text>
-     {joined?<>{offerLoading?<ActivityIndicator color={C.teal}/>:offerError?<Text style={s.note} accessibilityRole="alert">{offerError}</Text>:null}{offerLimited?<Text style={s.note}>Only recent loaded offers are displayed.</Text>:null}{offersFor.length?<Text style={s.note}>{offersFor.length} active offers to review. Compare written scope, VAT, mandatory charges, availability and qualifications; the lowest advertised number may not be the lowest final price.</Text>:null}{offersFor.length?offersFor.map(o=><View key={o.id} style={s.card}>
+     {joined?<>{offerLoading?<ActivityIndicator color={C.teal}/>:offerError?<Text style={s.note} accessibilityRole="alert">{offerError}</Text>:null}{offerLimited?<Text style={s.note}>Only recent loaded offers are displayed.</Text>:null}{offersFor.length?<Text style={s.note}>{offersFor.length} active offers to review. Compare written scope, VAT, mandatory charges, availability and qualifications; the lowest advertised number may not be the lowest final price.</Text>:null}{offersFor.length&&!offerLoading&&!offerError?<View style={s.card}><Text style={s.cardTitle}>Advertised per-home prices</Text><Text style={s.note}>{offerReview.includedCount} with applicable VAT stated included{offerReview.lowest!==null?' · '+money(offerReview.lowest/100)+(offerReview.highest!==offerReview.lowest?' to '+money(offerReview.highest!/100):''):''}</Text><Text style={s.note}>{offerReview.unconfirmed} VAT unconfirmed · {offerReview.unavailable} price unavailable{offerReview.conflicts?' · conflicting records need refresh':''}{!offerReview.complete?' · loaded offers only':''}. Compare scope and mandatory charges, not just this range.</Text></View>:null}{offersFor.length?offersFor.map(o=><View key={o.id} style={s.card}>
       <View style={s.row}><View style={{flex:1}}>
        <Text style={s.cardTitle}>{names[o.tradesperson_id]||'Tradarr professional'}</Text>
        <Text style={s.meta}>Indicative per-home offer · {o.includes_vat?'Includes any applicable VAT':'VAT not included or not confirmed — ask for full price'}</Text></View>

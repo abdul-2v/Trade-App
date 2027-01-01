@@ -47,6 +47,7 @@ const mocks={react:React,'./Motion':{MotionPressable:'Action'},'./theme':{theme:
  './lib/supabase':{supabase:{from:query,auth:{getUser:async()=>({data:{user:{id:user}},error:null}),onAuthStateChange:fn=>{authEvent=fn;return {data:{subscription:{unsubscribe(){}}}}}}}},
 };
 mocks['./CrewManagerScreen']={NewGroupOfferScreen:()=>null};
+const planner={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../CollectiveCostPlanner.tsx'),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)(name=>mocks[name]??require(path.resolve(__dirname,'..',name)),planner,planner.exports);mocks['./CollectiveCostPlanner']=planner.exports;
 mocks['./ToolInterface']=require('./load-tool-interface.cjs')(mocks);
 const filename=path.resolve(__dirname,'../TradeCollectiveScreen.tsx'),mod={exports:{}};
 const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
@@ -62,7 +63,7 @@ const input=async(name,val)=>{const node=screen.root.findAllByType('TextInput').
 const start=async()=>await act(async()=>{screen=create(React.createElement(Screen,{goBack(){}}));await wait();});
 (async()=>{
  await start();await press('Gutter clean');
- await input('Indicative price per home','15.40');await input('Included work and conditions','Includes a standard gutter clean.');
+ await input('Indicative price per home','15.40');await press('Private group cost scenario');await input('Retained revenue per home (£)','15');await input('Direct cost per home (£)','5');await input('Shared cost for the run (£)','25');await input('Assumed paying households (1–250)','3');assert(has('£5.00'));assert.equal(mutations.length,0);await input('Included work and conditions','Includes a standard gutter clean.');
  await input('Earliest available date','2026-02-30');await press('Review group offer');assert.equal(button('Confirm and publish'),undefined);
  await input('Earliest available date','');await press('Review group offer');assert(button('Confirm and publish'));assert.equal(mutations.length,0);
  group.status='closed';await press('Confirm and publish',2);assert.equal(mutations.length,0);assert(has('This group closed. No new change was sent.'));

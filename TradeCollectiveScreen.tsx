@@ -1,4 +1,5 @@
 import {toolInterface} from './ToolInterface';
+import CollectiveCostPlanner from './CollectiveCostPlanner';
 import {groupProgress,groupStatus,containsCollectivePrivateDetails} from './lib/customerCollectiveIntelligence.mjs';
 import {NewGroupOfferScreen} from './CrewManagerScreen';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -201,6 +202,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
           {saving?<ActivityIndicator color="#FFFFFF"/>:<><Send size={18} color="#FFFFFF"/><Text style={s.primaryText}>Review group offer</Text></>}</MotionPressable>
         </>}
     </View>
+    {uid&&selected?<CollectiveCostPlanner key={uid+':'+selected.id} advertised={ownOffer?.price_per_home??price} target={selected.target_homes} interested={selected.member_count}/>:null}
     <View style={s.info}><Users size={21} color={C.teal}/><Text style={s.infoText}>Tradarr doesn't share participant identities or exact addresses. Interested households contact you individually, and the final scope, dates and cost must be agreed with each one.</Text></View>
    </>:<>
     <View style={s.hero}><Users color="#D0E8E1" size={27}/><Text style={s.heroTitle}>One local route. Several customers.</Text>

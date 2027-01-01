@@ -13,3 +13,5 @@ assert.equal(collectiveCustomerOffer({...offer,price_per_home:null}).canEnquire,
 assert.equal(collectiveCustomerOffer({...offer,status:'withdrawn'}).canEnquire,false);
 const body=draftCollectiveEnquiry(group,offer);assert.match(body,/£35\.15/);assert.match(body,/VAT and compulsory charges/);assert.match(body,/individual written quotation/);
 console.log('Customer Collective: bounded group details, privacy checks, server count goal (not capacity), expiry, exact per-home price, VAT uncertainty and contextual written quote enquiry passed.');
+
+await import('./test-collective-scenario.mjs');
