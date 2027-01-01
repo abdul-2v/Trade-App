@@ -30,3 +30,14 @@ console.log('Camera quality: reference-size sensitivity, valid geometry bounds, 
 
 const samePhoto=repeatMeasurementSummary([{...r[0],captureGroup:'session-one'},{...r[1],captureGroup:'session-one'},r[2]]);assert.equal(samePhoto.samePhotoReadings,1);assert.equal(samePhoto.unknownCaptureCount,1);
 assert.throws(()=>appendMeasurements(storage,'a',[{...r[0],id:'bad-photo-id',captureGroup:'file:///private/photo.jpg'}]));
+
+
+// Existing numeric-only records still load; marked images carry normalized
+// geometry, not an arbitrary path, a remote URI or raw image bytes.
+const annotated={...r[0],id:'photo-record',photo:{id:'measure-123',width:1200,height:800,points:[{x:.1,y:.2},{x:.9,y:.2}],referenceCount:0,lines:[[0,1]]}};
+appendMeasurements(storage,'a',[annotated]);
+assert.deepEqual(readMeasurements(storage,'a')[0].photo,annotated.photo);
+assert.equal(readMeasurements(storage,'b').length,0);
+for(const invalid of [{...annotated.photo,id:'../secret'},{...annotated.photo,points:[{x:-.1,y:0},{x:.3,y:.3}]},{...annotated.photo,lines:[[0,2]]}]){
+ assert.throws(()=>appendMeasurements(storage,'a',[{...annotated,id:'invalid',photo:invalid}]));
+}
