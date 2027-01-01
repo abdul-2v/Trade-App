@@ -239,3 +239,8 @@ Research: [HSE safe journey planning](https://www.hse.gov.uk/roadsafety/employer
 - Account namespace is passed from the authenticated workspace, history and unsaved values reset when account changes, no photo/credentials/uploads. Search and paginated history, explicit delete confirmation; capped saved collection never silently evicts older work.
 - Ranked natural language tool search now recognises relevant field labels, trade synonyms, British/US optimiser spelling and ignores question filler. For example, "how many tiles do I need" points to the tile pack estimator; "timber saw kerf" points to the timber cut plan. Unknown queries do not manufacture results.
 - Tests: local owner isolation, exact snapshots, labelled examples, duplicate save, changed formula detection, natural-language queries, actual screen save, share, restore confirmation, delete and account switch. Existing design remains intact; history is a compact optional panel.
+
+### Stage 34 — future-dated Crew pay intelligence
+- Source: GOV.UK [National Minimum Wage and National Living Wage rates](https://www.gov.uk/national-minimum-wage-rates), checked 1 January 2027: April 2026 and April 2027 published rates.
+- Crew pilot floors now use the higher date-relevant threshold for advertised work crossing the April change or an undated listing's default 30-day horizon. Future work no longer passes on the previous year's lower rate; authenticated pilot UI explains eligibility and that actual legal entitlement may be higher. Unknown April 2028 rates fail closed; no database migration or statutory advice claim.
+- Exact pence and UK DST tests include new 2027 date boundary, overnight April transition, undated apprenticeship and unknown future rate guard.

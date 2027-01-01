@@ -393,7 +393,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
      {postKind!=='apprentice'?<><Text style={s.fieldLabel}>Intended arrangement</Text>
       <View style={s.wrap}>{([{v:'employment',t:'Employed'},{v:'self_employed',t:'Self-employed'},{v:'to_confirm',t:'Discuss first'}] as const).map(x=>
        <Chip key={x.v} label={x.t} selected={postBasis===x.v} onPress={()=>setPostBasis(x.v)}/>)}</View></>:null}
-     <Text style={s.notice}>2026/27 pilot checks: at least £12.71/hour for helpers or skilled mates; from £8/hour for eligible apprentices, though higher age-based rates may apply. No unpaid trials. Confirm all legal pay, employment status, insurance, right-to-work and site safety before work starts.</Text>
+     <Text style={s.notice}>Pilot checks use the published rates for the work date: £12.71/hour (eligible apprentices £8), increasing to £13.21/hour (£8.31 for eligible apprentices) from 1 April 2027. Higher age-based apprentice rates may apply. No unpaid trials. Confirm all legal pay, employment status, insurance, right-to-work and site safety before work starts.</Text>
      <MotionPressable style={s.link} onPress={()=>{void Linking.openURL('https://www.gov.uk/national-minimum-wage-rates')}} accessibilityRole="link">
        <Text style={s.linkText}>Check current UK minimum wage rates</Text><ChevronRight color={C.teal} size={17}/>
      </MotionPressable>
