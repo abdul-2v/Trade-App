@@ -1,5 +1,5 @@
 import {toolInterface} from './ToolInterface';
-import {groupProgress,groupStatus} from './lib/customerCollectiveIntelligence.mjs';
+import {groupProgress,groupStatus,containsCollectivePrivateDetails} from './lib/customerCollectiveIntelligence.mjs';
 import {NewGroupOfferScreen} from './CrewManagerScreen';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
@@ -129,6 +129,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
   setError('');setNotice('');
   const result=reviewCollectiveTerms({price,terms,earliest,vat});
   if(result.error||!result.draft){setError(result.error??'Review your offer.');return;}
+  if(containsCollectivePrivateDetails(result.draft.terms)){setError('Keep private addresses, full postcodes, phone numbers and emails out of public offer terms.');return;}
   const operation:Operation={kind:'publish',value:{...result.draft,id:makeClientWriteId(),collective_id:selected.id,tradesperson_id:uid,status:'active'}};
   intent.current=operation;setReview(operation);
  };
@@ -136,6 +137,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
   if(locked.current||pending||offer.tradesperson_id!==uid)return;
   const next=offer.status==='active'?'withdrawn':'active';
   if(next==='active'&&!collectiveOpen(selected))return;
+  if(next==='active'&&containsCollectivePrivateDetails(offer.terms)){setError('This saved offer includes private contact or address details and cannot be restored.');return;}
   setError('');setNotice('');const operation:Operation={kind:'status',previous:offer.status,value:{...offer,status:next}};
   intent.current=operation;setReview(operation);
  };

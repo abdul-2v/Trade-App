@@ -3,7 +3,7 @@ const React=require('react'),{create}=require('react-test-renderer'),{act}=React
 global.IS_REACT_ACT_ENVIRONMENT=true;
 (async()=>{
  const [native,flows,guards,deadline,smart]=await Promise.all(['nativeCollectiveTools','businessSuiteWorkflows','confirmedWrite','requestDeadline','customerCollectiveIntelligence'].map(m=>import('../lib/'+m+'.mjs')));
- let uid='customer-a',authListener,dropGroup=true,dropJoin=true,dropMessage=true,mutations=[],opened=0;
+ let uid='customer-a',authListener,dropGroup=true,dropJoin=true,dropMessage=true,dropMessageRead=false,mutations=[],opened=0;
  const future=new Date(Date.now()+86400000).toISOString();
  const groups=[{id:'group-1',organiser_id:'trader-a',trade:'Roofing',service:'Gutter cleaning',area_label:'Leicester LE4',desired_window:null,target_homes:5,member_count:0,status:'open',created_at:new Date().toISOString(),closes_at:future}];
  const tables={trade_collectives:groups,trade_collective_members:[],trade_collective_offers:[{id:'offer-1',collective_id:'group-1',tradesperson_id:'trader-a',price_per_home:20,includes_vat:false,terms:'Standard gutter clearing and waste removal',earliest_date:null,status:'active',created_at:new Date().toISOString()}],tradesperson_profiles:[{user_id:'trader-a',display_name:'Fixture Roofer',primary_trade:'Roofing'}],profiles:[{id:'customer-a',first_name:'Fixture',last_name:'Customer'}],conversations:[],messages:[]};
@@ -14,14 +14,14 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
    const permit=r=>table==='trade_collective_members'?r.customer_id===uid:table==='trade_collective_offers'?tables.trade_collective_members.some(m=>m.collective_id===r.collective_id&&m.customer_id===uid):table==='conversations'?r.customer_id===uid:table==='messages'?r.sender_id===uid:true;
    const matching=()=>tables[table].filter(r=>permit(r)&&filters.every(([k,v])=>Array.isArray(v)?v.includes(r[k]):r[k]===v));
    const q={select(){return q},eq(k,v){filters.push([k,v]);return q},in(k,v){filters.push([k,v]);return q},order(){return q},limit(){return q},maybeSingle(){single=true;return q;},insert(v){action='insert';payload=v;return q},upsert(v){action='upsert';payload=v;return q},update(v){action='update';payload=v;return q},delete(){action='delete';return q},then(ok,bad){return Promise.resolve().then(()=>{
-    if(action==='read')return {data:single?matching()[0]??null:matching(),error:null};
+    if(action==='read'){if(table==='messages'&&dropMessageRead){dropMessageRead=false;throw Error('receipt unavailable');}return {data:single?matching()[0]??null:matching(),error:null};}
     if(action==='delete'){mutations.push({table,action});const records=matching();for(const r of records)tables[table].splice(tables[table].indexOf(r),1);return {data:null,error:null};}
     if(action==='update'){const row=matching()[0];if(row)Object.assign(row,payload);return {data:row??null,error:null};}
     mutations.push({table,action,payload});
     if(table==='trade_collectives'){const row={...payload,member_count:1,status:'open',created_at:new Date().toISOString(),closes_at:future};tables[table].push(row);tables.trade_collective_members.push({collective_id:row.id,customer_id:uid});if(dropGroup){dropGroup=false;throw Error('group response lost');}return {data:row,error:null}}
     if(table==='trade_collective_members'){tables[table].push(payload);if(dropJoin){dropJoin=false;throw Error('join response lost');}return {data:payload,error:null};}
     if(table==='conversations'){const row={id:'thread-1',...payload};tables[table].push(row);return {data:null,error:null};}
-    if(table==='messages'){tables[table].push(payload);if(dropMessage){dropMessage=false;throw Error('message response lost');}return {data:payload,error:null};}
+    if(table==='messages'){assert.equal(payload.id,undefined,'server generates bigint primary key');assert.ok(payload.client_token);const row={id:tables[table].length+1,...payload};tables[table].push(row);if(dropMessage){dropMessage=false;dropMessageRead=true;throw Error('message response lost');}return {data:row,error:null};}
     return {data:payload,error:null};
    }).then(ok,bad)}};return q;
   }
@@ -42,7 +42,8 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
  await press('Gutter cleaning');assert.doesNotMatch(text(),/Fixture Roofer/);
  await press('Join this group',2);assert.equal(mutations.filter(m=>m.table==='trade_collective_members').length,1);assert.match(text(),/Fixture Roofer/);
  await press('Review enquiry about this offer');assert.equal(mutations.filter(m=>m.table==='messages').length,0);assert.match(text(),/full price including any applicable VAT/);
- await press('Confirm and send enquiry',2);assert.equal(mutations.filter(m=>m.table==='messages').length,1);assert.equal(opened,1);assert.equal(store.size,0);
+ await press('Confirm and send enquiry',2);assert.equal(mutations.filter(m=>m.table==='messages').length,1);assert.equal(opened,0);assert.equal(store.size,1);
+ groups[0].status='closed';await press('Confirm and send enquiry');assert.equal(mutations.filter(m=>m.table==='messages').length,1);assert.equal(opened,1);assert.equal(store.size,0);groups[0].status='open';
  await press('Leave this group');const leave=alerts.at(-1)[2].find(a=>a.text==='Leave group');await act(async()=>{leave.onPress();await pause();});assert.doesNotMatch(text(),/Fixture Roofer/);
  // Navigate back through unlabeled icon actual control.
  const first=ui.root.findAllByType('Press')[0];await act(async()=>first.props.onPress());await press('Start a neighbourhood group');

@@ -8,3 +8,5 @@ export function collectiveCustomerOffer(offer:Offer,today?:string):{pence:number
 export function draftCollectiveEnquiry(group:{service:string;area_label:string},offer:Offer):string;
 
 export function containsCollectivePrivateDetails(value:string):boolean;
+
+export function collectiveMessageFingerprint(text:string):string;

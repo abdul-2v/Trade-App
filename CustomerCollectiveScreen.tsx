@@ -8,9 +8,9 @@ import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
 import {collectiveOpen,collectiveOfferExact} from './lib/nativeCollectiveTools.mjs';
-import {validateCustomerCollective,groupProgress,groupStatus,collectiveCustomerOffer,draftCollectiveEnquiry} from './lib/customerCollectiveIntelligence.mjs';
+import {validateCustomerCollective,groupProgress,groupStatus,collectiveCustomerOffer,draftCollectiveEnquiry,collectiveMessageFingerprint} from './lib/customerCollectiveIntelligence.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
-import {startToolReceipt,clearToolReceipt} from './lib/businessSuiteWorkflows.mjs';
+import {startToolReceipt,clearToolReceipt,peekToolReceipt} from './lib/businessSuiteWorkflows.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 const C=theme.colors;
 type Group={id:string;organiser_id:string;trade:string;service:string;area_label:string;desired_window:string|null;target_homes:number;member_count:number;status:'open'|'closed';created_at:string;closes_at:string};
@@ -175,6 +175,20 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
  const sendEnquiry=()=>void run(async()=>{
   if(!selected||!enquiry)return;
   const {offer,body}=enquiry,id=selected.id;
+  const attemptKey={offer_id:offer.id,collective_id:id,recipient:offer.tradesperson_id,bodyFingerprint:collectiveMessageFingerprint(body)};
+  const pair={customer_id:uid,tradesperson_id:offer.tradesperson_id};
+  const readThread=()=>withRequestDeadline(()=>supabase.from('conversations').select('id,customer_id,tradesperson_id').eq('customer_id',uid).eq('tradesperson_id',offer.tradesperson_id).maybeSingle(),9000,'Could not confirm the conversation.');
+  const pending=peekToolReceipt(localStorage,uid,'collective-enquiry',attemptKey);
+  if(pending){
+   const prior=await withRequestDeadline(()=>supabase.from('messages').select('id,conversation_id,sender_id,body,client_token').eq('client_token',pending).eq('sender_id',uid).maybeSingle(),9000,'Could not verify the earlier enquiry.');
+   if(prior.error)throw prior.error;
+   if(prior.data){
+    const thread=await readThread();
+    if(thread.error||!thread.data||thread.data.customer_id!==uid||thread.data.tradesperson_id!==offer.tradesperson_id||prior.data.conversation_id!==thread.data.id||prior.data.sender_id!==uid||prior.data.client_token!==pending||prior.data.body!==body)throw Error('Earlier message receipt did not match. Do not resend blindly.');
+    try{clearToolReceipt(localStorage,uid,'collective-enquiry',attemptKey,pending);}catch{}
+    if(owner.current===uid&&selectedRef.current===id){setEnquiry(null);openMessages();}return;
+   }
+  }
   const [group,member,latest]=await Promise.all([groupRead(id),memberRead(id),withRequestDeadline(()=>supabase.from('trade_collective_offers').select(OFFER_FIELDS).eq('id',offer.id).eq('collective_id',id).maybeSingle(),9000,'Could not verify this offer.')]);
   if(group.error||!collectiveOpen(group.data as Group)||member.error||!member.data||latest.error||!collectiveOfferExact(latest.data,offer)||latest.data?.status!=='active')throw Error('The group or offer has changed. Refresh and review again.');
   const [who,pro]=await Promise.all([
@@ -182,8 +196,7 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
    supabase.from('tradesperson_profiles').select('display_name,primary_trade').eq('user_id',offer.tradesperson_id).maybeSingle()
   ]);
   if(who.error||pro.error||!pro.data)throw Error('Could not confirm the recipient.');
-  const participant={customer_id:uid,tradesperson_id:offer.tradesperson_id};
-  const readThread=()=>withRequestDeadline(()=>supabase.from('conversations').select('id,customer_id,tradesperson_id').eq('customer_id',uid).eq('tradesperson_id',offer.tradesperson_id).maybeSingle(),9000,'Could not confirm the conversation.');
+  const participant=pair;
   const before=await readThread();if(before.error)throw before.error;
   let conversation=before.data;
   if(!conversation){
@@ -194,13 +207,17 @@ export default function CustomerCollectiveScreen({goBack,openMessages}:{goBack:(
   }
   if(!conversation||conversation.customer_id!==uid||conversation.tradesperson_id!==offer.tradesperson_id)throw Error('Could not confirm the conversation recipient.');
   const value={conversation_id:conversation.id,sender_id:uid,body};
-  const messageId=startToolReceipt(localStorage,uid,'messages',value,makeClientWriteId),expected={id:messageId,...value};
-  const read=()=>withRequestDeadline(()=>supabase.from('messages').select('id,conversation_id,sender_id,body').eq('id',messageId).eq('conversation_id',value.conversation_id).eq('sender_id',uid).maybeSingle(),9000,'Could not verify the enquiry.');
-  const match=(row:any)=>!!row&&Object.entries(expected).every(([key,v])=>row[key]===v);
+  // The live messages.id is bigint, generated by the server. Use the
+  // existing unique client_token UUID for exact retries, never a UUID as id.
+  const legacy=peekToolReceipt(localStorage,uid,'messages',value);
+  const messageId=pending??legacy??startToolReceipt(localStorage,uid,'collective-enquiry',attemptKey,makeClientWriteId),expected={client_token:messageId,...value};
+  const fields='id,conversation_id,sender_id,body,client_token';
+  const read=()=>withRequestDeadline(()=>supabase.from('messages').select(fields).eq('client_token',messageId).eq('conversation_id',value.conversation_id).eq('sender_id',uid).maybeSingle(),9000,'Could not verify the enquiry.');
+  const match=(row:any)=>row?.id!=null&&Object.entries(expected).every(([key,v])=>row[key]===v);
   const prior=await read();if(prior.error)throw prior.error;
   if(prior.data&&!match(prior.data))throw Error('The saved attempt has different details. Refresh before retrying.');
-  if(!prior.data)await confirmedWrite({write:()=>supabase.from('messages').insert(expected).select('id,conversation_id,sender_id,body').maybeSingle(),verify:read,matches:match});
-  try{clearToolReceipt(localStorage,uid,'messages',value,messageId);}catch{/* Exact sent receipt remains available. */}
+  if(!prior.data)await confirmedWrite({write:()=>supabase.from('messages').insert(expected).select(fields).maybeSingle(),verify:read,matches:match});
+  try{clearToolReceipt(localStorage,uid,legacy&&!pending?'messages':'collective-enquiry',legacy&&!pending?value:attemptKey,messageId);}catch{/* Exact sent receipt remains available. */}
   if(owner.current===uid&&selectedRef.current===id){setEnquiry(null);openMessages();}
  });
  const back=()=>saving?undefined:enquiry?setEnquiry(null):screen==='detail'?(setSelectedId(null),setScreen('list')):screen==='create'?setScreen('list'):goBack();
