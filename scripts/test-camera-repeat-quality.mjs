@@ -1,3 +1,4 @@
+import './test-camera-long-range.mjs';
 import assert from 'node:assert/strict';
 import {estimateSensitivity,estimateCameraMillimetres,photoLensEquivalent,photoPoint,estimateRectangleMillimetres} from '../lib/cameraMeasure.mjs';
 import {repeatMeasurementSummary,appendMeasurements,readMeasurements} from '../lib/cameraMeasureRecords.mjs';
