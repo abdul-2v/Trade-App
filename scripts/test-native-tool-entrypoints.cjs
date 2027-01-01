@@ -123,6 +123,9 @@ const mount=async (feature,role='tradesperson')=>{
  await tap('Prepare invoice draft');
  assert.equal(action('Continue to invoice editor').props.disabled,true);
  console.log('PASS Voice: keyboard transcription, VAT review gate, editor transfer and blocked unsafe negative amount');
+ await type('Work note','Fitted radiator, labour 2 hours at £45, materials £95');
+ await tap('Prepare invoice draft');assert(has('2 hour × £45.00 = £90.00'));await tap('Remove extracted line 2');await tap('I’ve checked the warnings');await tap('Continue to invoice editor');assert.equal(transfers.at(-1).lines[0].quantity,2);assert.equal(transfers.at(-1).lines.length,1);
+
 
  await mount('supply');
  await type('Supplier name','Test merchant');

@@ -19,3 +19,7 @@ assert.equal(bundles[0].subtotal,160);assert.deepEqual(bundles[0].lines,[labour,
 assert.equal(learnedBundles(examples.slice(0,2)).length,0);assert.equal(learnedBundles([{items:[labour,labour]}]).length,0);
 assert.equal(learnedWork(examples).find(x=>x.line.kind==='labour').count,2);
 console.log('Recurring work packages and quote-to-invoice deduplication passed');
+
+assert.equal(result[0].minPrice,80);assert.equal(result[0].maxPrice,120);assert.match(result[0].lastRecorded,/2026-11-28/);
+assert.equal(learnedWork([{id:'same',_kind:'invoice',status:'paid',items:[row(10)]},{id:'same',_kind:'quote',status:'sent',items:[row(20)]}])[0].count,2);
+assert.equal(learnedWork([{id:'same',_kind:'invoice',status:'paid',quote_id:'same',items:[row(10)]},{id:'same',_kind:'quote',status:'sent',items:[row(20)]}])[0].count,1);

@@ -121,7 +121,7 @@ const finances={
   {id:'earlier',invoice_id:'a',paid_on:'2026-06-12',amount:30},{id:'outside',paid_on:'2026-07-01',amount:2}],
  costs:[{id:'cost',spent_on:'2026-06-30',amount:'10.45'}],
 };
-assert.deepEqual(accountingOverview(finances,'2026-06-01','2026-06-30'),{issued:120,recordedPayments:49.55,costs:10.45,invoiceCount:1,paymentCount:2,costCount:1});
+assert.deepEqual(accountingOverview(finances,'2026-06-01','2026-06-30'),{issued:120,recordedPayments:49.55,costs:10.45,invoiceCount:1,paymentCount:2,costCount:1,invalid:[],monthly:[{month:'2026-06',issued:120,costs:10.45,recordedPayments:49.55,netRecorded:39.1}],netRecorded:39.1});
 const ledger=accountingLedgerCSV(finances.payments,'2026-06-01','2026-06-30');
 assert.match(ledger,/'=unsafe/);assert.doesNotMatch(ledger,/outside/);assert.ok(ledger.indexOf('earlier')<ledger.indexOf('later'));
 assert.throws(()=>validAccountingRange('2026-12-31','2026-06-01'),/earliest/i);
@@ -136,3 +136,18 @@ const split=splitBasketPlan(basket,recents,now.getTime());
 assert.equal(split.total,12);assert.equal(split.groups.length,2);assert.equal(split.bestSingle,'B');assert.equal(split.saving,4);
 assert.equal(splitBasketPlan(basket,recents,now.getTime()+8*86400000).complete,false);
 assert.equal(splitBasketPlan([{...basket[0],quantity_confirmed:false},basket[1]],recents,now.getTime()).total,null);
+
+const rates=reviewedDictation('Fitted radiator, labour 2 hours at £45, materials £95');
+assert.equal(rates.lines.length,2);assert.equal(rates.lines[0].quantity,2);assert.equal(rates.lines[0].unit,'hour');assert.equal(rates.lines[0].unit_price,45);
+assert.equal(reviewedDictation('labour £45 per hour').lines.length,0);
+assert.equal(reviewedDictation('labour £45 per hour for 2').lines[0].quantity,2);
+assert.equal(reviewedDictation('materials 3 packs at £10').lines[0].unit,'pack');
+assert.match(reviewedDictation('labour £100, total £110').warnings.join(' '),/stated total differs/);
+
+assert.equal(searchToolRecords({quotes:[{id:'q',quote_no:27,title:'Plumbing'}]},'QUO-00027')[0].id,'quotes:q');
+assert.equal(searchToolRecords({customers:[{id:'c',name:'Customer',phone:'07123 456789'}]},'07123456789')[0].id,'customers:c');
+const invalidAccounting=accountingOverview({...finances,costs:[{id:'bad',spent_on:'2026-06-01',amount:'bad'}]},'2026-06-01','2026-06-30');assert.equal(invalidAccounting.invalid.length,1);assert.equal(invalidAccounting.costs,0);
+assert.match(accountingLedgerCSV([{id:'p',paid_on:'2026-06-01',amount:'bad'}],'2026-06-01','2026-06-30'),/Check amount/);
+assert.match(accountingCSV([{id:'i',status:'sent',invoice_date:'2026-06-01',subtotal:100,discount_amount:10,vat_amount:18,total:108}],[],'2026-06-01','2026-06-30'),/"90.00","18.00","108.00"/);
+
+const duplicateAccounting=accountingOverview({payments:[{id:'p',paid_on:'2026-06-01',amount:10},{id:'p',paid_on:'2026-06-01',amount:20}]},'2026-06-01','2026-06-30');assert.equal(duplicateAccounting.recordedPayments,0);assert.equal(duplicateAccounting.invalid.length,1);

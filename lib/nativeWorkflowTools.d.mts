@@ -18,7 +18,7 @@ export function hasFollowUpReview(row:ReviewRow,reviews:LocalReviews):boolean;
 export const searchKindsForTools:Array<{id:string;title:string}>;
 export function searchToolRecords(data:D,query:string,source?:string):Array<{id:string;kind:string;route:string;title:string;detail:string;score:number}>;
 export function validAccountingRange(from:string,to:string):{from:string;to:string};
-export function accountingOverview(data:D,from:string,to:string):{issued:number;recordedPayments:number;costs:number;invoiceCount:number;paymentCount:number;costCount:number};
+export function accountingOverview(data:D,from:string,to:string):{issued:number;recordedPayments:number;costs:number;invoiceCount:number;paymentCount:number;costCount:number;invalid:Array<{kind:string;id:string;reason:string}>;monthly:Array<{month:string;issued:number;costs:number;recordedPayments:number;netRecorded:number}>;netRecorded:number};
 export function accountingLedgerCSV(payments:R[],from:string,to:string):string;
 export function accountingDocumentsCSV(invoices:R[],costs:R[],from:string,to:string):string;
 export function reviewedDictation(raw:string):VoiceResult;

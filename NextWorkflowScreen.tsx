@@ -8,6 +8,7 @@ import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
 import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,calendarICS} from './lib/nextWorkflows.mjs';
+import {linePence} from './lib/documentMoney.mjs';
 import {ukSlotToISO} from './lib/scheduling';
 import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
 import {learnedBundles,learnedWork} from './lib/learnedWork.mjs';
@@ -138,7 +139,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
   setReviewed(updateFollowUpReview(localStorage,workspaceUid,r,hasFollowUpReview(r,reviewed)));
  }catch(e:any){Alert.alert('Could not save review',e?.message||'Try again.');}};
  const records=useMemo(()=>searchToolRecords(data,query,searchSource),[data,query,searchSource]);
- const memoryInput=useMemo(()=>[...arr(data.invoices),...arr(data.quotes)],[data.invoices,data.quotes]);
+ const memoryInput=useMemo(()=>[...arr(data.invoices).map(d=>({...d,_kind:'invoice'})),...arr(data.quotes).map(d=>({...d,_kind:'quote'}))],[data.invoices,data.quotes]);
  const memoryQuery=query.trim().toLowerCase();
  const memoryLines=useMemo(()=>learnedWork(memoryInput),[memoryInput]).filter(r=>r.line.description.toLowerCase().includes(memoryQuery)).slice(0,25);
  const memoryBundles=useMemo(()=>learnedBundles(memoryInput),[memoryInput]).filter(r=>r.label.toLowerCase().includes(memoryQuery)).slice(0,6);
@@ -152,6 +153,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const periodsMatch=from===applied.from&&to===applied.to;
  const accountingReady=periodsMatch&&!loading&&!error&&!limited.length&&!!fetchedAt;
  const totals=feature==='accounting'?accountingOverview(data,applied.from,applied.to):null;
+ const accountingExportReady=accountingReady&&!totals?.invalid.length;
  const loadPeriod=()=>{try{
   const period=validAccountingRange(from,to);
   if(periodsMatch){void load();return;}
@@ -169,7 +171,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
   finally{try{file?.delete()}catch{}shareLock.current=false;setSharing(false);}
  };
  const exportCSV=async(ledger=false)=>{
-  if(!accountingReady)return;
+  if(!accountingExportReady)return;
   try{
    const kind=ledger?'payments':'invoices-expenses';
    const csv=ledger?accountingLedgerCSV(data.payments,applied.from,applied.to):accountingDocumentsCSV(data.invoices,data.costs,applied.from,applied.to);
@@ -214,9 +216,9 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    {draft?<Card>
     <Text style={s.h2}>Review extracted amounts</Text>
     <Text style={s.muted}>{draft.description}</Text>
-    {draft.lines.map((l,i)=><Row key={i} title={l.kind==='material'?'Materials':label(l.kind)} detail={money(l.unit_price)}/>)}
+    {draft.lines.map((l,i)=><View key={i} style={s.rowBlock}><Row title={l.kind==='material'?'Materials':label(l.kind)} detail={l.quantity+' '+l.unit+' × '+money(l.unit_price)+' = '+money(linePence(l)/100)}/><Button label={'Remove extracted line '+(i+1)} secondary onPress={()=>{setDraft(old=>old?{...old,lines:old.lines.filter((_,j)=>j!==i)}:old);setDraftApproved(false);}}/></View>)}
     {warnings.map((w,i)=><Text key={i} style={{color:C.coralDark}}>{w}</Text>)}
-    {draft.lines.length?<Text style={s.h2}>Draft subtotal: {money(draft.lines.reduce((n,l)=>n+l.quantity*l.unit_price,0))}</Text>:null}
+    {draft.lines.length?<Text style={s.h2}>Draft subtotal: {money(draft.lines.reduce((n,l)=>n+linePence(l),0)/100)}</Text>:null}
     <Text style={s.muted}>Choose the customer or job, check prices and VAT, and approve in the invoice editor. Nothing is sent.</Text>
     {warnings.length>0&&draft.lines.length>0?<Button label={draftApproved?'Warnings reviewed ✓':'I’ve checked the warnings'} secondary disabled={draftApproved} onPress={()=>setDraftApproved(true)}/>:null}
     <Button label="Continue to invoice editor" disabled={!draft.lines.length||!openVoiceDraft||!!warnings.length&&!draftApproved} onPress={()=>{if(draft.lines.length&&(!warnings.length||draftApproved))openVoiceDraft?.(draft)}}/>
@@ -268,12 +270,12 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    {memoryBundles.length?<Card>
     <Text style={s.h2}>Repeat job bundles</Text>
     <Text style={s.muted}>Recurring line sets from your history. Quantities and prices come from the latest matching document, not an estimate.</Text>
-    {memoryBundles.map(r=><Row key={r.id} title={r.label} detail={r.lines.length+' lines · '+money(r.subtotal)+' previously · '+r.count+' jobs'} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.label,r.lines):undefined}/>)}
+    {memoryBundles.map(r=><Row key={r.id} title={r.label} detail={r.lines.length+' lines · '+money(r.subtotal)+' previously · '+r.count+' historical records'+(r.lastRecorded?' · latest '+date(r.lastRecorded):'')} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.label,r.lines):undefined}/>)}
    </Card>:null}
    <Card>
     <Text style={s.h2}>Learned line items</Text>
     <Text style={s.muted}>Median prices from previous usable documents. Tap to review an invoice draft with one unit of that item; the price is not a live quote.</Text>
-    {memoryLines.map((r,i)=><Row key={i} title={r.line.description} detail={money(r.typicalPrice)+' / '+r.line.unit+' · '+r.count+' previous records'} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.line.description,[{...r.line,quantity:1,unit_price:r.typicalPrice}]):undefined}/>)}
+    {memoryLines.map((r,i)=><Row key={i} title={r.line.description} detail={money(r.typicalPrice)+' / '+r.line.unit+' · '+r.count+' previous records'+(r.count>1?' · range '+money(r.minPrice)+'–'+money(r.maxPrice):' · one example only')+(r.lastRecorded?' · latest '+date(r.lastRecorded):'')} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.line.description,[{...r.line,quantity:1,unit_price:r.typicalPrice}]):undefined}/>)}
     {!memoryLines.length?<Empty>No matching lines in your recorded history.</Empty>:null}
     <Button label="Open invoice work library" secondary onPress={()=>route('invoices')}/>
    </Card>
@@ -297,14 +299,14 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
     <Row title="Invoices issued" detail={money(totals.issued)+' gross · '+totals.invoiceCount+' invoices'}/>
     <Row title="Payments recorded" detail={money(totals.recordedPayments)+' · '+totals.paymentCount+' ledger entries'}/>
     <Row title="Expenses recorded" detail={money(totals.costs)+' gross · '+totals.costCount+' entries'}/>
-    <Text style={s.muted}>Issued and paid dates are different. Recorded payments are not bank verification; totals are not a VAT return.</Text>
+    {totals.invalid.length?<Text style={s.muted}>{totals.invalid.length} malformed or conflicting records need review. Displayed figures contain valid recorded amounts only; Reconcile these records before exporting.</Text>:null}<Row title="Recorded payments less recorded expenses" detail={money(totals.netRecorded)+' · not taxable profit'}/>{totals.monthly.length>1?<View style={s.rowBlock}><Text style={s.h2}>Monthly record breakdown</Text>{totals.monthly.slice(-12).map(m=><Row key={m.month} title={m.month} detail={'Issued '+money(m.issued)+' · received '+money(m.recordedPayments)+' · expenses '+money(m.costs)}/>)}</View>:null}<Text style={s.muted}>Issued and paid dates are different. Recorded payments are not bank verification; totals are not a VAT return.</Text>
    </Card>:null}
    <Card>
     <Text style={s.h2}>Export for your accountant</Text>
     {limited.length?<Text style={s.muted}>More than {cap} records in this period. Choose a shorter date range before exporting.</Text>:null}
     <Text style={s.muted}>Invoice and expense export uses documented VAT only. Share the separate ledger for payment dates and references.</Text>
-    <Button label="Share invoices and expenses CSV" disabled={!accountingReady||sharing} onPress={()=>void exportCSV()}/>
-    <Button label="Share recorded payment ledger CSV" secondary disabled={!accountingReady||sharing} onPress={()=>void exportCSV(true)}/>
+    <Button label="Share invoices and expenses CSV" disabled={!accountingExportReady||sharing} onPress={()=>void exportCSV()}/>
+    <Button label="Share recorded payment ledger CSV" secondary disabled={!accountingExportReady||sharing} onPress={()=>void exportCSV(true)}/>
     <Button label="Review job costs" secondary onPress={()=>route('profit')}/>
    </Card>
   </>:null}
