@@ -1,7 +1,7 @@
 export const oneJobTrades=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'] as const;
 type Trade=(typeof oneJobTrades)[number];
 type StageStatus='planned'|'requested'|'booked'|'done';
-export type OneJobStage={id:string;trade:Trade|'';task:string;status:StageStatus;targetDate?:string;note?:string;title?:string;done?:boolean;notes?:string;estimate?:number|string|null;spent?:number|string|null};
+export type OneJobStage={id:string;trade:Trade|'';task:string;status:StageStatus;targetDate?:string;note?:string;title?:string;done?:boolean;notes?:string;target_date?:string;estimate?:number|string|null;spent?:number|string|null};
 export type OneJobProject={id:string;customer_id:string;title:string;address:string|null;brief:string|null;stages:OneJobStage[];updated_at:string};
 export type OneJobDraft={title:string;address:string;brief:string;stages:OneJobStage[]};
 export const oneJobTemplates=[
@@ -58,7 +58,7 @@ export function buildOneJobStage(raw:unknown):OneJobStage{
  const stage=oneJobStageView(raw),estimate=stageMoneyPence(stage.estimate),spent=stageMoneyPence(stage.spent);
  if(estimate==='invalid'||spent==='invalid')throw Error('Enter valid recorded costs or leave unknown amounts blank.');
  const task=stage.task.trim(),note=stage.note?.trim()||'',targetDate=stage.targetDate?.trim()||'';
- return {...stage,task,title:task,note:note||undefined,notes:note,targetDate:targetDate||undefined,done:stage.status==='done',estimate:estimate===null?null:estimate/100,spent:spent===null?null:spent/100};
+ return {...stage,task,title:task,note:note||undefined,notes:note,targetDate:targetDate||undefined,target_date:targetDate?stageDateISO(targetDate):undefined,done:stage.status==='done',estimate:estimate===null?null:estimate/100,spent:spent===null?null:spent/100};
 }
 export function oneJobBudgetInsights(input:unknown[]){
  const stages=(Array.isArray(input)?input:[]).map(oneJobStageView);
@@ -99,8 +99,9 @@ export function moveOneJobStage(stages:OneJobStage[],index:number,delta:-1|1){
 // JSONB key order is not significant; amount, note, status, ordering and
 // any extension fields are all significant for an exact write receipt.
 const stable=(value:unknown):unknown=>Array.isArray(value)?value.map(stable):value!==null&&typeof value==='object'?Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,stable(v)])):value;
+export function sameOneJobStage(a:unknown,b:unknown){return JSON.stringify(stable(a))===JSON.stringify(stable(b));}
 export function sameOneJobFields(row:OneJobProject,wanted:Pick<OneJobProject,'title'|'address'|'brief'|'stages'>){
- return row.title===wanted.title&&row.address===wanted.address&&row.brief===wanted.brief&&Array.isArray(row.stages)&&JSON.stringify(stable(row.stages))===JSON.stringify(stable(wanted.stages));
+ return row.title===wanted.title&&row.address===wanted.address&&row.brief===wanted.brief&&Array.isArray(row.stages)&&sameOneJobStage(row.stages,wanted.stages);
 }
 
 function dayKey(value?:string){const s=stageDateLabel(value);if(!s)return '';const [d,m,y]=s.split('/');return y+'-'+m+'-'+d;}
