@@ -16,3 +16,5 @@ export function logCrewHours(db:unknown,owner:string,d:{id:string;application_id
 
 export function reviewGroupOffer(d:GroupDraft,today?:string):{p_group_id:string;p_offer_id:string;p_trade:string;p_service:string;p_area:string;p_target:number;p_price:number;p_terms:string;p_includes_vat:boolean;p_earliest:string|null};
 export function crewAssignmentSummary<T extends Record<string,any>>(tasks:T[],members:Record<string,any>[],today?:string):{due:T[];overdue:T[];open:T[];memberCounts:Record<string,number>;hoursHundredths:number;costPence:number;missingRates:number;review:number;needsAvailability:T[]};
+
+export {crewHoursSummary,crewPeriodStart} from './crewHours.mjs';
