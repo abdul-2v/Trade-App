@@ -15,6 +15,8 @@ fail=true;await assert.rejects(exp.readReferencePixels({uri:'file://original.jpg
 fail=false;outputUri='file://original.jpg';await exp.readReferencePixels({uri:'file://original.jpg',width:800,height:640});assert.equal(deleted.length,2,'never delete original image');
 await assert.rejects(exp.readReferencePixels({uri:'file://original.jpg',width:640,height:800}),/orientation/);
 await assert.rejects(exp.readReferencePixels({uri:'file://original.jpg',width:10000,height:10000}),/smaller/);
+await exp.readReferencePixels({uri:'file://original.jpg',width:4000,height:3200},true);
+assert.ok(options.maxWidth*options.maxHeight<=2950000);assert.ok(options.maxWidth>1600);
 console.log('Local photo preparation: bounded native resize, JPEG decoding, dimension guard, derivative cleanup, original preserved.');
 import {createPhotoPixelCache} from '../lib/cameraPixelCache.mjs';
 const cache=createPhotoPixelCache(),source={uri:'file://original.jpg',width:800,height:640};
@@ -36,3 +38,11 @@ const fresh=await cache.read('owner-b',source,reader);assert.equal(reads,7);reso
 assert.equal(await cache.read('owner-b',source,reader),fresh,'Cleared stale pending decode cannot repopulate the cache');
 await assert.rejects(cache.read('owner-b',{...source,width:100000,height:100000},reader),/valid photo/);
 console.log('Photo refinement cache: coalesced 22 reads into one decode, bounded one-image memory, account/photo/dimension invalidation, stale and failed decode isolation passed.');
+
+
+const detailCache=createPhotoPixelCache();let detailReads=0;
+const detailReader=async()=>{detailReads++;return image;};
+await detailCache.read('owner-a',source,detailReader);
+await detailCache.read('owner-a',source,detailReader,'long-range');
+await detailCache.read('owner-a',source,detailReader,'long-range');
+assert.equal(detailReads,2,'high detail variant invalidates previous standard cache');
