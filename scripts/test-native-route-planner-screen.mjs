@@ -20,7 +20,7 @@ const start=new Date(Date.now()+86400000).toISOString();
 const end=new Date(Date.now()+90000000).toISOString();
 const anchor={id:'appointment',title:'Existing visit',starts_at:start,ends_at:end,address:null};
 let authDown=true,planReadDown=false,diaryDown=false,stopsDown=false,verifyDown=false,statusDown=false;
-let stored=null;
+let stored=null,acceptedFixture=false,providerCalls=0;
 function from(table){
  const call={table,action:'read',filters:{},payload:null};
  const reply=async single=>{
@@ -28,12 +28,14 @@ function from(table){
   if(table==='tradesperson_profiles')return {data:{primary_trade:'Plumber'},error:null};
   if(table==='trade_appointments'){
    if(diaryDown)throw Error('diary unavailable');
-   return {data:[{...anchor}],error:null};
+   return {data:[{...anchor},...(acceptedFixture?[{id:'visit',title:'Second visit',starts_at:start,ends_at:end,address:'1 Market Street, Leicester LE1 5AA'}]:[])],error:null};
   }
   if(table==='job_offers'){
    if(stopsDown)throw Error('stops unavailable');
-   return {data:[],error:null};
+   return {data:acceptedFixture?[{job_id:'job',route_plan_id:stored.id,status:'accepted'}]:[],error:null};
   }
+  if(table==='jobs')return {data:[{id:'job',issue:'Repair tap',status:'accepted',requested_start:start,requested_end:end,appointment_id:'visit'}],error:null};
+  if(table==='job_locations')return {data:[{job_id:'job',latitude:52.6,longitude:-1.1}],error:null};
   if(table==='trade_route_plans'){
    if(call.action==='insert'){
     await tick();
@@ -53,7 +55,7 @@ function from(table){
   throw Error('Unexpected table '+table);
  };
  const chain={
-  select(){return chain;},eq(k,v){call.filters[k]=v;return chain;},gte(){return chain;},order(){return chain;},
+  select(){return chain;},eq(k,v){call.filters[k]=v;return chain;},gte(){return chain;},in(){return chain;},order(){return chain;},
   limit(){return chain;},not(){return chain;},insert(payload){call.action='insert';call.payload=payload;return chain;},
   update(payload){call.action='update';call.payload=payload;return chain;},
   single:()=>reply(true),maybeSingle:()=>reply(true),then(resolve,reject){return reply(false).then(resolve,reject);},
@@ -65,11 +67,12 @@ Object.assign(ui,{StyleSheet:{create:styles=>styles},Alert:{alert:(...args)=>ale
 const deps={
  react:React,'react-native':ui,'lucide-react-native':new Proxy({},{get:(_,key)=>String(key)}),
  './Motion':{MotionPressable:'Button'},'./BookingReschedulePanel':{__esModule:true,default:'Reschedule'},
- './theme':{theme:{colors:{},font:{}}},'./lib/confirmedWrite.mjs':writes,'expo-location':{},
+ './theme':{theme:{colors:{},font:{}}},'./lib/confirmedWrite.mjs':writes,'expo-location':{getForegroundPermissionsAsync:async()=>({granted:false})},
  './lib/jobJourney':{},'./lib/routeFuel.mjs':routeFuel,'./lib/scheduling':{formatUKDateTime:iso=>iso||''},
  './lib/visitAddress':{hasFullVisitAddress:address=>!!address?.includes('1 Market Street'),visitAddressDirectionsUrl:()=>null},
  './lib/supabase':{supabase:{
   auth:{async getUser(){if(authDown)throw Error('offline');return {data:{user:{id:'owner'}},error:null};}},
+  functions:{invoke:async()=>{providerCalls++;return {data:{roadDistanceMiles:30,drivingMinutes:60,trafficAware:true,calculatedAt:new Date().toISOString(),scheduleFeasible:true,originType:'postcode_area',legs:[{id:'a',arrivalAt:start,drivingMinutes:30,slackMinutes:5},{id:'b',arrivalAt:end,drivingMinutes:30,slackMinutes:20}],extraDrivingMinutes:10,extraRoadMiles:5},error:null};}},
   channel(){return {on(){return this;},subscribe(){return this;}};},removeChannel(){},from,
  }},
 };
@@ -140,3 +143,13 @@ stopsDown=true;refresh();await wait();
 assert.match(text(render()),/Accepted stops unavailable/);
 assert.doesNotMatch(text(render()),/0\/1 accepted extra visits/);
 console.log('Route planner screen checks passed: authenticated read retry, unavailable stops, exact-address guard, stable publish replay and verified status transitions.');
+
+stopsDown=false;acceptedFixture=true;refresh();await wait();await wait();
+button(render(),'Calculate road journey').props.onPress();await wait();
+assert.equal(providerCalls,1);assert.match(text(render()),/What if traffic takes longer/);
+assert.match(text(render()),/12 extra driving minutes/);
+button(render(),'Journey slowdown 0 percent').props.onPress();
+assert.match(text(render()),/0 extra driving minutes/);assert.equal(providerCalls,1);
+for(const [label,val] of [['Vehicle miles per imperial gallon','30'],['Fuel price per litre','1.50'],['Non-fuel cost per mile','0.15'],['Known road charges','3']])find(render(),x=>x.type==='TextInput'&&x.props.accessibilityLabel===label).props.onChangeText(val);
+assert.match(text(render()),/14\.32 before time value/);assert.equal(providerCalls,1);
+console.log('Native route review: actual stress/cost controls change estimates without re-requesting routes; complete entered vehicle/road costs.');

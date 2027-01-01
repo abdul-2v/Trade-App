@@ -1,3 +1,5 @@
 export function fuelDifferenceLitres(miles:number|null|undefined,mpg:string|number|null):number|null;
 export function roadCostScenario(input:{miles:number;minutes:number;mpg:unknown;fuelPrice:unknown;hourlyValue:unknown}):{litres:number|null;fuel:number|null;time:number|null;combined:number|null}|null;
 export function roadScheduleReview(legs:unknown,calculatedAt:unknown,buffer?:number,now?:number):{stale:boolean;missing:boolean;late:number;tight:number;minSlack:number|null};
+export function roadDelayScenario(legs:unknown,calculatedAt:unknown,percent:number,buffer?:number,now?:number):{percent:number;visits:Array<{id:string;addedDrivingMinutes:number;arrivalDelayMinutes:number;slackMinutes:number}>;extraDrivingMinutes:number;late:number;tight:number;minSlack:number;remainingDelayMinutes:number}|null;
+export function roadCostBreakdown(input:{miles:number;minutes:number;mpg:unknown;fuelPrice:unknown;hourlyValue:unknown;wearPerMile?:unknown;fixedCharges?:unknown}):{litres:number|null;fuel:number|null;time:number|null;combined:number|null;wear:number|null;fixed:number|null;vehicle:number|null;vehicleAndCharges:number|null;vehicleAndTime:number|null}|null;

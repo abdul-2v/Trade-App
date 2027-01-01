@@ -75,6 +75,6 @@ test('native itinerary uses only private confirmed addresses',()=>{
  assert(!route.includes("const points=selected.map(x=>x.latitude+','+x.longitude)"));
  assert(route.includes('Calculate road journey'));
  assert(route.includes('No guaranteed arrival or discount'));
- assert(route.includes('roadCostScenario')&&route.includes('Estimated fuel cost change')&&route.includes('roadScheduleReview'),'Route calculations preserve explicit fuel estimates and stale journey review');
+ assert(route.includes('roadCostBreakdown')&&route.includes('roadDelayScenario')&&route.includes('Estimated fuel cost change')&&route.includes('roadScheduleReview'),'Route calculations preserve explicit fuel estimates and stale journey review');
 });
 console.log('Native scheduling checks passed:',tests);
