@@ -7,10 +7,10 @@ const draft=buildQuoteScope({
 assert.equal(draft.subtotal,124.44);
 assert.match(draft.scope,/NOT INCLUDED\nNo painting/);
 assert.match(draft.scope,/CUSTOMER TO CONFIRM\nPlease clear the room/);
-assert.deepEqual(restoreQuoteScope(draft.title,formatQuoteScope(draft)),Object.fromEntries(Object.entries(draft).filter(([k])=>k!=='subtotal')));
+assert.deepEqual(restoreQuoteScope(draft.title,formatQuoteScope(draft)),Object.fromEntries(Object.entries(draft).filter(([k])=>!['subtotal','knownSubtotal','materialsSelling'].includes(k))));
 const old='PROJECT: Legacy install\n\nPROPOSED SCOPE\nRemove and replace boiler\n\nLabour: £1,234.56\nMaterials: £720.00\nMaterials markup: 12.5%\nEstimated subtotal (before any VAT): £2,044.56\n\nDraft only. Confirm quantities.';
 assert.deepEqual(restoreQuoteScope('Legacy install',old),{title:'Legacy install',scope:'Remove and replace boiler',included:'Remove and replace boiler',excluded:'',assumptions:'',labour:1234.56,materials:720,markup:12.5});
-assert.deepEqual(restoreQuoteScope('Imported','Labour: £50 manual note'),{title:'Imported',scope:'Labour: £50 manual note',labour:0,materials:0,markup:0});
+assert.deepEqual(restoreQuoteScope('Imported','Labour: £50 manual note'),{title:'Imported',scope:'Labour: £50 manual note',labour:null,materials:null,markup:null});
 for(const bad of ['-10','0.005','1e8',Infinity,'10 bananas'])assert.throws(()=>buildQuoteScope({title:'Valid title',included:'Valid description',labour:bad,materials:0,markup:0}));
 assert.equal(quoteMaterialsPence(19.95,20),2394);
 assert.equal(quoteMaterialsPence(0.05,10),6,'A half-penny is rounded after applying markup');
@@ -223,3 +223,5 @@ console.log('PASS business intelligence validity periods, previous quote compari
 
 const {recordedCostSummary}=await import('../lib/businessSuiteWorkflows.mjs');
 assert.deepEqual(recordedCostSummary([{amount:'0.10'},{amount:'0.20'},{amount:null},{amount:'bad'}]),{pence:30,review:2});
+
+await import('./test-quote-scope-completeness.mjs');

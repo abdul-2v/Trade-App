@@ -1,9 +1,10 @@
-type QuoteDraft={title:string;scope:string;labour:number;materials:number;markup:number;included?:string;excluded?:string;assumptions?:string};
-type QuoteScope=QuoteDraft&{subtotal:number};
+type QuoteDraft={title:string;scope:string;labour:number|null;materials:number|null;markup:number|null;included?:string;excluded?:string;assumptions?:string};
+type QuoteScope=QuoteDraft&{subtotal:number|null;knownSubtotal:number|null;materialsSelling:number|null};
 type PriceField=number|string;
 type StoragePort=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 export function quoteMaterialsPence(materials:number,markup:number):number;
 export function buildQuoteScope(input:{title:string;included:string;excluded?:string;assumptions?:string;labour:PriceField;materials:PriceField;markup:PriceField}):QuoteScope;
+export function quoteScopeLines(draft:QuoteDraft):Array<{kind:"labour"|"material";description:string;quantity:number;unit:"job"|"item";unit_price:string}>;
 export function formatQuoteScope(draft:QuoteScope):string;
 export function restoreQuoteScope(title:unknown,body:unknown):QuoteDraft;
 export function saveLocalToolDraft(storage:StoragePort,owner:string,feature:string,value:Record<string,string>|null):void;
