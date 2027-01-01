@@ -196,6 +196,7 @@ const mount=async (feature,role='tradesperson')=>{
 
 
  await mount('accounting');
+ await tap('Current UK tax year');assert.equal(action('Share invoices and expenses CSV').props.disabled,true);
  await type('From (YYYY-MM-DD)','2025-04-01');
  await type('To (YYYY-MM-DD)','2025-04-30');
  assert.equal(action('Share invoices and expenses CSV').props.disabled,true);
@@ -206,6 +207,12 @@ const mount=async (feature,role='tradesperson')=>{
  await tap('Share invoices and expenses CSV');
  assert.match(shared.at(-1).contents,/Historical job/); assert.doesNotMatch(shared.at(-1).contents,/Replace valve and fittings/);
  assert.equal(cacheFiles.size,0);
+ const beforeExport=shared.length;
+ fixtures.trade_invoice_payments.push({id:'new-payment',...common,invoice_id:'inv-old',paid_on:'2025-04-15',amount:10,method:'bank',reference:'late update'});
+ await tap('Share recorded payment ledger CSV');assert.equal(shared.length,beforeExport);assert.equal(alerts.at(-1)[0],'Accounting records changed');assert(has('£35.00 · 2 ledger entries'));
+ await tap('Share recorded payment ledger CSV');assert.equal(shared.length,beforeExport+1);assert.match(shared.at(-1).contents,/late update/);
+ uid='other-owner';await tap('Share recorded payment ledger CSV');assert.equal(shared.length,beforeExport+1);uid='owner-one';
+ fixtures.trade_invoice_payments.pop();
  console.log('PASS Accounting: applied date filter, separate receipts vs invoices, CSV sanitisation, no stale-period export');
  const customer={customer_id:'owner-one'};
  fixtures.customer_properties=[{id:'home-a',...customer,label:'Main home'},{id:'home-b',...customer,label:'Flat'}];

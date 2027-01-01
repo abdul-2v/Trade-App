@@ -7,9 +7,10 @@ import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
-import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,landedBasketPlan,calendarICS} from './lib/nextWorkflows.mjs';
+import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,landedBasketPlan,ukAccountingTaxYear,calendarICS} from './lib/nextWorkflows.mjs';
 import {linePence} from './lib/documentMoney.mjs';
 import {ukSlotToISO} from './lib/scheduling';
+import {loadAccountingRange,verifyAccountingOwner} from './lib/accountingRangeRepo.mjs';
 import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
 import {learnedBundles,learnedWork} from './lib/learnedWork.mjs';
 import {File,Paths} from 'expo-file-system';
@@ -155,6 +156,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const recordName=(r:R)=>arr(data.properties).find(p=>p.id===r.property_id)?.label||'Property';
  const makeDraft=()=>{const result=reviewedDictation(voice);setDraft({description:result.description,lines:result.lines} as VoiceDraft);setWarnings(result.warnings);setDraftApproved(false);};
  const periodsMatch=from===applied.from&&to===applied.to;
+ const accountingPreflight=useRef(false),accountRangeRef=useRef({from,to});accountRangeRef.current={from,to};
  const accountingReady=periodsMatch&&!loading&&!error&&!limited.length&&!!fetchedAt;
  const totals=feature==='accounting'?accountingOverview(data,applied.from,applied.to):null;
  const accountingExportReady=accountingReady&&!totals?.invalid.length;
@@ -163,24 +165,35 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
   if(periodsMatch){void load();return;}
   setFetchedAt('');setData({});setLimited([]);setLoading(true);setApplied(period);
  }catch(e:any){Alert.alert('Check date range',e?.message||'Use YYYY-MM-DD.');}};
- const shareFile=async({name,body,mime,title}:{name:string;body:string;mime:string;title:string})=>{
+ const shareFile=async({name,body,mime,title,guard}:{name:string;body:string;mime:string;title:string;guard?:()=>Promise<void>})=>{
   if(shareLock.current)return;
   shareLock.current=true;setSharing(true);
   let file:File|undefined;
   try{
    if(!await Sharing.isAvailableAsync())throw Error('File sharing is unavailable on this device.');
+   if(guard)await guard();
    file=new File(Paths.cache,name+Date.now()+(mime==='text/csv'?'.csv':'.ics'));file.create();file.write(body);
+   if(guard)await guard();
    await Sharing.shareAsync(file.uri,{mimeType:mime,dialogTitle:title});
   }catch(e:any){Alert.alert('Could not share',e?.message||'Try again.');}
   finally{try{file?.delete()}catch{}shareLock.current=false;setSharing(false);}
  };
  const exportCSV=async(ledger=false)=>{
-  if(!accountingExportReady)return;
+  if(!accountingExportReady||accountingPreflight.current||!workspaceUid)return;
+  const owner=workspaceUid,version=serial.current,period={...applied};
+  const current=()=>ownerRef.current===owner&&serial.current===version&&accountRangeRef.current.from===period.from&&accountRangeRef.current.to===period.to;
+  const guard=async()=>{if(!current())throw Error('The account or accounting period changed. Load it again.');await verifyAccountingOwner(supabase,owner);if(!current())throw Error('The accounting period changed. Load it again.');};
+  accountingPreflight.current=true;setSharing(true);
   try{
-   const kind=ledger?'payments':'invoices-expenses';
-   const csv=ledger?accountingLedgerCSV(data.payments,applied.from,applied.to):accountingDocumentsCSV(data.invoices,data.costs,applied.from,applied.to);
-   await shareFile({name:'tradarr-'+kind+'-',body:'\ufeff'+csv,mime:'text/csv',title:ledger?'Share payment ledger CSV':'Share invoice and expenses CSV'});
-  }catch(e:any){Alert.alert('Could not prepare export',e?.message||'Try again.');}
+   const fresh=await loadAccountingRange(supabase,period.from,period.to,owner);
+   if(!current())return;
+   const latest=accountingOverview(fresh.data,period.from,period.to);
+   const changed=fresh.limited.length>0||latest.invalid.length>0||accountingDocumentsCSV(fresh.data.invoices,fresh.data.costs,period.from,period.to)!==accountingDocumentsCSV(data.invoices,data.costs,period.from,period.to)||accountingLedgerCSV(fresh.data.payments,period.from,period.to)!==accountingLedgerCSV(data.payments,period.from,period.to);
+   if(changed){setData(old=>({...old,...fresh.data}));setLimited(fresh.limited);setFetchedAt(new Date().toISOString());Alert.alert('Accounting records changed','Review the refreshed records and any warnings before exporting.');return;}
+   const kind=ledger?'payments':'invoices-expenses',csv=ledger?accountingLedgerCSV(fresh.data.payments,period.from,period.to):accountingDocumentsCSV(fresh.data.invoices,fresh.data.costs,period.from,period.to);
+   await shareFile({name:'tradarr-'+kind+'-',body:'\ufeff'+csv,mime:'text/csv',title:ledger?'Share payment ledger CSV':'Share invoice and expenses CSV',guard});
+  }catch(e:any){if(current())Alert.alert('Could not prepare export',e?.message||'Try again.');}
+  finally{accountingPreflight.current=false;setSharing(false);}
  };
  const exportCalendar=()=>{if(day.visits.length&&!loading&&!error&&!limited.includes('appointments'))
   return shareFile({name:'tradarr-diary-',body:calendarICS(day.visits),mime:'text/calendar',title:'Share today’s calendar'});};
@@ -295,6 +308,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
     <Text style={s.h2}>Accounting period</Text>
     <Field label="From (YYYY-MM-DD)" value={from} onChange={setFrom}/>
     <Field label="To (YYYY-MM-DD)" value={to} onChange={setTo}/>
+    <View style={s.actions}>{[0,1].map(prior=><Button key={prior} label={prior?'Previous UK tax year':'Current UK tax year'} secondary onPress={()=>{const range=ukAccountingTaxYear(new Date(),prior);if(range){setFrom(range.from);setTo(range.to);}}}/>)}</View><Text style={s.muted}>Date shortcuts only. Use the period your accountant needs.</Text>
     <Button label="Load date range" disabled={sharing||loading} onPress={loadPeriod}/>
     {!periodsMatch?<Text style={s.muted}>Load your new dates before sharing.</Text>:null}
    </Card>
