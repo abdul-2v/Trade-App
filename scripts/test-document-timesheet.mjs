@@ -21,3 +21,5 @@ assert.ok(!validateDocument(timesheet,{entries:second.value,start:'2027-01-01',e
 const receipt=templates.tradesperson.find(t=>t.id==='payment-receipt');assert.ok(validateDocument(receipt,{paidDate:'2027-01-02',date:'2027-01-01'}).some(e=>e.includes('Received date')));
 console.log('PASS timesheet net minutes, explicit overnight, UK clock-change arithmetic, overlapping rows, manual rows, period validation and document chronology');
 await import('./test-timesheet-clock-changes.mjs');
+
+await import('./test-timesheet-period-capacity.mjs');
