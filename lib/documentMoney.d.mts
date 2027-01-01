@@ -7,3 +7,5 @@ export function quoteMarginCoach(subtotal:unknown,cost:unknown,percentage:unknow
 export function civilDocumentDate(value:unknown):boolean;
 export function ukDocumentToday(now?:Date):string;
 export function offsetDocumentDate(value:string,days:number):string;
+export function documentPercentPence(amountPence:number,basisPoints:number):number|null;
+export function documentTotalsFit(...amounts:unknown[]):boolean;

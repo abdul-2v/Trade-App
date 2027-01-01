@@ -8,7 +8,7 @@ import {ArrowLeft,BriefcaseBusiness,Check,ChevronRight,ClipboardCheck,Lightbulb,
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,addCivilMonths,isSameReminder,quoteFollowUps,checklistProgress,vaultStatus,filterVaultDocuments,radarDeadline,recordedCostSummary,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,diaryScheduleIssues,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,addCivilMonths,isSameReminder,quoteFollowUps,checklistProgress,vaultStatus,filterVaultDocuments,radarDeadline,recordedCostSummary,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,vaultFileMatches,vaultPathMatches,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,diaryScheduleIssues,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
@@ -628,11 +628,13 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   Alert.alert('Stored privately','Your document is only visible to this business account.');
  });
  const deleteDocument=(d:R)=>confirmDelete('Delete private document?',async()=>{
-  if(!uid||d.tradesperson_id!==uid||typeof d.object_path!=='string'||!d.object_path.startsWith(uid+'/'))throw Error('Could not verify this document.');
+  if(!uid||!vaultPathMatches(d,uid))throw Error('Could not verify this document path.');
   const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not verify your account.');
   if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to the same business account to delete the document.');
   const table='trade_suite_documents';
-  try{await withRequestDeadline(()=>supabase.from(table).delete().eq('id',d.id).eq('tradesperson_id',uid),9000,'Document removal not confirmed.');}
+  const current=await withRequestDeadline(()=>supabase.from(table).select('id,tradesperson_id,object_path').eq('id',d.id).eq('tradesperson_id',uid).maybeSingle(),9000,'Document ownership could not be checked.');
+  if(current.error||current.data&&(!vaultPathMatches(current.data,uid)||current.data.object_path!==d.object_path))throw Error('Document path changed. Refresh before deleting.');
+  try{await withRequestDeadline(()=>supabase.from(table).delete().eq('id',d.id).eq('tradesperson_id',uid).eq('object_path',d.object_path),9000,'Document removal not confirmed.');}
   catch{/* Recheck before touching the binary. */}
   const check=await withRequestDeadline(()=>supabase.from(table).select('id').eq('id',d.id).eq('tradesperson_id',uid).maybeSingle(),9000,'Document removal not confirmed.');
   if(check.error||check.data)throw Error('Document removal not confirmed. The original file is intact.');
@@ -1078,6 +1080,10 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Text style={sx.muted}>{d.category} · Added {shortDate(d.created_at)}</Text>
      {d.expiry_date?<Text style={['expired','review','soon'].includes(vaultStatus(d,today))?sx.warning:sx.muted}>{vaultStatus(d,today)==='expired'?'Expired':vaultStatus(d,today)==='review'?'Check expiry date:':'Expires'} {formatCivilDay(d.expiry_date)}</Text>:null}
      <Btn label="Open private document" secondary onPress={()=>void run(async()=>{
+      const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not verify your account.');
+      if(auth.error||auth.data.user?.id!==uid||!vaultPathMatches(d,uid))throw Error('Could not verify this document.');
+      const current=await withRequestDeadline(()=>supabase.from('trade_suite_documents').select('id,tradesperson_id,object_path').eq('id',d.id).eq('tradesperson_id',uid).maybeSingle(),9000,'Could not verify this document.');
+      if(current.error||!current.data||!vaultPathMatches(current.data,uid)||current.data.object_path!==d.object_path)throw Error('Document changed. Refresh before opening.');
       const {data,error}=await withRequestDeadline(()=>supabase.storage.from('tradarr-trade-vault').createSignedUrl(d.object_path,120),9000,'Could not open this document. Try again when connected.');
       if(error||!data?.signedUrl)throw Error(error?.message||'Could not access document.');
       await Linking.openURL(data.signedUrl);

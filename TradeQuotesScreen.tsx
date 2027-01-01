@@ -1,6 +1,6 @@
 import {toolInterface} from './ToolInterface';
 import {useSwipeActions} from './SwipeNavigation';
-import {linePence as pennies,documentPricePence,documentQuantity,quoteMarginCoach,civilDocumentDate,ukDocumentToday,offsetDocumentDate} from './lib/documentMoney.mjs';
+import {linePence as pennies,documentPricePence,documentQuantity,documentPercentPence,documentTotalsFit,quoteMarginCoach,civilDocumentDate,ukDocumentToday,offsetDocumentDate} from './lib/documentMoney.mjs';
 import {confirmedWrite,createSingleFlight} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {quoteMaterialsPence} from './lib/businessSuiteWorkflows.mjs';
@@ -126,7 +126,7 @@ function makeQuoteHtml(q:Quote){
  '<table class="totals"><tr><td>Subtotal</td><td>'+money(q.subtotal)+'</td></tr>'+
  (q.vat_rate?'<tr><td>VAT ('+q.vat_rate+'%)</td><td>'+money(q.vat_amount)+'</td></tr>':'')+
  '<tr class="grand"><td>Price for proposed work</td><td>'+money(q.total)+'</td></tr></table>'+
- (Number(q.deposit_percent||0)>0?'<div class="deposit">Proposed deposit ('+safe(q.deposit_percent)+'%): '+money(Math.round((documentPricePence(q.total,Number.MAX_SAFE_INTEGER)??0)*(documentPricePence(q.deposit_percent,10000)??0)/10000)/100)+' · not charged automatically</div>':'')+
+ (Number(q.deposit_percent||0)>0?'<div class="deposit">Proposed deposit ('+safe(q.deposit_percent)+'%): '+money((documentPercentPence(documentPricePence(q.total,999999999999)??0,documentPricePence(q.deposit_percent,10000)??0)??0)/100)+' · not charged automatically</div>':'')+
  ((q.optional_extras||[]).length?'<div class="extraBox"><div class="label">Optional upgrades · not included above</div>'+
  (q.optional_extras||[]).map(e=>'<div class="extraRow">'+html(e.name)+' — +'+money(e.price)+' ex VAT · '+money((Math.round(e.price*100)+Math.round(Math.round(e.price*100)*q.vat_rate/100))/100)+' including selected VAT rate</div>').join('')+
  '<div class="subjectText">Optional upgrades require separate agreement and are not in the total shown above.</div></div>':'')+
@@ -217,9 +217,8 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  const wonQuotes=quotes.filter(q=>['accepted','converted'].includes(q.status));
  const displayedQuotes=quotes.filter(q=>listFilter==='all'||listFilter==='awaiting'&&q.status==='sent'||listFilter==='won'&&['accepted','converted'].includes(q.status));
  const valueAwaiting=awaitingQuotes.reduce((n,q)=>n+Number(q.total),0);
- const subtotal=useMemo(()=>Math.round(lines.reduce((sum,l)=>sum+pennies(l),0))/100,[lines]);
- const vat=Math.round(subtotal*vatRate)/100;
- const total=Math.round((subtotal+vat)*100)/100;
+ const subtotalPence=useMemo(()=>lines.reduce((sum,l)=>sum+pennies(l),0),[lines]);
+ const subtotal=subtotalPence/100,vatPence=documentPercentPence(subtotalPence,vatRate*100)??0,vat=vatPence/100,total=(subtotalPence+vatPence)/100;
  const draftQuote:Quote={
  id:'unsaved-draft',tradesperson_id:uid,quote_no:0,customer_id:customerId,
  business_name:businessName||'Business name',business_address:businessAddress||'Business address',
@@ -406,6 +405,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    !Number.isFinite(l.unit_price)||l.unit_price<0||l.unit_price>1000000)||total<=0){
    Alert.alert('Check the quote lines','Add a description and valid price for each line. Fixed-price work must be 1 job. For several radiators or valves, choose the appropriate unit (e.g. 3 radiators).');return;
   }
+  if(!documentTotalsFit(subtotal,vat,total)){Alert.alert('Quote total too large','Split large work into appropriately sized documents.');return;}
   if(documentPricePence(deposit.trim()||'0',10000)===null){
    Alert.alert('Check deposit','Enter a percentage between 0 and 100.');return;
   }

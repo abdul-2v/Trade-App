@@ -13,7 +13,7 @@ let failAck=true,uploadAckLost=Boolean(process.env.TRADARR_QA_VAULT_STORAGE_ACK)
 const existence=[],operations=[];
 let readAckLost=Boolean(process.env.TRADARR_QA_VAULT_RETRY);
 const userid='owner-fixture';
-const doc={name:'sample.pdf',uri:'file:///fixture.pdf',size:11};
+const doc={name:'sample.pdf',uri:'file:///fixture.pdf',size:16};
 const client={
  auth:{onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}}},async getUser(){return {data:{user:{id:userid}}};},async getSession(){return {data:{session:{user:{id:userid}}}};}},
  from(table){assert.equal(table,'trade_suite_documents');const criteria={};let body,removeRow=false;
@@ -46,7 +46,7 @@ const client={
   return {
    async upload(path,bytes,options){
     assert.ok(path.startsWith(userid+'/'));assert.equal(options.upsert,false);assert.equal(options.contentType,'application/pdf');
-    assert.deepEqual([...bytes],[37,80,68,70,45,49,46,55,10,65,65]);
+    assert.deepEqual([...bytes],[37,80,68,70,45,49,46,55,10,65,65,37,37,69,79,70]);
     if(files.has(path))return {error:{code:'409'}};
     uploads++;files.set(path,bytes);
     if(uploadAckLost){uploadAckLost=false;throw Error('Fixture transport lost storage acknowledgement');}
@@ -71,7 +71,7 @@ const React={
  useRef(initial){const n=i++;return stack[n]??(stack[n]={current:initial});},useMemo:fn=>fn()
 };
 const modules={react:{...React,__esModule:true,default:React},'react-native':rn,'expo-document-picker':{getDocumentAsync:async()=>({canceled:false,assets:[doc]})},
- 'expo-file-system':{File:class{constructor(path){assert.equal(path,doc.uri);this.size=doc.size}async bytes(){return Uint8Array.from([37,80,68,70,45,49,46,55,10,65,65]);}}},
+ 'expo-file-system':{File:class{constructor(path){assert.equal(path,doc.uri);this.size=doc.size}async bytes(){return Uint8Array.from([37,80,68,70,45,49,46,55,10,65,65,37,37,69,79,70]);}}},
  'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase:client},'./theme':{theme:{colors:icons,font:icons}},
  './lib/scheduling':{},'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}}, './lib/businessSuiteWorkflows.mjs':flows,'./lib/confirmedWrite.mjs':confirmed,'./lib/requestDeadline.mjs':deadline};
 modules['./ToolWorkspaceSummary']=loadToolWorkspace(modules,root);

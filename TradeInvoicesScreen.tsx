@@ -1,7 +1,7 @@
 import {toolInterface} from './ToolInterface';
 import {useSwipeActions} from './SwipeNavigation';
 import {recordPence,sumRecordedPayments} from './lib/invoiceLedger.mjs';
-import {linePence,documentPricePence,documentQuantity,civilDocumentDate,ukDocumentToday,offsetDocumentDate} from './lib/documentMoney.mjs';
+import {linePence,documentPricePence,documentQuantity,documentPercentPence,documentTotalsFit,civilDocumentDate,ukDocumentToday,offsetDocumentDate} from './lib/documentMoney.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -159,14 +159,13 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     lines.forEach(line => { pence[line.kind] += linePence(line); });
     return { labour: pence.labour / 100, material: pence.material / 100, other: pence.other / 100 };
   }, [lines]);
-  const subtotal = Math.round((breakdown.labour + breakdown.material + breakdown.other) * 100) / 100;
-  const discountPence=documentPricePence(discountInput.trim()||'0');
+  const subtotalPence=lines.reduce((sum,line)=>sum+linePence(line),0);
+  const subtotal=subtotalPence/100;
+  const discountPence=documentPricePence(discountInput.trim()||'0',999999999999);
   const enteredDiscount=discountPence===null?NaN:discountPence/100;
-  const discount = Number.isFinite(enteredDiscount) && enteredDiscount >= 0
-    ? Math.round(Math.min(subtotal,enteredDiscount) * 100) / 100 : 0;
-  const net = Math.max(0,Math.round((subtotal - discount)*100)/100);
-  const vat = Math.round(net * vatRate) / 100;
-  const total = Math.round((net + vat) * 100) / 100;
+  const appliedDiscountPence=discountPence===null?0:Math.min(subtotalPence,discountPence);
+  const discount=appliedDiscountPence/100,netPence=Math.max(0,subtotalPence-appliedDiscountPence),net=netPence/100;
+  const vatPence=documentPercentPence(netPence,vatRate*100)??0,vat=vatPence/100,total=(netPence+vatPence)/100;
 
   useEffect(() => {
     let alive = true;
@@ -486,7 +485,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     if (!Number.isFinite(enteredDiscount) || enteredDiscount < 0 || enteredDiscount > subtotal) {
       Alert.alert('Invalid discount','The discount must be between £0 and the subtotal.');return;
     }
-    const depositPence=documentPricePence(depositInput.trim()||'0');
+    const depositPence=documentPricePence(depositInput.trim()||'0',999999999999);
     const requestedDeposit=depositPence===null?NaN:depositPence/100;
     if (!Number.isFinite(requestedDeposit) || requestedDeposit<0 || requestedDeposit>total) {
       Alert.alert('Invalid deposit','A deposit must be between £0 and the invoice total.');return;
@@ -502,6 +501,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
       !Number.isFinite(l.unit_price) || l.unit_price < 0 || l.unit_price > 1000000 || l.quantity > 100000)) {
       Alert.alert('Check the breakdown','Give each line a clear description, valid quantity and price. A fixed-price job must have quantity 1; choose a per-item unit for multiple radiators or valves.'); return;
     }
+    if(!documentTotalsFit(subtotal,discount,vat,total,requestedDeposit)){Alert.alert('Invoice total too large','Split the work into appropriately sized documents.');return;}
     if (!total && !items.some(l => l.unit_price > 0)) {
       Alert.alert('Enter a charge', 'Add at least one priced item.'); return;
     }
@@ -618,7 +618,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
       unit_price:(documentPricePence(line.unit_price)??0)/100,unit:line.unit})),
     invoice_date:invoiceDate,service_date:serviceDate,due_date:dueDate,
     vat_rate:vatRate,subtotal,discount_amount:discount,vat_amount:vat,total,
-    deposit_requested:(documentPricePence(depositInput.trim()||'0')??0)/100,
+    deposit_requested:(documentPricePence(depositInput.trim()||'0',999999999999)??0)/100,
     payment_details:includePaymentDetails?paymentDetails||null:null,notes:notes||null,
     invoice_details:{companyNumber,jobReference,purchaseOrder,workAddress,workStartDate,paymentTerms,
       bankName:includePaymentDetails?bankName:'',accountName:includePaymentDetails?accountName:'',sortCode:includePaymentDetails?sortCode:'',

@@ -79,3 +79,7 @@ export function filterVaultDocuments<T extends Record<string,any>>(docs:T[],filt
 export function radarDeadline(item:{job?:Record<string,any>},now?:number):{kind:'review'|'unknown'|'ended'|'open';minutes:number|null};
 
 export function recordedCostSummary(costs:Record<string,any>[]):{pence:number;review:number};
+export function vaultExtension(name:unknown):string|null;
+export function vaultMime(ext:string):string|null;
+export function vaultFileMatches(bytes:Uint8Array,ext:string):boolean;
+export function vaultPathMatches(record:Record<string,any>,owner:string):boolean;
