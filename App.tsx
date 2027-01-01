@@ -31,6 +31,8 @@ import JobPlanning,{usePrivateJobsCalendar,useJobTimingForecasts,type PrivateCal
 import {combineAgenda,forecastAffectsVisit} from './lib/jobPlanning.mjs';
 import TradeProfitScreen from './TradeProfitScreen';
 import ReceiptScannerScreen from './ReceiptScannerScreen';
+import InnovationScreen from './InnovationScreen';
+import {applicable as innovationApplicable} from './lib/innovation.mjs';
 import CameraMeasureScreen from './CameraMeasureScreen';
 import TradeMaterialsScreen from './TradeMaterialsScreen';
 import TradarrDocumentBuilderScreen,{type NativeDocumentKind} from './TradarrDocumentBuilderScreen';
@@ -211,7 +213,7 @@ type CustomerScreen =
   | 'firstFix'
   | 'rescue'
   | 'priceLens'
-  | 'cameraMeasure'
+  | 'cameraMeasure' | 'innovation' | `innovation-${string}`
   | 'customerReceiptReader'
   | 'customerBudget'
   | 'customerHireCheck'
@@ -225,7 +227,7 @@ type CustomerScreen =
   | 'assurance'
   | 'homeHealth' | 'warranties' | 'timeline' | 'quoteIntelligence';
 
-type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeReceiptScanner' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeCrewManager' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
+type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeReceiptScanner' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeInnovation' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeCrewManager' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
 type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string; notificationJobId?:string; agendaDay?:string };
 
@@ -810,6 +812,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   // The tool Back action restores the user's category, search or playbook.
   // The bottom Tools tab is the explicit reset to the workspace root.
   const [tradeHub,setTradeHub]=useState<HubView>(overviewHub);
+  const [innovationEntry,setInnovationEntry]=useState('');
   const accountSettingsReturn=useRef<TradeProfileReturnPage|null>(null);
   const accountSettingsEntry=useRef<TradeProfileReturnPage|null>(null);
   const profileFromHome=useRef(false);
@@ -877,6 +880,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     if('route' in destination){
       if(destination.route==='tradeQuotes')setBusinessQuoteDraft(null);
       navigateTrade(destination.route,destination.create,true);
+      if(destination.route==='tradeInnovation')setInnovationEntry(destination.innovationId||'');
       if(destination.route==='tradeCrew'&&destination.crewEntry)setCrewEntry(destination.crewEntry);
     }else if('document' in destination){
       navigateTrade('tradeDocuments');setToolDocument(destination.document);
@@ -1313,6 +1317,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     if (tradeScreen === 'tradeProfit') return <TradeShell current="tradeProfit" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeProfitScreen goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeDocuments') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="tradesperson" key={toolDocument??'document-catalog'} initialKind={toolDocument} jobTitle={tradeJobLink?.job.title} goBack={returnToTradeTools}/></TradeShell>;
+    if (tradeScreen === 'tradeInnovation') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly><InnovationScreen userId={session.user.id} role="tradesperson" initialTool={innovationEntry} goBack={returnToTradeTools} openMap={()=>navigateTrade('tradeMap')} openMaterials={()=>navigateTrade('tradeMaterials',false,true)} openMeasure={()=>navigateTrade('tradeCameraMeasure',false,true)}/></TradeShell>;
     if (tradeScreen === 'tradeCameraMeasure') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly><CameraMeasureScreen goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeMaterials') return <TradeShell current="tradeMaterials" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <TradeMaterialsScreen jobTitle={tradeJobLink?.job.title} initialKitId={materialKitPreviewId} goBack={returnToTradeTools}
@@ -1709,6 +1714,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   }
   if (customerScreen==='homeHealth'||customerScreen==='warranties'||customerScreen==='timeline'||customerScreen==='quoteIntelligence') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><NextWorkflowScreen key={customerScreen} feature={customerScreen} role="customer" goBack={()=>setCustomerScreen('discover')} openTool={route=>{if(route==='properties'){setHomeBackScreen('discover');setCustomerScreen('myHome');}else if(route==='jobs')setCustomerScreen('requests');else if(route==='proposals')setCustomerScreen('customerQuotes');}}/></CustomerShell>;
   if (customerScreen === 'customerReceiptReader') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly><ReceiptScannerScreen key={session.user.id} role="customer" userId={session.user.id} goBack={()=>setCustomerScreen('discover')} openExpenses={()=>setCustomerScreen('customerInvoices')}/></CustomerShell>;
+  if (customerScreen === 'innovation'||customerScreen.startsWith('innovation-')) return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly><InnovationScreen userId={session.user.id} role="customer" initialTool={customerScreen.startsWith('innovation-')?customerScreen.slice(11):''} goBack={()=>setCustomerScreen('discover')} openMap={()=>setCustomerScreen('map')} openMeasure={()=>setCustomerScreen('cameraMeasure')}/></CustomerShell>;
   if (customerScreen === 'cameraMeasure') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly><CameraMeasureScreen goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'customerDocuments') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="customer" goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'myHome') {
@@ -1911,6 +1917,8 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const features=[
   {route:'grid' as CustomerScreen,Icon:Route,title:'Grid',subtitle:'Nearby appointment gaps',detail:'Request available appointments from local tradespeople.'},
   {route:'cameraMeasure' as CustomerScreen,Icon:Camera,title:'Camera Measure',subtitle:'Measure walls, furniture and spaces',detail:'Use live camera tracking or a photo reference, then save your estimates.'},
+  ...innovationApplicable('customer').map(x=>({route:('innovation-'+x.id) as CustomerScreen,Icon:Camera,title:x.title,subtitle:'Smart workspace',detail:x.summary})),
+  {route:'innovation' as CustomerScreen,Icon:Camera,title:'Smart workspace',subtitle:'New tools and collaborative jobs',detail:'PartLens, RoomBuild, Trade Relay and more.'},
   {route:'oneJob' as CustomerScreen,Icon:Users,title:'OneJob',subtitle:'One project, multiple trades',detail:'Plan a kitchen, bathroom or renovation by stage.'},
   {route:'firstFix' as CustomerScreen,Icon:Camera,title:'FirstFix',subtitle:'Prepare before the visit',detail:'Create a repair brief with model details and photos.'},
   {route:'rescue' as CustomerScreen,Icon:RotateCw,title:'Rescue',subtitle:'When a booking falls through',detail:'Restart a cancelled request without retyping it.'},
@@ -1928,10 +1936,10 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
   {route:'quoteIntelligence' as CustomerScreen,Icon:BarChart3,title:'Quote Intelligence',subtitle:'Compare same-job proposals',detail:'Compare scope, materials, payment terms and warranties.'}
  ];
  const groups=[
-  {id:'planning',title:'Plan & price work',detail:'Camera Measure, projects, quotes and budgets',Icon:ClipboardList,ids:['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
-  {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective','timeline']},
-  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerReceiptReader','customerDocuments','myHome','homeHealth','warranties']},
-  {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['customerHireCheck','customerSnags']}
+  {id:'planning',title:'Plan & price work',detail:'Camera Measure, projects, quotes and budgets',Icon:ClipboardList,ids:['cameraMeasure','innovation','innovation-part','innovation-room','innovation-fit','innovation-finish','innovation-weather','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
+  {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['innovation-relay','innovation-live','innovation-stock','innovation-surplus','grid','rescue','collective','timeline']},
+  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['innovation-cover','innovation-recall','customerReceiptReader','customerDocuments','myHome','homeHealth','warranties']},
+  {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['innovation-circle','customerHireCheck','customerSnags']}
  ];
  const selected=groups.find(g=>g.id===category);
  const shortcuts=[{route:'cameraMeasure',Icon:Camera,label:'Camera Measure'},{route:'priceLens',Icon:BarChart3,label:'Compare quotes'},{route:'customerBudget',Icon:HandCoins,label:'Plan budget'},{route:'myHome',Icon:HomeIcon,label:'My home'}] as const;
