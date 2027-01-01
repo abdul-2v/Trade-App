@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {specialistTools as tools,calculateSpecialist as run,specialistExamples as examples} from '../lib/specialistTools.mjs';
+const tool=id=>tools.find(t=>t.id===id);
+const calc=(id,values={})=>{const r=run(tool(id),{...examples(tool(id)),...values});assert.equal(r.error,'',id+': '+r.error);return Object.fromEntries(r.results.map(x=>[x.label,x.value]));};
+const invalid=(id,values)=>assert.ok(run(tool(id),{...examples(tool(id)),...values}).error,id);
+const near=(actual,expected,eps=.011)=>assert.ok(Math.abs(Number(actual)-expected)<eps,actual+' vs '+expected);
+assert.equal(calc('drainage-engineer-1',{0:'12',1:'12'}).Direction,'Level');
+near(calc('drainage-engineer-1')['Gradient 1 in'],8/.15);
+assert.equal(calc('drainage-engineer-2',{0:'15',1:'0, 30'})['Nearest entered chamber (m)'],'0 / 30 (tie)');
+assert.equal(calc('drainage-engineer-2',{0:'31',1:'0, 30'})['Later chamber (m)'],'Not entered');
+near(calc('drainage-engineer-3')['Internal circumference (m)'],Math.PI*.15);
+assert.equal(calc('drainage-engineer-4',{0:'-0.2',1:'-0.1'})['Change (%)'],'Not defined for a zero or negative reference');
+near(calc('hvac-engineer-1')['Total difference (L/s)'],-4);
+assert.equal(calc('hvac-engineer-1',{0:'0, 50',1:'0, 60'})['Per outlet relative difference (%)'],'Not defined, 20');
+near(calc('hvac-engineer-2')['With entered allowance (m²)'],13.2);
+assert.equal(calc('hvac-engineer-3',{0:'3',1:'0.1',2:'0.2',3:'0.3',4:'0'})['Cheaper entered offer'],'Equal');
+invalid('hvac-engineer-3',{1:'0.101'});
+near(calc('hvac-engineer-4')['Supply temperature change (°C)'],-1);
+near(calc('hvac-engineer-5')['Energy saving (kWh)'],920);
+assert.equal(calc('hvac-engineer-5',{2:'0',4:'0'})['Estimated saving (£)'],'0');
+invalid('hvac-engineer-5',{4:'8785'});
+near(calc('engineer-1')['Largest absolute change (mm/s)'],.7);
+const stack=calc('engineer-2',{0:'10, 20',1:'1, 2',2:'0.5, 1',3:'1, -1'});
+near(stack['Nominal stack (mm)'],-10);near(stack['Minimum (mm)'],-12.5);near(stack['Maximum (mm)'],-8);
+invalid('engineer-2',{3:'1, 0, 1'});
+invalid('engineer-2',{2:'11, 0.2, 0.1'});
+assert.equal(calc('engineer-3',{0:'8',1:'8',2:'120',3:'0'})['Actual units per running hour'],'Not defined · no runtime');
+invalid('engineer-3',{0:'8',1:'8',3:'1'});
+near(calc('engineer-5',{0:'254'})['Feet'],254/304.8);
+near(calc('welder-2')['Mass per metre (kg/m)'],2.355);
+near(calc('welder-4')['Largest absolute difference'],1);
+near(calc('welder-5')['Total before VAT (£)'],446.25);
+// Required tasks, count-first then fullest feasible use. Independently brute-force small combinations.
+let seed=1729;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/2**32;};
+for(let trial=0;trial<300;trial++){
+ const n=1+Math.floor(rand()*9),dur=Array.from({length:n},()=>1+Math.floor(rand()*25)),capacity=5+Math.floor(rand()*60),setup=Math.min(capacity,Math.floor(rand()*10)),must=Array.from({length:n},(_,i)=>i+1).filter(()=>rand()<.13),required=must.reduce((s,i)=>s+dur[i-1],0);
+ const values={0:String(capacity),1:String(setup),2:dur.join(','),3:must.join(',')};
+ if(required>capacity-setup){invalid('handyman-1',values);continue;}
+ const out=calc('handyman-1',values);
+ const ids=out['Tasks fitting']==='None'?[]:out['Tasks fitting'].split(', ').map(x=>Number(x.split(' ')[1]));
+ assert.ok(must.every(i=>ids.includes(i)));assert.equal(new Set(ids).size,ids.length);
+ const used=ids.reduce((s,i)=>s+dur[i-1],0);assert.ok(used<=capacity-setup);
+ let bestCount=-1,bestUsed=-1;
+ for(let mask=0;mask<2**n;mask++){if(must.some(i=>!(mask&(1<<(i-1)))))continue;let count=0,time=0;for(let i=0;i<n;i++)if(mask&(1<<i)){count++;time+=dur[i];}if(time<=capacity-setup&&(count>bestCount||count===bestCount&&time>bestUsed)){bestCount=count;bestUsed=time;}}
+ assert.equal(ids.length,bestCount);assert.equal(used,bestUsed);assert.equal(Number(out['Minutes remaining']),capacity-setup-used);
+}
+invalid('handyman-1',{3:'6'});
+assert.equal(calc('handyman-1',{0:'20',1:'20',2:'5, 10',3:''})['Tasks fitting'],'None');
+assert.match(calc('handyman-2')['Rotated on floor (dimensions only)'],/Exceeds/);
+assert.equal(calc('handyman-3',{1:'1'})['Position from start'],'900');
+invalid('handyman-4',{0:'100,0,100'});
+assert.equal(calc('handyman-5')['Cost difference (£)'],'3');
+near(calc('multi-trade-1')['Room volume (m³)'],48);
+assert.equal(calc('multi-trade-1',{3:'43.2'})['Net wall area (m²)'],'0');
+assert.equal(calc('multi-trade-2')['Relative finished level'],'Below adjacent');
+near(calc('multi-trade-4')['Total before VAT (£)'],1132);
+assert.match(calc('multi-trade-5',{0:'600'})['Dimensional result'],/no spare clearance/);
+assert.match(calc('other-1',{0:'1180'})['Dimensional result'],/no spare clearance/);
+assert.equal(calc('other-2')['Widest width (mm)'],'1200');
+invalid('other-2',{0:'1000,0,999'});
+near(calc('other-3')['Total fabric (m)'],10.24);
+assert.equal(calc('other-4',{0:'1000',1:'500',2:'500'})['Visible width (mm)'],'0');
+assert.equal(calc('other-4',{0:'1000',1:'600',2:'600'})['Entered overlap (mm)'],'200');
+near(calc('other-5')['Centre spacing (mm)'],1900/3);
+for(const t of tools.slice(95))assert.equal(run(t,examples(t)).error,'',t.id);
+console.log('35 final specialist tools reviewed, 300 independent subset-optimisation fixtures and exact chainage, ventilation, stack, cost and layout edges passed.');
