@@ -1,3 +1,4 @@
+import './test-camera-stereo-plane.mjs';
 import './test-camera-plane-cache.mjs';
 import './test-camera-lens-series.mjs';
 import './test-camera-robustness.mjs';
@@ -57,3 +58,17 @@ assert.equal(recommendedReferenceSizeMm(frame,26,4000),600);
 assert.ok(recommendedReferenceSizeMm(frame,26,1000)<recommendedReferenceSizeMm(frame,26,4000));
 assert.equal(recommendedReferenceSizeMm(null,26,4000),null);
 assert.equal(averageTargetScaleMm([{x:.1,y:.5},{x:.6,y:.5}],frame,900),3);
+
+// Moving only one distant endpoint can change the reading even if a
+// correlated movement of all reference and target points cancels. Every
+// explicit axis scenario must lie within the reported range or be unstable.
+const farW=1300,farH=1430,farYaw=.3,farPitch=.2;
+const farU=[Math.cos(farYaw),0,-Math.sin(farYaw)],farV=[Math.sin(farYaw)*Math.sin(farPitch),Math.cos(farPitch),Math.cos(farYaw)*Math.sin(farPitch)];
+const farPlanar=[[-farW/2,-farH/2],[farW/2,-farH/2],[farW/2,farH/2],[-farW/2,farH/2],[-farW*.35,farH*.65],[farW*.35,farH*.65]].map(([x,y])=>{const z=4000+x*farU[2]+y*farV[2];return {x:.5+f*(x*farU[0]+y*farV[0])/z/frame.w,y:.5+f*(x*farU[1]+y*farV[1])/z/frame.h};});
+const farSensitivity=calibratedPlaneSensitivity(farPlanar,farW,farH,frame,26,1);
+assert.ok(farSensitivity&&!farSensitivity.unstable);
+for(const i of [4,5])for(const axis of ['x','y'])for(const sign of [-1,1]){
+ const marks=farPlanar.map((p,j)=>j===i?{...p,[axis]:p[axis]+sign*2/(axis==='x'?frame.w:frame.h)}:p);
+ const reading=calibratedRectangleMeasurement(marks,farW,farH,frame,26);
+ assert.ok(reading&&reading.mm>=farSensitivity.lowMm-1e-8&&reading.mm<=farSensitivity.highMm+1e-8);
+}
