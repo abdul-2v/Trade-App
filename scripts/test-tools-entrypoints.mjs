@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 import * as specialistTools from '../lib/specialistTools.mjs';
 import * as automotive from '../lib/automotive.mjs';
+import * as innovation from '../lib/innovation.mjs';
 import {overflowCanScroll,phoneViewport} from '../lib/phoneLayout.mjs';
 
 const root=process.env.TRADARR_NATIVE_QA_ROOT||fileURLToPath(new URL('../',import.meta.url));
@@ -30,7 +31,7 @@ function mount(name,viewport,props={}){
  Object.assign(scope,{
   React:{createElement:(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity)})},
   styles:icons,theme:{colors:icons,font:icons},overflowCanScroll,
-  StyleSheet:{create:x=>x,flatten:x=>x},Math,Array,
+  StyleSheet:{create:x=>x,flatten:x=>x},Math,Array,innovationApplicable:innovation.applicable,
   usePhoneViewport:()=>viewport,useState(initial){
    const index=cursor++;
    if(!(index in state))state[index]=typeof initial==='function'?initial():initial;
@@ -65,7 +66,7 @@ function compile(code,modules={},context=[]){
  },...context.map(x=>x[1]));
  return exports;
 }
-const catalog=compile(read('lib/tradeToolsCatalog.ts'));
+const catalog=compile(read('lib/tradeToolsCatalog.ts'),{'./innovation.mjs':innovation});
 const toolCatalogSearch=await import('../lib/toolCatalogSearch.mjs');
 function mountHub(screen,props){
  const state=[];let cursor=0;
@@ -85,18 +86,18 @@ function mountHub(screen,props){
  return ()=>{cursor=0;return Hub(props);};
 }
 const knownTraderDestinations=[
- ['tradeInvoices','tradeQuotes','moneyHub','tradeProfit','tradeReceiptScanner','insights','voice','accounting'],
- ['tradeDiary','radar','commandCentre','smartDiary','tradeHours','tradeRoutes','tradeGrid','smartDay'],
- ['tradeDocuments','documentVault','quoteStudio','growthKit','search'],
- ['tradeCameraMeasure','tradeMaterials','assistant','supply','memory'],
- ['tradeCrew','tradeCollective','crewOps','tradeCrewManager','tradeCustomers','repeatEngine','followUps','bookingProfile','tradePro']
+ ['innovation-supplier','tradeInvoices','tradeQuotes','moneyHub','tradeProfit','tradeReceiptScanner','insights','voice','accounting'],
+ ['innovation-relay','innovation-live','innovation-weather','tradeDiary','radar','commandCentre','smartDiary','tradeHours','tradeRoutes','tradeGrid','smartDay'],
+ ['innovation-cover','innovation-recall','innovation-instrument','tradeDocuments','documentVault','quoteStudio','growthKit','search'],
+ ['innovation-stock','innovation-part','innovation-room','innovation-fit','innovation-van','innovation-finish','tradeInnovation','tradeCameraMeasure','tradeMaterials','assistant','supply','memory'],
+ ['innovation-circle','innovation-surplus','tradeCrew','tradeCollective','crewOps','tradeCrewManager','tradeCustomers','repeatEngine','followUps','bookingProfile','tradePro']
 ];
-const destinationId=v=>v.route??v.suite??v.next??v.document;
+const destinationId=v=>v.innovationId?'innovation-'+v.innovationId:(v.route??v.suite??v.next??v.document);
 const customer={
- 'Plan & price work':['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
- 'Booking & opportunities':['grid','rescue','collective','timeline'],
- 'Documents & home':['customerReceiptReader','customerDocuments','myHome','homeHealth','warranties'],
- 'Hire & finish well':['customerHireCheck','customerSnags']
+ 'Plan & price work':['innovation-part','innovation-room','innovation-fit','innovation-weather','innovation-finish','innovation','cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
+ 'Booking & opportunities':['innovation-relay','innovation-stock','innovation-live','innovation-surplus','grid','rescue','collective','timeline'],
+ 'Documents & home':['innovation-cover','innovation-recall','customerReceiptReader','customerDocuments','myHome','homeHealth','warranties'],
+ 'Hire & finish well':['innovation-circle','customerHireCheck','customerSnags']
 };
 const profiles=[
  {name:'small Android',width:320,height:568,insets:{top:24,bottom:24},pixelRatio:2.25},
@@ -243,7 +244,7 @@ for(const profile of profiles){
  assert.equal(frame().props.scrollEnabled,false,'fitted content must never scroll');
  frame().props.onContentSizeChange(300,800);
  assert.equal(frame().props.scrollEnabled,true,'measured overflow must not make tools inaccessible');
- console.log('PASS',profile.name,'32 trade entries, 15 customer entries, 8 shortcuts, search, playbooks, pagination, overflow-state transitions');
+ console.log('PASS',profile.name,'51 trade entries, 30 customer entries, 8 shortcuts, search, playbooks, pagination, overflow-state transitions');
 }
 
 
@@ -259,7 +260,7 @@ const hoursEnd=source.indexOf("    if (tradeScreen === 'tradeRoutes')",hoursStar
 assert.ok(hoursStart>=0&&hoursEnd>hoursStart);
 let hoursFromTools=false;const hoursGuard={current:null};
 let documentKind=null,invoiceOrigin=null,invoiceFocus=null,restoredCustomer=null;
-let entry=null,crewEntry='browse',createEntry=null;
+let entry=null,crewEntry='browse',createEntry=null,innovationEntry='';
 const accountSettingsReturn={current:null},accountSettingsEntry={current:null},profileFromHome={current:false};
 let fromTools=false,screen='',hub={section:'search',query:'premium'};
 const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobLink=x;let jobsDiaryEntry=null;const setJobsDiaryEntry=x=>jobsDiaryEntry=x;'+source.slice(routeStart,listener)+'\n'+
@@ -270,10 +271,11 @@ const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobL
  ['setHoursFromTools',x=>hoursFromTools=x],['setToolDocument',kind=>documentKind=kind],['session',{user:{id:'fixture'}}],
  ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',x=>createEntry=x],['setCrewEntry',x=>crewEntry=x],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',x=>entry=x],
  ['setInvoicePreviewId',id=>invoiceFocus=id],['setReturnInvoiceToCustomer',id=>invoiceOrigin=id],['setRestoreCustomerBook',id=>restoredCustomer=id],
- ['setSmartGridDraft',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
+ ['setInnovationEntry',x=>innovationEntry=x],['setSmartGridDraft',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
  ['ukDayKey',s=>s.slice(0,10)],['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
  ['React',{createElement:(type,props,...children)=>({type,props,children})}],
 ]);
+dispatch.openTradeTool({route:'tradeInnovation',innovationId:'part'});assert.equal(screen,'tradeInnovation');assert.equal(innovationEntry,'part');dispatch.openTradeTool({route:'tradeInnovation'});assert.equal(innovationEntry,'');
 dispatch.openTradeTool({route:'tradeCrew',create:true});assert.equal(screen,'tradeCrew');assert.equal(crewEntry,'post');
 dispatch.openTradeTool({route:'tradeCrew',crewEntry:'available'});assert.equal(screen,'tradeCrew');assert.equal(crewEntry,'available');
 dispatch.openTradeTool({route:'tradeCollective',create:true});assert.equal(screen,'tradeCollective');assert.equal(createEntry,'tradeCollective');
