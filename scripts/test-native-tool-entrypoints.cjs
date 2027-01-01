@@ -41,16 +41,17 @@ const fixtures={
  trade_job_costs:[{id:'cost',...common,spent_on:'2025-04-12',amount:12.25,description:'Copper fittings'}],
  urgent_requests:[{id:'urgent-id',accepted_tradesperson_id:'owner-one',issue:'Broken shower valve',status:'accepted',location_label:'Leicester'}],
 };
+const quoteDoc={business_name:'A quote business',total:36,subtotal:30,vat_rate:20,vat_amount:6,scope_included:'Valve',scope_excluded:'Decorating',deposit_percent:25,valid_until:'2099-01-01',items:[{kind:'material',description:'Valve',quantity:2,unit:'each',unit_price:15}]};
+fixtures.trade_customer_proposals=[{id:'received1',quote_id:'quote1',customer_id:'owner-one',job_id:'job-a',urgent_request_id:null,decision:'pending',document:quoteDoc},{id:'received2',quote_id:'quote2',customer_id:'owner-one',job_id:'job-a',urgent_request_id:null,decision:'pending',document:{...quoteDoc,business_name:'B quote business',subtotal:40,vat_amount:8,total:48,items:[{...quoteDoc.items[0],unit_price:20}]}}];
 let uid='owner-one';
 const queryLog=[];
 const makeQuery=table=>{
  const comparisons=[];
  const op=(kind,column,value)=>{comparisons.push({kind,column,value});return api;};
+ const filtered=()=> (fixtures[table]||[]).filter(row=>comparisons.every(({kind,column,value})=>{if(kind==='eq'||kind==='is')return row[column]===value;if(kind==='gte')return row[column]>=value;if(kind==='lt')return row[column]<value;if(kind==='lte')return row[column]<=value;return value.includes(row[column]);}));
  const api={
-  select(){return api;},eq(k,v){return op('eq',k,v)},gte(k,v){return op('gte',k,v)},lt(k,v){return op('lt',k,v)},lte(k,v){return op('lte',k,v)},in(k,v){return op('in',k,v)},order(){return api},
-  limit(n){queryLog.push({table,comparisons,limit:n});return Promise.resolve({data:(fixtures[table]||[]).filter(row=>comparisons.every(({kind,column,value})=>{
-   if(kind==='eq')return row[column]===value;if(kind==='gte')return row[column]>=value;if(kind==='lt')return row[column]<value;if(kind==='lte')return row[column]<=value;return value.includes(row[column]);
-  })).slice(0,n),error:null});},
+  select(){return api;},is(k,v){return op('is',k,v)},maybeSingle(){return Promise.resolve({data:filtered()[0]??null,error:null})},eq(k,v){return op('eq',k,v)},gte(k,v){return op('gte',k,v)},lt(k,v){return op('lt',k,v)},lte(k,v){return op('lte',k,v)},in(k,v){return op('in',k,v)},order(){return api},
+  limit(n){queryLog.push({table,comparisons,limit:n});const data=filtered();return Promise.resolve({data:data.slice(0,n),count:data.length,error:null});},
  };
  return api;
 };
@@ -152,6 +153,13 @@ const mount=async (feature,role='tradesperson')=>{
  uid='owner-one';
  console.log('PASS Supplier comparison: actual basket subtotal, unresolved quantity, explicit save, sharing, kit/account isolation');
 
+ await mount('quoteIntelligence','customer');await tap('A quote business',true);
+ assert(has('Lowest recorded comparable total: A quote business · spread £12.00'));
+ assert(has('Item prices and VAT reconcile.'));
+ fixtures.trade_customer_proposals[1].document.total=47.99;
+ await tap('Refresh records');assert(!has('Lowest recorded comparable total: A quote business · spread £12.00'));
+ assert(has('Recorded totals do not reconcile with the item prices and VAT. Ask for a corrected or explained quote.')||screen.root.findAllByType('Text').some(x=>x.children.join('').includes('Recorded totals do not reconcile')));
+ console.log('PASS Quote Intelligence: exact same-job customer query, reconciled prices and changed-total review');
  await mount('followUps');
  await tap('Mark Invoice T100 reviewed');
  assert(!has('Invoice due · Invoice T100'));
@@ -224,10 +232,10 @@ const mount=async (feature,role='tradesperson')=>{
  fixtures.jobs=[{id:'j1',...customer,issue:'Current repair',status:'en_route',eta_updated_at:new Date().toISOString(),estimated_arrival_minutes:15},{id:'old',...customer,issue:'Done repair',status:'completed'}];
  fixtures.urgent_requests.push({id:'j1',...customer,issue:'Urgent repair',status:'completed'});
  await mount('timeline','customer');assert(has('Current repair'));assert(has('Urgent repair'));await tap('Timeline active');assert(has('Current repair'));assert(!has('Urgent repair'));assert(!has('Done repair'));
- const doc={title:'Valve quote',scope_included:'Fit valve',scope_excluded:'Decoration',total:100,vat_amount:0,valid_until:'2099-01-01',items:lines};
- fixtures.trade_customer_proposals=[{id:'p1',...customer,job_id:'j1',decision:'pending',document:{...doc,business_name:'Merchant A'}},{id:'p2',...customer,job_id:'j1',decision:'pending',document:{...doc,business_name:'Merchant B',total:110}}];
- await mount('quoteIntelligence','customer');await tap('Merchant A',true);assert(has('Merchant A · £100.00'));assert(has('Lowest recorded comparable total: Merchant A · spread £10.00'));
- uid='other-owner';await tap('Refresh records');assert(!has('Merchant A · £100.00'));uid='owner-one';
+ const doc={title:'Valve quote',scope_included:'Fit valve',scope_excluded:'Decoration',total:166,subtotal:166,vat_rate:0,vat_amount:0,valid_until:'2099-01-01',items:lines};
+ fixtures.trade_customer_proposals=[{id:'p1',...customer,job_id:'j1',urgent_request_id:null,decision:'pending',document:{...doc,business_name:'Merchant A'}},{id:'p2',...customer,job_id:'j1',urgent_request_id:null,decision:'pending',document:{...doc,business_name:'Merchant B',total:176,subtotal:176,items:[{...lines[0],unit_price:85},lines[1]]}}];
+ await mount('quoteIntelligence','customer');await tap('Merchant A',true);assert(has('Merchant A · £166.00'));assert(has('Lowest recorded comparable total: Merchant A · spread £10.00'));
+ uid='other-owner';await tap('Refresh records');assert(!has('Merchant A · £166.00'));uid='owner-one';
  console.log('PASS Customer tools: property filter, independent warranty records, timeline scope and comparison, account clearing');
  await act(async()=>screen.unmount());
 })().catch(async error=>{console.error(error);if(screen)await act(async()=>screen.unmount());process.exitCode=1;});
