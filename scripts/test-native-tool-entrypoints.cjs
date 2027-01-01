@@ -90,9 +90,9 @@ function evaluate(file){
  return module.exports;
 }
 const Screen=evaluate(path.join(base,'NextWorkflowScreen.tsx')).default;
-const props=feature=>({feature,role:'tradesperson',goBack:()=>routes.push('back'),openTool:x=>routes.push(x),openVoiceDraft:x=>transfers.push(x)});
+const props=(feature,role='tradesperson')=>({feature,role,goBack:()=>routes.push('back'),openTool:x=>routes.push(x),openVoiceDraft:x=>transfers.push(x)});
 let screen;
-const match=(node,text)=>node.findAllByType('Text').some(e=>e.children.includes(text));
+const match=(node,text)=>node.findAllByType('Text').some(e=>e.children.includes(text)||e.children.join('')===text);
 const has=text=>match(screen.root,text);
 const action=(name,byText=false)=>{
  const found=screen.root.findAllByType('Action').find(node=>byText?match(node,name):node.props.accessibilityLabel===name);
@@ -107,9 +107,9 @@ const type=async(label,value)=>{
  assert(input,'input missing: '+label);
  await act(async()=>{input.props.onChangeText(value)});
 };
-const mount=async feature=>{
+const mount=async (feature,role='tradesperson')=>{
  if(screen)await act(async()=>screen.unmount());
- await act(async()=>{screen=create(React.createElement(Screen,props(feature)))});
+ await act(async()=>{screen=create(React.createElement(Screen,props(feature,role)))});
 };
 (async()=>{
  await mount('voice');
@@ -195,5 +195,20 @@ const mount=async feature=>{
  assert.match(shared.at(-1).contents,/Historical job/); assert.doesNotMatch(shared.at(-1).contents,/Replace valve and fittings/);
  assert.equal(cacheFiles.size,0);
  console.log('PASS Accounting: applied date filter, separate receipts vs invoices, CSV sanitisation, no stale-period export');
+ const customer={customer_id:'owner-one'};
+ fixtures.customer_properties=[{id:'home-a',...customer,label:'Main home'},{id:'home-b',...customer,label:'Flat'}];
+ fixtures.customer_home_records=[{id:'record-a',...customer,property_id:'home-a',title:'Annual service',category:'service',next_due:today},{id:'record-b',...customer,property_id:'home-b',title:'Boiler warranty',category:'warranty',next_due:today},{id:'record-c',...customer,property_id:'home-b',title:'Undated',category:'repair'}];
+ await mount('homeHealth','customer');
+ assert(has('Annual service'));assert(!has('Boiler warranty'));
+ await tap('Show records for Flat');assert(!has('Annual service'));
+ await mount('warranties','customer');assert(has('Boiler warranty'));assert(!has('Annual service'));
+ fixtures.jobs=[{id:'j1',...customer,issue:'Current repair',status:'en_route',eta_updated_at:new Date().toISOString(),estimated_arrival_minutes:15},{id:'old',...customer,issue:'Done repair',status:'completed'}];
+ fixtures.urgent_requests.push({id:'j1',...customer,issue:'Urgent repair',status:'completed'});
+ await mount('timeline','customer');assert(has('Current repair'));assert(has('Urgent repair'));await tap('Timeline active');assert(has('Current repair'));assert(!has('Urgent repair'));assert(!has('Done repair'));
+ const doc={title:'Valve quote',scope_included:'Fit valve',scope_excluded:'Decoration',total:100,vat_amount:0,valid_until:'2099-01-01',items:lines};
+ fixtures.trade_customer_proposals=[{id:'p1',...customer,job_id:'j1',decision:'pending',document:{...doc,business_name:'Merchant A'}},{id:'p2',...customer,job_id:'j1',decision:'pending',document:{...doc,business_name:'Merchant B',total:110}}];
+ await mount('quoteIntelligence','customer');await tap('Merchant A',true);assert(has('Merchant A · £100.00'));assert(has('Lowest recorded comparable total: Merchant A · spread £10.00'));
+ uid='other-owner';await tap('Refresh records');assert(!has('Merchant A · £100.00'));uid='owner-one';
+ console.log('PASS Customer tools: property filter, independent warranty records, timeline scope and comparison, account clearing');
  await act(async()=>screen.unmount());
-})().catch(error=>{console.error(error);process.exitCode=1;});
+})().catch(async error=>{console.error(error);if(screen)await act(async()=>screen.unmount());process.exitCode=1;});

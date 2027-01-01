@@ -8,7 +8,11 @@ export function followUps(data:D,now?:Date):Array<{id:string;kind:string;title:s
 export function typicalDurations(appointments?:R[]):Array<{title:string;count:number;minutes:number}>;
 export function searchRecords(data:D,query:string):Array<{id:string;kind:string;route:string;title:string;detail:string}>;
 export function healthRecords(records?:R[],now?:Date):Array<R&{dueState:string}>;
+export function warrantyRecords(records?:R[],now?:Date):Array<R&{dueState:string}>;
+export function homeReviewSummary(records?:R[],now?:Date):{maintenance:R[];warranty:R[];missingMaintenance:number;overdue:number;missingWarranty:number;expiringWarranty:number};
 export function quoteComparison(proposals:R[],selectedId:string):Array<R>;
+export function quoteComparisonInsights(proposals:R[],selectedId:string,now?:Date):{quotes:R[];spread:number|null;lowest:string[];message:string};
+export function timelineRows(jobs?:R[],urgent?:R[],appointments?:R[],now?:Date):Array<R&{key:string;visits:R[];arrival:string|null;etaState:string;closed:boolean}>;
 export function basketComparison(items:R[],observations:R[]):Array<{merchant:string;total:number;priced:number;missing:string[];complete:boolean}>;
 export function invoiceFromDictation(text:string):{description:string;lines:Array<{kind:'labour'|'material'|'other';description:string;quantity:number;unit:string;unit_price:number}>;warnings:string[]};
 export function accountingCSV(invoices:R[],costs:R[],from:string,to:string):string;

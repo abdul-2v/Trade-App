@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {ukDate,smartDay,outstanding,followUps,typicalDurations,searchRecords,healthRecords,quoteComparison,basketComparison,invoiceFromDictation,accountingCSV,calendarICS} from '../lib/nextWorkflows.mjs';
+import {ukDate,smartDay,outstanding,followUps,typicalDurations,searchRecords,healthRecords,warrantyRecords,homeReviewSummary,quoteComparison,quoteComparisonInsights,timelineRows,basketComparison,invoiceFromDictation,accountingCSV,calendarICS} from '../lib/nextWorkflows.mjs';
 const now=new Date('2026-07-01T09:00:00Z');
 assert.equal(ukDate('2026-06-30T23:30:00Z'),'2026-07-01');
 const invoices=[{id:'a',status:'sent',total:120,due_date:'2026-06-30',invoice_date:'2026-06-01',subtotal:100,vat_amount:20,description:'=cmd'}, {id:'b',status:'void',total:500}];
@@ -17,6 +17,21 @@ assert.equal(healthRecords([{id:'a',next_due:'2026-06-29'},{id:'b',next_due:'202
 const docs=[{id:'a',job_id:'x',document:{total:100}},{id:'b',job_id:'y',document:{total:10}},{id:'c',job_id:'x',document:{total:120}}];
 assert.equal(quoteComparison(docs,'a').length,2);
 assert.equal(quoteComparison(docs,'unknown').length,0);
+const matchingDoc={total:100,vat_amount:0,scope_included:'Replace valve',scope_excluded:'Decorating',estimated_duration:'2 hours',deposit_percent:25,payment_terms:'Balance on completion',warranty:'See written agreement',valid_until:'2026-07-10',items:[{description:'Valve',kind:'material',unit:'each',quantity:2,unit_price:20}]};
+const matching=[{id:'normal-a',job_id:'same',decision:'pending',document:{...matchingDoc,business_name:'A'}},{id:'normal-b',job_id:'same',decision:'pending',document:{...matchingDoc,business_name:'B',total:120}},{id:'urgent',urgent_request_id:'same',decision:'pending',document:matchingDoc},{id:'bad',job_id:'same',urgent_request_id:'same',document:matchingDoc}];
+const quote=quoteComparisonInsights(matching,'normal-a',now);
+assert.equal(quote.quotes.length,2);assert.equal(quote.spread,20);assert.deepEqual(quote.lowest,['A']);assert.equal(quote.quotes[0].illustrativeDeposit,25);
+assert.equal(quoteComparison(matching,'urgent').length,1);assert.equal(quoteComparison(matching,'bad').length,1);
+for(const patch of [{valid_until:'2026-06-30'},{valid_until:''},{vat_amount:null},{vat_amount:121},{scope_excluded:'Nothing stated'},{optional_extras:[{}]},{items:[{...matchingDoc.items[0],quantity:3}]},{items:[{...matchingDoc.items[0],unit_price:null}]}]){
+ const altered=[matching[0],{...matching[1],document:{...matching[1].document,...patch}}];assert.equal(quoteComparisonInsights(altered,'normal-a',now).spread,null);
+}
+assert.equal(quoteComparison([{id:'x',document:{items:[{description:'Valve',quantity:null,unit_price:null}]}}],'x')[0].items[0].unit_price,null);
+const records=[{id:'a',category:'service',next_due:'2026-06-30'},{id:'b',category:'warranty',next_due:'2026-07-31'},{id:'c',category:'warranty',next_due:null},{id:'d',category:'repair',next_due:'2026-02-30'},{id:'e',category:'inspection',next_due:'2026-09-29'}];
+const home=homeReviewSummary(records,now);assert.equal(home.overdue,1);assert.equal(home.missingMaintenance,1);assert.equal(home.expiringWarranty,1);assert.equal(home.missingWarranty,1);assert.deepEqual(home.maintenance.map(r=>r.id),['a','e']);assert.equal(warrantyRecords(records,now)[0].dueState,'Recorded expiry within 30 days');
+const tracked={id:'same',status:'en_route',eta_updated_at:'2026-07-01T08:50:00Z',estimated_arrival_minutes:20};
+const tl=timelineRows([tracked,{id:'past',status:'completed'}],[{...tracked,estimated_arrival_minutes:5}], [{id:'visit',job_id:'same',starts_at:'2026-07-01T09:30:00Z'}],now);
+assert.deepEqual(tl.map(r=>r.key),['job:same','urgent:same','job:past']);assert.equal(tl[0].arrival,'2026-07-01T09:10:00.000Z');assert.equal(tl[0].visits.length,1);assert.equal(tl[1].visits.length,0);assert.equal(tl[1].arrival,null);assert.match(tl[1].etaState,/passed/);assert.equal(tl[2].closed,true);
+assert.equal(timelineRows([{...tracked,eta_updated_at:'2026-07-01T08:00:00Z'}],[],[],now)[0].arrival,null);
 const basket=[{id:'a',name:'Valve',qty:2},{id:'b',name:'Pipe',qty:3}];
 const comparison=basketComparison(basket,[{merchant:'A',itemId:'a',unitPrice:5},{merchant:'B',itemId:'a',unitPrice:6},{merchant:'B',itemId:'b',unitPrice:2}]);
 assert.equal(comparison[0].merchant,'B');assert.equal(comparison[0].total,18);assert.equal(comparison[1].complete,false);
