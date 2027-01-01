@@ -60,3 +60,14 @@ assert.equal(violations,0,'Independent denser sampled path verification');
 for(let i=0;i<300;i++){const l=1+rand()*15,w=1+rand()*15,a=roomGeometry({polygon:'0,0\n'+l+',0\n'+l+','+w+'\n0,'+w});assert.ok(Math.abs(a.area-l*w)<1e-8);assert.ok(Math.abs(a.perimeter-2*(l+w))<1e-8);}
 
 console.log('15 innovation workflows: role visibility, calculations, unknowns and input guards passed');
+
+// Layout regression: the default browse view must branch before the listing form, not follow it.
+const surplusScreen=(await import('node:fs')).readFileSync(new URL('../InnovationScreen.tsx',import.meta.url),'utf8');
+assert.match(surplusScreen,/\[surplusMode,setSurplusMode\]=useState(?:<'find'\|'list'>)?\('find'\)/);
+const browseStart=surplusScreen.indexOf("selected==='surplus'&&surplusMode==='find'?<>");
+const listingForm=surplusScreen.indexOf('cfg.fields.map',browseStart);
+assert.ok(browseStart>=0&&listingForm>browseStart,'Browse is a distinct, first-opening branch before form fields');
+assert.ok(surplusScreen.indexOf('Local surplus offers',browseStart)<listingForm);
+assert.ok(surplusScreen.indexOf('Publish your listing',listingForm)>listingForm);
+const switchHandler=surplusScreen.split('\n').find(line=>line.includes('const switchSurplus='));
+assert.ok(switchHandler.includes('setSurplusMode')&&!/setDraft|setRecord|resetState|fresh\(/.test(switchHandler),'Switching views preserves the listing draft');

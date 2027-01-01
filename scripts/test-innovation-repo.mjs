@@ -33,3 +33,11 @@ const trades=await searchInnovationSpecialists(db,'LE5','Plumber',async url=>({o
 assert.equal(trades.lat,52.64);assert.equal(trades.lng,-1.12);assert.equal(trades.rows[0].trade,'Plumber');
 assert.equal(matchSurplusOffers([{product:'Different'},{product:'ABC-123'}],[{product:'abc123',kit:'Job'}])[0].matchingNeeds.length,1);
 console.log('Innovation repo CAS, lost acknowledgements, materials idempotence, urgent links, recall query, cache and public search passed (synthetic backend).');
+
+// Search by product/SKU and approximate area together without losing exact material-need matches.
+const surplusFixtures=[{product:'ABC-123 Tiles',area:'LE5',record_id:'a'},{product:'ABC-123 Tiles',area:'CV1',record_id:'b'},{product:'Decorative trim',area:'LE5',record_id:'c'}];
+assert.deepEqual(matchSurplusOffers(surplusFixtures,[],{area:' le5 ',product:'abc123'}).map(x=>x.record_id),['a']);
+assert.deepEqual(matchSurplusOffers(surplusFixtures,[],{product:'TRIM'}).map(x=>x.record_id),['c']);
+assert.equal(matchSurplusOffers(surplusFixtures,[{product:'ABC123 Tiles',kit:'Job'}],{area:'LE5'})[0].matchingNeeds.length,1);
+assert.equal(matchSurplusOffers(surplusFixtures,[],{area:'NOPE'}).length,0);
+assert.equal(matchSurplusOffers(surplusFixtures,[],{product:'',area:''}).length,3);
