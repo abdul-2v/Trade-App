@@ -13,10 +13,10 @@ const transpile=(path,req)=> {
 };
 const domain=transpile('lib/customerPlanning.ts',()=>{throw Error('unexpected helper import');});
 const rows=new Map();
-let failSave=false, saveCalls=0;
+let failSave=false, saveCalls=0,readWait=null;
 const alerts=[], shares=[];
 const fakeStorage={
- async getItem(key){return rows.get(key)??null;},
+ async getItem(key){if(readWait)await readWait;return rows.get(key)??null;},
  async setItem(key,value){saveCalls++;if(failSave)throw Error('fixture storage failure');rows.set(key,value);},
  async removeItem(key){rows.delete(key);}
 };
@@ -56,7 +56,7 @@ function mount({mode,userId}){
  const select=(label,pred=()=>true)=>{
   const item=all(render()).find(n=>n.props.accessibilityLabel===label&&pred(n));assert.ok(item,'visible '+label);return item;
  };
- return {render,select,leaveGuard,backCount:()=>left,
+ return {render,select,leaveGuard,backCount:()=>left,switchAccount:(next)=>{userId=next;return render();},
   edit:(label,value)=>select(label).props.onChangeText(value),
   press:(label)=>select(label,n=>typeof n.props.onPress==='function').props.onPress(),
   text:()=>all(render()).flatMap(n=>n.children.filter(c=>['string','number'].includes(typeof c))).join(' ')};
@@ -104,6 +104,23 @@ const other=await mk({mode:'budget',userId:'fixture-B'});
 assert.equal(other.select('Project or job name').props.value,'');
 await reload.press('Share plan');
 assert.match(shares.at(-1).message,/Kitchen\nBudget: £200\.00/);
+// The same mounted component can receive a different account before an
+// async device-store read has resolved. No old plan or stale action may leak.
+const previousShare=reload.select('Share plan').props.onPress,previousSave=reload.select('Save plan').props.onPress;
+reload.press('Reset this saved plan');const previousReset=alerts.at(-1)[2].find(x=>x.text==='Reset').onPress;
+let releaseRead;readWait=new Promise(resolve=>{releaseRead=resolve;});
+reload.switchAccount('fixture-B');
+assert.doesNotMatch(reload.text(),/Kitchen|Parts/);
+const before=shares.length,priorWrites=saveCalls;
+await Promise.all([previousShare(),previousSave(),previousReset()]);
+assert.equal(shares.length,before);assert.equal(saveCalls,priorWrites);
+assert.equal(rows.get('tradarr:customer-planning:v1:fixture-A:budget')!==undefined,true);
+releaseRead();readWait=null;await flush();
+assert.equal(reload.select('Project or job name').props.value,'');
+reload.edit('Total budget in pounds','0');reload.edit('New item','Unpaid work');reload.press('Add item');reload.edit('Unpaid work estimated','20');
+assert.match(reload.text(),/Open items with no recorded spend/);assert.doesNotMatch(reload.text(),/over budget at this forecast/);
+reload.edit('Unpaid work paid','0');assert.match(reload.text(),/£22\.00 over budget at this forecast/);
+
 const snags=await mk({mode:'snags',userId:'fixture-A'});
 snags.edit('New item','Leaking pipe');snags.press('Add item');
 snags.edit('Snag location','Main bathroom');

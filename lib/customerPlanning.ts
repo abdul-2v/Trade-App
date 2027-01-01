@@ -47,9 +47,11 @@ export function budgetInsights(plan:Plan){
  const f=budgetForecast(plan),totals=budgetSummary(plan);if(!f||!totals)return null;
  const missingEstimate=plan.rows.filter(r=>!r.done&&!r.estimated.trim()).map(r=>r.label);
  const unsettledPaidUnknown=plan.rows.filter(r=>r.done&&!r.paid.trim()).map(r=>r.label);
+ const openPaidUnknown=plan.rows.filter(r=>!r.done&&!r.paid.trim()).map(r=>r.label);
+ const budgetSet=!!plan.limit.trim();
  const overruns=plan.rows.flatMap(r=>{const estimated=moneyPence(r.estimated),paid=moneyPence(r.paid);return r.estimated.trim()&&r.paid.trim()&&estimated!==null&&paid!==null&&paid>estimated?[{id:r.id,label:r.label,pence:paid-estimated}]:[];}).sort((a,b)=>b.pence-a.pence);
  const scenarios=[5,10,20].map(percent=>{const extra=Math.round(f.outstanding*percent/100);return {percent,extra,final:f.estimatedFinal+extra,reserveLeft:totals.reserve-extra,headroom:totals.limit-f.estimatedFinal-extra};});
- return {missingEstimate,unsettledPaidUnknown,overruns,complete:!missingEstimate.length&&!unsettledPaidUnknown.length,scenarios};
+ return {missingEstimate,unsettledPaidUnknown,openPaidUnknown,budgetSet,overruns,complete:!!plan.rows.length&&!missingEstimate.length&&!unsettledPaidUnknown.length&&!openPaidUnknown.length,scenarios};
 }
 
 // Prompts for the user's own hiring review — not trade verification or assurance.
