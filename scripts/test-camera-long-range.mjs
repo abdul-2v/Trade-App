@@ -1,7 +1,8 @@
+import './test-camera-robustness.mjs';
 import './test-camera-heldout-board.mjs';
 import assert from 'node:assert/strict';
 import {calibratedRectangleMeasurement,calibratedPlaneSensitivity} from '../lib/cameraMetricPose.mjs';
-import {estimateRectangleMillimetres,estimateSensitivity} from '../lib/cameraMeasure.mjs';
+import {estimateRectangleMillimetres,estimateSensitivity,recommendedReferenceSizeMm,averageTargetScaleMm} from '../lib/cameraMeasure.mjs';
 // Deterministic projection of a real-size flat A4 rectangle and 920 mm span.
 // Simulates ordinary marking jitter on a 600×450 preview, NOT actual devices,
 // unknown lens distortion, cropped photos, or uneven surfaces.
@@ -49,3 +50,8 @@ const planar=a.map(([x,y])=>({x:.5+f*x/2000/frame.w,y:.5+f*y/2000/frame.h}));
 const sensitivity=calibratedPlaneSensitivity(planar,W,H,frame,26,1);
 assert.ok(sensitivity&& (sensitivity.unstable||sensitivity.lowMm<=920&&sensitivity.highMm>=920));
 console.log('Long-range calibrated-plane benchmark (synthetic, pairwise accepted estimates):',JSON.stringify(results));
+
+assert.equal(recommendedReferenceSizeMm(frame,26,4000),600);
+assert.ok(recommendedReferenceSizeMm(frame,26,1000)<recommendedReferenceSizeMm(frame,26,4000));
+assert.equal(recommendedReferenceSizeMm(null,26,4000),null);
+assert.equal(averageTargetScaleMm([{x:.1,y:.5},{x:.6,y:.5}],frame,900),3);
