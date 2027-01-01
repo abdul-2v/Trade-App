@@ -79,3 +79,4 @@ assert.throws(()=>appendMeasurements(storage,'',[record]));
 assert.throws(()=>appendMeasurements(storage,'owner-A',[{...record,mm:NaN}]));
 assert.deepEqual(deleteMeasurement(storage,'owner-A','1'),[]);
 console.log('Camera geometry: two-point, angle correction, floor ray intersection, orientation, invalid geometry and per-account save/delete passed.');
+await import('./test-camera-reference-check.mjs');

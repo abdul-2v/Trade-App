@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres} from '../lib/cameraMeasure.mjs';
+import {referenceCheckKey,referenceCheckEligible,referenceCheckSummary,referenceCheckText} from '../lib/cameraReferenceCheck.mjs';
+const frame={w:800,h:600},width=210,height=297;let tested=0;
+for(let i=0;i<500;i++){
+ const g=(i%17-8)/110,h=(i%23-11)/150,skew=(i%11-5)/140;
+ const project=(u,v)=>({x:(.15+.21*u+skew*v)/(1+g*u+h*v),y:(.12+.02*u+.25*v)/(1+g*u+h*v)});
+ const corners=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>project(u,v)),a=[1.35,.35],b=[2.0,.8];
+ const target=[project(...a),project(...b)],marks=[...corners,...target],truth=Math.hypot((b[0]-a[0])*width,(b[1]-a[1])*height);
+ const exact=estimateRectangleMillimetres(marks,width,height,frame);
+ assert(Number.isFinite(exact));assert(Math.abs(exact-truth)<1e-6);assert(referenceCheckEligible(marks,4,frame));
+ const correct=referenceCheckSummary(exact,truth,1);assert(correct.withinTolerance);
+ const wrong=estimateRectangleMillimetres(marks,width*1.05,height*1.05,frame),check=referenceCheckSummary(wrong,truth,2);
+ assert.equal(check.withinTolerance,false);assert(Math.abs(check.percent-5)<1e-6);
+ const precision=[...corners,...[[.5,0],[1,.5],[.5,1],[0,.5]].map(x=>project(...x)),...target];
+ assert(referenceCheckEligible(precision,8,frame));assert(Math.abs(estimatePrecisionRectangleMillimetres(precision,width,height,frame)-truth)<1e-6);
+ const args={photoId:'ephemeral',photoWidth:8000,photoHeight:6000,points:marks,referenceCount:4,widthMm:width,heightMm:height,precision:false};
+ const key=referenceCheckKey(args);
+ assert.equal(referenceCheckKey({...args,points:[...corners,project(1.2,.7),project(1.7,.9)]}),key);
+ assert.notEqual(referenceCheckKey({...args,widthMm:width+1}),key);
+ assert.notEqual(referenceCheckKey({...args,photoId:'another'}),key);
+ assert.notEqual(referenceCheckKey({...args,points:[{...corners[0],x:corners[0].x+.001},...marks.slice(1)]}),key);
+ assert.equal(referenceCheckEligible([...corners,corners[0],corners[1]],4,frame),false);
+ assert(!referenceCheckText(check).includes('ephemeral'));tested++;
+}
+assert.equal(referenceCheckSummary(100,'100','').withinTolerance,null);
+assert.equal(referenceCheckSummary(101,'100','1').withinTolerance,true);
+assert.equal(referenceCheckSummary(101,'100','0').withinTolerance,false);
+assert.equal(referenceCheckSummary(100,'100','26'),null);
+assert.equal(referenceCheckSummary(100,'bad',''),null);
+assert.equal(referenceCheckKey({}), '');
+assert.equal(referenceCheckEligible([null],4,frame),false);
+console.log(tested+' independent projected planar check spans: exact geometry passes, deliberately 5% wrong scale is detected at chosen 2mm tolerance; reference identity and tautological mark guards verified.');

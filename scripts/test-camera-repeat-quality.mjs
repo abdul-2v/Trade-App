@@ -27,3 +27,6 @@ assert.throws(()=>appendMeasurements(storage,'a',[{...r[0],id:'far',mm:100001}])
 assert.equal(readMeasurements(storage,'a').length,3);
 assert.equal(readMeasurements(storage,'b').length,0);
 console.log('Camera quality: reference-size sensitivity, valid geometry bounds, explicit repeat median and history isolation passed.');
+
+const samePhoto=repeatMeasurementSummary([{...r[0],captureGroup:'session-one'},{...r[1],captureGroup:'session-one'},r[2]]);assert.equal(samePhoto.samePhotoReadings,1);assert.equal(samePhoto.unknownCaptureCount,1);
+assert.throws(()=>appendMeasurements(storage,'a',[{...r[0],id:'bad-photo-id',captureGroup:'file:///private/photo.jpg'}]));
