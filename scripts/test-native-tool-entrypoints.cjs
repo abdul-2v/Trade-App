@@ -142,6 +142,10 @@ const mount=async (feature,role='tradesperson')=>{
  assert(has('Test merchant · £9.50'),'explicitly saved prices survive revisit');
  await tap('Tap job list',true);
  assert(!has('Test merchant · £9.50'));
+ await type('Supplier name','A');await type('Tap · £ per each × 1','5');await tap('Add supplier prices');
+ await type('Supplier name','B');await type('Tap · £ per each × 1','4');await tap('Add supplier prices');
+ await tap('Compare including order costs');await type('A · fixed order cost (£)','0');await type('B · fixed order cost (£)','3');
+ assert(has('£5.00 including order costs'));await tap('Share comparison');assert.match(shared.at(-1).message,/Order-cost scenario: £5\.00/);
  uid='other-owner';
  await tap('Refresh records');
  assert(!has('Valve job list'));
