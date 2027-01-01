@@ -1,6 +1,7 @@
 import {toolInterface} from './ToolInterface';
+import {filterGridSlots,validGridWindow,gridSlotMinutes,overlappingAcceptedGrid,type GridFilter} from './lib/customerGrid';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarDays,Clock3,Navigation,Send,ShieldCheck} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
@@ -28,6 +29,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
  const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[saving,setSaving]=useState(false);
  const [trade,setTrade]=useState('All'),[area,setArea]=useState(''),[selected,setSelected]=useState<string|null>(null),[details,setDetails]=useState('');
  const [error,setError]=useState('');
+ const [period,setPeriod]=useState(0),[daypart,setDaypart]=useState<GridFilter>('any'),[minMinutes,setMinMinutes]=useState(0);
  const [slotsReady,setSlotsReady]=useState(false),[requestsReady,setRequestsReady]=useState(false);
  const latest=useRef(createLatestRequest()).current;
  const write=useRef(createSingleFlight()).current;
@@ -67,8 +69,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
   finally{if(current()){setLoading(false);setRefreshing(false);}}
  };
  useEffect(()=>{void load();return ()=>latest.invalidate();},[]);
- const filtered=useMemo(()=>slots.filter(s=>Date.parse(s.starts_at)>Date.now()&&(trade==='All'||s.trade.toLowerCase()===trade.toLowerCase())
-  &&(!area.trim()||s.area_label.toLowerCase().includes(area.toLowerCase().trim()))),[slots,trade,area]);
+ const filtered=filterGridSlots(slots,{owner:uid,trade,area,period,daypart,minMinutes});
  const selectedRequest=selected?requests.find(r=>r.slot_id===selected):null;
  const liveSlot=slots.find(s=>s.id===selected)||null;
  const slot=liveSlot||(selectedRequest?{
@@ -98,7 +99,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
    const initial=await readRequest(liveSlot.id);
    if(initial.error)throw initial.error;
    if(initial.data){remember(initial.data as Request);setDetails('');return;}
-   if(Date.parse(liveSlot.starts_at)<=Date.now()){
+   if(!validGridWindow(liveSlot,uid)){
     Alert.alert('That slot has started','Choose a different work slot.');return;
    }
    const row=await confirmedWrite<Request>({
@@ -171,7 +172,8 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
    Alert.alert('Could not confirm withdrawal','Refresh the enquiry before trying again.');
   }finally{finish();}
  };
- const canSend=!!liveSlot&&slotsReady&&requestsReady&&Date.parse(liveSlot.starts_at)>Date.now();
+ const canSend=!!liveSlot&&slotsReady&&requestsReady&&validGridWindow(liveSlot,uid);
+ const overlap=liveSlot?overlappingAcceptedGrid(liveSlot,requests):[];
  return <View style={s.root}>
   <View style={s.head}><MotionPressable style={s.back} accessibilityRole="button" accessibilityLabel="Back" disabled={saving} onPress={()=>{if(write.busy())return;if(selected)selectSlot(null);else goBack();}}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>TRADAR GRID</Text><Text style={s.heading}>{selectedRequest?'Your Grid enquiry':selected?'Request this slot':'Local work slots'}</Text></View></View>
@@ -191,7 +193,8 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
         ])}><Text style={s.secondaryText}>Withdraw request</Text></MotionPressable>:null}
        {selectedRequest.status==='accepted'&&!!selectedRequest.slot_tradesperson_id?<MotionPressable disabled={saving||refreshing||!requestsReady} style={s.primary} onPress={()=>{void messageTrader()}}>
          <Send size={18} color="#FFFFFF"/><Text style={s.primaryText}>Message tradesperson</Text></MotionPressable>:null}</>:
-       <><Text style={s.info}>This sends an enquiry for the published time window. It does not automatically book the appointment or take payment.</Text>
+       <>{overlap.length?<Text style={s.error}>This overlaps {overlap.length} accepted Grid {overlap.length===1?'enquiry':'enquiries'}. Confirm whether the work can happen at the same time.</Text>:null}
+        <Text style={s.info}>This sends an enquiry for the published time window. It does not automatically book the appointment or take payment.</Text>
         <TextInput multiline style={s.textarea} value={details} onChangeText={setDetails} editable={!saving} maxLength={700}
          placeholder="e.g. Replace a leaking kitchen tap. Access via side entrance."
          placeholderTextColor="#96A2A4"/>
@@ -217,10 +220,14 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
       <View style={s.chips} accessibilityLabel="Filter by trade">
        {tr.map(k=><MotionPressable key={k} onPress={()=>setTrade(k)} accessibilityRole="button" accessibilityState={{selected:trade===k}} style={[s.chip,trade===k&&s.chipOn]}>
         <Text style={[s.chipText,trade===k&&s.chipTextOn]}>{k}</Text></MotionPressable>)}</View>
+      <Text style={s.info}>Time preferences · local UK time</Text><View style={s.chips}>{[0,1,7,30].map(days=><MotionPressable key={days} accessibilityLabel={days===1?'Next 24 hours':days?'Next '+days+' days':'Any date'} accessibilityRole="radio" accessibilityState={{checked:period===days}} onPress={()=>setPeriod(days)} style={[s.chip,period===days&&s.chipOn]}><Text style={[s.chipText,period===days&&s.chipTextOn]}>{days===1?'Next 24 hours':days?'Next '+days+' days':'Any date'}</Text></MotionPressable>)}</View>
+      <View style={s.chips}>{(['any','morning','afternoon','evening'] as const).map(value=><MotionPressable key={value} accessibilityLabel={'Slot start: '+value} accessibilityRole="radio" accessibilityState={{checked:daypart===value}} onPress={()=>setDaypart(value)} style={[s.chip,daypart===value&&s.chipOn]}><Text style={[s.chipText,daypart===value&&s.chipTextOn]}>{value==='any'?'Any start time':value==='morning'?'Before noon':value==='afternoon'?'Noon–5pm':'From 5pm'}</Text></MotionPressable>)}</View>
+      <View style={s.chips}>{[0,60,120,180].map(minutes=><MotionPressable key={minutes} accessibilityLabel={minutes?'At least '+minutes+' minutes':'Any duration'} accessibilityRole="radio" accessibilityState={{checked:minMinutes===minutes}} onPress={()=>setMinMinutes(minutes)} style={[s.chip,minMinutes===minutes&&s.chipOn]}><Text style={[s.chipText,minMinutes===minutes&&s.chipTextOn]}>{minutes?'At least '+minutes/60+'h':'Any duration'}</Text></MotionPressable>)}</View>
+      {slotsReady&&slots.length>=100?<Text style={s.info}>Showing matches among the first 100 published upcoming windows. Refresh to check again; this is not a complete area search.</Text>:null}
       {slotsReady&&filtered.length?filtered.map(v=><MotionPressable key={v.id} style={s.slot} onPress={()=>selectSlot(v.id)}>
        <View style={s.slotIcon}><CalendarDays size={22} color={C.teal}/></View>
        <View style={{flex:1}}><Text style={s.slotTitle}>{v.trade} · {v.area_label}</Text>
-        <Text style={s.slotMeta}>{dateTime(v.starts_at)}</Text>
+        <Text style={s.slotMeta}>{dateTime(v.starts_at)}</Text><Text style={s.slotMeta}>{gridSlotMinutes(v)} min window</Text>
         <Text style={s.slotMeta}>{v.price_note||'Price to be agreed'}</Text>
 
        </View><ArrowLeft size={18} color={C.teal} style={{transform:[{rotate:'180deg'}]}}/></MotionPressable>):

@@ -1,4 +1,5 @@
 import {toolInterface} from './ToolInterface';
+import {repairCategories,firstFixPrompts,firstFixShareStarter} from './lib/firstFixGuidance';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Image,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -15,7 +16,7 @@ const deadline=<T,>(work:()=>PromiseLike<T>)=>withRequestDeadline(work,12000,'Co
 class StalePhotoEdit extends Error {}
 type Brief={id:string;customer_id:string;trade:string;title:string;symptoms:string;appliance_model:string|null;
  access_notes:string|null;photo_paths:string[];created_at:string;updated_at:string};
-const catalog={
+const catalog:Record<string,readonly string[]>={
  Plumber:['Leak or drip','Drainage problem','Water pressure','General plumbing repair'],
  Heating:['No heating or hot water','Heating making a noise','Heating controls','General heating repair'],
  Electrician:['No power','Light or socket not working','General electrical repair'],
@@ -23,27 +24,9 @@ const catalog={
  Locksmith:['Lock not working','Lost keys or lockout','General lock repair'],
  Carpenter:['Door or frame issue','Flooring issue','General carpentry repair'],
  Roofer:['Roof leak','Damaged roof covering','Guttering issue','General roof repair'],
- "Multi-trade":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Mechanic":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Gas Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Handyman":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Painter & Decorator":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Plasterer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Tiler":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Bricklayer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Landscaper":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Groundworker":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Glazier":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Flooring Fitter":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Drainage Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "HVAC Engineer":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Welder":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Joiner":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Appliance Repair":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'],
- "Other":['Fault or damage','Maintenance or servicing','Installation or repair','Other issue']
+ ...repairCategories
 } as const;
-type Trade=keyof typeof catalog;
+type Trade='Plumber'|'Heating'|'Electrician'|'Builder'|'Locksmith'|'Carpenter'|'Roofer'|'Multi-trade'|'Mechanic'|'Engineer'|'Gas Engineer'|'Handyman'|'Painter & Decorator'|'Plasterer'|'Tiler'|'Bricklayer'|'Landscaper'|'Groundworker'|'Glazier'|'Flooring Fitter'|'Drainage Engineer'|'HVAC Engineer'|'Welder'|'Joiner'|'Appliance Repair'|'Other';
 type Hazard='gas'|'immediate'|null;
 const trades=Object.keys(catalog) as Trade[];
 const neutralSearch:Record<Trade,string>={Plumber:'Plumbing repair',Heating:'Heating repair',Electrician:'Electrical repair',Builder:'Building repair',Locksmith:'Lock repair',Carpenter:'Carpentry repair',Roofer:'Roof repair',"Multi-trade":"Multi-trade work","Mechanic":"Mechanic work","Engineer":"Engineer work","Gas Engineer":"Gas Engineer work","Handyman":"Handyman work","Painter & Decorator":"Painter & Decorator work","Plasterer":"Plasterer work","Tiler":"Tiler work","Bricklayer":"Bricklayer work","Landscaper":"Landscaper work","Groundworker":"Groundworker work","Glazier":"Glazier work","Flooring Fitter":"Flooring Fitter work","Drainage Engineer":"Drainage Engineer work","HVAC Engineer":"HVAC Engineer work","Welder":"Welder work","Joiner":"Joiner work","Appliance Repair":"Appliance Repair work","Other":"Other repair"};
@@ -174,7 +157,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
   const choices:readonly string[]=catalog[group];
   const category=brief.symptoms.split(String.fromCharCode(10)).reverse().find(line=>line.startsWith('Issue category: '));
   const label=category?.slice('Issue category: '.length);
-  onUseBrief(group,label&&choices.includes(label)?label:neutralSearch[group]);
+  onUseBrief(group,label&&(choices.includes(label)||['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'].includes(label))?label:neutralSearch[group]);
  };
  const callForHelp=(issue:Exclude<Hazard,null>)=>{
   const number=dangerNumbers[issue];
@@ -266,6 +249,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
    {loadError?<View style={s.card}><Text style={s.cardTitle}>{loadError}</Text><MotionPressable accessibilityLabel="Retry loading briefs" style={s.outline} onPress={launchRead}><Text style={s.outlineText}>Try again</Text></MotionPressable></View>:
    preview&&selected?<><View style={s.card}><Text style={s.cardTitle}>Write what you want to share</Text>
     <Text style={s.meta}>Only this text will go to your device’s share sheet. Your saved notes, address, appliance details and photos are not copied. Nothing is sent until you choose how to share.</Text>
+    <MotionPressable accessibilityLabel="Use a general repair message" disabled={saving||!!publicText.trim()||!trades.includes(selected.trade as Trade)} style={s.outline} onPress={()=>{const category=selected.symptoms.split('\n').find(line=>line.startsWith('Issue category: '))?.slice('Issue category: '.length);const safeCategory=catalog[selected.trade]?.includes(category||'')?category:undefined;setPublicText(firstFixShareStarter(selected.trade,safeCategory));}}><Text style={s.outlineText}>Use a general repair message</Text></MotionPressable>
     <Field label="Text to share" value={publicText} onChange={setPublicText} multi maxLength={1200} editable={!saving} placeholder="e.g. The kitchen tap has been dripping since Monday."/>
     <MotionPressable accessibilityLabel="Open share sheet" style={[s.primary,!publicText.trim()&&s.disabled]} disabled={!publicText.trim()||saving} onPress={async()=>{
      try{await Share.share({message:publicText.trim()});}catch{Alert.alert('Could not share','Your text is still here. Try again.');}
@@ -295,6 +279,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
       <View style={s.card}>
        <Text style={s.label}>Issue category (optional)</Text><Chips names={catalog[trade]} value={kind} choose={change(setKind)} disabled={saving}/>
        <Field label="Repair title" value={title} onChange={change(setTitle)} maxLength={160} editable={!saving} placeholder="e.g. Leaking radiator valve"/>
+       <View style={s.extraToggle}><View style={{flex:1,minWidth:0}}><Text style={s.extraToggleTitle}>Helpful details for {trade.toLowerCase()} work</Text>{firstFixPrompts(trade).map(prompt=><Text key={prompt} style={s.extraToggleSub}>• {prompt}</Text>)}<Text style={s.extraToggleSub}>Only report what you already know or can see safely. Never recreate a fault to complete this brief.</Text></View></View>
        <Field label="What did you observe?" value={symptoms} onChange={change(setSymptoms)} multi maxLength={900} editable={!saving} placeholder="Describe what happened and what is affected. Only record what you can safely see."/>
        <Field label="Room or area (optional)" value={where} onChange={change(setWhere)} maxLength={100} editable={!saving} placeholder="e.g. Upstairs bathroom"/>
        <Text style={s.label}>When did it start?</Text><Chips names={appearances} value={started} choose={change(setStarted)} disabled={saving}/>

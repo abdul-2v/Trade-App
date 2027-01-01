@@ -60,6 +60,8 @@ const deps={
   auth:{async getUser(){if(authThrows)throw Error('offline');return {data:{user:{id:'customer'}},error:null};}},from,
  }},
 };
+const gridCode=ts.transpileModule(fs.readFileSync(new URL('../lib/customerGrid.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;const gridLogic={};new Function('exports',gridCode)(gridLogic);deps['./lib/customerGrid']=gridLogic;
+const summer={...open,starts_at:'2027-07-01T11:30:00Z',ends_at:'2027-07-01T12:30:00Z',area_label:'LE1 2AB'};const opts={owner:'customer',trade:'Plumber',area:'LE12AB',period:1,daypart:'afternoon',minMinutes:60,now:Date.parse('2027-07-01T08:00:00Z')};assert.equal(gridLogic.filterGridSlots([summer],opts).length,1,'BST local 12:30 is afternoon');assert.equal(gridLogic.filterGridSlots([summer],{...opts,daypart:'morning'}).length,0);assert.equal(gridLogic.filterGridSlots([{...summer,tradesperson_id:'customer'}],opts).length,0);assert.equal(gridLogic.filterGridSlots([{...summer,ends_at:summer.starts_at}],opts).length,0);assert.equal(gridLogic.filterGridSlots([{...summer,ends_at:'2027-07-01T12:29:59Z'}],opts).length,0);assert.equal(gridLogic.overlappingAcceptedGrid(summer,[{slot_id:'other',status:'accepted',slot_starts_at:'2027-07-01T11:59:00Z',slot_ends_at:'2027-07-01T12:10:00Z'}]).length,1);
 deps['./ToolWorkspaceSummary']=loadToolWorkspace(deps);
 const source=fs.readFileSync(new URL('../CustomerGridScreen.tsx',import.meta.url),'utf8');
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
@@ -79,7 +81,8 @@ assert.match(text(render()),/Could not refresh available slots/);
 assert.doesNotMatch(text(render()),/No slots match/);
 slotsThrows=false;
 button(render(),'Try again').props.onPress();await tick();
-button(render(),'Plumber · Leicester'+new Date(start).toLocaleString('en-GB',{timeZone:'Europe/London',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'Price to be agreed').props.onPress();
+button(render(),'At least 120 minutes').props.onPress();assert.match(text(render()),/No slots match/);button(render(),'Any duration').props.onPress();
+button(render(),'Plumber · Leicester'+new Date(start).toLocaleString('en-GB',{timeZone:'Europe/London',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'60 min windowPrice to be agreed').props.onPress();
 find(render(),n=>n.type==='TextInput'&&n.props.multiline).props.onChangeText(request.summary);
 const submit=button(render(),'Request this slot');
 submit.props.onPress();submit.props.onPress();await tick();await tick();

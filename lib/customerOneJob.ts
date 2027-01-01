@@ -53,3 +53,18 @@ export function sameOneJobFields(row:OneJobProject,wanted:Pick<OneJobProject,'ti
     (actual.note??'')===(next.note??'')&&(actual.targetDate??'')===(next.targetDate??'');
   });
 }
+
+function dayKey(value?:string){const s=stageDateLabel(value);if(!s)return '';const [d,m,y]=s.split('/');return y+'-'+m+'-'+d;}
+function londonDay(now:Date){const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const get=(t:string)=>parts.find(p=>p.type===t)?.value||'';return get('year')+'-'+get('month')+'-'+get('day');}
+/** Planning observations, not bookings/dependency inference. Stages may legitimately overlap. */
+export function oneJobScheduleInsights(stages:OneJobStage[],now=new Date()){
+ const today=londonDay(now),open=stages.filter(s=>s.status!=='done');
+ const overdue=open.filter(s=>{const date=dayKey(s.targetDate);return date&&date<today;});
+ const dueToday=open.filter(s=>dayKey(s.targetDate)===today);
+ const undated=open.filter(s=>!dayKey(s.targetDate));
+ const dated=open.filter(s=>dayKey(s.targetDate)).sort((a,b)=>dayKey(a.targetDate).localeCompare(dayKey(b.targetDate)));
+ const orderConflicts:{earlier:OneJobStage;later:OneJobStage}[]=[];
+ let previous:OneJobStage|undefined;
+ for(const stage of open){const date=dayKey(stage.targetDate);if(!date)continue;if(previous&&dayKey(previous.targetDate)>date)orderConflicts.push({earlier:previous,later:stage});previous=stage;}
+ return {overdue,dueToday,undated,earliest:dated[0]??null,orderConflicts,booked:open.filter(s=>s.status==='booked').length,requested:open.filter(s=>s.status==='requested').length};
+}

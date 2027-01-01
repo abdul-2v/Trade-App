@@ -18,6 +18,7 @@ const domain=compile('lib/customerOneJob.ts',()=>{throw Error('unexpected helper
 assert.equal(domain.stageDateLabel('29/02/2027'),'');
 assert.equal(domain.stageDateLabel('29/02/2028'),'29/02/2028');
 assert.equal(domain.stageDateLabel('31/04/2028'),'');
+const planning=domain.oneJobScheduleInsights([{id:'a',task:'Preparation',status:'planned',targetDate:'03/01/2027'},{id:'b',task:'Fit',status:'requested',targetDate:'01/01/2027'},{id:'c',task:'Done',status:'done',targetDate:'01/12/2026'},{id:'d',task:'Undated',status:'booked'}],new Date('2027-01-02T00:00:00Z'));assert.deepEqual(planning.overdue.map(x=>x.id),['b']);assert.deepEqual(planning.undated.map(x=>x.id),['d']);assert.equal(planning.orderConflicts.length,1);assert.equal(planning.earliest.id,'b');assert.equal(planning.requested,1);assert.equal(planning.booked,1);
 let saved=null,offline=false,authFailure=false,dropAck=false,failReceipts=false;
 const writes=[], reads=[], alerts=[], map=[];
 const users={id:'customer-A'};
@@ -135,7 +136,7 @@ assert.deepEqual(writes.slice(0,3).map(entry=>entry.payload.id),[savedId,savedId
 assert.deepEqual(reads.at(-1),{id:savedId,customer_id:'customer-A'});
 assert.equal(saved.stages[0].task,'Review electrical plan');
 assert.equal(saved.stages[0].note,'Await tiles');
-assert.match(page.text(),/Next step/);
+assert.match(page.text(),/Next step/);assert.match(page.text(),/Schedule attention/);assert.match(page.text(),/Earliest open target: +Review electrical plan/);
 assert.deepEqual(page.control('Project progress').accessibilityValue,{min:0,max:3,now:0});
 page.press('Find trade for next stage');
 assert.deepEqual(map,[['Electrician','Review electrical plan']]);

@@ -8,7 +8,7 @@ import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
-import {oneJobTrades,oneJobTemplates,oneJobStatuses,oneJobIssue,sameOneJobFields,moveOneJobStage,stageDateLabel,type OneJobProject,type OneJobDraft,type OneJobStage} from './lib/customerOneJob';
+import {oneJobTrades,oneJobTemplates,oneJobStatuses,oneJobIssue,sameOneJobFields,moveOneJobStage,stageDateLabel,oneJobScheduleInsights,type OneJobProject,type OneJobDraft,type OneJobStage} from './lib/customerOneJob';
 
 const C=theme.colors;
 const projectFields='id,customer_id,title,address,brief,stages,updated_at';
@@ -36,6 +36,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
  const busy=useRef(false);
  const selected=projects.find(p=>p.id===selectedId)||null;
  const draft=editor?.draft;
+ const schedule=oneJobScheduleInsights(draft?.stages??selected?.stages??[]);
  const loadAgain=()=>{setLoading(true);setSaveError('');setReloadKey(n=>n+1);};
  useEffect(()=>{
   let active=true;
@@ -192,6 +193,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
      </View>
      <Text style={s.section}>Trade stages ({draft.stages.length}/20)</Text>
      {!draft.stages.length?<Text style={s.intro}>Add at least one stage so you know what to arrange first.</Text>:null}
+     {draft.stages.length>0?<View style={s.card}><Text style={s.cardTitle}>Plan checks</Text><Text style={s.meta}>{schedule.undated.length} open stages without dates · {schedule.overdue.length} target dates passed · {schedule.dueToday.length} targets today</Text>{schedule.orderConflicts.map((c,i)=><Text key={i} style={s.errorText}>Check order: {c.later.task||'Later stage'} has an earlier target than {c.earlier.task||'the preceding stage'}. Parallel work may be fine; confirm with both trades.</Text>)}</View>:null}
      {draft.stages.map(stageEditor)}
      <MotionPressable accessibilityLabel="Add stage to project" style={[s.outline,draft.stages.length>=20&&s.disabled]} disabled={saving||draft.stages.length>=20} onPress={addStage}><Plus size={17} color={C.teal}/><Text style={s.outlineText}>Add stage to project</Text></MotionPressable>
      {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
@@ -207,6 +209,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
      </View>:null}
     </View>
     <MotionPressable accessibilityLabel="Edit project plan" style={s.primary} disabled={saving} onPress={()=>openEditor(selected)}><Text style={s.primaryText}>Edit project plan</Text></MotionPressable>
+    {selected.stages.some(stage=>stage.status!=='done')?<View style={s.card}><Text style={s.cardTitle}>Schedule attention</Text><Text style={s.meta}>{schedule.overdue.length} target dates passed · {schedule.dueToday.length} due today · {schedule.undated.length} to date</Text>{schedule.earliest?<Text style={s.meta}>Earliest open target: {schedule.earliest.task} · {stageDateLabel(schedule.earliest.targetDate)}</Text>:null}{schedule.orderConflicts.map((c,i)=><Text key={i} style={s.errorText}>Check order: {c.later.task} has an earlier target than {c.earlier.task}. Confirm whether they can overlap.</Text>)}<Text style={s.meta}>{schedule.booked} manually marked booked · {schedule.requested} enquiries. Targets are reminders in your plan, not confirmations.</Text></View>:null}
     <Text style={s.section}>Next step</Text>
     <View style={s.card}>{nextStage?<><Text style={s.cardTitle}>{nextStage.task}</Text><Text style={s.meta}>{oneJobStatuses[nextStage.status]}{stageDateLabel(nextStage.targetDate)?' · Target '+stageDateLabel(nextStage.targetDate):''}</Text>
      <Text style={s.meta}>{nextStage.status==='booked'?'Check the appointment details and mark this stage complete after the work is done.':nextStage.status==='requested'?'If you sent an enquiry, follow up in Messages. Mark the stage as booked only once agreed.':'Find a trade for this task, then keep its status up to date here.'}</Text>
@@ -215,6 +218,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
     <Text style={s.section}>Coordinate the work</Text>
     {selected.stages.map((stage,index)=><View key={stage.id} style={s.card}><View style={s.row}><View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1,minWidth:0}}>
      <Text style={s.projectTitle}>{stage.task}</Text><Text style={s.meta}>{stage.trade}{stageDateLabel(stage.targetDate)?' · Target '+stageDateLabel(stage.targetDate):''}</Text><Text style={s.status}>{oneJobStatuses[stage.status]||'To arrange'}</Text></View>{stage.status==='done'?<Check size={21} color={C.teal}/>:null}</View>
+     {schedule.overdue.some(x=>x.id===stage.id)?<Text style={s.errorText}>Target date passed · check your plan</Text>:schedule.dueToday.some(x=>x.id===stage.id)?<Text style={s.status}>Target today</Text>:null}
      {stage.note?<Text style={s.meta}>Private note: {stage.note}</Text>:null}
      <View style={s.actions}>
       {stage.status!=='done'&&stage.status!=='booked'?<MotionPressable accessibilityLabel={'Find trade for '+stage.task} style={s.stageSecondary} onPress={()=>startStage(stage)} disabled={saving}><Text style={s.outlineText}>Find {stage.trade.toLowerCase()}</Text><ChevronRight color={C.teal} size={16}/></MotionPressable>:null}

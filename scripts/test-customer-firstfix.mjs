@@ -81,6 +81,7 @@ function mount(){
   'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase},
   './theme':{theme:{colors:{},shadow:{}}},'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline,
  };
+ const guidanceJs=ts.transpileModule(fs.readFileSync(new URL('../lib/firstFixGuidance.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const guidance={};new Function('exports',guidanceJs)(guidance);sources['./lib/firstFixGuidance']=guidance;
  sources['./ToolWorkspaceSummary']=loadToolWorkspace(sources);
  const exports={};
  new Function('exports','require',outputText)(exports,name=>{assert.ok(name in sources,name);return sources[name];});
@@ -107,7 +108,7 @@ assert.deepEqual(callsToMake,['tel:0800111999']);
 page.press('Fire or immediate danger');page.press('Call 999');await tick();
 assert.equal(callsToMake.at(-1),'tel:999');
 page.press('Return to routine repair');
-page.press('Heating');
+page.press('Mechanic');assert.ok(page.control('Warning light or message'));assert.match(page.text(),/Do not drive to reproduce the fault/);page.press('Heating');
 page.press('No heating or hot water');
 page.edit('Repair title','Private address and boiler issue');
 page.edit('What did you observe?','Unexpected hot water issue, not a gas emergency.');
@@ -147,6 +148,7 @@ assert.equal(share.length,0);
 page.press('Write text to share');
 assert.equal(page.control('Text to share').value,'');
 assert.equal(page.control('Open share sheet').disabled,true);
+page.press('Use a general repair message');assert.match(page.control('Text to share').value,/no heating or hot water/);assert.doesNotMatch(page.control('Text to share').value,/Private|Example Appliance|Rear access/);assert.equal(share.length,0);
 page.edit('Text to share','Is anyone free to look at the heating on Friday?');
 await page.press('Open share sheet');
 assert.deepEqual(share,[{message:'Is anyone free to look at the heating on Friday?'}]);

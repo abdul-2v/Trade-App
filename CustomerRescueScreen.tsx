@@ -9,6 +9,9 @@ import {theme} from './theme';
 import {createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
 const C=theme.colors;
 type Failed={id:string;source:'normal'|'urgent';trade:string;issue:string;status:string;created_at:string};
+const normalActive=['posted','offered','accepted','en_route','arrived','in_progress'];
+const urgentActive=['searching','matched','en_route','arrived'];
+const activeStatuses=[...normalActive,...urgentActive];
 const dateText=(s:string)=>new Date(s).toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',year:'numeric'});
 export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
  goBack:()=>void;onRetry:(trade:string,issue:string,urgent:boolean)=>void;
@@ -72,7 +75,16 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
     Alert.alert('Request no longer closed','Open Jobs to check the original request instead of posting a replacement.');return;
    }
    if(!data.trade||!data.issue?.trim()){Alert.alert('Request details unavailable','Start a new request and enter the details again.');return;}
-   handedOff.current=true;onRetry(data.trade,data.issue,urgent);
+   const verifiedOwner=owner.current;
+   // Exact same description/trade only: duplicate warning, not a claim that two jobs are the same location.
+   const duplicates=await Promise.allSettled(['jobs','urgent_requests'].map(table=>supabase.from(table)
+    .select('id,trade,issue,status').eq('customer_id',verifiedOwner).eq('trade',data.trade).eq('issue',data.issue).in('status',table==='jobs'?normalActive:urgentActive).limit(5)));
+   if(!current()||owner.current!==verifiedOwner)return;
+   const matches=duplicates.flatMap(r=>r.status==='fulfilled'&&!r.value.error?(r.value.data||[]).filter(x=>x.trade===data.trade&&x.issue===data.issue&&activeStatuses.includes(x.status)):[]);
+   const unknown=duplicates.some(r=>r.status==='rejected'||r.value.error);
+   const proceed=()=>{if(current()&&owner.current===verifiedOwner&&!handedOff.current){handedOff.current=true;onRetry(data.trade,data.issue,urgent);}};
+   if(matches.length||unknown){Alert.alert(matches.length?'Similar request already open':'Could not check for another open request',matches.length?'You already have an open request with this exact trade and description. Review Activity first if it is the same job. Continue only if this is a separate request.':'Review your Activity before posting another request. You can still review the copied draft.',[{text:'Cancel',style:'cancel'},{text:'Review draft anyway',onPress:proceed}]);return;}
+   proceed();
   }catch{handedOff.current=false;if(current())Alert.alert('Could not check the original request','Reconnect and try again. No replacement was posted.');}
   finally{unlock();if(current())setChecking(false);}
  };
@@ -103,7 +115,7 @@ export default function CustomerRescueScreen({goBack,onRetry,onStartNew}:{
      <Text style={s.heroTitle}>{picked.issue}</Text>
      <Text style={s.heroSub}>{picked.trade} · Original request {picked.status} · {dateText(picked.created_at)}</Text></View>
      <View style={s.card}><Text style={s.cardTitle}>Recover without starting from scratch</Text>
-      <Text style={s.body}>We can carry forward the job description and trade. You'll review the details and submit a new request through Tradar.</Text>
+      <Text style={s.body}>We can carry forward the job description and trade. You'll review the details and submit a new request through Tradar.</Text><Text style={s.body}>{picked.status==='expired'?'The previous request expired. Confirm your current availability and whether the job details still apply.':'The previous request was cancelled. Check whether any replacement is already arranged, and confirm dates and scope before posting again.'}</Text>
       <MotionPressable style={s.primary} disabled={checking||refreshing} onPress={()=>retry(false)}><RefreshCcw color="#FFFFFF" size={18}/><Text style={s.primaryText}>Find a replacement</Text></MotionPressable>
       <MotionPressable style={s.outline} disabled={checking||refreshing} onPress={()=>retry(true)}><Zap color={C.teal} size={18}/><Text style={s.outlineText}>Request urgent help</Text></MotionPressable>
       <Text style={s.fine}>This doesn't guarantee someone will accept. Your original cancelled request remains in your history, and no booking or payment is made automatically.</Text>
