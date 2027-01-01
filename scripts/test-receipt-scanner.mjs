@@ -82,3 +82,30 @@ for(let i=1;i<=500;i++){
  const broken=read('TOTAL £'+fmt(gross),'VAT RATE NET VAT GROSS','A 20% '+fmt(netA)+' '+fmt(vatA+4)+' '+fmt(netA+vatA),'B 5% '+fmt(netB)+' '+fmt(vatB)+' '+fmt(netB+vatB),'C 0% '+fmt(netC)+' 0.00 '+fmt(netC));assert.equal(broken.vat,'');verifiedTables++;
 }
 console.log('Synthetic printed multi-rate table benchmark: '+verifiedTables+' exact reconciliations; all deliberately contradictory table fixtures withheld VAT.');
+// Invoice and purchase order numbers are different, and outstanding amounts
+// are not printed gross totals (or evidence that money was paid).
+for(const label of ['Total due','Total amount due','Total to pay','Total payable','Amount payable','Balance payable','Remaining balance','Total outstanding']){
+ const doc=read('SUPPLIER LTD','TAX INVOICE','Invoice no: INV-47','Purchase order no: PO-53',label+' £30.00');
+ assert.equal(doc.total,'',label);assert.equal(doc.paidAmount,'',label);assert.equal(doc.balanceDue,'30.00',label);assert.equal(doc.reference,'INV-47',label);
+}
+assert.equal(read('TAX INVOICE','Order no: 1234','Total £10.00').reference,'');
+assert.match(read('TAX INVOICE','Order no: 1234','Total £10.00').warnings.join(' '),/order reference/);
+assert.equal(read('TAX INVOICE','Invoice no: XX-1','Invoice no: XX-2','Total £10.00').reference,'');
+assert.equal(read('RECEIPT','Receipt no: TS-54','Order no: 777','Total £8.50').reference,'TS-54');
+assert.equal(read('TOTAL -£12.00','£99.00').total,'');
+assert.equal(read('TOTAL 12.001','£99.00').total,'');
+assert.equal(read('TOTAL','£99.00').total,'99.00');
+assert.equal(read('TAX INVOICE','Bill to:','CUSTOMER NAME','Total £100.00').supplier,'');
+assert.equal(read('Supplier: ABC TIMBER','TAX INVOICE','Bill to:','CUSTOMER NAME','Total £100.00').supplier,'ABC TIMBER');
+assert.match(receiptReview(read('TAX INVOICE','Grand total £10.00','Balance due £20.00')).join(' '),/outstanding amount exceeds/);
+for(let i=1;i<=200;i++){
+ const gross=i*127+100,paid=i*47,due=gross-paid,m=fmt;
+ const doc=read('SUPPLIER LTD','TAX INVOICE','Invoice no: INV-'+i,'Order no: PO-'+i,'Total amount due £'+m(due),'Grand total £'+m(gross),'Amount paid £'+m(paid));
+ assert.equal(doc.reference,'INV-'+i);assert.equal(doc.total,m(gross));assert.equal(doc.balanceDue,m(due));assert.equal(doc.paidAmount,m(paid));assert.equal(receiptReview(doc).length,0);
+}
+console.log('200 partial invoice fixtures: preserved distinct invoice, order, gross, paid and outstanding evidence; malformed negative amounts never borrow a following line.');
+assert.equal(read('TAX INVOICE','GRAND TOTAL £120.00','TOTAL £110.00').total,'');
+assert.equal(read('INV NO: AB-12','TOTAL £20.00').kind,'invoice');
+assert.equal(read('INV NO: AB-12','TOTAL £20.00').reference,'AB-12');
+const identityConflict=parseReceipt([{text:'Supplier: ABC',reviewWarnings:['supplier-conflict','reference-conflict']},{text:'TAX INVOICE'},{text:'Invoice no: AB-12'},{text:'Total £20.00'}]);
+assert.equal(identityConflict.supplier,'');assert.equal(identityConflict.reference,'');assert.equal(identityConflict.total,'20.00');

@@ -69,3 +69,7 @@ const currencies=await twoPass('TOTAL £25.00','TOTAL €25.00');assert.equal(pa
 const credit=await twoPass('VAT CREDIT NOTE\nTOTAL £45.00','SUPPLIER\nTOTAL £45.00');assert.equal(parseReceipt(credit.result.lines).unsupported,true);
 const combined=await twoPass('TOTAL £120.00\nVAT £20.00','TOTAL £120.00\nVAT £21.00\nRATE NET VAT GROSS\n20% 100.00 20.00 120.00');assert.equal(parseReceipt(combined.result.lines).vat,'','A conflicting OCR field cannot be inferred from one pass');
 console.log('Independent photo-reading passes with conflicting VAT, subtotal, dates, actual payment, currencies or credit note indicators withhold those fields or block the document.');
+const identity=await twoPass('Supplier: ABC Timber\nTAX INVOICE\nInvoice no: A-100\nOrder no: PO-1\nTotal £150.00\nTotal due £100.00','Supplier: A8C Timber\nTAX INVOICE\nInvoice no: A-700\nOrder no: PO-2\nTotal £150.00\nTotal amount due £90.00');
+const reviewedIdentity=parseReceipt(identity.result.lines);
+assert.equal(reviewedIdentity.total,'150.00');assert.equal(reviewedIdentity.reference,'');assert.equal(reviewedIdentity.supplier,'');assert.equal(reviewedIdentity.balanceDue,'');
+assert.match(reviewedIdentity.warnings.join(' '),/document reference/);
