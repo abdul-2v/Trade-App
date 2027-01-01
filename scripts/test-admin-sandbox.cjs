@@ -146,7 +146,7 @@ async function entryPointTests(){
  assert.ok(app.includes('const visibleUrgent=[...inlineOffers(testRows,true),...jobs]'));
  assert.ok(app.includes('const visibleMarket=[...inlineOffers(testRows,false),...marketJobs]'));
  assert.ok(app.includes('if(testId(job.offerId))')&&app.includes('!urgent&&!test&&'));
- assert.ok(app.includes('visibleJobs.length?<View')&&app.includes('visibleJobs.map(row=>')&&app.includes('<JobDetailOverview')&&app.includes('<TestJobToolPanel'));
+ assert.ok(app.includes('visibleJobs.length?visibleJobs.map(row=>')&&app.includes('visibleJobs.map(row=>')&&app.includes('<JobDetailOverview')&&app.includes('<TestJobToolPanel'));
  assert.ok(app.includes('<CustomerRequestOverview')&&app.includes('test={testJob}')&&app.includes('onTool={tool=>testJob?setCustomerTestTool(tool):openStageTool(tool)}'),'Inline customer jobs must open the full workspace with isolated test tools');
  assert.ok(inbox.includes('const combinedInbox=[...testInbox,...inbox]')&&inbox.includes('if(testId(selectedId))'));
  assert.ok(entry.includes('inlinePreview={inlinePreview}'));
@@ -303,5 +303,5 @@ for(const pack of scenarioSets){const loaded=createSandboxPack(pack.id);assert.e
 
 // Inbox redesign retains one conversation action, actual fixture stage and live refresh.
 {const messageList=fs.readFileSync('UnifiedMessagesScreen.tsx','utf8'),entry=fs.readFileSync('TradarrInboxScreen.tsx','utf8');
- assert.ok(messageList.includes('jobStage:j.stage')&&messageList.includes('activityTrade(v.trade)')&&messageList.includes('stageName(v.jobStage)')&&messageList.includes('s.unreadStripe')&&messageList.includes('s.previewBar')&&messageList.includes('setSelectedId(v.id)'));
- assert.ok(messageList.includes('<InboxEmptyMotion/>')&&messageList.includes('setUnreadOnly(false)')&&entry.includes('style={s.testToggle}'),'Inbox retains empty animation, filter reset and compact test toggle');}
+ assert.ok(messageList.includes('jobStage:j.stage')&&messageList.includes('stageName(v.jobStage)')&&messageList.includes('v.jobTitle')&&messageList.includes('s.jobContext')&&messageList.includes('s.unreadDot')&&messageList.includes('s.previewLine')&&messageList.includes('setTestSeen(prev=>({...prev,[v.id]:true}))')&&messageList.includes('setSelectedId(v.id)')&&messageList.includes("(status?', '+status:'')"),'Current inbox rows preserve the correct test stage, job context, unread state and single open action');
+ assert.ok(messageList.includes('<InboxEmptyMotion/>')&&messageList.includes('setUnreadOnly(value)')&&messageList.includes('[false,true].map(value=>')&&entry.includes('style={s.testToggle}'),'Inbox retains empty animation, filter reset and compact test toggle');}

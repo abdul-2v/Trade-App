@@ -61,7 +61,7 @@ assert.ok(app.includes('<SafeAreaProvider initialMetrics={initialWindowMetrics}>
 assert.ok((app.match(/useResponsiveTabs\(\)/g)||[]).length===2,'Both existing tab bars share inset-aware layout');
 assert.ok(app.includes('scrollWholeFlow')&&app.includes('<FlowOptions {...flowOptionProps}>'));
 assert.ok(app.includes('overflowCanScroll(viewport,content,device.pixelRatio'));
-assert.ok(auth.includes('layout.stackFields')&&auth.includes('layout.stackRoles'));
+assert.ok(auth.includes('layout.stackFields')&&auth.includes('style={styles.roleList}')&&auth.includes('roleList:{gap:10}')&&auth.includes('roleCopy:{flex:1,minWidth:0'),'Registration uses stacked identity fields on tiny screens and always-vertical role choices');
 assert.ok(recovery.includes('<PhoneKeyboardFrame'));
 assert.ok(phone.includes('measureInWindow')&&phone.includes('keyboardVerticalOffset={offset}'));
 assert.ok(chat.includes('chatAttachmentLayout(viewport.width)')&&chat.includes('fittedImage'));
@@ -93,9 +93,9 @@ for(const file of ['TradeInvoicesScreen.tsx','TradeQuotesScreen.tsx','TradarrDoc
 const merchants=contents('TradeSuppliersMap.tsx');
 // Supplier details now share the draggable sheet, which reserves a map
 // viewport and a scrollable details region instead of an old fixed 88% modal.
-assert.ok(merchants.includes('availableHeight-126')&&merchants.includes('height:sheetHeight')&&merchants.includes('<ScrollView style={S.selectedScroll}'));
+assert.ok(merchants.includes('availableHeight-126')&&merchants.includes('height:sheetHeight')&&merchants.includes('<SelectedSupplierDetails key={selected.id} selected={selected} height={bodyHeight}')&&merchants.includes('onScroll={'));
 assert.ok(merchants.includes('stackSupplierActions&&S.stackedActions'));
-assert.ok(merchants.includes('numberOfLines={stackSupplierActions?undefined:2}'));
+assert.ok(merchants.includes('stackSupplierActions&&S.stackedPrimaryButton')&&merchants.includes('style={S.primaryButtonText}'),'Merchant actions retain accessible stacked fallback and wrapping labels');
 const appointment=contents('BookingReschedulePanel.tsx');
 assert.ok(appointment.includes('stackActions&&s.stackedButtons'));
 console.log('PASS document editors/preview, map details and appointment action fallbacks');

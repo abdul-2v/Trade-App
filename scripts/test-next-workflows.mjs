@@ -65,7 +65,7 @@ for(const [name,scope] of [['TradarrCrewScreen.tsx','crew'],['CustomerHomePasspo
 assert.ok(read('NextWorkflowScreen.tsx').includes("()=>load(true),loading")&&read('NextWorkflowScreen.tsx').includes('if(!silent)setLoading(true)'));
 console.log('Native private workspace refresh guards: PASS');
 
-assert.ok(read('TradarrCrewScreen.tsx').includes(".order('created_at',{ascending:false}).order('id',{ascending:false}).limit(150)")&&read('TradarrCrewScreen.tsx').includes('if(sequence!==threadSequence.current)return;'));
+assert.ok(read('TradarrCrewScreen.tsx').includes(".order('created_at',{ascending:false}).order('id',{ascending:false}).limit(150)")&&read('TradarrCrewScreen.tsx').includes('if(sequence!==threadSequence.current||!owner.current)return;'));
 console.log('Crew message history and stale thread guards: PASS');
 
 const {

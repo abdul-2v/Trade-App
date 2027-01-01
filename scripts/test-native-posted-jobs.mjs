@@ -4,6 +4,8 @@ import ts from 'typescript';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import * as quoteSignals from '../lib/jobQuoteSignals.mjs';
+import * as jobsWorkspace from '../lib/jobsWorkspace.mjs';
+import * as budget from '../lib/jobBudget.mjs';
 import * as appointment from '../lib/jobAppointment.mjs';
 import {withRequestDeadline} from '../lib/requestDeadline.mjs';
 
@@ -86,7 +88,7 @@ const workspace=mod('JobWorkspace.tsx',{
  './WorkAreaMapPreview':{default:()=>null,__esModule:true},'./lib/jobArtwork':{jobArtwork:()=>({uri:'fixture:job-art'})},
  './lib/customerActivity':customerActivity,'./theme':{theme:{colors:{ink:'#000',teal:'#147',proBackground:'#fff',darkTeal:'#147',muted:'#555'}}},
  './lib/adminSandbox':{stageName:s=>s==='booked'?'Booked':s},'./lib/jobStageTools':{},'./lib/inlineTestJobs':{},
- './lib/scheduling':{formatUKDateTime:v=>v},'./lib/jobAppointment.mjs':appointment,'./lib/jobQuoteSignals.mjs':quoteSignals,
+ './lib/scheduling':{formatUKDateTime:v=>v},'./lib/jobAppointment.mjs':appointment,'./lib/jobQuoteSignals.mjs':quoteSignals,'./lib/jobBudget.mjs':budget,'./lib/jobsWorkspace.mjs':jobsWorkspace,
 });
 const offer={request:row,offerStatus:'accepted',offerId:'offer-A',distance:NaN,eta:NaN};
 let tree;

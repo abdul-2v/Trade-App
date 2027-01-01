@@ -17,7 +17,7 @@ export function usePhoneViewport(){
 // navigation surround. Keep exactly one top inset on every workspace screen.
 export function WorkspaceSafeArea({children,backgroundColor,topBackgroundColor=backgroundColor,barStyle='dark-content',manageStatusBar=true}:React.PropsWithChildren<{backgroundColor:string;topBackgroundColor?:string;barStyle?:StatusBarStyle;manageStatusBar?:boolean}>){
  return <SafeAreaView edges={['left','right','bottom']} style={[styles.fill,{backgroundColor}]}>
-  {manageStatusBar&&<StatusBar barStyle={barStyle} backgroundColor={topBackgroundColor}/>}
+  {manageStatusBar&&<StatusBar barStyle={barStyle}/>}
   <SafeAreaView edges={['top']} style={{backgroundColor:topBackgroundColor,flexShrink:0}}/>
   {children}
  </SafeAreaView>;
@@ -32,7 +32,7 @@ export function ModalSafeArea(props:SafeAreaViewProps){
  const hex=typeof backgroundColor==='string'?(backgroundColor==='white'?'FFFFFF':backgroundColor==='black'?'000000':backgroundColor.match(/^#([0-9a-f]{6})$/i)?.[1]):undefined;
  const darkSurface=hex?(.299*parseInt(hex.slice(0,2),16)+.587*parseInt(hex.slice(2,4),16)+.114*parseInt(hex.slice(4,6),16))<150:false;
  return <SafeAreaProvider style={styles.fill}><SafeAreaView {...props} style={[styles.fill,props.style]}>
-  {Platform.OS==='android'&&hex?<StatusBar barStyle={darkSurface?'light-content':'dark-content'} backgroundColor={'#'+hex}/>:null}
+  {Platform.OS==='android'&&hex?<StatusBar barStyle={darkSurface?'light-content':'dark-content'}/>:null}
   {props.children}
  </SafeAreaView></SafeAreaProvider>;
 }

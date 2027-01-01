@@ -18,7 +18,7 @@ type WorkAreaMapPreviewProps = {
 
 /** Lightweight, view-only map. The full merchant finder lives in the Map tab. */
 function WorkAreaMapPreview({ latitude, longitude, showPin, trade = '', secondaryTrades, demandZones, demandRadius=20,active=true,immediate=false }: WorkAreaMapPreviewProps) {
-  const web=useRef<WebView>(null);
+  const web=useRef<WebView<Record<never,never>>>(null);
   const activeRef=useRef(active);activeRef.current=active;
   const syncVisibility=()=>web.current?.injectJavaScript('document.documentElement.classList.toggle("preview-paused",'+String(!activeRef.current)+');true;');
   useEffect(()=>{syncVisibility();},[active]);
@@ -138,7 +138,7 @@ try {
   const source=useMemo(()=>({html}),[html]);
   return (
     <View style={styles.frame}>
-      <WebView
+      <WebView<Record<never,never>>
         ref={web}
         source={source}
         onLoadEnd={syncVisibility}

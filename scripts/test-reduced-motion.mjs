@@ -72,8 +72,9 @@ for(const file of ['App.tsx','TradeSuppliersMap.tsx']){
  assert.match(source,/html\.tradarr-reduced-motion /);
 }
 const supplier=readSource('TradeSuppliersMap.tsx');
-assert.match(supplier,/window\.focusSupplier=function\(id\)/);
+assert.match(supplier,/window\.focusSupplier=function\(id,moveCamera\)/);
 assert.match(supplier,/return s\.id===id;/);
+assert.match(supplier,/if\(moveCamera===false\)/);assert.match(supplier,/'\,false\)\}\;true;'/);
 assert.equal((supplier.match(/window\.focusSupplier\('/g)||[]).length,1,'A nearest-supplier tap may issue only one focus command');
 const inbox=readSource('InboxEmptyMotion.tsx');
 assert.match(inbox,/if \(reducedMotion \|\| !foreground\)/);

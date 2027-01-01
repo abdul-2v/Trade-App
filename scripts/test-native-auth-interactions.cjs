@@ -33,7 +33,7 @@ const requireMock = name => {
   if(name==='./lib/supabase') return {supabase:{auth}};
   if(name==='./TradarMark') return {__esModule:true,default:'TradarMark'};
   if(name==='./Motion') return {MotionPressable:'MotionPressable',FadeSlideIn:'FadeSlideIn'};
-  if(name==='lucide-react-native') return {Eye:'Eye',EyeOff:'EyeOff',ArrowRight:'ArrowRight'};
+  if(name==='lucide-react-native') return new Proxy({}, {get:(_,key)=>String(key)});
   if(name==='./theme') return {theme:{colors:{},font:{},shadow:{}}};
   throw new Error('Unexpected AuthScreen dependency '+name);
 };
@@ -69,16 +69,20 @@ const fail = async (request,error) => act(async()=>{request.reject(error);await 
   let tree;
   const recovered = [];
   act(()=>{tree=create(React.createElement(AuthScreen,{onForgotPassword:email=>recovered.push(email)}));});
-  assert.equal(finder(tree,'Customer').props.accessibilityState.selected,true);
+  assert.equal(finder(tree,'Customer').props.accessibilityState.checked,true);
   click(tree,'Tradesperson');
-  assert.equal(finder(tree,'Tradesperson').props.accessibilityState.selected,true);
+  assert.equal(finder(tree,'Tradesperson').props.accessibilityState.checked,true);
+  click(tree,'Primary trade: Plumber');
   click(tree,'Electrician');
-  assert.equal(finder(tree,'Electrician').props.accessibilityState.selected,true);
+  assert.equal(finder(tree,'Primary trade: Electrician').props.accessibilityState.expanded,false);
+  click(tree,'Continue');assert.match(content(tree),/Tell us about yourself/);
   const fields = {
     'First name':'Example','Last name':'Trader','Mobile number':'+44 7911 123456',
-    Email:' TEST@example.invalid ',Password:'ExamplePassword12','Confirm password':'ExamplePassword12',
+    Email:' TEST@example.invalid ',
   };
   act(()=>Object.entries(fields).forEach(([label,value])=>input(tree,label).props.onChangeText(value)));
+  click(tree,'Continue');assert.match(content(tree),/Secure your account/);
+  act(()=>{input(tree,'Password').props.onChangeText('ExamplePassword12');input(tree,'Confirm password').props.onChangeText('ExamplePassword12');});
   const acknowledgement = tree.root.findByProps({accessibilityRole:'checkbox'});
   assert.equal(acknowledgement.props.accessibilityState.checked,false);
   act(()=>acknowledgement.props.onPress());
@@ -100,7 +104,7 @@ const fail = async (request,error) => act(async()=>{request.reject(error);await 
     }},
   }]]);
   assert.equal(finder(tree,'Already have an account? Sign in').props.disabled,true);
-  assert.equal(input(tree,'Email').props.editable,false);
+  assert.equal(input(tree,'Password').props.editable,false);
   assert.equal(finder(tree,'Please wait…').props.accessibilityState.busy,true);
   await complete(nextSignup,{data:{session:null},error:null});
   act(()=>{staleModeSwitch();void createAccount();});
@@ -119,6 +123,7 @@ const fail = async (request,error) => act(async()=>{request.reject(error);await 
   assert.equal(finder(tree,'Use a different email').props.disabled,false);
 
   click(tree,'Use a different email');
+  assert.match(content(tree),/Tell us about yourself/);click(tree,'Continue');
   assert.equal(input(tree,'Password').props.value,'');
   assert.equal(input(tree,'Confirm password').props.value,'');
   click(tree,'Already have an account? Sign in');

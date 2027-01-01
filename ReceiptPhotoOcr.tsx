@@ -8,7 +8,7 @@ type Props={base64:string;onResult:(lines:ReceiptObservation[])=>void;onError:(m
 const page={html:PHOTO_OCR_HTML,baseUrl:PHOTO_OCR_BASE};
 // Use the already-installed WebView; this does not require a new Expo binary.
 export default function ReceiptPhotoOcr({base64,onResult,onError,onProgress}:Props){
- const web=useRef<WebView>(null),started=useRef(false),finished=useRef(false);
+ const web=useRef<WebView<Record<never,never>>>(null),started=useRef(false),finished=useRef(false);
  const callbacks=useRef({onResult,onError,onProgress});
  callbacks.current={onResult,onError,onProgress};
  const fail=(message:string)=>{if(finished.current)return;finished.current=true;callbacks.current.onError(message);};
@@ -17,7 +17,7 @@ export default function ReceiptPhotoOcr({base64,onResult,onError,onProgress}:Pro
   return()=>clearTimeout(timeout);
  },[]);
  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',width:1,height:1,opacity:0.01,left:0,top:0}}>
-  <WebView ref={web} source={page} originWhitelist={['*']} javaScriptEnabled domStorageEnabled={false}
+  <WebView<Record<never,never>> ref={web} source={page} originWhitelist={['*']} javaScriptEnabled domStorageEnabled={false}
    incognito mixedContentMode="never" allowFileAccess={false} allowUniversalAccessFromFileURLs={false}
    javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={false}
    onShouldStartLoadWithRequest={request=>request.url==='about:blank'||request.url===PHOTO_OCR_BASE||request.url.startsWith('data:text/html')}

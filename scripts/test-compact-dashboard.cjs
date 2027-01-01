@@ -7,11 +7,12 @@ const home=screen('TradeHomeScreen'),jobs=screen('TradeJobsScreen'),frame=screen
 const tradeShell=screen('TradeShell');
 const shellBackground=tradeShell.match(/const backgroundColor=([^;]+);/)[1];
 const theme={colors:{white:'#FFFFFF',proBackground:'#F3F5F4'}};
-const resolveBackground=new Function('theme','hideNavigation','current','return '+shellBackground);
+const resolveBackground=new Function('theme','hideNavigation','current','bottomBackgroundColor','return '+shellBackground);
 for(const route of ['tradeHome','tradeJobs','tradeMap','tradeMessages','tradeTools','tradeProfile']){
  assert.equal(resolveBackground(theme,false,route),route==='tradeHome'?theme.colors.white:theme.colors.proBackground);
  assert.equal(resolveBackground(theme,true,route),theme.colors.white);
 }
+assert.equal(resolveBackground(theme,false,'tradeTools','#FFFFFF'),'#FFFFFF','Approved Tools canvas override is respected');
 assert(tradeShell.includes('WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground}'));
 assert(tradeShell.includes('darkAndroidHeader?theme.colors.darkTeal:'),'Preserve the approved dark Android header');
 assert(home.includes('<CompactDashboardFrame backgroundColor={theme.colors.white} onViewport={setHomeViewport}'));
@@ -23,7 +24,7 @@ console.log('Trade Home white background, safe area, shortcut outlines and other
 if(process.argv.includes('--home-background-only'))process.exit(0);
 
 assert(home.includes('showHomePulse&&<TradarrPulse')&&home.includes('showHomeMore&&<>'));
-const homeSheet=home.indexOf('<Modal visible={showHomeExtras}');
+const homeSheet=home.indexOf('<Modal visible={active&&showHomeExtras}');
 assert(homeSheet>0&&home.includes('onViewport={setHomeViewport}'));
 const mainHome=home.slice(0,homeSheet),moreHome=home.slice(homeSheet);
 for(const feature of ['View job offers','Urgent call-outs','Flexible jobs','Active jobs','Merchants','Route jobs'])assert(mainHome.includes(feature));

@@ -69,13 +69,13 @@ export default function CustomerDiscoverArtwork({width}:{width:number}){
  <Circle cx={149} cy={23} r={2.1} fill="#D6E9DF"/>
  <Circle cx={35} cy={28} r={1.7} fill="#D6E9DF"/>
   </Svg>
-  <Animated.View style={[StyleSheet.absoluteFillObject,{opacity:phase.interpolate(DISCOVER_OPACITY.calendar)}]}>
+  <Animated.View style={[StyleSheet.absoluteFill,{opacity:phase.interpolate(DISCOVER_OPACITY.calendar)}]}>
    <Svg width="100%" height="100%" viewBox="0 0 180 115">
     <Rect x={36.5} y={83} width={11} height={10} rx={3.5} fill="#E77951"/>
  <Path d="M39 87.8L41.1 90L45 86" stroke="#FFFFFF" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" fill="none"/>
    </Svg>
   </Animated.View>
-  <Animated.View style={[StyleSheet.absoluteFillObject,{opacity:phase.interpolate(DISCOVER_OPACITY.home)}]}>
+  <Animated.View style={[StyleSheet.absoluteFill,{opacity:phase.interpolate(DISCOVER_OPACITY.home)}]}>
    <Svg width="100%" height="100%" viewBox="0 0 180 115">
     <Rect x={58} y={57} width={16} height={16} rx={1.4} fill="#F7D8AA"/>
  <Rect x={106} y={57} width={16} height={16} rx={1.4} fill="#F7D8AA"/>
@@ -83,19 +83,19 @@ export default function CustomerDiscoverArtwork({width}:{width:number}){
  <Path d="M87 5V1M76 8L73 4M103 8L106 4" stroke="#EA8258" strokeWidth={2} strokeLinecap="round"/>
    </Svg>
   </Animated.View>
-  <Animated.View style={[StyleSheet.absoluteFillObject,{opacity:phase.interpolate(DISCOVER_OPACITY.document)}]}>
+  <Animated.View style={[StyleSheet.absoluteFill,{opacity:phase.interpolate(DISCOVER_OPACITY.document)}]}>
    <Svg width="100%" height="100%" viewBox="0 0 180 115">
     <Path d="M134 70H162M134 76H155M134 82H145M134 88H143" stroke="#6DA693" strokeWidth={2.3} strokeLinecap="round"/>
    </Svg>
   </Animated.View>
-  <Animated.View style={[StyleSheet.absoluteFillObject,{opacity:phase.interpolate(DISCOVER_OPACITY.check)}]}>
+  <Animated.View style={[StyleSheet.absoluteFill,{opacity:phase.interpolate(DISCOVER_OPACITY.check)}]}>
    <Svg width="100%" height="100%" viewBox="0 0 180 115">
     <Circle cx={159} cy={88} r={8} fill="#1D7768"/>
  <Path d="M155.4 88L158 90.6L162.8 85.6" stroke="#FFFFFF" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none"/>
  <Path d="M171 82L174 79M174 87H177" stroke="#E77951" strokeWidth={1.8} strokeLinecap="round"/>
    </Svg>
   </Animated.View>
-  <Animated.View style={[StyleSheet.absoluteFillObject,{opacity:phase.interpolate(DISCOVER_OPACITY.signal),transform:[{translateX:signalX}]}]}>
+  <Animated.View style={[StyleSheet.absoluteFill,{opacity:phase.interpolate(DISCOVER_OPACITY.signal),transform:[{translateX:signalX}]}]}>
    <Svg width="100%" height="100%" viewBox="0 0 180 115">
     <Circle cx={29} cy={109} r={5.1} fill="#E77951" opacity={0.18}/>
  <Circle cx={29} cy={109} r={3.4} fill="#E77951" stroke="#FFFFFF" strokeWidth={0.8}/>

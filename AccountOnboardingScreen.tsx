@@ -1,5 +1,5 @@
 import React,{useRef,useState} from 'react';
-import {ActivityIndicator,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,ScrollView,type ScrollViewInstance,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {ArrowLeft,ArrowRight,BriefcaseBusiness,Check,ClipboardList,Home,MapPin,MessageCircle,ShieldCheck,UserRound,Wrench,Users} from 'lucide-react-native';
 import {FadeSlideIn,MotionPressable} from './Motion';
@@ -17,7 +17,7 @@ export default function AccountOnboardingScreen({role,finish}:Props){
   const [working,setWorking]=useState(false);
   const [error,setError]=useState('');
   const lock=useRef(false);
-  const scroll=useRef<ScrollView>(null);
+  const scroll=useRef<ScrollViewInstance>(null);
   const go=(next:number)=>{if(lock.current)return;setError('');setStep(next);scroll.current?.scrollTo({y:0,animated:false});};
   const complete=async(profile:boolean)=>{
     if(lock.current)return;

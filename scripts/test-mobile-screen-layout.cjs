@@ -10,7 +10,7 @@ const map=read('TradeSuppliersMap.tsx');
 const inbox=read('InboxEmptyMotion.tsx');
 const hub=read('TradeToolsHub.tsx');
 const catalog=read('lib/tradeToolsCatalog.ts');
-assert.ok(app.includes('<TradeToolsHub')&&hub.includes("section:'category'")&&hub.includes('group.tools.slice('),'Keep the category-first tool workspace');
+assert.ok(app.includes('<TradeToolsHub')&&hub.includes("section:'category'")&&hub.includes('categoryTools.slice(currentPage*pageSize,(currentPage+1)*pageSize)'),'Keep the category-first tool workspace');
 assert.ok(hub.includes('overflowCanScroll(viewport,content')&&hub.includes('fontScale>1.2'),'Only let fitted Tools content scroll when needed; retain large text');
 assert.ok(catalog.indexOf("route:'tradeInvoices'")<catalog.indexOf("route:'tradeQuotes'"),'Invoices must remain before quotes');
 assert.ok(app.includes("tradeScreen === 'tradeDocuments'"),'Trade document screen route must work');
@@ -25,9 +25,9 @@ for(const token of ['editorial','heading','body','numeric']){
 }
 assert.ok(map.includes('styles/positron'),'Keep the light merchant map');
 assert.ok(!map.includes('brightness(.91) contrast(.99)'),'Do not retint the merchant map');
-assert.ok(map.includes('onSubmitEditing={submitMapSearch}')&&map.includes('nearbyExpanded')&&map.includes('data={visible}')&&map.includes('keyExtractor={shop=>shop.id}')&&map.includes('sheetPan.panHandlers')&&!map.includes('scrollEnabled={nearbyExpanded}'),
+assert.ok(map.includes('onSubmitEditing={submitMapSearch}')&&map.includes('nearbyExpanded')&&map.includes('data={visible}')&&map.includes('keyExtractor={shop=>shop.id}')&&map.includes('dragHandlers(toggleSheet)')&&!map.includes('scrollEnabled={nearbyExpanded}'),
  'Keep compact map search and expandable supplier results');
-assert.ok(map.includes('openDirections(selected)'),'Keep merchant directions intact');
+assert.ok(map.includes('openDirections={()=>openDirections(selected)}')||map.includes('openDirections(selected)'),'Keep merchant directions intact');
 assert.ok(inbox.includes('const receiveScale = flight.interpolate('),'Keep Inbox animation');
 assert.ok(!inbox.includes('recipientAura')&&!inbox.includes('receiveGlow'),
  'Keep unwanted receiver orange glow removed');
@@ -62,7 +62,7 @@ assert.ok(jobs.includes('nearRows.map(row=>')&&jobs.includes('visibleJobs.map(ro
 assert.ok(jobs.includes('<TradeJobsEmptyMotion online={isReceivingOffers}/>'),'Empty state must have native motion');
 const emptyArt=app.slice(app.indexOf('function TradeJobsEmptyMotion('),jobsStart);
 assert.ok(emptyArt.includes('useNativeDriver:true')&&emptyArt.includes('isInteraction:false')&&emptyArt.includes('if(reduce||!foreground)return')&&emptyArt.includes('loop.stop()'),'Empty animation must be native, nonblocking and respect accessibility/background');
-assert.ok(jobs.includes('height:mapVisible?190:44')&&read('JobsNearMap.tsx').includes('flex:1,overflow:'),'Expanded Jobs map must fill its taller container');
+assert.ok(jobs.includes('height:mapVisible?(ANDROID_TRADE_UI?Math.min(240,Math.max(190,Math.round(jobsWidth*.58))):190):ANDROID_TRADE_UI?58:44')&&read('JobsNearMap.tsx').includes('flex:1,overflow:'),'Expanded Jobs map must fill its taller container');
 console.log('PASS: direct Jobs availability, preserved privacy settings, compact layout and accessible animation');
 
 // Actual loader failures are exercised in test-native-assigned-jobs.mjs.
@@ -77,19 +77,19 @@ assert.ok(supplierStyle('panelTitle').includes('fontWeight: theme.type.sectionWe
 assert.ok(supplierStyle('chipText').includes("fontWeight:'600'")&&supplierStyle('chipText').includes('fontFamily:theme.font.heading')&&supplierStyle('chipTextActive').includes("fontWeight:'800'"),'Supplier filter typography must match the app');
 assert.ok(supplierStyle('radiusNumber').includes("fontWeight:'700'")&&supplierStyle('radiusNumber').includes('fontFamily:theme.font.numeric'),'Radius numeral must match the app');
 assert.ok(supplierStyle('panelHint').includes('fontFamily: theme.font.body')&&supplierStyle('subtitle').includes('fontFamily:theme.font.body'),'Use the native body font');
-assert.ok(map.includes('mapArea:{flex:1,minHeight:0')&&map.includes('bottomPanel:{flexShrink:0')&&map.includes('height:sheetHeight')&&map.includes('onPanResponderMove')&&map.includes('onPanResponderRelease')&&map.includes('style={S.mapArea}')&&map.includes('style={[S.bottomPanel,'),'Keep a full-width flexible map with an anchored results sheet');
+assert.ok(map.includes('mapArea:{flex:1,minHeight:0')&&map.includes('bottomPanel:{flexShrink:0')&&map.includes('height:sheetHeight')&&map.includes('onResponderMove:moveDrag')&&map.includes('onResponderRelease:(e:GestureResponderEvent)=>endDrag')&&map.includes('style={[S.mapArea,listOnly&&')&&map.includes('style={[S.bottomPanel,'),'Keep a full-width flexible map with an anchored results sheet');
 const tradeShell=app.slice(app.indexOf('function TradeShell('),app.indexOf('/** Decorative native motion',app.indexOf('function TradeShell(')));
 const phone=read('PhoneLayout.tsx');
 const workspaceSafeArea=phone.slice(phone.indexOf('export function WorkspaceSafeArea'),phone.indexOf('// Native Modals'));
-assert.ok(workspaceSafeArea.includes("edges={['left','right','bottom']}")&&workspaceSafeArea.includes("edges={['top']} style={{backgroundColor:topBackgroundColor")&&workspaceSafeArea.includes('backgroundColor={topBackgroundColor}')&&workspaceSafeArea.includes('topBackgroundColor=backgroundColor'),'Status bar must fill exactly the top inset without recolouring the bottom navigation surround');
-assert.ok(tradeShell.includes('<WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground}>')&&tradeShell.includes("current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor"),'Map and Inbox must match their white headers and other tabs retain their page background');
+assert.ok(workspaceSafeArea.includes("edges={['left','right','bottom']}")&&workspaceSafeArea.includes("edges={['top']} style={{backgroundColor:topBackgroundColor")&&workspaceSafeArea.includes('<StatusBar barStyle={barStyle}/>')&&workspaceSafeArea.includes('topBackgroundColor=backgroundColor'),'Status bar must fill exactly the top inset without recolouring the bottom navigation surround');
+assert.ok(tradeShell.includes('<WorkspaceSafeArea backgroundColor={backgroundColor} topBackgroundColor={headerBackground} barStyle=')&&tradeShell.includes('darkAndroidHeader?theme.colors.darkTeal:')&&tradeShell.includes("current==='tradeMap'||current==='tradeMessages'?theme.colors.white:backgroundColor"),'Map and Inbox must match their white headers and other tabs retain their page background');
 assert.ok(jobs.includes('topBackgroundColor={theme.colors.jobsBackground}')&&jobs.includes('backgroundColor:theme.colors.jobsBackground'),'Jobs safe area and header must use the same colour token');
 const customerShell=app.slice(app.indexOf('function CustomerShell('),app.indexOf('function CustomerNav('));
 assert.ok(customerShell.includes('<WorkspaceSafeArea')&&customerShell.includes("current==='messages'?theme.colors.white:backgroundColor"),'Customer Inbox must match its white header too');
 const inboxScreen=read('TradarrInboxScreen.tsx');
-assert.ok(inboxScreen.includes('<View style={s.titleRow}><View style={s.titleGroup}><Text style={s.title}>Inbox</Text><GuideButton role={role} topic="inbox"/></View>')&&inboxScreen.includes("titleGroup:{flexDirection:'row',alignItems:'center'")&&inboxScreen.includes("marginLeft:'auto'"),'Inbox guide must sit beside the left-aligned title while Test stays on the right');
+assert.ok(inboxScreen.includes('<View style={s.titleRow}><View style={s.titleGroup}>')&&inboxScreen.includes('>Inbox</Text><GuideButton role={role} topic="inbox" light={androidHeader}/>')&&inboxScreen.includes("titleGroup:{flexDirection:'row',alignItems:'center'")&&inboxScreen.includes("marginLeft:'auto'"),'Inbox guide must sit beside the left-aligned title while Test stays on the right');
 console.log('PASS: shared status bar colours and left-aligned Inbox guide');
-assert.ok(map.includes('compactSheetMax=viewport.fontScale>1.2?')&&map.includes('ListFooterComponent={visible.length?')&&map.includes('straight-line miles</Text>:undefined}'),'Keep compact default sheet and a correctly typed optional footer');
+assert.ok(map.includes('compactSheetMax=android?Math.round(128*Math.min(viewport.fontScale,1.35)):viewport.fontScale>1.2?')&&map.includes('ListFooterComponent={visible.length?')&&map.includes('straight-line miles</Text>:undefined}'),'Keep compact default sheet and a correctly typed optional footer');
 console.log('PASS: matching supplier map typography, flexible rounded map frame and anchored supplier drawer');
 
 // Tapping a selected bottom tab resets its local drill-down without remounting
@@ -97,13 +97,13 @@ console.log('PASS: matching supplier map typography, flexible rounded map frame 
 assert.equal((app.match(/if\(route===current&&onTabReselect\)onTabReselect\(\);else navigate\(route\);/g)||[]).length,2,'Both tab bars must handle reselect separately from navigation');
 assert.ok(app.includes("onTabReselect={()=>setTradeHub(overviewHub)}"),'Tools tab must reset category, search and pagination');
 assert.ok(app.includes("onTabReselect={()=>setCategory('')}"),'Discover tab must reset categories');
-assert.ok(app.includes("setProfilePage('overview')}}>"),'Tradesperson Profile tab must return to overview');
+assert.ok(app.includes("studioLeave(()=>{clearHomePreferenceEntry();setPreferencesReturnHome(false);setProfilePage('overview')})"),'Tradesperson Profile tab must return to overview');
 const profileScreen=app.split('function CustomerProfileScreen(')[1].split('function TradeShell(')[0];
 assert.ok(profileScreen.includes('onTabReselect={closeProfileEditor}'),'Customer Account tab must close its local editor on reselect');
 assert.ok(profileScreen.includes('onRequestClose={closeProfileEditor}'),'Native Back and tab reselect must share the guarded close path');
 assert.ok(app.includes("onTabReselect={()=>setView('merchants')}"),'Map tab must return from demand without remounting merchants on repeat taps');
 assert.ok(app.includes("setJobsView('offers');setOfferFilter('all');setFlexibleMode('all');setJobQuery('');setDetailKey(null)"),'Jobs tab must clear detail and filter state');
-assert.ok(read('UnifiedMessagesScreen.tsx').includes('if(selected)requestCloseThread();else setQuery(\'\')')&&read('UnifiedMessagesScreen.tsx').includes('Your unsent message or attachment will be discarded.'),'Inbox tab reset must guard unsent messages');
+assert.ok(read('UnifiedMessagesScreen.tsx').includes('if(selected)requestCloseThread();else {setQuery(\'\');setUnreadOnly(false);}')&&read('UnifiedMessagesScreen.tsx').includes('Your unsent message or attachment will be discarded.'),'Inbox tab reset must guard unsent messages');
 console.log('PASS: both bottom bars reset local sections, preserve map and protect unsent messages');
 
 const activity=app.slice(app.indexOf('function RequestsScreen('),app.indexOf('\nfunction ',app.indexOf('function RequestsScreen(')+20));

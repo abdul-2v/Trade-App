@@ -4,6 +4,7 @@ import ts from 'typescript';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import {appointmentWindow} from '../lib/jobAppointment.mjs';
+import {budgetRangeFromIssue,customerBudgetLabel} from '../lib/jobBudget.mjs';
 import {createSingleFlight} from '../lib/confirmedWrite.mjs';
 import {withRequestDeadline as realDeadline} from '../lib/requestDeadline.mjs';
 global.IS_REACT_ACT_ENVIRONMENT=true;
@@ -43,12 +44,12 @@ const text=app.slice(app.indexOf('function RequestDetailScreen('),app.indexOf('\
 assert.ok(text.includes('function RequestDetailScreen('));
 const {outputText}=ts.transpileModule(text,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}});
 const proxy=new Proxy({}, {get:(_target,key)=>String(key)});
-const values={React,supabase,trades:[],appointmentWindow,createSingleFlight,Alert:{alert(...args){alerts.push(args);}},useState:React.useState,useEffect:React.useEffect,useRef:React.useRef,
+const values={React,supabase,trades:[],appointmentWindow,createSingleFlight,budgetRangeFromIssue,customerBudgetLabel,JobPriceProposals:'JobPriceProposals',Alert:{alert(...args){alerts.push(args);}},useState:React.useState,useEffect:React.useEffect,useRef:React.useRef,
  CustomerRequestOverview:'Overview',ActivityIndicator:'Loading',AppState:{addEventListener(_event,fn){wakes.add(fn);return {remove(){wakes.delete(fn);}};}},
  withRequestDeadline:(task,_ms,why)=>realDeadline(task,60,why),
  marketJobStatusLabel:s=>'Job '+s,dispatchStatusLabel:s=>'Urgent '+s,inlineStatus:s=>s,liveStage:()=>null,
  Wrench:'Wrench',ArrowLeft:'ArrowLeft',MotionPressable:'MotionPressable',AppIcon:'AppIcon',Modal:'Modal',ModalSafeArea:'SafeArea',
- CustomerShell:'Shell',ScrollView:'ScrollView',Text:'Text',View:'View',styles:proxy,C:proxy,theme:{colors:proxy},
+ GuideButton:'GuideButton',CustomerShell:'Shell',ScrollView:'ScrollView',Text:'Text',View:'View',styles:proxy,C:proxy,theme:{colors:proxy},
 };
 const names=Object.keys(values);
 const Detail=new Function(...names,outputText+'; return RequestDetailScreen;')(...names.map(k=>values[k]));

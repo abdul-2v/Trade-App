@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -37,7 +38,7 @@ export default function AuthScreen({ onForgotPassword,initialMode='signup' }: { 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const activeMode = useRef<AuthMode>(initialMode);
   const [signupStep,setSignupStep]=useState(0);
-  const scroll=useRef<ScrollView>(null);
+  const scroll=useRef<ScrollViewInstance>(null);
   const moveStep=(next:number)=>{setSignupStep(next);scroll.current?.scrollTo({y:0,animated:false});};
   const showMode = (next:AuthMode) => {
     activeMode.current = next;

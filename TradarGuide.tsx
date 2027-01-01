@@ -44,7 +44,7 @@ export default function GuideButton({role,topic='all',label,light=false}:{role:G
   </Pressable>
   <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
    <ModalSafeArea style={s.root}>
-    {Platform.OS==='android'?<StatusBar barStyle="dark-content" backgroundColor="#FFFFFF"/>:null}
+    {Platform.OS==='android'?<StatusBar barStyle="dark-content"/>:null}
     <View style={s.header}>
       {selected?<Pressable accessibilityRole="button" accessibilityLabel="Back to guides" onPress={()=>setSelected(null)} style={s.icon}><ArrowLeft size={21} color={C.ink}/></Pressable>:null}
       <View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={s.title}>{selected?'Guide':'Help & guides'}</Text>{!selected?<Text style={s.caption}>{role==='customer'?'For customers':'For tradespeople'}</Text>:null}</View>
