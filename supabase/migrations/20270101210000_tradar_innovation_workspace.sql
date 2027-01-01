@@ -30,7 +30,7 @@ create index innovation_invites_owner on public.tradar_innovation_invites(owner_
 create index innovation_invites_recipient on public.tradar_innovation_invites(claimed_by,record_id) where not revoked;
 alter table public.tradar_innovation_records enable row level security;
 alter table public.tradar_innovation_invites enable row level security;
-revoke all on public.tradar_innovation_records,public.tradar_innovation_invites from anon,authenticated;
+revoke all on public.tradar_innovation_records,public.tradar_innovation_invites from public,anon,authenticated;
 grant select,insert,update,delete on public.tradar_innovation_records to authenticated;
 -- Invite table only exposes selected fields. Token is returned on explicit invite creation.
 grant select(id,record_id,owner_id,expires_at,revoked,claimed_by,response,decision,owner_decision,created_at) on public.tradar_innovation_invites to authenticated;
@@ -60,6 +60,7 @@ begin
  if who is null then raise exception 'Sign in required'; end if;
  select * into r from public.tradar_innovation_records where id=p_record and owner_id=who;
  if not found or r.kind not in ('relay','circle','live','surplus') then raise exception 'This record cannot be shared'; end if;
+ if r.kind='relay' and r.workspace='tradesperson' and r.payload->>'consent' is distinct from 'Confirmed permission to share this scope' then raise exception 'Confirm customer permission before sharing'; end if;
  if r.payload ? 'photo' or r.payload ? 'secondPhoto' then raise exception 'Remove private photos before sharing'; end if;
  if (select count(*) from public.tradar_innovation_invites where owner_id=who and record_id=p_record and not revoked and expires_at>now())>=10 then raise exception 'Invitation limit reached'; end if;
  insert into public.tradar_innovation_invites(record_id,owner_id) values(p_record,who) returning token into result;
@@ -79,6 +80,7 @@ create function public.tradar_innovation_respond(p_invite uuid,p_decision text,p
 declare result uuid; who uuid:=auth.uid();
 begin
  if who is null or p_decision not in ('accepted','declined') or char_length(coalesce(p_response,''))>3000 then raise exception 'Invalid response'; end if;
+ if exists(select 1 from public.tradar_innovation_invites i join public.tradar_innovation_records r on r.id=i.record_id where i.id=p_invite and i.claimed_by=who and r.kind='circle' and r.payload->>'permission'='View only') and coalesce(p_response,'')<>'' then raise exception 'This invitation is view only'; end if;
  update public.tradar_innovation_invites set decision=p_decision,response=coalesce(p_response,'') where id=p_invite and claimed_by=who and not revoked and expires_at>now() and decision<>'declined' returning record_id into result;
  if result is null then raise exception 'Invitation unavailable'; end if; return result;
 end $$;
@@ -113,7 +115,7 @@ create table public.tradar_innovation_surplus (
  active boolean not null default true
 );
 alter table public.tradar_innovation_surplus enable row level security;
-revoke all on public.tradar_innovation_surplus from anon,authenticated;
+revoke all on public.tradar_innovation_surplus from public,anon,authenticated;
 grant select on public.tradar_innovation_surplus to authenticated;
 create policy innovation_surplus_read on public.tradar_innovation_surplus for select to authenticated using (seller_id=(select auth.uid()) or (active and expires_at>now()));
 create function public.tradar_innovation_publish(p_record uuid) returns uuid language plpgsql security definer set search_path='' as $$
@@ -122,6 +124,7 @@ begin
  if who is null then raise exception 'Sign in required'; end if;
  select * into r from public.tradar_innovation_records where id=p_record and owner_id=who and kind='surplus';
  if not found then raise exception 'Listing unavailable'; end if;
+ if r.payload->>'category' not in ('Tiles','Non-structural flooring','Decorative trim','Unused non-safety-critical dry materials') or r.payload->>'category' is null or r.payload->>'attestation' is distinct from 'Confirmed unused and non-hazardous' then raise exception 'Confirm permitted safe material category before publishing'; end if;
  q:=(r.payload->>'quantity')::numeric; p:=nullif(r.payload->>'price','')::numeric;
  e:=coalesce(nullif(r.payload->>'expiry','')::timestamptz,now()+interval '7 days');
  if e<=now() or e>now()+interval '30 days' then raise exception 'Expiry must be within 30 days'; end if;
@@ -159,3 +162,32 @@ begin
 end $$;
 create trigger innovation_listing_refresh after update on public.tradar_innovation_records for each row execute function public.tradar_innovation_listing_refresh();
 revoke execute on function public.tradar_innovation_listing_refresh() from public,anon,authenticated;
+
+-- A direct invitation can only target a public directory result for the chosen approximate area.
+create function public.tradar_innovation_invite_target(p_record uuid,p_recipient uuid,p_lat double precision,p_lng double precision,p_trade text) returns uuid language plpgsql security definer set search_path='' as $$
+declare r public.tradar_innovation_records%rowtype; who uuid:=auth.uid(); result uuid;
+begin
+ if who is null or p_recipient=who then raise exception 'Invalid recipient'; end if;
+ select * into r from public.tradar_innovation_records where id=p_record and owner_id=who and kind in ('relay','live');
+ if not found then raise exception 'Record unavailable'; end if;
+ if r.kind='relay' and r.workspace='tradesperson' and r.payload->>'consent' is distinct from 'Confirmed permission to share this scope' then raise exception 'Confirm customer permission before sharing'; end if;
+ if not exists(select 1 from public.tradarr_public_find_trades(p_lat,p_lng,nullif(p_trade,''),25,20) t where t.trader_id=p_recipient) then raise exception 'Recipient is not in this public search'; end if;
+ if (select count(*) from public.tradar_innovation_invites where owner_id=who and created_at>now()-interval '1 day')>=30 then raise exception 'Daily invitation limit reached'; end if;
+ select id into result from public.tradar_innovation_invites where record_id=p_record and claimed_by=p_recipient and not revoked and expires_at>now() and decision<>'declined' and owner_decision<>'declined' limit 1;
+ if result is not null then return result; end if;
+ insert into public.tradar_innovation_invites(record_id,owner_id,claimed_by) values(p_record,who,p_recipient) returning id into result;
+ return result;
+end $$;
+revoke execute on function public.tradar_innovation_invite_target(uuid,uuid,double precision,double precision,text) from public,anon;
+grant execute on function public.tradar_innovation_invite_target(uuid,uuid,double precision,double precision,text) to authenticated;
+-- Check that a selected real job belongs to the writer. No job status/assignment changes.
+create function public.tradar_innovation_job_guard() returns trigger language plpgsql set search_path='' as $$
+begin
+ if nullif(new.payload->>'jobId','') is not null and not exists(
+ select 1 from public.jobs j where j.id=(new.payload->>'jobId')::uuid and
+ ((new.workspace='customer' and j.customer_id=new.owner_id) or (new.workspace='tradesperson' and j.accepted_tradesperson_id=new.owner_id))
+ ) then raise exception 'Selected job does not belong to this workspace'; end if;
+ return new;
+end $$;
+create trigger innovation_job_guard before insert or update on public.tradar_innovation_records for each row execute function public.tradar_innovation_job_guard();
+revoke execute on function public.tradar_innovation_job_guard() from public,anon,authenticated;
