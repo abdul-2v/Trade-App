@@ -7,12 +7,13 @@ import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
-import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,landedBasketPlan,ukAccountingTaxYear,calendarICS} from './lib/nextWorkflows.mjs';
+import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,homeReminderEvents,homeReminderICS,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,landedBasketPlan,ukAccountingTaxYear,calendarICS} from './lib/nextWorkflows.mjs';
 import {linePence} from './lib/documentMoney.mjs';
 import {ukSlotToISO} from './lib/scheduling';
 import {loadAccountingRange,verifyAccountingOwner} from './lib/accountingRangeRepo.mjs';
 import {loadQuoteComparison} from './lib/quoteComparisonRepo.mjs';
 import {loadSmartDay} from './lib/smartDayRepo.mjs';
+import {loadHomeToolRecords} from './lib/homeToolRepo.mjs';
 import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
 import {learnedBundles,learnedWork} from './lib/learnedWork.mjs';
 import {File,Paths} from 'expo-file-system';
@@ -70,7 +71,10 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    ownerRef.current=uid;setWorkspaceUid(uid);
    const definitions=role==='tradesperson'?tradeTables:customerTables;
    const requestNow=new Date(),snapshot=todaySnapshot(requestNow);
+   const exactHome=feature==='homeHealth'||feature==='warranties'?await loadHomeToolRecords(supabase,uid):null;
    const entries=await Promise.all(needs[feature].map(async key=>{
+    if(exactHome&&key==='records')return [key,exactHome.records,false] as const;
+    if(exactHome&&key==='properties')return [key,exactHome.properties,false] as const;
     if(feature==='smartDay'&&key==='appointments'){const verified=await loadSmartDay(supabase,requestNow,uid);return [key,verified.records,false] as const;}
     const d=definitions[key];if(!d)throw Error('This tool is not available for your account.');
     let request=supabase.from(d[0]).select('*').eq(d[1],uid);
@@ -111,7 +115,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const midnightRefresh=useRef('');
  useEffect(()=>{if(feature==='smartDay'&&fetchedAt&&day.today!==dayKey&&!loading&&midnightRefresh.current!==day.today){midnightRefresh.current=day.today;void load();}},[feature,fetchedAt,day.today,dayKey,load,loading]);
  const allJobs=useMemo(()=>timelineRows(data.jobs,data.urgent,data.appointments,clockNow),[data,clockNow]);
- const homeReview=useMemo(()=>homeReviewSummary(data.records,clockNow),[data.records,clockNow]);
+
  const [quoteSet,setQuoteSet]=useState<{id:string;owner:string;version:string;records:R[]}|null>(null),[quoteSetError,setQuoteSetError]=useState(''),[quoteSetLoading,setQuoteSetLoading]=useState(false);
  useEffect(()=>{
   if(feature!=='quoteIntelligence'||role!=='customer'||!selected||!workspaceUid||!fetchedAt){setQuoteSet(null);setQuoteSetError('');setQuoteSetLoading(false);return;}
@@ -124,8 +128,13 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const exactQuoteSet=quoteSet?.id===selected&&quoteSet?.owner===workspaceUid&&quoteSet?.version===fetchedAt?quoteSet.records:[];
  const quoteReview=useMemo(()=>quoteComparisonInsights(exactQuoteSet,selected,clockNow),[exactQuoteSet,selected,clockNow]);
  const quoteRankingBlocked=!exactQuoteSet.length||Boolean(error)||loading||quoteSetLoading;
- const [propertyFilter,setPropertyFilter]=useState('all'),[timelineFilter,setTimelineFilter]=useState<'all'|'active'|'past'>('all');
- const homeRows=(feature==='homeHealth'?homeReview.maintenance:homeReview.warranty).filter(r=>propertyFilter==='all'||r.property_id===propertyFilter);
+ const [propertyFilter,setPropertyFilter]=useState('all'),[homeStatus,setHomeStatus]=useState<'all'|'urgent'|'review'|'later'>('all'),[timelineFilter,setTimelineFilter]=useState<'all'|'active'|'past'>('all');
+ const propertyRef=useRef(propertyFilter);propertyRef.current=propertyFilter;
+ const scopedHomeRecords=useMemo(()=>arr(data.records).filter(r=>propertyFilter==='all'||r.property_id===propertyFilter),[data.records,propertyFilter]);
+ const homeReview=useMemo(()=>homeReviewSummary(scopedHomeRecords,clockNow),[scopedHomeRecords,clockNow]);
+ const homeRows=(feature==='homeHealth'?homeReview.maintenanceAll:homeReview.warranty).filter(r=>homeStatus==='all'||homeStatus==='urgent'&&['overdue','today','soon'].includes(r.dueKind)||homeStatus==='review'&&['missing','invalid'].includes(r.dueKind)||homeStatus==='later'&&r.dueKind==='later');
+ const homeEvents=useMemo(()=>homeReminderEvents(scopedHomeRecords,feature,clockNow),[scopedHomeRecords,feature,clockNow]);
+ const homeExportReady=!!workspaceUid&&!!fetchedAt&&!loading&&!error&&!limited.length&&homeEvents.length>0;
  const timelineVisible=allJobs.filter(j=>timelineFilter==='all'||(timelineFilter==='past')===j.closed);
  const kit=arr(data.kits).find(x=>x.id===selected)||arr(data.kits)[0];
  const kitId=String(kit?.id||'');
@@ -229,6 +238,24 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    await shareFile({name:'tradarr-diary-',body:calendarICS(latest.visits),mime:'text/calendar',title:'Share today’s calendar',guard});
   }catch(e:any){if(current())Alert.alert('Could not verify diary',e?.message||'Try again.');}
   finally{calendarCheck.current=false;setSharing(false);}
+ };
+ const homeExportLock=useRef(false);
+ const exportHomeDates=async()=>{
+  if(!homeExportReady||homeExportLock.current)return;
+  const owner=workspaceUid,version=serial.current,property=propertyFilter,now=clockNow,today=ukDate(now);
+  const current=()=>ownerRef.current===owner&&serial.current===version&&propertyRef.current===property&&ukDate()===today;
+  const guard=async()=>{if(!current())throw Error('The account, date or property changed. Refresh before sharing.');await verifyAccountingOwner(supabase,owner);if(!current())throw Error('The home record selection changed.');};
+  homeExportLock.current=true;setSharing(true);
+  try{
+   const fresh=await loadHomeToolRecords(supabase,owner);if(!current())return;
+   const selectedRecords=fresh.records.filter(r=>property==='all'||r.property_id===property);
+   const events=homeReminderEvents(selectedRecords,feature,now);
+   if(homeReminderICS(events,new Date(0))!==homeReminderICS(homeEvents,new Date(0))){
+    setData(old=>({...old,records:fresh.records,properties:fresh.properties}));setFetchedAt(new Date().toISOString());Alert.alert('Home dates changed','Review the refreshed records before exporting.');return;
+   }
+   await shareFile({name:'tradar-home-dates-',body:homeReminderICS(events),mime:'text/calendar',title:'Share recorded home dates',guard});
+  }catch(e:any){if(current())Alert.alert('Could not verify home dates',e?.message||'Try again.');}
+  finally{homeExportLock.current=false;setSharing(false);}
  };
  const addPrices=()=>{try{
   if(!kitId||!workspaceUid)throw Error('Choose a saved material list first.');
@@ -410,10 +437,15 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
     <Button label="Open supplier map" secondary onPress={()=>route('suppliers')}/>
    </Card></>:null}
   </>:null}
-  {feature==='homeHealth'||feature==='warranties'?<Card><Text style={s.h2}>{feature==='homeHealth'?'Maintenance due in 90 days or overdue':'Recorded warranties'}</Text>
-    <Text style={s.muted}>{feature==='homeHealth'?homeReview.overdue+' overdue · '+homeReview.missingMaintenance+' maintenance/repair records without a due date':homeReview.expiringWarranty+' recorded expiries in the next 30 days · '+homeReview.missingWarranty+' without a recorded expiry'}</Text>
-    <View style={s.actions}>{[{id:'all',label:'All properties'},...arr(data.properties)].map((p:R)=><MotionPressable key={p.id} accessibilityLabel={'Show records for '+p.label} accessibilityRole="radio" accessibilityState={{checked:propertyFilter===p.id}} style={[s.chip,propertyFilter===p.id&&s.chipPicked]} onPress={()=>setPropertyFilter(p.id)}><Text style={[s.chipText,propertyFilter===p.id&&{color:C.white}]}>{p.label}</Text></MotionPressable>)}</View>
-    {homeRows.map((r:R)=><Row key={r.id} title={r.title} detail={recordName(r)+' · '+(date(r.next_due)||'No valid date recorded')+' · '+r.dueState}/>)}{!homeRows.length?<Empty>No matching dated property records yet.</Empty>:null}<Text style={s.muted}>{feature==='homeHealth'?'Dates come from your records, not an automatic safety or compliance schedule. Confirm any missing due dates with the relevant service provider.':'Recorded expiry is not a determination of warranty coverage or consumer rights. Check the original agreement and retain your proof of purchase.'}</Text><Button label="Manage Home Passport records" onPress={()=>route('properties')}/></Card>:null}
+  {feature==='homeHealth'||feature==='warranties'?<Card><Text style={s.h2}>{feature==='homeHealth'?'Your maintenance dates':'Your recorded warranties'}</Text>
+    <Text style={s.muted}>{feature==='homeHealth'?homeReview.overdue+' overdue · '+homeReview.maintenance.filter(r=>r.dueKind==='today'||r.dueKind==='soon').length+' due within 90 days · '+homeReview.missingMaintenance+' dates to review':homeReview.expiredWarranty+' recorded expiries passed · '+homeReview.expiringWarranty+' within 30 days · '+homeReview.missingWarranty+' dates to review'}</Text>
+    <View style={s.actions}>{[{id:'all',label:'All properties'},...arr(data.properties)].map((p:R)=><MotionPressable key={p.id} accessibilityLabel={'Show records for '+p.label} accessibilityRole="radio" accessibilityState={{checked:propertyFilter===p.id}} style={[s.chip,propertyFilter===p.id&&s.chipPicked]} onPress={()=>{setPropertyFilter(p.id);setHomeStatus('all');}}><Text style={[s.chipText,propertyFilter===p.id&&{color:C.white}]}>{p.label}</Text></MotionPressable>)}</View>
+    <View style={s.actions}>{([{id:'all',label:'All dates'},{id:'urgent',label:'Due or passed'},{id:'review',label:'Needs date review'},{id:'later',label:'Later'}] as const).map(f=><MotionPressable key={f.id} accessibilityRole="radio" accessibilityLabel={'Home dates '+f.label} accessibilityState={{checked:homeStatus===f.id}} style={[s.chip,homeStatus===f.id&&s.chipPicked]} onPress={()=>setHomeStatus(f.id)}><Text style={[s.chipText,homeStatus===f.id&&{color:C.white}]}>{f.label}</Text></MotionPressable>)}</View>
+    {homeRows.map((r:R)=><Row key={r.id} title={r.title} detail={recordName(r)+' · '+r.dueState+(r.daysUntil!==null?' · '+date(r.next_due)+' · '+(r.daysUntil===0?'Today':Math.abs(r.daysUntil)+(r.daysUntil<0?' days ago':' days away')):'')}/>)}{!homeRows.length?<Empty>No matching property records in this view.</Empty>:null}
+    {feature==='homeHealth'&&homeReview.optionalMaintenance>0?<Text style={s.muted}>{homeReview.optionalMaintenance} repair or other history records have no follow-up date requested; they are not counted as missing service dates.</Text>:null}
+    <Text style={s.muted}>{feature==='homeHealth'?'Dates come from your records, not an automatic safety or compliance schedule. Confirm any missing dates with the service provider.':'Recorded expiry is not a determination of warranty coverage or consumer rights. Check the original agreement and keep proof of purchase.'}</Text>
+    <Button secondary label={'Export next 90 days ('+homeEvents.length+')'} disabled={!homeExportReady||sharing} onPress={()=>void exportHomeDates()}/><Text style={s.muted}>Export all recorded upcoming dates for the selected property, regardless of status filter. Titles only; no address or notes. Import the calendar manually.</Text>
+    <Button label="Manage Home Passport records" onPress={()=>route('properties')}/></Card>:null}
   {feature==='timeline'?<Card><Text style={s.h2}>Your jobs</Text><View style={s.actions}>{(['all','active','past'] as const).map(f=><MotionPressable key={f} accessibilityLabel={'Timeline '+f} accessibilityRole="radio" accessibilityState={{checked:timelineFilter===f}} style={[s.chip,timelineFilter===f&&s.chipPicked]} onPress={()=>setTimelineFilter(f)}><Text style={[s.chipText,timelineFilter===f&&{color:C.white}]}>{f==='all'?'All jobs':f==='active'?'Active':'Past'}</Text></MotionPressable>)}</View>{timelineVisible.map(j=><View key={j.key} style={s.rowBlock}><Text style={s.rowTitle}>{j.issue||j.trade||'Job'}</Text><Text style={s.muted}>{j.source==='urgent'?'Urgent request':'Standard request'} · Current status: {label(j.status)}</Text>{j.created_at?<Text style={s.muted}>Requested {date(j.created_at)}</Text>:null}{j.visits.map(v=><Text key={v.id} style={s.muted}>{label(v.status)} · {date(v.starts_at)} {time(v.starts_at)}</Text>)}{j.arrival?<Text style={s.rowTitle}>Estimated arrival around {time(j.arrival)} · {date(j.arrival)}</Text>:null}{j.etaState?<Text style={s.muted}>{j.etaState}</Text>:null}{j.completed_at?<Text style={s.muted}>Completed {date(j.completed_at)}</Text>:null}</View>)}{!timelineVisible.length?<Empty>No matching jobs yet.</Empty>:null}<Text style={s.muted}>Published status and appointment records only. A shared ETA is not a live route estimate.</Text><Button label="Open job activity" onPress={()=>route('jobs')}/></Card>:null}
   {feature==='quoteIntelligence'?<><Card><Text style={s.h2}>Choose a received quotation</Text>{arr(data.proposals).map(p=><Row key={p.id} title={(selected===p.id?'✓ ':'')+(p.document?.business_name||'Business')} detail={p.document?.title||'Quotation'} onPress={()=>setSelected(p.id)}/>)}{!arr(data.proposals).length?<Empty>No delivered quotes yet.</Empty>:null}</Card>{selected?<Card><Text style={s.h2}>Same-job comparison</Text><Text style={s.muted}>{quoteSetLoading?'Checking all current same-job quotations…':quoteSetError|| (quoteRankingBlocked?'Comparison may be incomplete. Refresh or open received quotes to review the full set.':quoteReview.message)}</Text>{!quoteRankingBlocked&&quoteReview.spread!==null?<Text style={s.rowTitle}>Lowest recorded comparable total: {quoteReview.lowest.join(', ')} · spread {money(quoteReview.spread)}</Text>:null}{quoteReview.quotes.map((q:R)=><View key={q.id} style={s.rowBlock}><Text style={s.rowTitle}>{q.title} · {money(q.total)}</Text><Text style={s.muted}>{label(q.decision)} · Subtotal: {money(q.subtotal)} · VAT: {money(q.vat)} · Deposit: {q.deposit===null?'Not stated':q.deposit+'%'}</Text><Text style={s.muted}>{q.reconciled?'Item prices and VAT reconcile.':q.itemSubtotal!==null?'Calculated item subtotal: '+money(q.itemSubtotal)+'. Review the recorded quote.':'Item subtotal could not be verified.'}</Text>{q.illustrativeDeposit!=null?<Text style={s.muted}>If based on total: {money(q.illustrativeDeposit)} deposit. Confirm payment basis.</Text>:null}<Text style={s.muted}>Included: {q.includes||'Not stated'}\nExcluded: {q.excludes||'Not stated'}\nDuration: {q.duration||'Not stated'}\nWarranty: {q.warranty||'Not stated'}\nPayment terms: {q.terms||'Not stated'}\nValid until: {q.validUntil||'Not stated'}</Text>{q.items.map((i:R,n:number)=><Text key={n} style={s.muted}>{i.kind}: {i.description||'Description not stated'} · {i.quantity??'Quantity not stated'} {i.unit} × {money(i.unit_price)} = {money(i.lineTotal)}</Text>)}{q.issues.length?<Text style={s.muted}>Clarify: {q.issues.join(' ')}</Text>:null}</View>)}<Button label="Open received quotes" onPress={()=>route('proposals')}/></Card>:null}</>:null}
   </>}

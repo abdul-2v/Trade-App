@@ -12,7 +12,9 @@ export function typicalDurations(appointments?:R[]):Array<{title:string;count:nu
 export function searchRecords(data:D,query:string):Array<{id:string;kind:string;route:string;title:string;detail:string}>;
 export function healthRecords(records?:R[],now?:Date):Array<R&{dueState:string}>;
 export function warrantyRecords(records?:R[],now?:Date):Array<R&{dueState:string}>;
-export function homeReviewSummary(records?:R[],now?:Date):{maintenance:R[];warranty:R[];missingMaintenance:number;overdue:number;missingWarranty:number;expiringWarranty:number};
+export function homeReviewSummary(records?:R[],now?:Date):{maintenance:R[];maintenanceAll:R[];maintenanceReview:R[];warranty:R[];optionalMaintenance:number;missingMaintenance:number;overdue:number;missingWarranty:number;expiredWarranty:number;expiringWarranty:number};
+export function homeReminderEvents(records:R[],kind:string,now?:Date):Array<{id:string;date:string;title:string}>;
+export function homeReminderICS(events:Array<{id:string;date:string;title:string}>,now?:Date):string;
 export function quoteComparison(proposals:R[],selectedId:string):Array<R>;
 export function quoteComparisonInsights(proposals:R[],selectedId:string,now?:Date):{quotes:R[];spread:number|null;lowest:string[];message:string};
 export function timelineRows(jobs?:R[],urgent?:R[],appointments?:R[],now?:Date):Array<R&{key:string;visits:R[];arrival:string|null;etaState:string;closed:boolean}>;
