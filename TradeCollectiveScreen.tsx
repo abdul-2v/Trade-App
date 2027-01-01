@@ -1,4 +1,5 @@
 import {toolInterface} from './ToolInterface';
+import {groupProgress,groupStatus} from './lib/customerCollectiveIntelligence.mjs';
 import {NewGroupOfferScreen} from './CrewManagerScreen';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
@@ -16,7 +17,7 @@ const currency=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
 const money=(value:number)=>{const cents=collectivePence(value);return cents===null?'Price unavailable':currency.format(cents/100);};
 const GROUP_FIELDS='id,trade,service,area_label,desired_window,target_homes,member_count,status,closes_at';
 const OFFER_FIELDS='id,collective_id,tradesperson_id,price_per_home,includes_vat,terms,earliest_date,status';
-const vatText=(value:boolean)=>value?'Price includes any applicable VAT':'VAT not included; confirm if it applies';
+const vatText=(value:boolean)=>value?'Price includes any applicable VAT':'VAT not included or not confirmed; the full consumer price needs to be agreed';
 type Operation={kind:'publish'|'status';value:Offer;previous?:string};
 export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBack:()=>void;initialCreate?:boolean}){
  const [creating,setCreating]=useState(initialCreate);
@@ -26,7 +27,8 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
  const [price,setPrice]=useState(''),[terms,setTerms]=useState(''),[vat,setVat]=useState(true),[earliest,setEarliest]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[complete,setComplete]=useState(true),[loadError,setLoadError]=useState('');
  const [review,setReview]=useState<Operation|null>(null),[pending,setPending]=useState<Operation|null>(null);
- const [limit,setLimit]=useState(20);
+ const [limit,setLimit]=useState(20),[clock,setClock]=useState(Date.now),[sort,setSort]=useState<'deadline'|'target'>('deadline');
+ useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),60000);return()=>clearInterval(timer);},[]);
  const active=useRef({id:'',selection:null as string|null}),locked=useRef(false),intent=useRef<Operation|null>(null),reads=useRef(createLatestRequest());
  const selected=groups.find(g=>g.id===selectedId)||null;
  const ownOffer=offers.find(o=>o.collective_id===selectedId);
@@ -143,7 +145,8 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
   if(selectedId){choose(null);return;}
   goBack();
  };
- const groupsToShow=groups.filter(g=>collectiveOpen(g)&&(!areaFilter.trim()||(g.area_label+' '+g.service+' '+g.trade).toLowerCase().includes(areaFilter.trim().toLowerCase())));
+ const groupsToShow=groups.filter(g=>collectiveOpen(g,clock)&&(!areaFilter.trim()||(g.area_label+' '+g.service+' '+g.trade).toLowerCase().includes(areaFilter.trim().toLowerCase())))
+ .sort((a,b)=>sort==='target'?(groupProgress(a,clock).remaining??Infinity)-(groupProgress(b,clock).remaining??Infinity)||Date.parse(a.closes_at)-Date.parse(b.closes_at):Date.parse(a.closes_at)-Date.parse(b.closes_at));
  if(creating)return <NewGroupOfferScreen goBack={()=>setCreating(false)} onPublished={()=>{setCreating(false);setNotice('Group offer published.');void load(true)}}/>;
  return <View style={s.root}><View style={s.head}>
   <MotionPressable style={s.back} accessibilityLabel="Back" disabled={saving} onPress={back}>
@@ -156,7 +159,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!pending&&!review)void load(true)}} tintColor={C.teal}/>}>
    {selectedId?<><View style={s.hero}><Text style={s.eyebrowLight}>HOUSEHOLD GROUP WORK</Text><Text style={s.heroTitle}>{selected?.service??'Saved group offer'}</Text>
      <Text style={s.heroText}>{selected?selected.trade+' · '+selected.area_label:'Group details are no longer available.'}</Text>
-     {selected?<Text style={s.heroText}>{selected.member_count} interested household{selected.member_count===1?'':'s'} · target {selected.target_homes}</Text>:null}
+     {selected?<Text style={s.heroText}>{selected.member_count} interested household{selected.member_count===1?'':'s'} · target {selected.target_homes} · {groupStatus(selected,clock)}</Text>:null}
      {selected?.desired_window?<Text style={s.heroText}>Preferred: {selected.desired_window}</Text>:null}
     </View>
     <View style={s.card}><Text style={s.cardTitle}>Your indicative offer</Text>
@@ -166,7 +169,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
       {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Retry same change</Text>}
      </MotionPressable>:review?<View>
       <Text style={s.description}>{review.kind==='publish'?'Review before publishing':review.value.status==='active'?'Restore this saved offer?':'Withdraw this saved offer?'}</Text>
-      <Text style={s.price}>{money(review.value.price_per_home)} per home</Text>
+      <Text style={s.price}>{money(review.value.price_per_home)} per home</Text>{selected&&groupProgress(selected,clock).valid&&review.value.includes_vat?<Text style={s.meta}>If all {selected.member_count} interested households proceed at this price: {currency.format((collectivePence(review.value.price_per_home)||0)*selected.member_count/100)} indicative value. Not confirmed work.</Text>:null}
       <Text style={s.meta}>{vatText(review.value.includes_vat)}{review.value.earliest_date?' · Earliest '+review.value.earliest_date:''}</Text>
       <Text style={s.description}>{review.value.terms}</Text>
       <Text style={s.meta}>{review.value.status==='active'?'Joined households can see an active offer. Confirm final scope, price and dates individually.':'Your saved receipt remains, but this offer will no longer be active.'}</Text>
@@ -204,14 +207,14 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
     <MotionPressable style={s.primary} onPress={()=>setCreating(true)}><Text style={s.primaryText}>+ Post a group offer</Text></MotionPressable>
     <Text style={s.section}>Browse service groups</Text>
     <TextInput value={areaFilter} onChangeText={setAreaFilter} style={s.input}
-      placeholder="Filter by local area or service" placeholderTextColor="#95A2A2"/>
+      placeholder="Filter by local area or service" placeholderTextColor="#95A2A2"/><MotionPressable accessibilityLabel="Change group order" style={s.secondary} onPress={()=>setSort(v=>v==='deadline'?'target':'deadline')}><Text style={s.secondaryText}>{sort==='deadline'?'Closing soonest':'Closest to household goal'}</Text></MotionPressable>
     {!complete?<Text style={s.meta}>Only recent groups and offer receipts are shown.</Text>:null}
     {groupsToShow.length?groupsToShow.slice(0,limit).map(g=>
       <MotionPressable key={g.id} style={s.groupCard} onPress={()=>choose(g.id)}>
        <View style={s.groupIcon}><Users size={22} color={C.teal}/></View>
        <View style={{flex:1}}><Text style={s.groupTitle}>{g.service}</Text>
         <Text style={s.meta}>{g.trade} · {g.area_label}</Text>
-        <Text style={s.count}>{g.member_count} interested · target {g.target_homes}</Text>
+        <Text style={s.count}>{g.member_count} interested · target {g.target_homes} · {groupProgress(g,clock).valid?(groupProgress(g,clock).remaining===0?'Goal reached':groupProgress(g,clock).remaining+' to goal'):'Count unavailable'}</Text>
         {offers.some(o=>o.collective_id===g.id)?<Text style={s.meta}>Your offer is already recorded</Text>:null}
        </View><ChevronRight color={C.teal} size={19}/>
       </MotionPressable>):
