@@ -35,7 +35,7 @@ assert.ok(!inbox.includes('recipientAura')&&!inbox.includes('receiveGlow'),
 for(const [route,file,guard] of [
  ['tradeInvoices','TradeInvoicesScreen.tsx',"if(!initialPreviewId&&screen==='list'){\n      startNew()"],
  ['tradeQuotes','TradeQuotesScreen.tsx',"if(!initialDraft&&screen==='list')newQuote()"],
- ['tradeDiary','TradeDiaryScreen.tsx',"if(!editing)startNew()"],
+ ['tradeDiary','TradeDiaryScreen.tsx',"if(!editing)startNew(initialDay)"],
 ]){
  assert.ok(app.includes("initialCreate={tradeCreateEntry==='"+route+"'}"),'Create intent must reach '+route);
  const composer=read(file);
