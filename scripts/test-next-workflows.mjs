@@ -171,3 +171,5 @@ console.log('Accounting export de-duplicates exact IDs, withholds conflicting da
 await import('./test-quote-reconciliation.mjs');
 
 await import('./test-smart-day-intervals.mjs');
+
+await import('./test-home-reminder-review.mjs');

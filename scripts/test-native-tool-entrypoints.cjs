@@ -231,8 +231,11 @@ const mount=async (feature,role='tradesperson')=>{
  fixtures.customer_properties=[{id:'home-a',...customer,label:'Main home'},{id:'home-b',...customer,label:'Flat'}];
  fixtures.customer_home_records=[{id:'record-a',...customer,property_id:'home-a',title:'Annual service',category:'service',next_due:today},{id:'record-b',...customer,property_id:'home-b',title:'Boiler warranty',category:'warranty',next_due:today},{id:'record-c',...customer,property_id:'home-b',title:'Undated',category:'repair'}];
  await mount('homeHealth','customer');
- assert(has('Annual service'));assert(!has('Boiler warranty'));
- await tap('Show records for Flat');assert(!has('Annual service'));
+ assert(has('Annual service'));assert(!has('Boiler warranty'));assert(has('0 overdue · 1 due within 90 days · 0 dates to review'));
+ const homeShareCount=shared.length;fixtures.customer_home_records[0].next_due=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+ await tap('Export next 90 days (1)');assert.equal(shared.length,homeShareCount);assert.equal(alerts.at(-1)[0],'Home dates changed');
+ await tap('Export next 90 days (1)');assert.equal(shared.length,homeShareCount+1);assert.match(shared.at(-1).contents,/DTSTART;VALUE=DATE:/);assert.match(shared.at(-1).contents,/Annual service/);assert.doesNotMatch(shared.at(-1).contents,/Boiler warranty/);
+ await tap('Show records for Flat');assert(!has('Annual service'));assert(has('0 overdue · 0 due within 90 days · 0 dates to review'));assert.equal(action('Export next 90 days (0)').props.disabled,true);
  await mount('warranties','customer');assert(has('Boiler warranty'));assert(!has('Annual service'));
  fixtures.jobs=[{id:'j1',...customer,issue:'Current repair',status:'en_route',eta_updated_at:new Date().toISOString(),estimated_arrival_minutes:15},{id:'old',...customer,issue:'Done repair',status:'completed'}];
  fixtures.urgent_requests.push({id:'j1',...customer,issue:'Urgent repair',status:'completed'});
