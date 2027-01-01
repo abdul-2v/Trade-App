@@ -5,12 +5,13 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
 (async()=>{
  const helpers=await import('../lib/crewManager.mjs'),confirmed=await import('../lib/confirmedWrite.mjs');
  const owner='owner-a';
- let uid=owner,authListener,write=0,rpc=0;
+ let uid=owner,authListener,write=0,rpc=0,loseGroup=false,published=0;
+ const rpcPayloads=[];
  const members=[{id:'member-1',owner_id:owner,name:'Alex',role:'apprentice',status:'active',notes:'Original'}];
  const tasks=[{id:'task-1',owner_id:owner,member_id:'member-1',title:'Training review',kind:'training',due_on:'2020-01-01',status:'planned',notes:'Supervisor to confirm',actual_hours:1.5,hourly_cost:19.95}];
- const tables={crew_team_members:members,crew_team_tasks:tasks,crew_requests:[],trade_suite_crew_hours:[],crew_applications:[],crew_profiles:[]};
+ const tables={crew_team_members:members,crew_team_tasks:tasks,crew_requests:[],trade_suite_crew_hours:[],crew_applications:[],crew_profiles:[],trade_collectives:[],trade_collective_offers:[]};
  const supabase={auth:{getUser:async()=>({data:{user:{id:uid}}}),onAuthStateChange:cb=>{authListener=cb;return {data:{subscription:{unsubscribe(){}}}}}},
-  rpc:async(name,payload)=>{rpc++;assert.equal(name,'create_trade_group_offer');return {data:payload.p_group_id,error:null}},
+  rpc:async(name,payload)=>{rpc++;rpcPayloads.push(payload);assert.equal(name,'create_trade_group_offer');if(loseGroup)throw Error('connection lost');return {data:payload.p_group_id,error:null}},
   from(table){let operation='read',payload,filters=[];const matching=()=>tables[table].filter(row=>filters.every(([key,val])=>row[key]===val));
    const q={select(){return q},eq(k,v){filters.push([k,v]);return q},is(k,v){filters.push([k,v]);return q},order(){return q},range(start,end){return Promise.resolve({data:matching().slice(start,end+1),error:null})},
     update(v){operation='update';payload=v;return q},insert(v){operation='insert';payload=v;return q},
@@ -44,12 +45,15 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
  uid='owner-b';await act(async()=>{authListener('SIGNED_IN',{user:{id:uid}});await new Promise(r=>setTimeout(r,20));});
  assert.doesNotMatch(text(),/Alex|Training review/);
  await act(async()=>screen.unmount());
- await act(async()=>{screen=create(React.createElement(mod.exports.NewGroupOfferScreen,{goBack(){},onPublished(){}}));await wait()});
+ await act(async()=>{screen=create(React.createElement(mod.exports.NewGroupOfferScreen,{goBack(){},onPublished(){published++}}));await wait()});
  await press('Review offer');assert.equal(rpc,0);assert.match(text(),/Trade must be/);
  await input('Trade','Plumbing');await input('Service / offer title','Boiler service');await input('Town or general area','Leicester');
  await input('Price per home (£)','19.95');await input('Offer terms and what is included','Includes agreed standard service scope');
- await press('Review offer');assert.match(text(),/£99.75/);assert.equal(rpc,0);
- await press('Publish group offer');assert.equal(rpc,1);
+ await input('Town or general area','LE1 5AB');await press('Review offer');assert.match(text(),/broad area/);assert.equal(rpc,0);
+ await input('Town or general area','Leicester');await press('Review offer');assert.match(text(),/£99.75/);assert.equal(rpc,0);
+ loseGroup=true;await press('Publish group offer');assert.equal(rpc,1);assert.equal(published,0);assert.match(text(),/Publication not confirmed/);assert(button('Edit details').props.disabled);
+ loseGroup=false;await press('Retry same group offer');assert.equal(rpc,2);assert.equal(published,1);assert.deepEqual(rpcPayloads[0],rpcPayloads[1]);
+ uid='owner-c';await act(async()=>{authListener('SIGNED_IN',{user:{id:uid}});await wait()});assert.doesNotMatch(text(),/Boiler service/);assert.match(text(),/Your account changed/);assert.equal(rpc,2);
  await act(async()=>screen.unmount());
  console.log('Actual Crew Manager: roster search, changed-only cross-device edit, overdue training and exact costs, owner reset, group review and publication passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

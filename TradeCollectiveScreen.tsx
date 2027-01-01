@@ -58,7 +58,7 @@ export default function TradeCollectiveScreen({goBack,initialCreate=false}:{goBa
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    const owner=session?.user?.id??'';
    if(event==='INITIAL_SESSION'||active.current.id===owner)return;
-   active.current={id:owner,selection:null};reads.current.invalidate();setUid('');setSelectedId(null);setGroups([]);setOffers([]);clear();setPending(null);
+   active.current={id:owner,selection:null};reads.current.invalidate();setCreating(false);setUid('');setSelectedId(null);setGroups([]);setOffers([]);clear();setPending(null);
    setLoading(false);setRefreshing(false);setLoadError('Your account changed. Reload to see its own offers.');
   });
   return()=>{active.current={id:'',selection:null};reads.current.invalidate();subscription.unsubscribe();};

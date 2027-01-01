@@ -5,15 +5,16 @@ const crewSource=readFileSync(new URL('../TradarrCrewScreen.tsx',import.meta.url
 assert.match(themeSource,/customerBackground:\s*'#FFFFFF'/,'Crew and shared tool backgrounds must be pure white');
 assert.match(themeSource,/customerTabBar:\s*'#FFFFFF'/,'Customer safe-area surface must be pure white');
 assert.match(crewSource,/root:\{flex:1,backgroundColor:C\.customerBackground\}/,'Crew uses the shared white surface');
-import {newGroup,publishGroupOffer,newMember,saveTeamMember,newTask,saveTeamTask,ukToday,crewAssignmentSummary,reviewGroupOffer} from '../lib/crewManager.mjs';
+import {newGroup,publishGroupOffer,newMember,saveTeamMember,newTask,saveTeamTask,ukToday,crewAssignmentSummary,reviewGroupOffer,logCrewHours,offerExistingGroup} from '../lib/crewManager.mjs';
 const calls=[];
-const tables={crew_team_members:[],crew_team_tasks:[]};
+const tables={crew_team_members:[],crew_team_tasks:[],trade_collectives:[],trade_collective_offers:[],crew_applications:[],crew_requests:[],trade_suite_crew_hours:[]};
 let loseAck=false,race=false;
 const db={
- rpc:async(name,args)=>{calls.push({name,args});return {data:args.p_group_id,error:null}},
+ auth:{getUser:async()=>({data:{user:{id:'owner-id'}},error:null})},
+ rpc:async(name,args)=>{calls.push({name,args});if(loseAck){loseAck=false;tables.trade_collectives.push({id:args.p_group_id,organiser_id:'owner-id',trade:args.p_trade,service:args.p_service,area_label:args.p_area,target_homes:args.p_target});tables.trade_collective_offers.push({id:args.p_offer_id,collective_id:args.p_group_id,tradesperson_id:'owner-id',price_per_home:args.p_price,terms:args.p_terms,includes_vat:args.p_includes_vat,earliest_date:args.p_earliest,status:'active'});throw Error('lost acknowledgement');}return {data:args.p_group_id,error:null}},
  from:table=>{
   let payload=null,action='read';const filters={};
-  const q={select(){return q},eq(k,v){filters[k]=v;return q},is(k,v){filters[k]=v;return q},insert(v){action='insert';payload=v;return q},update(v){action='update';payload=v;return q},
+  const q={select(){return q},eq(k,v){filters[k]=v;return q},is(k,v){filters[k]=v;return q},insert(v){action='insert';payload=v;return q},update(v){action='update';payload=v;return q}, limit(n){return Promise.resolve({data:tables[table].filter(r=>Object.entries(filters).every(([k,v])=>r[k]===v)).slice(0,n),error:null})},
   async maybeSingle(){
    const values=tables[table];
    if(action==='read')return {data:values.find(r=>Object.entries(filters).every(([k,v])=>r[k]===v))??null,error:null};
@@ -69,3 +70,35 @@ assert.equal(summary.overdue.length,1);
 assert.equal(summary.needsAvailability.length,1);
 assert.match(ukToday(),/^\d{4}-\d{2}-\d{2}$/);
 console.log('Crew group posting, member records, assignment and validation checks passed');
+
+assert.throws(()=>reviewGroupOffer({...draft,area:'LE1 5AB'}),/broad area/);
+assert.throws(()=>reviewGroupOffer({...draft,terms:'Contact this person on 07700 900123 for details'}),/public offer/);
+assert.throws(()=>reviewGroupOffer({...draft,earliest:'2026-02-30'}),/real earliest date/);
+assert.throws(()=>reviewGroupOffer({...draft,target:'2.0'}),/whole households/);
+const priorCalls=calls.length;
+await assert.rejects(()=>publishGroupOffer(db,draft,'wrong-owner'),/account changed/);
+assert.equal(calls.length,priorCalls);
+loseAck=true;
+assert.equal(await publishGroupOffer(db,{...draft,id:'lost-group',offerId:'lost-offer'},'owner-id'),'lost-group');
+assert.equal(tables.trade_collective_offers.at(-1).id,'lost-offer');
+tables.trade_collectives.push({id:'open-group',status:'open',closes_at:new Date(Date.now()+86400000).toISOString()});
+loseAck=true;
+const offer=await offerExistingGroup(db,'owner-id','open-group',{...draft,offerId:'existing-offer'});
+assert.equal(offer.id,'existing-offer');
+tables.trade_collectives.at(-1).status='closed';
+assert.equal((await offerExistingGroup(db,'owner-id','open-group',{...draft,offerId:'existing-offer'})).id,'existing-offer');
+await assert.rejects(()=>offerExistingGroup(db,'owner-id','open-group',{...draft,offerId:'fresh-offer'}),/no longer open/);
+tables.crew_applications.push({id:'accepted-a',status:'accepted',request_id:'owned-request'},{id:'foreign-a',status:'accepted',request_id:'other-request'});
+tables.crew_requests.push({id:'owned-request',owner_id:'owner-id'},{id:'other-request',owner_id:'another'});
+const hours={id:'hours-a',application_id:'accepted-a',worked_on:ukToday(),hours:'3.50',hourly_cost:'19.95',note:'Recorded actual work'};
+loseAck=true;
+assert.equal((await logCrewHours(db,'owner-id',hours)).id,'hours-a');
+assert.equal((await logCrewHours(db,'owner-id',hours)).id,'hours-a');
+assert.equal(tables.trade_suite_crew_hours.length,1);
+await assert.rejects(()=>logCrewHours(db,'owner-id',{...hours,hours:'4'}),/different details/);
+await assert.rejects(()=>logCrewHours(db,'owner-id',{...hours,id:'hours-b',hours:'21'}),/cannot exceed 24/);
+await assert.rejects(()=>logCrewHours(db,'owner-id',{...hours,id:'hours-b',application_id:'foreign-a'}),/own Crew/);
+await assert.rejects(()=>logCrewHours(db,'owner-id',{...hours,id:'hours-b',worked_on:'2099-01-01'}),/earlier date/);
+await assert.rejects(()=>logCrewHours(db,'owner-id',{...hours,id:'hours-b',hourly_cost:'10000.01'}),/hourly cost/);
+await assert.rejects(()=>logCrewHours(db,'owner-id',{...hours,id:'hours-b',note:'a'.repeat(501)}),/Note/);
+console.log('Group privacy, actual offer dates, exact atomic receipt after lost acknowledgement, closed-group retry, accepted/owner scoped Crew hours and actual date/daily limits verified.');

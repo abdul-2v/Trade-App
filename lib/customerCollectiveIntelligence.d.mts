@@ -6,3 +6,5 @@ export function groupProgress(group:Group,now?:number):{valid:boolean;remaining:
 export function groupStatus(group:{status:string;closes_at:string},now?:number):string;
 export function collectiveCustomerOffer(offer:Offer,today?:string):{pence:number|null;active:boolean;priceKnown:boolean;vatKnown:boolean;dateState:string;canEnquire:boolean};
 export function draftCollectiveEnquiry(group:{service:string;area_label:string},offer:Offer):string;
+
+export function containsCollectivePrivateDetails(value:string):boolean;
