@@ -37,7 +37,7 @@
     "start:job-preview": "EXPO_PUBLIC_TRADARR_JOB_PREVIEW=1 expo start --clear",
     "test:job-preview": "node scripts/test-native-job-journey.cjs && node scripts/test-native-job-document-scope.mjs && node scripts/test-native-job-paperwork.mjs && node scripts/test-native-request-detail-refresh.mjs && node scripts/test-native-posted-jobs.mjs && node scripts/test-job-quote-signals.mjs && node scripts/test-native-booking-agreement.mjs",
     "test:specialist-tools": "node scripts/test-specialist-tools.mjs && node scripts/test-stock-optimizer.mjs && node scripts/test-specialist-screen.cjs",
-    "test:automotive": "node scripts/test-automotive.mjs"
+    "test:automotive": "node scripts/test-automotive-records.mjs && node scripts/test-automotive.mjs && node scripts/test-automotive-screen.cjs"
   },
   "dependencies": {
     "@reactvision/react-viro": "3.5.1",
