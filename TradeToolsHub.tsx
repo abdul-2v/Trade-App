@@ -48,8 +48,8 @@ const icons={
 export type HubView={section:'overview'|'category'|'search'|'playbooks'|'specialist';group?:string;page?:number;query?:string;playbook?:string;specialist?:SpecialistView};
 export const overviewHub:HubView={section:'overview'};
 
-export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:{
- view:HubView;onChange:(next:HubView)=>void;onOpen:(destination:ToolDestination)=>void;headerArt?:React.ReactNode;onAutomotiveAction?:(action:string)=>void;
+export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction,ownerId}:{
+ view:HubView;onChange:(next:HubView)=>void;onOpen:(destination:ToolDestination)=>void;headerArt?:React.ReactNode;ownerId?:string;onAutomotiveAction?:(action:string)=>void;
 }){
  const {width,height,fontScale,pixelRatio,short}=usePhoneViewport();
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
@@ -120,7 +120,7 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction}:
    <View style={s.catalogArrow}>{highlight?<ArrowUpRight size={19} color={groupPalette.ink}/>:<ChevronRight size={19} color={C.teal}/>}</View>
   </MotionPressable>;
  };
- if(view.section==='specialist')return <SpecialistToolsScreen view={view.specialist??{}} onChange={specialist=>onChange({section:'specialist',specialist})} onBack={returnToOverview} onAutomotiveAction={onAutomotiveAction}/>;
+ if(view.section==='specialist')return <SpecialistToolsScreen ownerId={ownerId} view={view.specialist??{}} onChange={specialist=>onChange({section:'specialist',specialist})} onBack={returnToOverview} onAutomotiveAction={onAutomotiveAction}/>;
  return <ScrollView ref={scrollRef} key={categoryMode?'category-'+group?.id:view.section} style={s.base} contentContainerStyle={[s.content,(height<700||compact)&&s.tight,pocket&&{paddingBottom:7},overview&&s.restoredPage,categoryMode&&s.categoryPage]}
    onLayout={e=>setViewport(e.nativeEvent.layout.height)} onContentSizeChange={(_,h)=>setContent(h)}
    scrollEnabled={searchMode||dynamicScroll||categoryMode} showsVerticalScrollIndicator={searchMode||dynamicScroll||categoryMode}

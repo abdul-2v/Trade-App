@@ -1368,7 +1368,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       bottomBackgroundColor={tradeHub.section==='overview'?theme.colors.white:undefined}
       topBackgroundColor={tradeHub.section==='overview'?theme.colors.proBackground:undefined}
       onTabReselect={()=>setTradeHub(overviewHub)} swipeActions={tradeHub.section!=='overview'?{back:()=>setTradeHub(overviewHub)}:undefined}>
-      <TradeToolsHub key={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool} headerArt={<TradeToolsOrbit/>} onAutomotiveAction={action=>{if(action==='approval')navigateTrade('tradeQuotes');else if(action==='jobs')navigateTrade('tradeJobs');}}/>
+      <TradeToolsHub key={session.user.id} ownerId={session.user.id} view={tradeHub} onChange={setTradeHub} onOpen={openTradeTool} headerArt={<TradeToolsOrbit/>} onAutomotiveAction={action=>{if(action==='approval')navigateTrade('tradeQuotes');else if(action==='jobs')navigateTrade('tradeJobs');}}/>
     </TradeShell>;
     if (tradeScreen === 'tradeAssurance') return <TradeShell current="tradeJobs" navigate={navigateTrade} swipeActions={{back:()=>navigateTrade('tradeJobs')}} swipeEdgeOnly={false}>
       <TradarrJobAssuranceScreen role="tradesperson" onBack={()=>navigateTrade('tradeJobs')}/>
