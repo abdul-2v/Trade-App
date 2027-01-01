@@ -45,7 +45,7 @@ let sensitivityCalls=0;
 const cornerImage={width:640,height:320,gray:new Uint8Array(640*320)};
 for(let y=0;y<320;y++)for(let x=0;x<640;x++)cornerImage.gray[y*640+x]=(x>=90&&x<=268&&y>=50&&y<=176)?225:45;
 for(let y=160;y<245;y++)for(let x=420;x<560;x++)cornerImage.gray[y*640+x]=225;
-let pixelReads=0,readPixels=async()=>cornerImage;
+let pixelReads=0,lastReadDetail=false,readPixels=async()=>cornerImage;
 let changeAuth,readSession=async()=>({data:{session},error:null}),liveAvailable=false,loadLive=async()=>null;
 const photos=new Map();
 let persistPhoto=async(owner,id,asset)=>{photos.set(owner+':'+id,asset.uri);return {id,width:asset.width,height:asset.height};};
@@ -53,7 +53,7 @@ const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'ex
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMetricPose.mjs':metricPose,'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraMeasurePhoto':{persistMeasurementPhoto:(...args)=>persistPhoto(...args),measurementPhotoUri:(owner,id)=>photos.get(owner+':'+id)??null,deleteMeasurementPhoto:(owner,id)=>photos.delete(owner+':'+id)},'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:()=>{pixelReads++;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMetricPose.mjs':metricPose,'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraMeasurePhoto':{persistMeasurementPhoto:(...args)=>persistPhoto(...args),measurementPhotoUri:(owner,id)=>photos.get(owner+':'+id)??null,deleteMeasurementPhoto:(owner,id)=>photos.delete(owner+':'+id)},'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:(_photo,highDetail=false)=>{pixelReads++;lastReadDetail=highDetail;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -236,6 +236,12 @@ await press('Lens-assisted long-range mode');
 const physical=[[-105,-148.5],[105,-148.5],[105,148.5],[-105,148.5],[-460,280],[460,280]];
 physical.forEach(([x,y])=>tap(metricFrame.x+metricFrame.w/2+metricF*x/3000,metricFrame.y+metricFrame.h/2+metricF*y/3000));
 has(/Estimated reference range:\s*3\.00\s*m/);has(/≈ 92 cm/);
+const highW=1960,highH=1470,highGray=new Uint8Array(highW*highH).fill(45);
+const metricCorners=physical.slice(0,4).map(([x,y])=>[Math.round(highW*(.5+metricF*x/3000/metricFrame.w)),Math.round(highH*(.5+metricF*y/3000/metricFrame.h))]);
+for(let y=metricCorners[0][1];y<=metricCorners[2][1];y++)for(let x=metricCorners[0][0];x<=metricCorners[2][0];x++)highGray[y*highW+x]=230;
+readPixels=async()=>({width:highW,height:highH,gray:highGray});
+await press('Refine reference edges');assert.equal(lastReadDetail,true);has(/Check proposed blue corners/);await press('Keep my marks');readPixels=async()=>cornerImage;
+
 await press('Lens-assisted long-range mode');
 await press('Quick estimate');await press('Replace photo');
 // Account may change while the asynchronous session check is pending.
