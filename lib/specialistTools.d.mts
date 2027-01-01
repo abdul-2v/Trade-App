@@ -1,4 +1,4 @@
-export type SpecialistField={label:string;numeric:boolean;example:string};
+export type SpecialistField={label:string;numeric:boolean;example:string;optional?:boolean};
 export type SpecialistTool={id:string;name:string;description:string;type:string;fields:SpecialistField[]};
 export type SpecialistCategory={id:string;name:string;trade:string;tools:SpecialistTool[]};
 export type SpecialistEntry=SpecialistTool&{categoryId:string;categoryName:string};
