@@ -30,3 +30,27 @@ console.log('Compact offer review structure, coarse preview and fixed acceptance
 
 // Calendar private jobs and fair overrun planning are part of the jobs suite.
 import './test-job-planning.mjs';
+
+// Job filters: the selected radio must reflect the actual view, offer type and
+// flexible mode, not just an otherwise stale flexibleMode value.
+const filterSheet=app.slice(app.indexOf('<Modal visible={showJobFilters}'),app.indexOf('</Modal>',app.indexOf('<Modal visible={showJobFilters}')));
+const selectedExpr=filterSheet.match(/const selected=(jobsView==='offers'[^;]+);/)[1];
+const isSelected=new Function('jobsView','mode','offerFilter','flexibleMode','return '+selectedExpr);
+const modes=['all','urgent','flexible','normal','route','street_run'];
+const configs=[['all','all','all'],['urgent','all','urgent'],['flexible','all','flexible'],['flexible','normal','normal'],['flexible','route','route'],['flexible','street_run','street_run']];
+for(const [offerFilter,flexibleMode,expected] of configs){
+  assert.deepEqual(modes.filter(mode=>isSelected('offers',mode,offerFilter,flexibleMode)),[expected]);
+  assert.deepEqual(modes.filter(mode=>isSelected('active',mode,offerFilter,flexibleMode)),[]);
+}
+const chooseBody=filterSheet.match(/onPress=\{\(\)=>\{\s*setJobsView\('offers'\);([\s\S]*?)setShowJobFilters\(false\);\s*\}\}/)[1];
+const choose=new Function('mode','setSelectedAreaId','setOfferFilter','setFlexibleMode',chooseBody);
+for(const [offerFilter,flexibleMode,mode] of configs){
+  const state={};
+  choose(mode,v=>state.area=v,v=>state.kind=v,v=>state.flex=v);
+  assert.deepEqual(state,{area:null,kind:offerFilter,flex:flexibleMode});
+}
+assert(filterSheet.includes('accessibilityRole="radio"')&&filterSheet.includes('accessibilityState={{checked:selected}}'));
+assert(filterSheet.includes('inlinePreview?.enabled')&&filterSheet.includes('setTestPackMenu(true)'));
+assert(filterSheet.includes('keyboardShouldPersistTaps="handled"')&&filterSheet.indexOf('</ScrollView>')<filterSheet.indexOf('>Done</Text>'));
+for(const action of ['setJobQuery','setSavedJobsOnly','loadJobs','loadMarketJobs','refreshAvailability','setSelectedAreaId(null)'])assert(filterSheet.includes(action));
+console.log('Job filter selection, filter routing, search, saved jobs, refresh, preview and fixed footer passed.');
