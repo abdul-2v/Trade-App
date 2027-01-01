@@ -1,9 +1,9 @@
 import {createPhotoPixelCache} from './lib/cameraPixelCache.mjs';
 import {toolInterface} from './ToolInterface';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {AppState,Image,Keyboard,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,Share} from 'react-native';
+import {AppState,Image,Keyboard,Linking,Modal,Platform,Pressable,SafeAreaView,ScrollView,StyleSheet,Text,TextInput,View,Share,type GestureResponderEvent} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import {ArrowLeft,Camera,Image as ImageIcon,Ruler,Undo2,Bookmark,Trash2} from 'lucide-react-native';
+import {ArrowLeft,Camera,Image as ImageIcon,Ruler,Undo2,Bookmark,Trash2,Maximize2,Minus,Plus,X} from 'lucide-react-native';
 import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
 import {theme} from './theme';
 import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './LiveCameraMeasure';
@@ -31,6 +31,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const photoUriRef=useRef<string|null>(null),captureGroup=useRef<string|null>(null),pixelCache=useRef(createPhotoPixelCache());
  const [box,setBox]=useState({width:0,height:0});
  const [points,setPoints]=useState<Point[]>([]);
+ const [expanded,setExpanded]=useState(false);
  const [method,setMethod]=useState<Exclude<Method,'live'|'repeat'>>('quick');
  const [distance,setDistance]=useState('');
  const [secondDistance,setSecondDistance]=useState('');
@@ -95,7 +96,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!active)return;
    if(owner.current===id&&id!==null)return;
    pixelCache.current.clear();
-   if(owner.current&&owner.current!==id){setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);setSnapApplied(false);photoUriRef.current=null;captureGroup.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
+   if(owner.current&&owner.current!==id){setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);setSnapApplied(false);photoUriRef.current=null;captureGroup.current=null;setLive(null);setPhoto(null);setExpanded(false);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
    owner.current=id;setRecords([]);setNotice('');setRepeatIds([]);setRecordSearch('');setRecordLimit(30);setReferenceTolerance('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
@@ -170,7 +171,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    const asset=result.assets[0];
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
    const detected=photoLensCalibration(asset.exif,asset.width,asset.height);
-   pixelCache.current.clear();photoUriRef.current=asset.uri;captureGroup.current='photo-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
+   setExpanded(false);pixelCache.current.clear();photoUriRef.current=asset.uri;captureGroup.current='photo-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
    setKnown('');setReferenceTolerance('');setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
    if(mounted.current&&pickerOwner===owner.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
@@ -224,9 +225,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const status=points.length<needed?(method==='rectangle'?(precision?precisionSteps:rectangleSteps)[points.length]:method==='reference'?steps[points.length]:points.length===0?'Tap the start of the length.':'Tap the end of the length.'):formatted?'Length calculated. Adjust calibration to refine it.':method==='quick'&&distanceMode==='both'&&(distanceM==null||secondDistanceM==null)?'Enter the straight-line range from the camera lens to both marks.':method==='quick'&&distanceM==null?'Two points marked. Enter your approximate camera-to-surface distance below.':method==='reference'&&reference==null?'Enter the known reference length below.':method==='rectangle'?(precision?'Check the four corners and four physically marked midpoints. A wrong mark or bent reference can invalidate the fit. Use Refine points or turn precision mode off.':'Check the four corners, dimensions and same-plane target. Retake with a larger reference if needed.'):method==='floor'&&(heightM==null||tiltDeg==null)?'Enter your actual camera height and tilt below.':'Check the calibration and angles. The selected rays may not reach the surface.';
  const lines=method==='rectangle'?[[0,1],[1,2],[2,3],[3,0],[referenceCount,referenceCount+1]]:[[0,1],[2,3]];
  const screenPoint=(p:Point)=>frame?{x:frame.x+p.x*frame.w,y:frame.y+p.y*frame.h}:{x:0,y:0};
- const add=(x:number,y:number)=>{
-  if(!frame||pending.current)return;
-  const p=photoPoint(x,y,frame);if(!p)return;
+ const addPoint=(p:Point)=>{
+  if(!frame||pending.current||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1)return;
   const previous=markRef.current;if(previous.length>=needed)return;setTargetProposal(null);
   const prior=previous[previous.length-1];
   const isReference=previous.length>0&&previous.length<referenceCount;
@@ -235,6 +235,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   }
   setMarkError('');setNotice('');setSavedKey('');markRef.current=[...previous,p];setPoints(markRef.current);setSelectedPoint(previous.length);
  };
+ const add=(x:number,y:number)=>{const p=frame&&photoPoint(x,y,frame);if(p)addPoint(p);};
  const proposeReferenceRefinement=async()=>{
   if(!photo||!frame||method!=='rectangle'||markRef.current.length<4||snapPending.current||pending.current)return;
   const source=photo,original=markRef.current,expectedOwner=owner.current,cacheVersion=pixelCache.current.version();
@@ -269,12 +270,16 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   if(!activeTarget||!targetPreviewMarks)return;
   const i=activeTarget.index;markRef.current=targetPreviewMarks;setPoints(targetPreviewMarks);setTargetApplied(old=>[...old.filter(n=>n!==i),i]);setTargetProposal(null);setSavedKey('');setNotice('Selected target corner accepted. Verify the physical feature.');setMarkError('');
  };
+ const movePoint=(index:number,p:Point)=>{
+  if(!markRef.current[index]||!Number.isFinite(p.x)||!Number.isFinite(p.y)||pending.current)return;
+  const next={x:Math.max(0,Math.min(1,p.x)),y:Math.max(0,Math.min(1,p.y))};
+  if(next.x===markRef.current[index].x&&next.y===markRef.current[index].y)return;
+  setSnapProposal(null);setTargetProposal(null);setTargetApplied(old=>old.filter(i=>i!==index));if(index<4)setSnapApplied(false);
+  markRef.current=markRef.current.map((v,i)=>i===index?next:v);setPoints(markRef.current);setSelectedPoint(index);setSavedKey('');setNotice('');setMarkError('');
+ };
  const nudge=(dx:number,dy:number)=>{
-  if(!frame||!markRef.current[selectedPoint]||!Number.isFinite(dx)||!Number.isFinite(dy))return;
-  const p=markRef.current[selectedPoint];
-  setSnapProposal(null);setTargetProposal(null);setTargetApplied(old=>old.filter(i=>i!==selectedPoint));if(selectedPoint<4)setSnapApplied(false);
-  const next={x:Math.max(0,Math.min(1,p.x+dx/frame.w)),y:Math.max(0,Math.min(1,p.y+dy/frame.h))};
-  markRef.current=markRef.current.map((v,i)=>i===selectedPoint?next:v);setPoints(markRef.current);setSavedKey('');setNotice('');setMarkError('');
+  const p=markRef.current[selectedPoint];if(!frame||!p)return;
+  movePoint(selectedPoint,{x:p.x+dx/frame.w,y:p.y+dy/frame.h});
  };
  const numeric=(label:string,value:string,onChange:(v:string)=>void,placeholder:string,signed=false)=><View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} keyboardType={signed?(Platform.OS==='ios'?'numbers-and-punctuation':'default'):'decimal-pad'} value={value} maxLength={10} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={C.muted} style={s.input}/></View>;
  const unitsRow=(selected:Unit,change:(u:Unit)=>void,prefix:string)=><View style={s.row}>{units.map(u=><Pressable key={u} style={[s.unit,u===selected&&s.primary]} accessibilityRole="button" accessibilityState={{selected:u===selected}} accessibilityLabel={prefix+' '+u} onPress={()=>change(u)}><Text style={u===selected?s.white:s.link}>{u}</Text></Pressable>)}</View>;
@@ -316,9 +321,9 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     {settings&&<Pressable style={s.back} accessibilityRole="button" onPress={()=>void Linking.openSettings().catch(()=>setError('Open Settings for Tradar to allow the camera.'))}><Text style={s.link}>Open camera settings</Text></Pressable>}
    </View>
    {!!photo&&<View style={s.panel}>
-    <Text style={s.heading}>{referenceMode?'Mark reference and length':'Mark two points'}</Text>
+    <View style={s.savedHeader}><Text style={[s.heading,{flex:1}]}>{referenceMode?'Mark reference and length':'Mark two points'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Expand photo" style={s.expandButton} onPress={()=>{Keyboard.dismiss();setSnapProposal(null);setTargetProposal(null);setExpanded(true);}}><Maximize2 size={17} color={C.teal}/><Text style={s.link}>Expand</Text></Pressable></View>
     <Text accessibilityLiveRegion="polite" style={s.body}>{status}</Text>
-    <Pressable accessible={false} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width!==box.width||height!==box.height){setSnapProposal(null);setTargetProposal(null);}setBox({width,height});}} onPress={e=>add(e.nativeEvent.locationX,e.nativeEvent.locationY)} style={s.canvas}>
+    <Pressable accessible={false} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width!==box.width||height!==box.height){setSnapProposal(null);setTargetProposal(null);}setBox({width,height});}} onPress={e=>add(e.nativeEvent.locationX,e.nativeEvent.locationY)} style={[s.canvas,{aspectRatio:Math.max(.75,Math.min(1.5,photo.width/photo.height))}]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
        <Image key={photo.uri} source={{uri:photo.uri}} style={StyleSheet.absoluteFill} resizeMode="contain" onLoad={event=>{
         if(photoUriRef.current!==photo.uri)return;
@@ -331,7 +336,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
         if(Math.abs(newRatio/oldRatio-1)>.015){setLensFromPhoto(false);setLensWarning('Displayed photo dimensions differ from the original. Use a reference for scale.');}
         pixelCache.current.clear();setPhoto(current=>current?.uri===photo.uri?{...current,width:w,height:h}:current);
         clearMarks();
-       }} onError={()=>{if(photoUriRef.current!==photo.uri)return;pixelCache.current.clear();photoUriRef.current=null;captureGroup.current=null;setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
+       }} onError={()=>{if(photoUriRef.current!==photo.uri)return;pixelCache.current.clear();photoUriRef.current=null;captureGroup.current=null;setPhoto(null);setExpanded(false);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
        <Svg width={box.width} height={box.height} style={StyleSheet.absoluteFill}>
         {lines.map(([i,j])=>{if(!points[i]||!points[j])return null;const a=screenPoint(points[i]),b=screenPoint(points[j]);return <Line key={i+'-'+j} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i<referenceCount&&j<referenceCount?'#FFD77B':'#72FFDB'} strokeWidth={3}/>;})}
         {activeProposal?.corners.map((p,i)=>{const a=screenPoint(p),b=screenPoint(activeProposal.corners[(i+1)%4]);return <React.Fragment key={'proposal-'+i}><Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#58B7FF" strokeWidth={2} strokeDasharray="5 4"/><Circle cx={a.x} cy={a.y} r={9} fill="none" stroke="#58B7FF" strokeWidth={3}/></React.Fragment>;})}
@@ -450,6 +455,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      {filteredRecords.slice(0,recordLimit).map(r=><View key={r.id} style={s.savedRow}><Text style={s.heading}>{r.name}</Text><Text style={s.number}>{formatMeasurement(r.mm,r.unit)}</Text><Text style={s.body}>{methodNames[r.method]} · {new Date(r.createdAt).toLocaleDateString('en-GB')}</Text>{!!r.calibration&&<Text style={s.body}>{r.calibration}</Text>}{r.method!=='repeat'&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:repeatIds.includes(r.id)}} accessibilityLabel={'Compare '+r.name} style={[s.action,s.secondary]} disabled={repeatIds.length>=12&&!repeatIds.includes(r.id)} onPress={()=>toggleRepeat(r)}><Text style={s.link}>{repeatIds.includes(r.id)?'✓ Selected for comparison':'Compare this reading'}</Text></Pressable>}<View style={s.row}><Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>shareRecord(r)}><Text style={s.link}>Share</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Delete '+r.name} style={[s.action,s.secondary]} onPress={()=>removeRecord(r.id)}><Trash2 size={17} color={C.teal}/><Text style={s.link}>Delete</Text></Pressable></View></View>)}
     </>}
    </View>
+   {expanded&&photo&&frame&&<ExpandedPhotoMeasure key={photo.uri+':'+photo.width+':'+photo.height} photo={photo} points={points} selected={Math.min(selectedPoint,points.length-1)} needed={needed} referenceCount={referenceCount} lines={lines} status={status} formatted={formatted} error={markError} onAdd={addPoint} onSelect={i=>{setTargetProposal(null);setSelectedPoint(i);}} onMove={movePoint} onUndo={undo} onClose={()=>setExpanded(false)}/>}
    <Text style={s.foot}>Use measurements for rough planning. Check with a tape or laser before cutting, ordering or fitting. Tradar doesn’t upload your camera or photo data in this tool.</Text>
   </View>
  </ScrollView>;
@@ -463,10 +469,169 @@ const s=StyleSheet.create({
  inlineResult:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',backgroundColor:C.tealTint,borderRadius:12,padding:12},field:{flexGrow:1,flexBasis:126,gap:5},label:{fontSize:13,color:C.muted,fontWeight:'500'},mode:{paddingHorizontal:10,minHeight:44,justifyContent:'center',borderRadius:24,backgroundColor:C.tealTint},savedHeader:{flexDirection:'row',gap:8,alignItems:'center',justifyContent:'space-between'},savedRow:{paddingTop:12,borderTopWidth:1,borderTopColor:C.line,gap:5},
  row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8},action:{minHeight:48,borderRadius:13,paddingHorizontal:12,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:7},
  link:{color:C.teal,fontWeight:'600',flexShrink:1},white:{color:'white',fontWeight:'600',flexShrink:1},primary:{backgroundColor:C.teal},secondary:{backgroundColor:C.tealTint},disabled:{opacity:0.5},
- canvas:{width:'100%',aspectRatio:1,alignSelf:'center',maxWidth:480,borderRadius:14,overflow:'hidden',backgroundColor:'#132630'},
+ expandButton:{flexDirection:'row',gap:6,alignItems:'center',justifyContent:'center',minHeight:44,paddingHorizontal:11,borderRadius:12,backgroundColor:C.tealTint},
+ canvas:{width:'100%',aspectRatio:1,alignSelf:'center',maxWidth:480,maxHeight:560,borderRadius:14,overflow:'hidden',backgroundColor:'#132630'},
  input:{color:C.ink,...toolInterface.input},unit:{minHeight:44,minWidth:46,paddingHorizontal:9,alignItems:'center',justifyContent:'center',backgroundColor:C.tealTint,borderRadius:10},
  result:{backgroundColor:C.tealTint,borderRadius:16,padding:13,gap:4},number:{fontSize:29,fontWeight:'600',color:C.ink},foot:{fontSize:13,lineHeight:20,color:C.muted,paddingHorizontal:4},
  refinement:{backgroundColor:C.tealTint,borderRadius:12,padding:10,gap:8},magnifier:{width:140,height:112,backgroundColor:'#132630',borderRadius:12,overflow:'hidden'},crossH:{position:'absolute',width:20,height:1,left:60,top:56,backgroundColor:'white'},crossV:{position:'absolute',width:1,height:20,left:70,top:46,backgroundColor:'white'},nudge:{alignItems:'center',gap:2},accuracy:{borderTopWidth:1,borderTopColor:C.line,paddingTop:8,gap:4},
  error:{color:'#9B2E24',fontWeight:'600',fontSize:13,lineHeight:19},
 });
 
+
+
+// The photo coordinates remain normalized to the original image. The editor
+// viewport is only a display transform; zoom never changes camera calibration.
+type PhotoRect={x:number;y:number;w:number;h:number};
+type PhotoView={zoom:number;offset:Point};
+const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
+const centreView:PhotoView={zoom:1,offset:{x:0,y:0}};
+export function expandedPhotoFrame(base:PhotoRect,view:PhotoView,box:{width:number;height:number}):PhotoRect{
+ const w=base.w*view.zoom,h=base.h*view.zoom;
+ return {w,h,x:(box.width-w)/2+clamp(view.offset.x,-Math.max(0,(w-box.width)/2),Math.max(0,(w-box.width)/2)),y:(box.height-h)/2+clamp(view.offset.y,-Math.max(0,(h-box.height)/2),Math.max(0,(h-box.height)/2))};
+}
+export function zoomPhotoAt(base:PhotoRect,box:{width:number;height:number},view:PhotoView,zoom:number,anchor:Point,destination=anchor):PhotoView{
+ const old=expandedPhotoFrame(base,view,box);
+ zoom=clamp(zoom,1,6);
+ const p={x:clamp((anchor.x-old.x)/old.w,0,1),y:clamp((anchor.y-old.y)/old.h,0,1)};
+ const w=base.w*zoom,h=base.h*zoom;
+ const offset={x:clamp(destination.x-box.width/2-(p.x-.5)*w,-Math.max(0,(w-box.width)/2),Math.max(0,(w-box.width)/2)),y:clamp(destination.y-box.height/2-(p.y-.5)*h,-Math.max(0,(h-box.height)/2),Math.max(0,(h-box.height)/2))};
+ return {zoom,offset};
+}
+export function pointOnExpandedPhoto(p:Point,frame:PhotoRect):Point{
+ return {x:clamp((p.x-frame.x)/frame.w,0,1),y:clamp((p.y-frame.y)/frame.h,0,1)};
+}
+type ExpandedProps={
+ photo:ImagePicker.ImagePickerAsset;points:Point[];selected:number;needed:number;referenceCount:number;lines:number[][];
+ status:string;formatted:string|null;error:string;onAdd:(p:Point)=>void;onSelect:(i:number)=>void;onMove:(i:number,p:Point)=>void;onUndo:()=>void;onClose:()=>void;
+};
+type PhotoGesture={start:Point;page:Point;frame:PhotoRect;view:PhotoView;index:number;point:Point|null;moved:boolean;pinch?:{distance:number;anchor:Point;view:PhotoView};multi?:boolean};
+export function ExpandedPhotoMeasure({photo,points,selected,needed,referenceCount,lines,status,formatted,error,onAdd,onSelect,onMove,onUndo,onClose}:ExpandedProps){
+ const [box,setBox]=useState({width:0,height:0});
+ const [view,setView]=useState<PhotoView>(centreView);
+ const viewRef=useRef(view);
+ const gesture=useRef<PhotoGesture|null>(null);
+ const [draft,setDraft]=useState<{index:number;point:Point}|null>(null);
+ const draftRef=useRef<typeof draft>(null);
+ const base=fitPhoto(box.width,box.height,photo.width,photo.height);
+ const frame=base?expandedPhotoFrame(base,view,box):null;
+ const setViewport=(next:PhotoView)=>{viewRef.current=next;setView(next);};
+ const updateDraft=(next:typeof draft)=>{draftRef.current=next;setDraft(next);};
+ const clearGesture=()=>{gesture.current=null;updateDraft(null);};
+ const displayPoints=draft?points.map((p,i)=>i===draft.index?draft.point:p):points;
+ const at=(p:Point,f:PhotoRect)=>({x:f.x+p.x*f.w,y:f.y+p.y*f.h});
+ const buttonZoom=(factor:number)=>{
+  if(!base)return;
+  clearGesture();
+  const anchor={x:box.width/2,y:box.height/2};
+  const next=clamp(viewRef.current.zoom*factor,1,6);
+  setViewport(zoomPhotoAt(base,box,viewRef.current,next,anchor));
+ };
+ const twoTouches=(e:GestureResponderEvent,g:PhotoGesture)=>{
+  const touches=e.nativeEvent.touches??[];
+  if(touches.length<2)return null;
+  const a=touches[0],b=touches[1];
+  return {distance:Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY),anchor:{x:(a.pageX+b.pageX)/2-g.page.x+g.start.x,y:(a.pageY+b.pageY)/2-g.page.y+g.start.y}};
+ };
+ const begin=(e:GestureResponderEvent)=>{
+  if(!frame)return;
+  const n=e.nativeEvent,start={x:n.locationX,y:n.locationY};
+  let index=-1,best=22;
+  points.forEach((p,i)=>{const a=at(p,frame),d=Math.hypot(a.x-start.x,a.y-start.y);if(d<best){index=i;best=d;}});
+  const g:PhotoGesture={start,page:{x:n.pageX,y:n.pageY},frame,view:viewRef.current,index,point:points[index]??null,moved:false};
+  const touch=twoTouches(e,g);
+  if(touch&&touch.distance>0){g.multi=true;g.pinch={...touch,view:viewRef.current};}
+  gesture.current=g;
+ };
+ const startAdditionalTouch=(e:GestureResponderEvent)=>{
+  const g=gesture.current;if(!g)return;
+  const touch=twoTouches(e,g);
+  if(touch){g.multi=true;updateDraft(null);if(touch.distance>0&&!g.pinch)g.pinch={...touch,view:viewRef.current};}
+ };
+ const move=(e:GestureResponderEvent)=>{
+  const g=gesture.current;if(!g||!base)return;
+  const touch=twoTouches(e,g);
+  if(touch&&touch.distance>0){
+   if(!g.pinch){g.multi=true;g.pinch={...touch,view:viewRef.current};updateDraft(null);}
+   const initial=g.pinch;
+   setViewport(zoomPhotoAt(base,box,initial.view,initial.view.zoom*touch.distance/initial.distance,initial.anchor,touch.anchor));
+   return;
+  }
+  if(g.multi)return; // Ending a pinch must never add or move a measurement mark.
+  const dx=e.nativeEvent.pageX-g.page.x,dy=e.nativeEvent.pageY-g.page.y;
+  if(!g.moved&&Math.hypot(dx,dy)<4)return;
+  g.moved=true;
+  if(g.index>=0&&g.point){
+   updateDraft({index:g.index,point:pointOnExpandedPhoto({x:g.frame.x+g.point.x*g.frame.w+dx,y:g.frame.y+g.point.y*g.frame.h+dy},g.frame)});
+  }else if(g.view.zoom>1){
+   const next={zoom:g.view.zoom,offset:{x:g.view.offset.x+dx,y:g.view.offset.y+dy}};
+   const bounded=expandedPhotoFrame(base,next,box);
+   setViewport({zoom:next.zoom,offset:{x:bounded.x-(box.width-bounded.w)/2,y:bounded.y-(box.height-bounded.h)/2}});
+  }
+ };
+ const finish=(e:GestureResponderEvent)=>{
+  const g=gesture.current;if(!g)return;
+  if((e.nativeEvent.touches?.length??0)>0)return;
+  if(!g.multi){
+   if(g.moved&&draftRef.current){const d=draftRef.current;onMove(d.index,d.point);}
+   else if(!g.moved){
+    if(g.index>=0)onSelect(g.index);
+    else {const p=photoPoint(g.start.x,g.start.y,g.frame);if(p)onAdd(p);}
+   }
+  }
+  clearGesture();
+ };
+ const fine=(dx:number,dy:number)=>{
+  if(!frame||!points[selected])return;
+  const p=points[selected];onMove(selected,{x:p.x+dx/frame.w,y:p.y+dy/frame.h});
+ };
+ const picked=points[selected];
+ const marker=(i:number)=>{onSelect(i);if(base&&view.zoom>1){const f=expandedPhotoFrame(base,viewRef.current,box);setViewport(zoomPhotoAt(base,box,viewRef.current,viewRef.current.zoom,at(points[i],f),{x:box.width/2,y:box.height/2}));}};
+ const loupe=draft&&frame?at(draft.point,frame):null;
+ const control=(label:string,content:React.ReactNode,action:()=>void,disabled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={action} style={[ex.control,disabled&&ex.dim]}>{content}</Pressable>;
+ return <Modal visible transparent animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait','landscape']}>
+  <SafeAreaView style={ex.backdrop}>
+  <View style={ex.overlay}>
+   <Pressable accessibilityRole="button" accessibilityLabel="Close expanded photo" onPress={onClose} style={StyleSheet.absoluteFill}/>
+   <View accessibilityViewIsModal style={ex.sheet}>
+    <View style={ex.header}><View style={ex.headerText}><Text accessibilityRole="header" style={ex.title}>Mark points</Text><Text style={ex.subtitle}>{points.length} of {needed} points placed</Text></View>{control('Close photo workspace',<X size={23} color={C.ink}/>,onClose)}</View>
+    <Text accessibilityLiveRegion="polite" style={[ex.hint,!!error&&s.error]} numberOfLines={2}>{error|| (points.length<needed?status:'Drag a point or use the arrow controls to refine.')}</Text>
+    <View accessibilityLabel="Expanded measurement photo" accessible={false} style={ex.photo} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width!==box.width||height!==box.height){clearGesture();setViewport(centreView);setBox({width,height});}}}
+     onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true} onResponderGrant={begin} onTouchStart={startAdditionalTouch} onResponderMove={move} onResponderRelease={finish} onResponderTerminate={clearGesture} onResponderTerminationRequest={()=>false}>
+     {frame&&<View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image source={{uri:photo.uri}} resizeMode="stretch" style={{position:'absolute',left:frame.x,top:frame.y,width:frame.w,height:frame.h}}/>
+      <Svg width={box.width} height={box.height} style={StyleSheet.absoluteFill}>
+       {lines.map(([i,j])=>{if(!displayPoints[i]||!displayPoints[j])return null;const a=at(displayPoints[i],frame),b=at(displayPoints[j],frame);return <Line key={i+'-'+j} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i<referenceCount&&j<referenceCount?'#FFD77B':'#72FFDB'} strokeWidth={2.5}/>;})}
+       {displayPoints.map((p,i)=>{const a=at(p,frame),active=i===(draft?.index??selected);return <React.Fragment key={i}>{active&&<Circle cx={a.x} cy={a.y} r={16} fill="none" stroke="white" strokeWidth={1.5}/>}<Circle cx={a.x} cy={a.y} r={10} fill={i<referenceCount?'#FFD77B':'#72FFDB'} stroke="#10262C" strokeWidth={2}/><SvgText x={a.x} y={a.y+4} fontSize={11} fontWeight="bold" textAnchor="middle" fill="#10262C">{i+1}</SvgText></React.Fragment>;})}
+      </Svg>
+      {loupe&&draft&&<View style={[ex.loupe,loupe.x<box.width/2?{right:10}:{left:10}]}><Image source={{uri:photo.uri}} resizeMode="stretch" style={{position:'absolute',width:frame.w*2.5,height:frame.h*2.5,left:44-draft.point.x*frame.w*2.5,top:44-draft.point.y*frame.h*2.5}}/><View style={ex.loupeHorizontal}/><View style={ex.loupeVertical}/></View>}
+     </View>}
+    </View>
+    <View style={ex.toolbar}>
+     {control('Zoom out',<Minus size={20} color={C.teal}/>,()=>buttonZoom(1/1.5),view.zoom<=1)}
+     <Text style={ex.zoom}>{view.zoom.toFixed(1)}×</Text>
+     {control('Zoom in',<Plus size={20} color={C.teal}/>,()=>buttonZoom(1.5),view.zoom>=6)}
+     {control('Fit photo',<Text style={ex.controlText}>Fit</Text>,()=>{clearGesture();setViewport(centreView);})}
+     <View style={{flex:1}}/>
+     {control('Undo expanded point',<><Undo2 size={17} color={C.teal}/><Text style={ex.controlText}>Undo</Text></>,onUndo,!points.length)}
+    </View>
+    <View style={ex.precisionRow}>
+     <Pressable accessibilityRole="button" accessibilityLabel="Select next measurement point" disabled={!picked} style={[ex.pointPicker,!picked&&ex.dim]} onPress={()=>marker((selected+1)%points.length)}><Text style={ex.controlText}>{picked?'Point '+(selected+1)+' ›':'Point —'}</Text></Pressable>
+     <View style={{flex:1}}/>
+     {([[-1,0,'left','←'],[0,-1,'up','↑'],[0,1,'down','↓'],[1,0,'right','→']] as const).map(([dx,dy,name,glyph])=><React.Fragment key={name}>{control('Nudge point '+name,<Text style={ex.arrow}>{glyph}</Text>,()=>fine(dx,dy),!picked)}</React.Fragment>)}
+    </View>
+    <View style={ex.footer}><View style={{flex:1}}><Text style={ex.footerText}>{formatted?'Estimated length':view.zoom>1?'Drag background to pan':'Pinch to zoom'}</Text>{formatted&&<Text style={ex.result}>{formatted}</Text>}</View><Pressable accessibilityRole="button" accessibilityLabel="Done marking points" onPress={onClose} style={ex.done}><Text style={ex.doneText}>Done</Text></Pressable></View>
+   </View>
+  </View>
+  </SafeAreaView>
+ </Modal>;
+}
+const ex=StyleSheet.create({
+ backdrop:{flex:1,backgroundColor:'rgba(13,36,43,0.46)'},overlay:{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:10,paddingVertical:18},
+ sheet:{flex:1,width:'100%',maxWidth:700,maxHeight:880,borderRadius:26,padding:12,gap:6,backgroundColor:'rgba(249,252,251,0.97)',borderWidth:1,borderColor:'rgba(255,255,255,0.95)',shadowColor:'#061C22',shadowOffset:{width:0,height:12},shadowOpacity:.24,shadowRadius:25,elevation:12},
+ header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:3},headerText:{flex:1},title:{fontFamily:theme.font.heading,fontSize:22,fontWeight:'700',color:C.ink},subtitle:{fontSize:13,color:C.muted},hint:{color:C.muted,fontSize:13,lineHeight:17,minHeight:36,paddingHorizontal:3},
+ photo:{flex:1,minHeight:84,borderRadius:16,overflow:'hidden',backgroundColor:'#132630'},
+ toolbar:{flexDirection:'row',alignItems:'center',gap:5},control:{minHeight:42,minWidth:40,paddingHorizontal:9,borderRadius:12,backgroundColor:'#E5EFEC',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4},dim:{opacity:.4},controlText:{fontSize:13,fontWeight:'600',color:C.teal},zoom:{minWidth:36,textAlign:'center',fontSize:13,fontWeight:'600',color:C.ink},
+ precisionRow:{flexDirection:'row',alignItems:'center',gap:5},pointPicker:{minHeight:42,justifyContent:'center',paddingHorizontal:10,backgroundColor:'#E5EFEC',borderRadius:12},arrow:{fontSize:19,fontWeight:'600',color:C.teal},
+ footer:{flexDirection:'row',alignItems:'center',gap:10,paddingTop:3,minHeight:50},footerText:{fontSize:12,color:C.muted},result:{fontSize:20,fontWeight:'700',color:C.ink},done:{minHeight:46,minWidth:96,paddingHorizontal:22,borderRadius:24,alignItems:'center',justifyContent:'center',backgroundColor:C.darkTeal},doneText:{fontSize:15,fontWeight:'700',color:'white'},
+ loupe:{position:'absolute',top:10,width:90,height:90,borderRadius:17,borderWidth:1,borderColor:'white',overflow:'hidden',backgroundColor:'#132630'},loupeHorizontal:{position:'absolute',left:34,top:44,width:20,height:1,backgroundColor:'white'},loupeVertical:{position:'absolute',left:44,top:34,width:1,height:20,backgroundColor:'white'},
+});
