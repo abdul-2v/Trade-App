@@ -84,7 +84,7 @@ assert.ok(messages.includes('<InboxEmptyMotion/>'),
 assert.ok(inboxMotion.includes('useReducedMotion()') && inboxMotion.includes('useAppForeground()') && motion.includes('reduceMotionChanged'),
  'Empty Inbox animation must respect Reduce Motion and pause in background');
 const guides=file('TradarGuide.tsx');
-assert.ok(app.includes('<GuideButton role="tradesperson" topic="jobs" light={ANDROID_TRADE_UI}/>') && guides.includes('<Modal visible={open} animationType="slide"') && guides.includes('onRequestClose={close}') && guides.includes('accessibilityLabel="Close guide"') && guides.includes('onPress={close}'),
+assert.ok(app.includes('<GuideButton role="tradesperson" topic="jobs" light={ANDROID_TRADE_UI} offerMode={jobsView===\'offers\'?currentKind:undefined} onShowOffers=') && guides.includes('<Modal visible={open} animationType="slide"') && guides.includes('onRequestClose={close}') && guides.includes('accessibilityLabel="Close guide"') && guides.includes('onPress={close}'),
  'Job guidance needs an animated, dismissible sheet accessible from Jobs');
 assert.ok(app.includes('<JobGuideHint role="tradesperson" offer={bucket===\'offers\'} compact={bucket===\'offers\'}/>')&&app.includes('<JobGuideHint role="tradesperson" compact/>') && guides.includes('accessibilityState={{expanded}}'), 'Job details should provide stage-specific expandable guidance');
 assert.ok(motion.includes('React.useLayoutEffect('),
