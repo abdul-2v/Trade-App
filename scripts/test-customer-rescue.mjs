@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as writes from '../lib/confirmedWrite.mjs';
+import * as rescueMatch from '../lib/rescueMatch.mjs';
 
 const hooks=[],effects=[];
 let index=0;
@@ -17,13 +18,13 @@ const alerts=[],calls=[],ready=[];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const normal={id:'shared-id',trade:'Plumber',issue:'Normal description',status:'cancelled',created_at:'2026-12-03T00:00:00Z'};
 const urgent={id:'shared-id',trade:'Electrician',issue:'Urgent description',status:'expired',created_at:'2026-12-04T00:00:00Z'};
-let authThrows=true,urgentThrows=true,normalOpen=false,detailThrows=false,similarOpen=false;
+let authOwner='customer',authListener;let authThrows=true,urgentThrows=true,normalOpen=false,detailThrows=false,similarOpen=false;
 function from(table){
  const call={table,filters:{}};
  const response=async single=>{
   calls.push(call);
   if(!single&&table==='urgent_requests'&&urgentThrows)throw Error('urgent history offline');
-  if(!single&&call.filters.issue&&similarOpen)return {data:[{id:'other',trade:'Electrician',issue:'Latest urgent description',status:'accepted'}],error:null};
+  if(!single&&call.filters.trade&&similarOpen)return {data:table==='jobs'?[{id:'other',trade:'Electrician',issue:'  LATEST  urgent DESCRIPTION ',status:'accepted'}]:[],error:null};
   if(single&&detailThrows)throw Error('status offline');
   const row=table==='jobs'?{...normal,status:normalOpen&&single?'accepted':normal.status}:{...urgent,issue:single?'Latest urgent description':urgent.issue};
   return {data:single?row:[row],error:null};
@@ -38,8 +39,8 @@ const ui=Object.fromEntries(['ActivityIndicator','RefreshControl','ScrollView','
 Object.assign(ui,{StyleSheet:{create:styles=>styles},Alert:{alert:(...args)=>alerts.push(args)}});
 const deps={
  react:React,'react-native':ui,'lucide-react-native':new Proxy({},{get:(_,key)=>String(key)}),'./Motion':{MotionPressable:'Button'},
- './theme':{theme:{colors:{}}},'./lib/confirmedWrite.mjs':writes,'./lib/supabase':{supabase:{
-  auth:{async getUser(){if(authThrows)throw Error('offline');return {data:{user:{id:'customer'}},error:null};}},from,
+ './theme':{theme:{colors:{}}},'./lib/confirmedWrite.mjs':writes,'./lib/rescueMatch.mjs':rescueMatch,'./lib/supabase':{supabase:{
+  auth:{async getUser(){if(authThrows)throw Error('offline');return {data:{user:{id:authOwner}},error:null};},onAuthStateChange(fn){authListener=fn;return {data:{subscription:{unsubscribe(){}}}};}},from,
  }},
 };
 deps['./ToolWorkspaceSummary']=loadToolWorkspace(deps);
@@ -83,6 +84,8 @@ button(render(),'Request urgent help').props.onPress();
 const continuePressed=alerts.at(-1)[2].at(-1);
 continuePressed.onPress();continuePressed.onPress();await tick();assert.match(alerts.at(-1)[0],/Similar request already open/);assert.equal(ready.length,0);const proceed=alerts.at(-1)[2].at(-1);proceed.onPress();proceed.onPress();await tick();
 assert.deepEqual(ready,[['Electrician','Latest urgent description',true]]);
-assert.equal(calls.filter(x=>x.table==='urgent_requests'&&x.filters.id==='shared-id').length,2);
+assert.equal(calls.filter(x=>x.table==='urgent_requests'&&x.filters.id==='shared-id').length,3);
 assert.equal(calls.at(-1).filters.customer_id,'customer');
 console.log('Rescue checks passed: retryable partial read, colliding table IDs, original-status recheck, consent, transport retry, and one unposted handoff.');
+
+authOwner='customer-B';authListener('SIGNED_IN',{user:{id:authOwner}});assert.doesNotMatch(text(render()),/Urgent description|Normal description/);assert.match(text(render()),/Your account changed/);await import('./test-rescue-match.mjs');
