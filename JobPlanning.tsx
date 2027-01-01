@@ -7,7 +7,7 @@ import {watchWorkspace} from './lib/workspaceSync';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
 import {offsetDay} from './lib/jobsWorkspace.mjs';
 import {forecastFinish,impactedVisits,priceVariation,pounds,variationNote,parseTimingUpdate} from './lib/jobPlanning.mjs';
-import {confirmedWrite,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {makeClientWriteId} from './lib/confirmedWrite.mjs';
 
 export type PrivateCalendarJob={id:string;title:string;customer_name:string|null;address:string|null;starts_at:string;ends_at:string;status:string};
 export function usePrivateJobsCalendar(owner:string|null,day:string,upcoming:boolean,enabled:boolean){
@@ -63,9 +63,7 @@ export function useJobTimingForecasts(owner:string|null,enabled:boolean){
  return record?.owner===owner?record.items:[];
 }
 type Visit={id:string;title:string;job_id:string|null;starts_at:string;ends_at:string;status:string};
-type Message={id:number;body:string;sender_id:string;conversation_id:string;client_token:string};
-type Props={jobId:string;owner:string;customerId:string;source:'job'|'urgent';title:string;plannedEnd:string|null;onPriceSent?:()=>void};
-const timeFields='id,body,sender_id,conversation_id,client_token';
+type Props={jobId:string;owner:string;customerId:string;source:'job'|'urgent';title:string;plannedEnd:string|null;demo?:boolean;onPriceSent?:()=>void};
 const ink='#102A30',teal='#20565A',muted='#637476',orange='#B95130';
 function Field({label,value,onChange,placeholder,number=false,max=180}:{label:string;value:string;onChange:(s:string)=>void;placeholder?:string;number?:boolean;max?:number}){
  return <View style={{gap:5}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor="#839190" keyboardType={number?'decimal-pad':'default'} multiline={!number} maxLength={max} style={[s.input,!number&&{minHeight:65}]}/></View>;
@@ -73,7 +71,7 @@ function Field({label,value,onChange,placeholder,number=false,max=180}:{label:st
 export default function JobPlanning(props:Props){
  return <JobPlanningContent key={props.owner+':'+props.source+':'+props.jobId} {...props}/>;
 }
-function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,onPriceSent}:Props){
+function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,demo=false,onPriceSent}:Props){
  const [open,setOpen]=useState(false),[remaining,setRemaining]=useState(30),[reason,setReason]=useState('');
  const [now,setNow]=useState(Date.now),[visits,setVisits]=useState<Visit[]>([]),[checking,setChecking]=useState(false),[checkError,setCheckError]=useState('');
  const [mode,setMode]=useState<'time'|'price'>('time'),[original,setOriginal]=useState(''),[labour,setLabour]=useState(''),[materials,setMaterials]=useState(''),[confirmed,setConfirmed]=useState(false);
@@ -92,7 +90,7 @@ function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,onPr
   return q.data?.id as string|undefined;
  };
  useEffect(()=>{
-  if(!open)return;
+  if(!open||demo)return;
   let alive=true;
   const refresh=async()=>{
    setChecking(true);setCheckError('');
@@ -108,9 +106,10 @@ function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,onPr
   void refresh();
   const timer=setInterval(()=>setNow(Date.now()),30000);
   return()=>{alive=false;clearInterval(timer);};
- },[open,owner,now,finish]);
+ },[open,owner,now,finish,demo]);
  useEffect(()=>{
   if(!open)return;
+  if(demo){setQuoteBlocked(false);return;}
   let alive=true;
   const refresh=async()=>{
    try{
@@ -130,7 +129,7 @@ function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,onPr
   void refresh();
   const timer=setInterval(()=>void refresh(),10000);
   return()=>{alive=false;clearInterval(timer)};
- },[open,jobId,owner,customerId,source,prefix]);
+ },[open,jobId,owner,customerId,source,prefix,demo]);
  const verify=async()=>{
   const {data,error}=await supabase.auth.getUser();
   if(error||data.user?.id!==owner)throw Error('Please sign in again.');
@@ -141,24 +140,19 @@ function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,onPr
   if(lock.current||!reason.trim())return;
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{
-   await verify();
-   let conversation=await lookupConversation();
-   if(!conversation){
-    const {error}=await supabase.from('conversations').upsert({customer_id:customerId,tradesperson_id:owner},{onConflict:'customer_id,tradesperson_id',ignoreDuplicates:true});
-    if(error)throw Error('Could not open a customer conversation for this job. Open the job chat first, then retry the timing update.');
-    conversation=await lookupConversation();
-   }
-   if(!conversation)throw Error('Could not confirm the customer conversation.');
+   if(!demo)await verify();
    const estimate=forecastFinish(Date.now(),remaining)!;
    const body=prefix+estimate+'\n'+title+'\nEstimated finish: '+formatUKDateTime(estimate)+' (about '+remaining+' minutes remaining).\nReason: '+reason.trim()+'\nThis is an estimate, not a confirmed booking change or an increase in price.';
    // Preserve the original body and token after an uncertain send; a retry must not create a second update.
    if(!token.current)token.current={body,value:makeClientWriteId()};
    const attempt=token.current;
-   const payload={conversation_id:conversation,sender_id:owner,body:attempt.body,client_token:attempt.value};
-   const saved=await confirmedWrite<Message>({write:()=>supabase.from('messages').insert(payload).select(timeFields).single(),
-    verify:()=>supabase.from('messages').select(timeFields).eq('conversation_id',conversation!).eq('sender_id',owner).eq('client_token',attempt.value).maybeSingle(),
-    matches:r=>!!r&&r.conversation_id===conversation&&r.sender_id===owner&&r.body===attempt.body&&r.client_token===attempt.value});
-   setLastUpdate(saved.body.split('\n').slice(1).join('\n'));token.current=null;setNotice('Time update sent to the customer. The booking and price have not changed.');
+   if(!demo){
+    const result=await supabase.rpc('tradarr_send_job_timing',{p_job:jobId,p_source:source,p_body:attempt.body,p_token:attempt.value});
+    if(result.error)throw result.error;
+    if(!result.data)throw Error('Delivery not confirmed. Retry the same update.');
+   }
+   setLastUpdate(attempt.body.split('\n').slice(1).join('\n'));token.current=null;
+   setNotice(demo?'Test update previewed. No customer was contacted.':'Time update sent to the customer. The booking and price have not changed.');
   }catch(e:any){setError(e?.message||'Delivery not confirmed. Retry to check the same message.');}
   finally{lock.current=false;setBusy(false);}
  };
@@ -168,6 +162,7 @@ function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,onPr
   if(!note){setError('Shorten the reason so the price breakdown fits.');return;}
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{
+   if(demo){setConfirmed(false);setNotice('Test revised total previewed. No customer was contacted and no price changed.');return;}
    await verify();
    const before=await supabase.from('tradarr_job_price_proposals').select('id,decision').eq(source==='urgent'?'urgent_request_id':'job_id',jobId).eq('tradesperson_id',owner).order('created_at',{ascending:false}).limit(1).maybeSingle();
    if(before.error||['pending','countered'].includes(before.data?.decision||''))throw Error('An existing price proposal needs a response first.');
@@ -181,11 +176,12 @@ function JobPlanningContent({jobId,owner,customerId,source,title,plannedEnd,onPr
  return <View style={s.card}>
   <MotionPressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>{setNow(Date.now());setOpen(v=>!v)}} style={s.header}><View style={s.icon}><Clock3 size={21} color={teal}/></View><View style={{flex:1}}><Text style={s.title}>Running late or extra work?</Text><Text style={s.copy}>Update your finish time or agree a revised price.</Text></View>{open?<ChevronDown size={19} color={teal}/>:<ChevronRight size={19} color={teal}/>}</MotionPressable>
   {open&&<>
+   {demo?<Text style={s.copy}>Test mode · preview only. No real messages or price changes.</Text>:null}
    <View style={s.tabs}>{(['time','price'] as const).map(v=><MotionPressable key={v} accessibilityRole="tab" accessibilityState={{selected:mode===v}} disabled={busy} onPress={()=>{setMode(v);setNotice('');setError('')}} style={[s.tab,mode===v&&s.active]}><Text style={[s.label,mode===v&&{color:'white'}]}>{v==='time'?'Time update':'Extra work / price'}</Text></MotionPressable>)}</View>
    {mode==='time'?<>
     <Text style={s.label}>How much time do you need from now?</Text><View style={s.chips}>{[15,30,45,60,90,120,180,240].map(v=><MotionPressable key={v} accessibilityRole="button" accessibilityState={{selected:remaining===v}} disabled={busy||!!token.current} onPress={()=>{setRemaining(v);setNow(Date.now())}} style={[s.chip,remaining===v&&s.active]}><Text style={[s.label,remaining===v&&{color:'white'}]}>{v<60?v+' min':v/60+' hr'}</Text></MotionPressable>)}</View>
     <View style={s.soft}><Text style={s.copy}>Estimated finish (UK time)</Text><Text style={s.title}>{endText}</Text>{plannedEnd?<Text style={[s.copy,pastEnd&&{color:orange}]}>Booked until {formatUKDateTime(plannedEnd)}{pastEnd?' · later than planned':''}</Text>:<Text style={s.copy}>No agreed finish time on record.</Text>}</View>
-    <View style={s.soft}><Text style={s.label}>Next visits · includes 15 min buffer</Text>{checking?<ActivityIndicator color={teal}/>:checkError?<Text style={[s.copy,{color:orange}]}>{checkError}</Text>:risk.length?<>{risk.map(v=><Text key={v.id} style={[s.copy,{color:orange}]}>{formatUKDateTime(v.starts_at)} · {v.title}</Text>)}<Text style={s.copy}>These visits may be affected. Contact each customer and request a new time if needed. Nothing moves automatically.</Text></>:<Text style={s.copy}>No confirmed diary overlap found. Check travel time and any unpublished work manually.</Text>}</View>
+    <View style={s.soft}><Text style={s.label}>Next visits · includes 15 min buffer</Text>{demo?<Text style={s.copy}>Test preview · live appointments are not checked here.</Text>:checking?<ActivityIndicator color={teal}/>:checkError?<Text style={[s.copy,{color:orange}]}>{checkError}</Text>:risk.length?<>{risk.map(v=><Text key={v.id} style={[s.copy,{color:orange}]}>{formatUKDateTime(v.starts_at)} · {v.title}</Text>)}<Text style={s.copy}>These visits may be affected. Contact each customer and request a new time if needed. Nothing moves automatically.</Text></>:<Text style={s.copy}>No confirmed diary overlap found. Check travel time and any unpublished work manually.</Text>}</View>
     <Field label="What has changed?" value={reason} onChange={v=>{if(!token.current)setReason(v)}} placeholder="e.g. A stuck fitting needs more time"/>
     {token.current?<Text style={s.copy}>A delivery is unconfirmed. Retry the original update before editing it.</Text>:null}
     <MotionPressable accessibilityRole="button" disabled={busy||!reason.trim()} style={[s.primary,(busy||!reason.trim())&&{opacity:.45}]} onPress={()=>void sendTiming()}><Send size={16} color="white"/><Text style={s.white}>{busy?'Sending…':token.current?'Retry same update':'Send time update (no price change)'}</Text></MotionPressable>

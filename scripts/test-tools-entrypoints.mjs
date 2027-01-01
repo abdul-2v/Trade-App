@@ -262,8 +262,8 @@ let documentKind=null,invoiceOrigin=null,invoiceFocus=null,restoredCustomer=null
 let entry=null,crewEntry='browse',createEntry=null;
 const accountSettingsReturn={current:null},accountSettingsEntry={current:null},profileFromHome={current:false};
 let fromTools=false,screen='',hub={section:'search',query:'premium'};
-const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobLink=x;'+source.slice(routeStart,listener)+'\n'+
- 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;exports.openTradeWorkPreferences=openTradeWorkPreferences;exports.navigateFromAccountSettings=navigateFromAccountSettings;exports.openStoredInvoice=openStoredInvoice;exports.openTradeJobTool=openTradeJobTool;exports.returnToTradeTools=returnToTradeTools;exports.getTradeJobLink=()=>tradeJobLink;'+
+const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobLink=x;let jobsDiaryEntry=null;const setJobsDiaryEntry=x=>jobsDiaryEntry=x;'+source.slice(routeStart,listener)+'\n'+
+ 'exports.openTradeTool=openTradeTool;exports.navigateTrade=navigateTrade;exports.openTradeWorkPreferences=openTradeWorkPreferences;exports.navigateFromAccountSettings=navigateFromAccountSettings;exports.openStoredInvoice=openStoredInvoice;exports.openTradeJobTool=openTradeJobTool;exports.returnToTradeTools=returnToTradeTools;exports.getTradeJobLink=()=>tradeJobLink;exports.openJobsDiary=openJobsDiary;exports.savedJobsDiary=savedJobsDiary;exports.getJobsDiaryEntry=()=>jobsDiaryEntry;'+
  'exports.renderPro=(tradeScreen,proFromTools)=>{'+source.slice(proStart,proEnd)+'};'+
  'exports.renderHours=(tradeScreen,hoursFromTools)=>{'+source.slice(hoursStart,hoursEnd)+'};',{},[
  ['overviewHub',{section:'overview'}],['accountSettingsReturn',accountSettingsReturn],['accountSettingsEntry',accountSettingsEntry],['profileFromHome',profileFromHome],['setTradeHub',x=>hub=x],['setProFromTools',x=>fromTools=x],
@@ -271,7 +271,7 @@ const dispatch=compile('let tradeJobLink=null;const setTradeJobLink=x=>tradeJobL
  ['workingHoursLeaveGuard',hoursGuard],['TradeWorkingHoursScreen','TradeWorkingHoursScreen'],['setTradeCreateEntry',x=>createEntry=x],['setCrewEntry',x=>crewEntry=x],['setBusinessQuoteDraft',()=>{}],['setTradeJobsEntry',x=>entry=x],
  ['setInvoicePreviewId',id=>invoiceFocus=id],['setReturnInvoiceToCustomer',id=>invoiceOrigin=id],['setRestoreCustomerBook',id=>restoredCustomer=id],
  ['setSmartGridDraft',()=>{}],['setVoiceInvoiceDraft',()=>{}],['setMaterialKitPreviewId',()=>{}],
- ['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
+ ['ukDayKey',s=>s.slice(0,10)],['setTradeScreen',x=>screen=x],['TradeShell','TradeShell'],['TradarrProScreen','TradarrProScreen'],
  ['React',{createElement:(type,props,...children)=>({type,props,children})}],
 ]);
 dispatch.openTradeTool({route:'tradeCrew',create:true});assert.equal(screen,'tradeCrew');assert.equal(crewEntry,'post');
@@ -360,3 +360,9 @@ dispatch.navigateTrade('tradeDocuments');
 assert.equal(documentKind,undefined);
 assert.equal(dispatch.getTradeJobLink(),null);
 console.log('PASS exact live Job context and Back preserve the source record without sticking on normal Tools opens');
+
+// Own calendar bookings preserve the chosen day and return to My jobs.
+dispatch.openJobsDiary('2027-01-02');assert.equal(screen,'tradeDiary');assert.equal(createEntry,'tradeDiary');assert.equal(dispatch.getJobsDiaryEntry().day,'2027-01-02');
+dispatch.returnToTradeTools();assert.equal(screen,'tradeJobs');assert.equal(entry.agendaDay,'2027-01-02');assert.equal(dispatch.getJobsDiaryEntry(),null);
+dispatch.openJobsDiary('2027-01-02');dispatch.savedJobsDiary('2027-01-03T10:00:00Z');assert.equal(screen,'tradeJobs');assert.equal(entry.agendaDay,'2027-01-03');assert.equal(entry.view,'active');assert.equal(dispatch.getJobsDiaryEntry(),null);
+console.log('PASS private booking creation and back restore My jobs and calendar date');

@@ -40,5 +40,7 @@ assert.match(diary,/startNew\(initialDay\)/);
 assert.match(diary,/onSaved\?\.\(row.starts_at\)/);
 assert.match(ui,/\.is\('job_id',null\)\.is\('grid_request_id',null\)/);
 assert.match(ui,/tradarr_send_job_price/);
-assert.match(ui,/confirmedWrite<Message>/);
+assert.match(ui,/tradarr_send_job_timing/);
+assert.match(ui,/if\(!demo\)\{/);
+assert.match(app,/<JobPlanning demo=\{!!test\}/);
 assert.doesNotMatch(ui,/from\('trade_appointments'\)\.update/);
