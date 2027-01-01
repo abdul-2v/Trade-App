@@ -58,7 +58,7 @@ assert.match(calc('multi-trade-5',{0:'600'})['Dimensional result'],/no spare cle
 assert.match(calc('other-1',{0:'1180'})['Dimensional result'],/no spare clearance/);
 assert.equal(calc('other-2')['Widest width (mm)'],'1200');
 invalid('other-2',{0:'1000,0,999'});
-near(calc('other-3')['Total fabric (m)'],10.24);
+near(calc('other-3')['Total fabric (m)'],10.1);near(calc('other-3')['Minimum continuous matching length (m)'],10.03);
 assert.equal(calc('other-4',{0:'1000',1:'500',2:'500'})['Visible width (mm)'],'0');
 assert.equal(calc('other-4',{0:'1000',1:'600',2:'600'})['Entered overlap (mm)'],'200');
 near(calc('other-5')['Centre spacing (mm)'],1900/3);

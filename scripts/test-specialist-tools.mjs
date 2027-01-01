@@ -41,3 +41,7 @@ assert.ok(run('handyman-4',{0:'1000, 1000',1:'100',2:'1800'}).error);
 assert.ok(run('mechanic-5',{0:'30000',1:'40000',2:'10000',3:'12000'}).error);
 assert.match(specialistReport(find('builder-4'),examples(find('builder-4'))),/Order volume \(m³\): 3.3/);
 console.log('Passed: 130 functional tools across 26 trades, '+visuals+' visual results, validation, representative calculations and export.');
+
+await import('./test-pattern-stock.mjs');
+
+await import('./test-fit-bounds.mjs');
