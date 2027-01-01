@@ -24,3 +24,5 @@ assert.equal(roadCostScenario({miles:30,minutes:60,mpg:'1e2',fuelPrice:'1.50',ho
 const clock=Date.parse('2027-01-01T12:00:00Z');
 assert.deepEqual(roadScheduleReview([{slackMinutes:-2},{slackMinutes:5},{slackMinutes:20}],'2027-01-01T11:58:00Z',15,clock),{stale:false,missing:false,late:1,tight:1,minSlack:-2});
 assert.equal(roadScheduleReview([], '2027-01-01T11:40:00Z',15,clock).stale,true);
+
+await import('./test-road-sensitivity.mjs');

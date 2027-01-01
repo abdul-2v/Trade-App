@@ -11,7 +11,7 @@ import {confirmedWrite,createSingleFlight,makeClientWriteId,sameInstant} from '.
 import {formatUKDateTime} from './lib/scheduling';
 import type {RouteMode} from './lib/routeMatching';
 import {ARRIVAL_ETA_PRESETS,etaAgeLabel,shareJobArrivalEstimate} from './lib/jobJourney';
-import {roadCostScenario,roadScheduleReview} from './lib/routeFuel.mjs';
+import {roadScheduleReview,roadDelayScenario,roadCostBreakdown} from './lib/routeFuel.mjs';
 import {hasFullVisitAddress,visitAddressDirectionsUrl} from './lib/visitAddress';
 
 type Appointment={id:string;title:string;starts_at:string;ends_at:string;address:string|null};
@@ -97,6 +97,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
  const [roadErrors,setRoadErrors]=useState<Record<string,string>>({});
  const [roadBusy,setRoadBusy]=useState<string|null>(null);
  const [vehicleMpg,setVehicleMpg]=useState(''),[fuelPerLitre,setFuelPerLitre]=useState(''),[drivingHourlyValue,setDrivingHourlyValue]=useState(''),[roadBuffer,setRoadBuffer]=useState(15),[roadClock,setRoadClock]=useState(Date.now());
+ const [roadSlowdown,setRoadSlowdown]=useState(20),[wearPerMile,setWearPerMile]=useState(''),[fixedCharges,setFixedCharges]=useState<Record<string,string>>({});
  useEffect(()=>{const timer=setInterval(()=>setRoadClock(Date.now()),60000);return()=>clearInterval(timer);},[]);
  const [editingStop,setEditingStop]=useState<string|null>(null);
  const [addressDrafts,setAddressDrafts]=useState<Record<string,string>>({});
@@ -120,7 +121,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
    activeOwner.current='';setUid('');setTrade('');setRegisteredTrades([]);setAppointments([]);setJourneys([]);setStops([]);
    setDiaryReady(false);setPlansReady(false);setStopsReady(false);setProfileReady(false);
    setCreating(false);setAnchorId('');setStartPostcode('');setEndPostcode('');
-   setAddressDrafts({});setEditingStop(null);setEtaPickerJobId(null);setVehicleMpg('');
+   setAddressDrafts({});setEditingStop(null);setEtaPickerJobId(null);setVehicleMpg('');setFuelPerLitre('');setDrivingHourlyValue('');setWearPerMile('');setFixedCharges({});setRoadBuffer(15);setRoadSlowdown(20);
   };
   const failures:string[]=[];
   try{
@@ -280,8 +281,9 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
   if(!stopsReady||roadBusy)return;
   setRoadBusy(plan.id);
   const version=roadVersion.current;
-  setRoadErrors(prev=>({...prev,[plan.id]:''}));
+  setRoadErrors(prev=>({...prev,[plan.id]:''}));setRoadPreviews(prev=>{const next={...prev};delete next[plan.id];return next;});
   try{
+   const auth=await supabase.auth.getUser();if(auth.error||auth.data.user?.id!==uid||version!==roadVersion.current)throw Error('Verify your current account before calculating the journey.');
    let origin:{latitude:number;longitude:number}|undefined;
    // Only use device GPS for this one explicit request. Never store it in a
    // journey or send it to other traders / customers.
@@ -300,6 +302,7 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
      !Number.isFinite(data.roadDistanceMiles)||data.roadDistanceMiles<0||
      !Number.isFinite(data.drivingMinutes)||data.drivingMinutes<0)
     throw new Error(data?.error||'Live road routing is not available. Check the Google Routes service setup.');
+   const after=await supabase.auth.getUser();if(after.error||after.data.user?.id!==uid)throw Error('Account changed while calculating the route.');
    if(version===roadVersion.current)
     setRoadPreviews(prev=>({...prev,[plan.id]:data as RoadPreview}));
   }catch(e:any){
@@ -661,16 +664,25 @@ export default function TradeRoutePlannerScreen({goBack,openDiary,openMessages}:
            {roadPreviews[j.id].baselineScheduleFeasible===false?<Text style={s.note}>The return-to-start comparison would not fit the same diary times.</Text>:null}
 
           </>:null}
-          {(()=>{const preview=roadPreviews[j.id],review=roadScheduleReview(preview.legs,preview.calculatedAt,roadBuffer,Math.max(roadClock,Date.now())),scenario=roadCostScenario({miles:preview.roadDistanceMiles,minutes:preview.drivingMinutes,mpg:vehicleMpg,fuelPrice:fuelPerLitre,hourlyValue:drivingHourlyValue});const changeMiles=preview.comparisonType==='return_to_start_between_visits'&&preview.savedRoadMiles!=null?-preview.savedRoadMiles:preview.extraRoadMiles,changeMinutes=preview.comparisonType==='return_to_start_between_visits'&&preview.savedDrivingMinutes!=null?-preview.savedDrivingMinutes:preview.extraDrivingMinutes;const difference=changeMiles!=null&&changeMinutes!=null?roadCostScenario({miles:changeMiles,minutes:changeMinutes,mpg:vehicleMpg,fuelPrice:fuelPerLitre,hourlyValue:drivingHourlyValue}):null;
+          {(()=>{const preview=roadPreviews[j.id],review=roadScheduleReview(preview.legs,preview.calculatedAt,roadBuffer,Math.max(roadClock,Date.now())),scenario=roadCostBreakdown({miles:preview.roadDistanceMiles,minutes:preview.drivingMinutes,mpg:vehicleMpg,fuelPrice:fuelPerLitre,hourlyValue:drivingHourlyValue,wearPerMile,fixedCharges:fixedCharges[j.id]??''}),delay=roadDelayScenario(preview.legs,preview.calculatedAt,roadSlowdown,roadBuffer,Math.max(roadClock,Date.now()));const changeMiles=preview.comparisonType==='return_to_start_between_visits'&&preview.savedRoadMiles!=null?-preview.savedRoadMiles:preview.extraRoadMiles,changeMinutes=preview.comparisonType==='return_to_start_between_visits'&&preview.savedDrivingMinutes!=null?-preview.savedDrivingMinutes:preview.extraDrivingMinutes;const difference=changeMiles!=null&&changeMinutes!=null?roadCostBreakdown({miles:changeMiles,minutes:changeMinutes,mpg:vehicleMpg,fuelPrice:fuelPerLitre,hourlyValue:drivingHourlyValue,wearPerMile}):null;
            return <View style={{gap:7}}>{review.stale?<Text style={[s.note,{color:'#AD4A31'}]}>This estimate is more than 10 minutes old or its timestamp is unavailable. Recalculate before relying on it.</Text>:null}
             <Text style={s.note}>Minimum spare time you want before a visit</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[0,15,30].map(n=><MotionPressable key={n} accessibilityRole="button" accessibilityLabel={'Journey spare time '+n+' minutes'} onPress={()=>setRoadBuffer(n)} style={[s.secondary,roadBuffer===n&&{backgroundColor:C.tealTint}]}><Text style={s.secondaryText}>{n} min</Text></MotionPressable>)}</View>
-            {review.late||review.tight?<Text style={[s.note,{color:'#AD4A31'}]}>{review.late} estimated late · {review.tight} with less than your chosen spare time. Agree a different time if needed; never rush.</Text>:review.missing?<Text style={s.note}>Not enough individual leg information to assess spare time.</Text>:<Text style={s.note}>All estimated arrivals meet your spare-time target.</Text>}
+            {review.stale?<Text style={s.note}>Refresh the journey before assessing timing.</Text>:review.missing?<Text style={s.note}>Not enough individual leg information to assess every arrival.</Text>:review.late||review.tight?<Text style={[s.note,{color:'#AD4A31'}]}>{review.late} estimated late · {review.tight} with less than your chosen spare time. Agree a different time if needed; never rush.</Text>:preview.scheduleFeasible===false?<Text style={s.note}>The itinerary still does not fit the confirmed time window.</Text>:<Text style={s.note}>All estimated arrivals meet your spare-time target.</Text>}
+            <Text style={s.cardTitle}>What if traffic takes longer?</Text><Text style={s.note}>Planning-only sensitivity using the same estimated driving legs and booked times. Waiting time can absorb delay; this is not a new traffic prediction or final arrival guarantee.</Text>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[0,10,20,30].map(n=><MotionPressable key={n} accessibilityRole="button" accessibilityLabel={'Journey slowdown '+n+' percent'} onPress={()=>setRoadSlowdown(n)} style={[s.secondary,roadSlowdown===n&&{backgroundColor:C.tealTint}]}><Text style={s.secondaryText}>{n}% longer</Text></MotionPressable>)}</View>
+            {delay?<Text style={s.note}>About {delay.extraDrivingMinutes} extra driving minutes · {delay.late} arrivals late · {delay.tight} below your spare-time target. Check the confirmed schedule before leaving.</Text>:<Text style={s.note}>A fresh complete estimate is needed for this scenario.</Text>}{delay?.visits.map((leg,index)=>leg.slackMinutes<roadBuffer?<Text key={leg.id} style={s.note}>Scenario visit {index+1}: {leg.slackMinutes<0?Math.abs(leg.slackMinutes)+' min late':leg.slackMinutes+' min spare'}</Text>:null)}
             <Text style={s.cardTitle}>Estimate journey costs</Text><Text style={s.note}>Your own vehicle and fuel prices, not live price data.</Text>
             <TextInput style={{borderWidth:1,borderColor:C.muted,borderRadius:10,padding:10,color:C.ink}} value={vehicleMpg} onChangeText={setVehicleMpg} keyboardType="decimal-pad" placeholder="UK MPG, e.g. 35" accessibilityLabel="Vehicle miles per imperial gallon"/>
             <TextInput style={{borderWidth:1,borderColor:C.muted,borderRadius:10,padding:10,color:C.ink}} value={fuelPerLitre} onChangeText={setFuelPerLitre} keyboardType="decimal-pad" placeholder="Fuel price £ per litre (optional)" accessibilityLabel="Fuel price per litre"/>
             <TextInput style={{borderWidth:1,borderColor:C.muted,borderRadius:10,padding:10,color:C.ink}} value={drivingHourlyValue} onChangeText={setDrivingHourlyValue} keyboardType="decimal-pad" placeholder="Driving time value £ per hour (optional)" accessibilityLabel="Driving time value per hour"/>
+            <TextInput style={{borderWidth:1,borderColor:C.muted,borderRadius:10,padding:10,color:C.ink}} value={wearPerMile} onChangeText={setWearPerMile} keyboardType="decimal-pad" placeholder="Non-fuel running cost £ per mile (optional)" accessibilityLabel="Non-fuel cost per mile"/>
+            <TextInput style={{borderWidth:1,borderColor:C.muted,borderRadius:10,padding:10,color:C.ink}} value={fixedCharges[j.id]??''} onChangeText={value=>setFixedCharges(old=>({...old,[j.id]:value}))} keyboardType="decimal-pad" placeholder="Known tolls/parking £ (optional)" accessibilityLabel="Known road charges"/>
             {scenario?.litres!=null?<Text style={s.note}>Estimated fuel {scenario.litres.toFixed(2)} litres{scenario.fuel!=null?' · £'+scenario.fuel.toFixed(2):''}</Text>:null}
             {scenario?.time!=null?<Text style={s.note}>Driving-time value £{scenario.time.toFixed(2)} (not a cash expense)</Text>:null}
+            {scenario?.wear!=null?<Text style={s.note}>Estimated non-fuel operating cost £{scenario.wear.toFixed(2)} (your rate).</Text>:null}
+            {scenario?.fixed!=null?<Text style={s.note}>Entered road charges £{scenario.fixed.toFixed(2)}.</Text>:null}
+            {scenario?.vehicleAndCharges!=null?<Text style={s.note}>Fuel, estimated non-fuel cost and entered road charges £{scenario.vehicleAndCharges.toFixed(2)} before time value.</Text>:null}
+            {difference?.vehicleAndTime!=null?<Text style={s.note}>Fuel, non-fuel and time-value change £{Math.abs(difference.vehicleAndTime).toFixed(2)} {difference.vehicleAndTime<0?'less':'more'}; excludes any parking/toll difference. Not confirmed profit.</Text>:null}
             {difference?.fuel!=null?<Text style={s.note}>Estimated fuel cost change {difference.fuel<0?'£'+Math.abs(difference.fuel).toFixed(2)+' less':'£'+difference.fuel.toFixed(2)+' more'} against the displayed comparison.</Text>:null}
             {difference?.combined!=null?<Text style={s.note}>Combined fuel and time-value change {difference.combined<0?'£'+Math.abs(difference.combined).toFixed(2)+' less':'£'+difference.combined.toFixed(2)+' more'}. Not confirmed profit.</Text>:null}</View>;
           })()}
