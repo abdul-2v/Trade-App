@@ -64,3 +64,5 @@ export type GrowthCategory='follow_up'|'review'|'general';
 export const GROWTH_EXAMPLES:{category:GrowthCategory;title:string;body:string}[];
 export function validateGrowthTemplate(input:{category:GrowthCategory;title:string;body:string}):{category:GrowthCategory;title:string;body:string};
 export function renderGrowthMessage(body:unknown,context:Partial<Record<'customer'|'job'|'business',string>>):{text:string;missing:string[];ready:boolean};
+
+export function quoteHourlyLabour(hours:unknown,rate:unknown):number|null;

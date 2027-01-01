@@ -1,6 +1,6 @@
 import {toolInterface} from './ToolInterface';
 import {useSwipeActions} from './SwipeNavigation';
-import {linePence as pennies} from './lib/documentMoney.mjs';
+import {linePence as pennies,documentPricePence,documentQuantity,quoteMarginCoach,civilDocumentDate,ukDocumentToday,offsetDocumentDate} from './lib/documentMoney.mjs';
 import {confirmedWrite,createSingleFlight} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {quoteMaterialsPence} from './lib/businessSuiteWorkflows.mjs';
@@ -38,19 +38,15 @@ type Quote={
  deposit_percent?:number;optional_extras?:Extra[];estimated_cost?:number|null;target_margin?:number|null;
  status:'draft'|'sent'|'accepted'|'declined'|'converted';invoice_id:string|null;created_at:string;
 };
-const C=theme.colors,day=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const addDays=(days:number)=>{const d=new Date();d.setDate(d.getDate()+days);return day(d)};
-const offsetQuoteDate=(iso:string,days:number)=>{
- const d=/^\d{4}-\d{2}-\d{2}$/.test(iso)?new Date(iso+'T12:00:00'):new Date();
- d.setDate(d.getDate()+days);return day(d);
-};
+const C=theme.colors,day=(d:Date)=>ukDocumentToday(d);
+const addDays=(days:number)=>offsetDocumentDate(ukDocumentToday(),days);
+const offsetQuoteDate=(iso:string,days:number)=>offsetDocumentDate(civilDocumentDate(iso)?iso:ukDocumentToday(),days);
 const money=(v:number)=>'£'+Number(v||0).toFixed(2);
 const quoteNo=(n:number)=>'QUO-'+String(n).padStart(5,'0');
 const niceDate=(input:string)=>new Date(input+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-const validDay=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(new Date(v+'T12:00:00').getTime())&&day(new Date(v+'T12:00:00'))===v;
+const validDay=civilDocumentDate;
 const safe=(v:unknown)=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
 const html=(v:unknown)=>safe(v).replace(/\n/g,'<br/>');
-const val=(v:string|number)=>Number(String(v).replace(',','.'));
 const label=(kind:Kind)=>kind==='labour'?'Labour':kind==='material'?'Materials':'Other charges';
 const statusName=(v:Quote['status'],delivery?:QuoteDelivery)=>v==='converted'?'INVOICED':delivery?
  delivery.decision==='accepted'?'CUSTOMER ACCEPTED':delivery.decision==='declined'?'CUSTOMER DECLINED':delivery.decision==='changes_requested'?'CHANGES REQUESTED':'AWAITING CUSTOMER':
@@ -130,9 +126,9 @@ function makeQuoteHtml(q:Quote){
  '<table class="totals"><tr><td>Subtotal</td><td>'+money(q.subtotal)+'</td></tr>'+
  (q.vat_rate?'<tr><td>VAT ('+q.vat_rate+'%)</td><td>'+money(q.vat_amount)+'</td></tr>':'')+
  '<tr class="grand"><td>Price for proposed work</td><td>'+money(q.total)+'</td></tr></table>'+
- (Number(q.deposit_percent||0)>0?'<div class="deposit">Proposed deposit ('+safe(q.deposit_percent)+'%): '+money(Math.round(q.total*Number(q.deposit_percent)/100*100)/100)+' · not charged automatically</div>':'')+
+ (Number(q.deposit_percent||0)>0?'<div class="deposit">Proposed deposit ('+safe(q.deposit_percent)+'%): '+money(Math.round((documentPricePence(q.total,Number.MAX_SAFE_INTEGER)??0)*(documentPricePence(q.deposit_percent,10000)??0)/10000)/100)+' · not charged automatically</div>':'')+
  ((q.optional_extras||[]).length?'<div class="extraBox"><div class="label">Optional upgrades · not included above</div>'+
- (q.optional_extras||[]).map(e=>'<div class="extraRow">'+html(e.name)+' — +'+money(e.price)+' (before any applicable VAT)</div>').join('')+
+ (q.optional_extras||[]).map(e=>'<div class="extraRow">'+html(e.name)+' — +'+money(e.price)+' ex VAT · '+money((Math.round(e.price*100)+Math.round(Math.round(e.price*100)*q.vat_rate/100))/100)+' including selected VAT rate</div>').join('')+
  '<div class="subjectText">Optional upgrades require separate agreement and are not in the total shown above.</div></div>':'')+
  (q.notes?'<div class="note"><div class="label">Additional notes</div>'+html(q.notes)+'</div>':'')+
  '<div class="foot">This quotation is not an invoice or a request for payment. Changes to the agreed scope may require a revised quotation. Created with Tradarr.</div>'+
@@ -231,20 +227,16 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
  customer_name:customerName||'Customer name',customer_address:customerAddress||'Job address',
  customer_email:customerEmail||null,customer_phone:customerPhone||null,title:title||'Project title',
  description:description||null,items:lines.map(line=>({kind:line.kind,description:line.description||'Description',
-  quantity:Math.max(0,val(line.quantity)||0),unit_price:Math.max(0,val(line.unit_price)||0),unit:line.unit})),
+  quantity:documentQuantity(line.quantity)??0,unit_price:(documentPricePence(line.unit_price)??0)/100,unit:line.unit})),
  quote_date:quoteDate,valid_until:validUntil,vat_rate:vatRate,subtotal,vat_amount:vat,total,
  notes:notes||null,scope_included:included||null,scope_excluded:excluded||null,
- estimated_duration:duration||null,deposit_percent:Math.max(0,val(deposit)||0),
- optional_extras:extras.filter(x=>x.name.trim()).map(x=>({name:x.name,price:Math.max(0,val(x.price)||0)})),
+ estimated_duration:duration||null,deposit_percent:(documentPricePence(deposit.trim()||'0',10000)??0)/100,
+ optional_extras:extras.filter(x=>x.name.trim()).map(x=>({name:x.name,price:(documentPricePence(x.price)??0)/100})),
  status:'draft',invoice_id:null,created_at:new Date().toISOString()
 };
 
- const costEstimate=estimateCost.trim()?val(estimateCost):0;
- const marginGoal=val(targetMargin);
- const costPreview=Number.isFinite(costEstimate)&&costEstimate>=0?costEstimate:0;
- const marginPreview=subtotal>0?(subtotal-costPreview)/subtotal*100:0;
- const priceToHitGoal=Number.isFinite(marginGoal)&&marginGoal>=0&&marginGoal<100
-   ?costPreview/(1-marginGoal/100):0;
+ const coach=quoteMarginCoach(subtotal,estimateCost,targetMargin);
+ const costPreview=coach?.cost??0;
  useEffect(()=>{let alive=true;(async()=>{
   const {data:a}=await supabase.auth.getUser();const id=a.user?.id;
   if(!id||!alive){if(alive)setLoading(false);return}
@@ -409,21 +401,21 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    Alert.alert('Check quote dates','Use YYYY-MM-DD, and set an expiry after the quote date.');return;
   }
   if(vatRate>0&&!vatNumber.trim()){Alert.alert('VAT number needed','Only VAT-registered businesses should charge VAT. Enter a VAT number or choose No VAT.');return;}
-  const items=lines.map(l=>({kind:l.kind,description:l.description.trim(),quantity:val(l.quantity),unit_price:val(l.unit_price),unit:l.unit}));
+  const items=lines.map(l=>({kind:l.kind,description:l.description.trim(),quantity:documentQuantity(l.quantity)??0,unit_price:(documentPricePence(l.unit_price)??-100)/100,unit:l.unit}));
   if(!items.length||items.some(l=>!l.description||hasInvalidTradeQuantity(l.quantity,l.unit)||
    !Number.isFinite(l.unit_price)||l.unit_price<0||l.unit_price>1000000)||total<=0){
    Alert.alert('Check the quote lines','Add a description and valid price for each line. Fixed-price work must be 1 job. For several radiators or valves, choose the appropriate unit (e.g. 3 radiators).');return;
   }
-  if(!Number.isFinite(val(deposit))||val(deposit)<0||val(deposit)>100){
+  if(documentPricePence(deposit.trim()||'0',10000)===null){
    Alert.alert('Check deposit','Enter a percentage between 0 and 100.');return;
   }
-  if(estimateCost.trim()&&(!Number.isFinite(val(estimateCost))||val(estimateCost)<0||val(estimateCost)>1000000)){
+  if(estimateCost.trim()&&documentPricePence(estimateCost)===null){
    Alert.alert('Check estimated costs','Enter a valid non-negative cost estimate.');return;
   }
-  if(!Number.isFinite(val(targetMargin))||val(targetMargin)<0||val(targetMargin)>90){
+  if(documentPricePence(targetMargin,9000)===null){
    Alert.alert('Check target margin','Choose a target margin from 0 to 90%.');return;
   }
-  if(extras.some(e=>!e.name.trim()||!Number.isFinite(val(e.price))||val(e.price)<0||val(e.price)>1000000)){
+  if(extras.some(e=>!e.name.trim()||documentPricePence(e.price)===null)){
    Alert.alert('Check optional upgrades','Each upgrade needs a name and a valid extra price.');return;
   }
   setSaving(true);
@@ -434,9 +426,9 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    customer_phone:customerPhone.trim()||null,title:title.trim(),description:description.trim()||null,
    items,quote_date:quoteDate,valid_until:validUntil,vat_rate:vatRate,subtotal,vat_amount:vat,total,
    notes:notes.trim()||null,scope_included:included.trim()||null,scope_excluded:excluded.trim()||null,
-   estimated_duration:duration.trim()||null,deposit_percent:val(deposit),
-   optional_extras:extras.map(x=>({name:x.name.trim(),price:Math.round(val(x.price)*100)/100})),
-   estimated_cost:estimateCost.trim()?costPreview:null,target_margin:val(targetMargin),status:'draft' as const};
+   estimated_duration:duration.trim()||null,deposit_percent:documentPricePence(deposit.trim()||'0',10000)!/100,
+   optional_extras:extras.map(x=>({name:x.name.trim(),price:documentPricePence(x.price)!/100})),
+   estimated_cost:estimateCost.trim()?costPreview:null,target_margin:documentPricePence(targetMargin,9000)!/100,status:'draft' as const};
   const {data,error}=editingQuoteId?
     await supabase.from('trade_quotes').update(Object.fromEntries(Object.entries(payload).filter(([k])=>!['quote_no','tradesperson_id','status'].includes(k))))
      .eq('id',editingQuoteId).eq('tradesperson_id',uid).eq('status','draft').select('*').single():
@@ -808,10 +800,10 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      </MotionPressable>
      {expandedUnitLine===i?<View style={s.pills}>{choicesFor(v.kind).map(unit=>
       <Pill key={unit} name={unitOptionLabel(unit)} selected={v.unit===unit} onPress={()=>{changeUnit(i,unit);setExpandedUnitLine(null)}}/>)}</View>:null}
-     <SaveWorkPreset ownerId={uid} line={{kind:v.kind,description:v.description,quantity:val(v.quantity),
-       unit_price:val(v.unit_price),unit:v.unit}}/>
-     <Text style={s.lineTotal}>Customer sees: {formatTradeQuantity(v.quantity,v.unit)} × {money(val(v.unit_price)||0)} = {money(pennies(v)/100)}</Text>
-     {v.unit==='job'&&val(v.quantity)!==1?<Text style={s.unitWarning}>Fixed-price work must be 1 job. Choose Per radiator, Per valve or Per item for multiple units.</Text>:null}
+     <SaveWorkPreset ownerId={uid} line={{kind:v.kind,description:v.description,quantity:documentQuantity(v.quantity)??0,
+       unit_price:(documentPricePence(v.unit_price)??0)/100,unit:v.unit}}/>
+     <Text style={s.lineTotal}>Customer sees: {formatTradeQuantity(documentQuantity(v.quantity)??v.quantity,v.unit)} × {documentPricePence(v.unit_price)===null?'Price not entered':money(documentPricePence(v.unit_price)!/100)} = {money(pennies(v)/100)}</Text>
+     {v.unit==='job'&&documentQuantity(v.quantity)!==1?<Text style={s.unitWarning}>Fixed-price work must be 1 job. Choose Per radiator, Per valve or Per item for multiple units.</Text>:null}
     </View>)}
     <MotionPressable style={s.extraLine} onPress={()=>addLine('other')}><Plus size={16} color={C.teal}/>
      <Text style={s.extraLineText}>Add call-out fee or other charge</Text></MotionPressable>
@@ -827,11 +819,11 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
         </View></View>
         <View style={s.priceCoachStats}>
           <View style={{flex:1}}><Text style={s.priceCoachStatLabel}>Current est. margin</Text>
-            <Text style={s.priceCoachNumber}>{estimateCost.trim()&&subtotal>0?marginPreview.toFixed(1)+'%':'—'}</Text></View>
+            <Text style={s.priceCoachNumber}>{coach?.margin!=null?coach.margin.toFixed(1)+'%':'—'}</Text></View>
           <View style={{flex:1}}><Text style={s.priceCoachStatLabel}>Price to reach target (ex VAT)</Text>
-            <Text style={s.priceCoachNumber}>{estimateCost.trim()&&marginGoal>=0&&marginGoal<=90?money(priceToHitGoal):'—'}</Text></View>
+            <Text style={s.priceCoachNumber}>{coach?.target!=null?money(coach.target):'—'}</Text></View>
         </View>
-        <Text style={s.coachFine}>For your eyes only — never shown in the PDF. This is a calculation based on your own costs, not an externally verified market price or guaranteed profit. Overheads and tax are not included unless you enter them.</Text>
+        {coach?<Text style={s.coachFine}>Estimated contribution {money(coach.contribution)} · {coach.change===null?'Set a valid margin target':coach.change>0?money(coach.change)+' additional ex-VAT sales needed for target':money(-coach.change)+' above target sales price'}</Text>:null}<Text style={s.coachFine}>For your eyes only — never shown in the PDF. This is a calculation based on your own costs, not an externally verified market price or guaranteed profit. Overheads and tax are not included unless you enter them.</Text>
       </View>
       <Text style={s.section}>Let customers choose extras</Text>
       <Text style={s.sectionSub}>Offer upgrades without forcing them into the base price. These appear as optional choices on the proposal.</Text>
@@ -843,7 +835,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
             change={v=>setExtras(old=>old.map((e,i)=>i===index?{...e,name:v}:e))}
             placeholder="e.g. Upgrade to premium thermostatic valves"/>
           <Field name="Additional price excluding VAT (£)" value={extra.price}
-            change={v=>setExtras(old=>old.map((e,i)=>i===index?{...e,price:v}:e))} placeholder="50.00"/>
+            change={v=>setExtras(old=>old.map((e,i)=>i===index?{...e,price:v}:e))} placeholder="50.00"/>{documentPricePence(extra.price)!==null?<Text style={s.coachFine}>Additional price including selected VAT rate: {money((documentPricePence(extra.price)!+Math.round(documentPricePence(extra.price)!*vatRate/100))/100)}</Text>:null}
         </View>)}
         <MotionPressable onPress={()=>setExtras(old=>[...old,{name:'',price:''}])} disabled={extras.length>=15}
           style={s.addExtra}><Plus size={18} color={C.teal}/><Text style={s.addLineText}>Add an optional upgrade</Text></MotionPressable>
@@ -888,7 +880,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
         <Text style={s.proposalSummaryTotal}>{money(total)}</Text>
         <Text style={s.proposalSummaryDetail}>Includes {money(vat)} VAT · optional upgrades excluded</Text>
         <View style={s.summaryDivider}/>
-        <Text style={s.proposalSummaryDetail}>Validity: until {validUntil} · Deposit requested: {val(deposit)||0}%</Text>
+        <Text style={s.proposalSummaryDetail}>Validity: until {validUntil} · Deposit requested: {(documentPricePence(deposit.trim()||'0',10000)??0)/100}%</Text>
       </View>
       <Text style={[s.helper,{textAlign:'center',marginTop:8}]}>Preview your proposal before saving. Nothing is sent automatically.</Text>
     </>}

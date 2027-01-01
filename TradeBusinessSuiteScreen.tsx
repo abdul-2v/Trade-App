@@ -8,7 +8,7 @@ import {ArrowLeft,BriefcaseBusiness,Check,ChevronRight,ClipboardCheck,Lightbulb,
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
@@ -129,6 +129,8 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const requests=useRef(createLatestRequest()),operation=useRef(createSingleFlight());
  const dataOwner=useRef('');
  const [labour,setLabour]=useState('');
+ const [labourHours,setLabourHours]=useState(''),[labourRate,setLabourRate]=useState('');
+ const hourlyEstimate=quoteHourlyLabour(labourHours,labourRate);
  const [materials,setMaterials]=useState('');
  const [markup,setMarkup]=useState('0');
  const [question,setQuestion]=useState<'quotes'|'money'|'customers'>('quotes');
@@ -362,7 +364,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   if(!uid||feature!=='quoteStudio'||uid===localQuoteOwner)return;
   const draft=readLocalToolDraft(localStorage,uid,'quote');
   setScopeTitle(draft?.title||'');setScopeBody(draft?.included||'');setScopeExcluded(draft?.excluded||'');
-  setScopeAssumptions(draft?.assumptions||'');setLabour(draft?.labour||'');setMaterials(draft?.materials||'');setMarkup(draft?.markup||'0');
+  setScopeAssumptions(draft?.assumptions||'');setLabour(draft?.labour||'');setLabourHours('');setLabourRate('');setMaterials(draft?.materials||'');setMarkup(draft?.markup||'0');
   setLocalQuoteOwner(uid);
  },[feature,uid,localQuoteOwner]);
  useEffect(()=>{
@@ -721,10 +723,11 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
     </Card>:null}
     {quoteStep==='pricing'?<Card><Text style={sx.heading}>Build a pre-VAT estimate</Text>
      <Input label="Labour estimate (£)" value={labour} onChange={setLabour} number/>
+     <View style={sx.summary}><Text style={sx.smallBody}>Optional labour calculation</Text><Input label="Total chargeable hours" value={labourHours} onChange={setLabourHours} number/><Input label="Agreed selling rate per hour (£)" value={labourRate} onChange={setLabourRate} number/>{hourlyEstimate!==null?<><Text style={sx.heading}>{pound(hourlyEstimate)} pre-VAT labour estimate</Text><Btn label="Use calculated labour estimate" secondary onPress={()=>setLabour(hourlyEstimate.toFixed(2))}/></>:<Text style={sx.muted}>Enter chargeable hours and your own rate. No market rate is assumed.</Text>}</View>
      <Input label="Materials cost (£)" value={materials} onChange={setMaterials} number/>
      <Input label="Materials markup (%)" value={markup} onChange={setMarkup} number/>
-     {quotePreview?<View style={sx.summary}><Text style={sx.heading}>{pound(quotePreview.subtotal)} estimated subtotal</Text>
-      <Text style={sx.muted}>Labour {pound(quotePreview.labour)} · Materials with markup {pound(quotePreview.subtotal-quotePreview.labour)}</Text>
+     {quotePreview?<View style={sx.summary}><Text style={sx.heading}>{!labour.trim()&&!materials.trim()?'Scope only · no price entered':pound(quotePreview.subtotal)+' estimated subtotal'}</Text>
+      <Text style={sx.muted}>Labour {pound(quotePreview.labour)} · Materials with markup {pound(quotePreview.subtotal-quotePreview.labour)}{!materials.trim()?' · materials not priced':''}</Text><Text style={sx.muted}>Markup on material cost is not the same as whole-job gross margin. Use the full quote builder to compare against all estimated costs.</Text>
      </View>:<Text style={sx.muted}>Complete the project scope and use valid amounts to see the estimate.</Text>}
      {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
      <Btn label="Continue in full quote builder" onPress={()=>handoffQuote()}/>

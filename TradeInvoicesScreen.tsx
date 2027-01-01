@@ -1,7 +1,7 @@
 import {toolInterface} from './ToolInterface';
 import {useSwipeActions} from './SwipeNavigation';
 import {recordPence,sumRecordedPayments} from './lib/invoiceLedger.mjs';
-import {linePence} from './lib/documentMoney.mjs';
+import {linePence,documentPricePence,documentQuantity,civilDocumentDate,ukDocumentToday,offsetDocumentDate} from './lib/documentMoney.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -34,7 +34,6 @@ type InvoiceLineKind = 'labour' | 'material' | 'other';
 type LineItem = { kind?: InvoiceLineKind; description: string; quantity: number; unit_price: number; unit?: string };
 type EditableLine = { kind: InvoiceLineKind; description: string; quantity: string; unit_price: string; unit: string };
 const labelForKind = (kind: InvoiceLineKind) => kind === 'labour' ? 'Labour' : kind === 'material' ? 'Materials' : 'Other charges';
-const numericValue = (value: string | number) => Number(String(value).replace(',', '.'));
 type InvoiceCustomerDetails = { source_kind: 'job' | 'urgent'; source_id: string; customer_name: string; billing_address: string };
 type SavedCustomer = { id: string; name: string; email: string | null; address: string | null };
 type AppJob = {
@@ -57,24 +56,13 @@ type Invoice = {
 };
 
 const money = (n: number) => '£' + Number(n || 0).toFixed(2);
-const dateToday = () => {
-  const d = new Date();
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-};
-const datePlusDays = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-};
-const invoiceNumber = (n: number) => 'INV-' + String(n).padStart(5, '0');
-const dateFromInvoice=(value:string,days:number)=>{
- const source=/^\d{4}-\d{2}-\d{2}$/.test(value)?value:dateToday();
- const d=new Date(source+'T12:00:00');d.setDate(d.getDate()+days);
- return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-};
+const dateToday=()=>ukDocumentToday();
+const datePlusDays=(days:number)=>offsetDocumentDate(dateToday(),days);
+const invoiceNumber=(n:number)=>'INV-'+String(n).padStart(5,'0');
+const dateFromInvoice=(value:string,days:number)=>offsetDocumentDate(civilDocumentDate(value)?value:dateToday(),days);
 const safe = (v: unknown) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
 const htmlText = (v: unknown) => safe(v).replace(/\n/g, '<br/>');
-const validDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(v + 'T12:00:00').getTime());
+const validDate=civilDocumentDate;
 const invoiceStatusLabel = (status: Invoice['status']) =>
   status === 'draft' ? 'READY TO SEND' :
   status === 'sent' ? 'SENT · UNPAID' :
@@ -172,7 +160,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     return { labour: pence.labour / 100, material: pence.material / 100, other: pence.other / 100 };
   }, [lines]);
   const subtotal = Math.round((breakdown.labour + breakdown.material + breakdown.other) * 100) / 100;
-  const enteredDiscount = numericValue(discountInput);
+  const discountPence=documentPricePence(discountInput.trim()||'0');
+  const enteredDiscount=discountPence===null?NaN:discountPence/100;
   const discount = Number.isFinite(enteredDiscount) && enteredDiscount >= 0
     ? Math.round(Math.min(subtotal,enteredDiscount) * 100) / 100 : 0;
   const net = Math.max(0,Math.round((subtotal - discount)*100)/100);
@@ -491,13 +480,14 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     if (workStartDate && (!validDate(workStartDate) || workStartDate>serviceDate)) {
       Alert.alert('Check work dates','The work start date must be valid and no later than the completion date.');return;
     }
-    if (![invoiceDate, serviceDate, dueDate].every(validDate)) {
-      Alert.alert('Check dates', 'Use dates in YYYY-MM-DD format.'); return;
+    if (![invoiceDate, serviceDate, dueDate].every(validDate)||dueDate<invoiceDate) {
+      Alert.alert('Check dates', 'Use real dates in YYYY-MM-DD format, with the due date on or after the invoice date.'); return;
     }
     if (!Number.isFinite(enteredDiscount) || enteredDiscount < 0 || enteredDiscount > subtotal) {
       Alert.alert('Invalid discount','The discount must be between £0 and the subtotal.');return;
     }
-    const requestedDeposit=numericValue(depositInput);
+    const depositPence=documentPricePence(depositInput.trim()||'0');
+    const requestedDeposit=depositPence===null?NaN:depositPence/100;
     if (!Number.isFinite(requestedDeposit) || requestedDeposit<0 || requestedDeposit>total) {
       Alert.alert('Invalid deposit','A deposit must be between £0 and the invoice total.');return;
     }
@@ -505,8 +495,8 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
       Alert.alert('VAT registration needed', 'Only VAT-registered businesses should charge VAT. Enter your VAT number or select No VAT.'); return;
     }
     const items = lines.map(l => ({
-      kind: l.kind, description: l.description.trim(), quantity: numericValue(l.quantity),
-      unit_price: numericValue(l.unit_price), unit: l.unit
+      kind: l.kind, description: l.description.trim(), quantity: documentQuantity(l.quantity)??0,
+      unit_price:(documentPricePence(l.unit_price)??-100)/100, unit:l.unit
     }));
     if (!items.length || items.some(l => !l.description || hasInvalidTradeQuantity(l.quantity,l.unit) ||
       !Number.isFinite(l.unit_price) || l.unit_price < 0 || l.unit_price > 1000000 || l.quantity > 100000)) {
@@ -624,11 +614,11 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
     vat_number:vatRate?vatNumber||null:null,customer_name:customerName||'Customer name',
     customer_address:customerAddress||'Billing address',customer_email:customerEmail||null,
     description:description||null,
-    items:lines.map(line=>({kind:line.kind,description:line.description||'Description',quantity:Math.max(0,numericValue(line.quantity)||0),
-      unit_price:Math.max(0,numericValue(line.unit_price)||0),unit:line.unit})),
+    items:lines.map(line=>({kind:line.kind,description:line.description||'Description',quantity:documentQuantity(line.quantity)??0,
+      unit_price:(documentPricePence(line.unit_price)??0)/100,unit:line.unit})),
     invoice_date:invoiceDate,service_date:serviceDate,due_date:dueDate,
     vat_rate:vatRate,subtotal,discount_amount:discount,vat_amount:vat,total,
-    deposit_requested:Math.max(0,numericValue(depositInput)||0),
+    deposit_requested:(documentPricePence(depositInput.trim()||'0')??0)/100,
     payment_details:includePaymentDetails?paymentDetails||null:null,notes:notes||null,
     invoice_details:{companyNumber,jobReference,purchaseOrder,workAddress,workStartDate,paymentTerms,
       bankName:includePaymentDetails?bankName:'',accountName:includePaymentDetails?accountName:'',sortCode:includePaymentDetails?sortCode:'',
@@ -647,8 +637,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
       if(!validDate(invoiceDate)||!validDate(serviceDate)||!validDate(dueDate)){
         Alert.alert('Check the dates','Enter valid invoice, work and payment due dates.');return;
       }
-      if(!lines.length||lines.some(l=>!l.description.trim()||hasInvalidTradeQuantity(numericValue(l.quantity),l.unit)||
-        !Number.isFinite(numericValue(l.unit_price))||numericValue(l.unit_price)<0)){
+      if(!lines.length||lines.some(l=>!l.description.trim()||hasInvalidTradeQuantity(documentQuantity(l.quantity)??0,l.unit)||documentPricePence(l.unit_price)===null)){
         Alert.alert('Check the work breakdown','Each labour task or material needs a description, valid quantity and price.');return;
       }
     }
@@ -959,11 +948,11 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
             <Field label={'Price per ' + (item.unit === 'each' ? 'item' : item.unit) + ' (£)'}
               numeric value={item.unit_price} onChange={v => changeLine(i, { unit_price: v })} placeholder="0.00" required />
           </View></View>
-          <SaveWorkPreset ownerId={userId} line={{kind:item.kind,description:item.description,quantity:numericValue(item.quantity),
-             unit_price:numericValue(item.unit_price),unit:item.unit}}/>
+          <SaveWorkPreset ownerId={userId} line={{kind:item.kind,description:item.description,quantity:documentQuantity(item.quantity)??0,
+             unit_price:(documentPricePence(item.unit_price)??0)/100,unit:item.unit}}/>
           <View style={s.lineTotalBar}><Text style={s.lineTotalLabel}>{formatTradeQuantity(item.quantity,item.unit)}</Text>
              <Text style={s.lineTotal}>{money(linePence(item) / 100)}</Text></View>
-           {item.unit==='job'&&numericValue(item.quantity)!==1?
+           {item.unit==='job'&&documentQuantity(item.quantity)!==1?
              <Text style={{fontSize:11,color:theme.colors.coralDark,marginTop:6}}>Use 1 job for a fixed price, or select a per-item unit for multiple items.</Text>:null}
         </View>)}
         <MotionPressable style={s.addOther} onPress={() => addLine('other')} accessibilityRole="button">

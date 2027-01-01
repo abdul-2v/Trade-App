@@ -24,7 +24,7 @@ const html=tradarrDocumentHtml(contract,{salesChannel:'Distance (online / phone)
 assert.ok(html.indexOf('Agreement acceptance — sign only once agreed')<html.indexOf('Cancellation form (optional)'));
 assert.ok(html.includes('cancellationForm'));
 
-const {linePence,lineAmount}=await import('../lib/documentMoney.mjs');
+const {linePence,lineAmount,documentPricePence,documentQuantity,quoteMarginCoach,civilDocumentDate,ukDocumentToday,offsetDocumentDate}=await import('../lib/documentMoney.mjs');
 assert.equal(linePence({quantity:1.5,unit_price:19.95}),2993);
 assert.equal(lineAmount({quantity:'1,5',unit_price:'19,95'}),29.93);
 assert.equal(linePence({quantity:-1,unit_price:19.95}),0);
@@ -78,3 +78,10 @@ assert.match(quote,/verify:[\s\S]*\.eq\('id',proposal\.id\)\.eq\('customer_id',c
 assert.match(quote,/accessibilityLabel="Retry loading quotes"/);
 assert.match(quote,/row\.decision===decision&&\(row\.feedback\?\?null\)===submittedFeedback/);
 console.log('PASS quote request deadlines and scoped lost-response reconciliation wiring');
+
+for(const invalid of ['','1e3','12.345','-1','0x20','1,2,3'])assert.equal(documentPricePence(invalid),null);
+assert.equal(documentPricePence('£1,234.50'),123450);assert.equal(documentPricePence('0'),0);
+assert.equal(documentQuantity('1.5'),1.5);assert.equal(documentQuantity('1e2'),null);
+assert.equal(quoteMarginCoach(100,'','30'),null);
+assert.deepEqual(quoteMarginCoach(10,'1.00','30'),{cost:1,contribution:9,margin:90,target:1.43,change:-8.57});
+assert.equal(civilDocumentDate('2027-02-30'),false);assert.equal(offsetDocumentDate('2028-02-28',1),'2028-02-29');assert.equal(ukDocumentToday(new Date('2027-06-30T23:30:00Z')),'2027-07-01');

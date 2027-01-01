@@ -75,7 +75,7 @@ const view=mount();view.nodes();await wait();view.nodes();view.nodes();
 const entry={'Project or template name':'Fixture bathroom','Work included':'Fit sanitaryware','Not included (optional)':'Tiling','Customer to confirm (optional)':'Parking access'};
 for(const [label,value] of Object.entries(entry))view.field(label).onChange(value);
 view.press('Continue to pricing');
-view.field('Labour estimate (£)').onChange('100.25');view.field('Materials cost (£)').onChange('29.95');view.field('Materials markup (%)').onChange('10');
+view.field('Total chargeable hours').onChange('2.5');view.field('Agreed selling rate per hour (£)').onChange('40.10');view.press('Use calculated labour estimate');assert.equal(view.field('Labour estimate (£)').value,'100.25');view.field('Materials cost (£)').onChange('29.95');view.field('Materials markup (%)').onChange('10');
 assert.match(view.text(),/£133\.20/);
 view.press('Continue in full quote builder');
 assert.deepEqual(Object.fromEntries(['title','labour','materials','markup','excluded','assumptions'].map(key=>[key,handoffs[0][key]])),{title:'Fixture bathroom',labour:100.25,materials:29.95,markup:10,excluded:'Tiling',assumptions:'Parking access'});
