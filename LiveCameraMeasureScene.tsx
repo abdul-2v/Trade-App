@@ -4,7 +4,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {ViroARScene,ViroARSceneNavigator,ViroMaterials,ViroPolyline,ViroSphere,ViroText,type ViroAnchor,type ViroCameraTransform,ViroTelemetry,ViroTrackingStateConstants,isARSupportedOnDevice} from '@reactvision/react-viro';
 import {Crosshair,Undo2,X,Plus,Check} from 'lucide-react-native';
 import type {LiveMeasureProps} from './LiveCameraMeasure';
-import {measuredSurfaceSample,stableSurfaceSamples,distanceMetres,cameraPose,cameraPoseMoved,observedSpread} from './lib/liveCameraMeasure.mjs';
+import {measuredSurfaceSample,stableSurfaceSamples,distanceMetres,cameraPose,cameraPoseMoved,cameraPoseExcursion,observedRayMotion,observedSpread} from './lib/liveCameraMeasure.mjs';
 
 type Point=[number,number,number];
 const normal=ViroTrackingStateConstants.TRACKING_NORMAL;
@@ -50,6 +50,8 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
  const lastPose=useRef<ReturnType<typeof cameraPose>>(null);
  const capturePose=useRef<ReturnType<typeof cameraPose>>(null);
  const cameraMoved=useRef(false);
+ const motion=useRef({translation:0,rotation:0});
+ const captureRange=useRef(0);
  const viewportChanged=useRef(false);
  const [unit,setUnit]=useState<'cm'|'in'>('cm');
  const [review,setReview]=useState(false);
@@ -94,7 +96,13 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
   lastPose.current=pose;
   if(pending.current){
    if(!capturePose.current)capturePose.current=pose;
-   else if(cameraPoseMoved(capturePose.current,pose))cameraMoved.current=true;
+   else {
+    const delta=cameraPoseExcursion(capturePose.current,pose);
+    if(delta){
+     motion.current={translation:Math.max(motion.current.translation,delta.translation),rotation:Math.max(motion.current.rotation,delta.rotation)};
+     if(cameraPoseMoved(capturePose.current,pose)||(observedRayMotion(motion.current,captureRange.current)??0)>.02)cameraMoved.current=true;
+    }
+   }
   }
  },[]);
  const close=()=>{generation.current++;ready.current=false;onClose();};
@@ -104,7 +112,7 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
   if(!ready.current||!scene||pending.current||marks.current.length>=16)return;
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=layout.current.width||y>=layout.current.height)return;
   const ticket=generation.current;
-  pending.current=true;capturePose.current=lastPose.current;cameraMoved.current=false;viewportChanged.current=false;setMeasuring(true);setMessage('');
+  pending.current=true;capturePose.current=lastPose.current;cameraMoved.current=false;motion.current={translation:0,rotation:0};captureRange.current=0;viewportChanged.current=false;setMeasuring(true);setMessage('');
   try{
    const px=PixelRatio.getPixelSizeForLayoutSize(x),py=PixelRatio.getPixelSizeForLayoutSize(y);
    const samples:ReturnType<typeof measuredSurfaceSample>[]=[];
@@ -123,6 +131,10 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
     const sample=measuredSurfaceSample(hits,lastPose.current);
     if(sample.conflict){setMessage('Depth and the detected plane disagree. Aim at a clear surface and try again.');return;}
     if(!sample.point){setMessage('No stable surface at that point. Move slowly, then hold still and try again.');return;}
+    if(capturePose.current){
+     captureRange.current=Math.max(captureRange.current,Math.hypot(...sample.point.map((v,i)=>v-capturePose.current!.position[i])));
+     if((observedRayMotion(motion.current,captureRange.current)??0)>.02){setMessage('Camera moved too much for this distance. Hold still or move closer.');return;}
+    }
     samples.push(sample);
    }
    const stable=stableSurfaceSamples(samples);
@@ -148,7 +160,7 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
   if(!onSave||savePending.current||!unsaved.length)return;
   savePending.current=true;setSaving(true);
   try{
-   if(await onSave(unsaved.map(v=>v.mm),unit,'Five stable surface samples per point: '+[...new Set(unsaved.map(v=>v.source))].join(', ')+' · maximum observed combined endpoint spread '+Math.max(...unsaved.map(v=>v.spread??0))+' mm (not accuracy)',unsaved.map(v=>'Five stable samples per endpoint · '+v.source+' · observed combined endpoint spread '+(v.spread??'unknown')+' mm (not accuracy)'))){unsaved.forEach(v=>savedLines.current.add(v.key));setMessage('Measurements saved on this device.');}
+   if(await onSave(unsaved.map(v=>v.mm),unit,'Five stable surface hit tests per point: '+[...new Set(unsaved.map(v=>v.source))].join(', ')+' · maximum observed combined endpoint spread '+Math.max(...unsaved.map(v=>v.spread??0))+' mm (not accuracy)',unsaved.map(v=>'Five stable hit tests per endpoint · '+v.source+' · observed combined endpoint spread '+(v.spread??'unknown')+' mm (not accuracy)'))){unsaved.forEach(v=>savedLines.current.add(v.key));setMessage('Measurements saved on this device.');}
    else setMessage('Could not save. Make sure you are signed in and try again.');
   }catch{setMessage('Could not save. Try again.');}
   finally{savePending.current=false;setSaving(false);}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 import * as geometry from '../lib/liveCameraMeasure.mjs';
-const {measuredPlanePoint,stablePlanePoint,measuredSurfaceSample,stableSurfaceSamples,distanceMetres,cameraPose,cameraPoseMoved,observedSpread}=geometry;
+const {measuredPlanePoint,stablePlanePoint,measuredSurfaceSample,stableSurfaceSamples,distanceMetres,cameraPose,cameraPoseMoved,cameraPoseExcursion,observedRayMotion,observedSpread}=geometry;
 const plane=position=>({type:'ExistingPlaneUsingExtent',transform:{position}});
 const depth=(position,source='lidar',confidence=.95)=>({type:'DepthPoint',hasDepthData:true,depthValue:1,depthConfidence:confidence,depthSource:source,transform:{position}});
 assert.deepEqual(measuredSurfaceSample([depth([0,1,2])]).point,[0,1,2]);
@@ -12,6 +12,7 @@ assert.equal(measuredSurfaceSample([{...depth([0,1,2]),depthConfidence:undefined
 assert.equal(measuredSurfaceSample([{...depth([0,1,2]),depthValue:8}]).point,null);
 assert.equal(measuredSurfaceSample([plane([0,1,2]),depth([0,1,2.2])]).conflict,true);
 assert.equal(measuredSurfaceSample([plane([0,1,2]),depth([0,1,2.01])]).source,'plane+depth');
+assert.equal(measuredSurfaceSample([plane([0,1,2]),depth([0,1,2.035])]).source,'plane','do not advertise corroboration when sources differ by 35 mm');
 assert.equal(measuredSurfaceSample([plane([0,1,2]),depth([0,1,2.2],'monocular')]).source,'plane');
 assert.equal(stableSurfaceSamples([measuredSurfaceSample([depth([0,1,2])]),measuredSurfaceSample([plane([0,1,2])]),measuredSurfaceSample([depth([0,1,2])])]),null);
 assert.equal(stableSurfaceSamples([0,.005,.01].map(x=>measuredSurfaceSample([depth([x,1,2])]))).source,'lidar');
@@ -32,6 +33,14 @@ assert.deepEqual(measuredSurfaceSample([plane([0,0,-3]),depth([0,0,-1]),plane([0
 
 assert.equal(cameraPoseMoved(pose(),pose([.02,0,0])),true);
 assert.equal(cameraPoseMoved(pose(),pose([0,0,0],.03)),true);
+const fineMotion=cameraPoseExcursion(pose(),pose([.002,0,0],.007));
+assert.equal(cameraPoseMoved(pose(),pose([.002,0,0],.007)),false);
+assert.ok(observedRayMotion(fineMotion,.5)<.02);
+assert.ok(observedRayMotion(fineMotion,5)>.02);
+assert.equal(observedRayMotion(null,5),null);
+assert.equal(observedRayMotion(fineMotion,0),null);
+assert.ok(cameraPoseExcursion(pose(),cameraPose({position:[0,0,0],forward:[0,0,-1],up:[Math.sin(.01),Math.cos(.01),0]})).rotation>.0099);
+
 assert.equal(cameraPose({position:[0,0,0],forward:[0,0,0],up:[0,1,0]}),null);
 assert.equal(observedSpread([[0,0,0],[.01,0,0],[.002,0,0]]),.01);
 
@@ -114,6 +123,15 @@ marksHit.push(...repeat([0,0,0]));
 btn('Mark point').props.onPress();
 provider().props.value.onCameraPose(pose([.02,0,0]));
 await tick();assert.ok(text(/Camera moved while marking/));assert.equal(provider().props.value.points.length,0);marksHit=[];
+// The same sub-threshold rotation is acceptable nearby, but too large at 5 m.
+provider().props.value.onCameraPose(pose());
+marksHit.push(...repeat([0,0,-5]));btn('Mark point').props.onPress();
+provider().props.value.onCameraPose(pose([.002,0,0],.007));
+await tick();assert.ok(text(/Camera moved/));assert.equal(provider().props.value.points.length,0);marksHit=[];
+provider().props.value.onCameraPose(pose());
+marksHit.push(...repeat([0,0,-.5]));btn('Mark point').props.onPress();
+provider().props.value.onCameraPose(pose([.002,0,0],.007));
+await tick();assert.equal(provider().props.value.points.length,1);btn('Undo point').props.onPress();
 // Orientation/viewport changes invalidate only the mark in flight, not an earlier line.
 provider().props.value.onCameraPose(pose());
 marksHit.push(...repeat([0,0,-1]));btn('Mark point').props.onPress();
