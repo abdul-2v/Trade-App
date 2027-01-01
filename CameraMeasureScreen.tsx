@@ -9,7 +9,7 @@ import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
 import {theme} from './theme';
 import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './LiveCameraMeasure';
 import {referenceCheckKey,referenceCheckEligible,referenceCheckSummary,referenceCheckText,type CheckSummary} from './lib/cameraReferenceCheck.mjs';
-import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,calibratePhotoLens,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement} from './lib/cameraMeasure.mjs';
+import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,calibratePhotoLens,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement,recommendedReferenceSizeMm,averageTargetScaleMm} from './lib/cameraMeasure.mjs';
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement,repeatMeasurementSummary} from './lib/cameraMeasureRecords.mjs';
@@ -189,7 +189,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     if(!mounted.current||pickerOwner!==owner.current)return;
     if(!permission.granted){setSettings(!permission.canAskAgain);setError('Camera access is off. Allow access or choose a photo instead.');return;}
    }
-   const options:ImagePicker.ImagePickerOptions={mediaTypes:['images'],quality:0.9,exif:true,base64:false};
+   const options:ImagePicker.ImagePickerOptions={mediaTypes:['images'],quality:1,allowsEditing:false,exif:true,base64:false};
    const result=await (camera?ImagePicker.launchCameraAsync(options):ImagePicker.launchImageLibraryAsync(options));
    if(!mounted.current||result.canceled||pickerOwner!==owner.current)return;
    const asset=result.assets[0];
@@ -232,6 +232,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const sensitivityText=sensitivity?.unstable?'Sensitive to small changes. Retake closer and straighter, or use a larger known rectangle.':sensitivity?'Input sensitivity: '+formatMeasurement(sensitivity.lowMm,outputUnit)+' to '+formatMeasurement(sensitivity.highMm,outputUnit)+'.':'';
  const sensitivityNote=(useMetricPose?'Selected scenarios: ±2 screen-pixel marks and ±'+(lensSource==='reference-calibrated'?'5':'3')+'% lens FOV.':method==='quick'&&distanceMode==='both'?'Range illustrates independent '+(rangeToleranceMm!=null?'±'+rangeToleranceMm+' mm measured range tolerance':'±10% endpoint range errors')+', lens uncertainty and ±2 screen-pixel marks.':method==='quick'?'Range illustrates '+(rangeToleranceMm!=null?'±'+rangeToleranceMm+' mm measured range tolerance':'±10% distance')+', small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks.':'Range illustrates ±2 screen-pixel marks.')+((method==='reference'||method==='rectangle')&&toleranceMm!=null?' Also includes entered ±'+toleranceMm+' mm reference dimension tolerance.':(method==='reference'||method==='rectangle')?' Reference-dimension error is not included.':'');
  const formatted=result==null?null:formatMeasurement(result,outputUnit);
+ const referenceSizeHint=recommendedReferenceSizeMm(frame,lens??NaN,metricPose?.rangeMm??(distanceM??NaN)*1000);
+ const approximateScale=averageTargetScaleMm(points,frame,result??NaN);
  const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration,lensSource,snapApplied,targetApplied]);
  const calibrationText=method==='rectangle'?rectangleWidth+' × '+rectangleHeight+' mm planar reference'+(precision?' · 8 measured reference points':'')+(useMetricPose?' · lens-assisted metric plane · '+focal+' mm equivalent':''):method==='reference'?String(known)+' '+unit+' reference'+(referenceAngle?' · lens '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°':''):method==='floor'?height+' m camera height · '+tilt+'° down · '+focal+' mm equivalent · roll '+roll+'°':distanceMode==='both'?distance+' m to start · '+secondDistance+' m to end · lens '+focal+' mm equivalent':distance+' m camera distance ('+distanceLabels[distanceMode]+') · '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°';
  const snapProvenance=method==='rectangle'&&snapApplied?' · image-refined reference corners accepted by you':'';
@@ -395,7 +397,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     {!!points.length&&<Pressable accessibilityRole="button" accessibilityState={{expanded:refine}} style={[s.action,s.secondary]} onPress={()=>{setSelectedPoint(Math.min(selectedPoint,points.length-1));setTargetProposal(null);setRefine(v=>!v);}}><Text style={s.link}>{refine?'Hide point refinement':'Refine points'}</Text></Pressable>}
     {refine&&frame&&points[selectedPoint]&&<View style={s.refinement}>
      <Text style={s.label}>Select a point, tap the magnified detail or use small steps</Text>
-     <View style={s.row}>{[3,6,9].map(z=><Pressable key={z} style={[s.unit,magnify===z&&s.primary]} accessibilityRole="button" accessibilityLabel={'Refinement zoom '+z+'x'} accessibilityState={{selected:magnify===z}} onPress={()=>setMagnify(z)}><Text style={magnify===z?s.white:s.link}>{z}×</Text></Pressable>)}</View>
+     <View style={s.row}>{[3,6,9,12].map(z=><Pressable key={z} style={[s.unit,magnify===z&&s.primary]} accessibilityRole="button" accessibilityLabel={'Refinement zoom '+z+'x'} accessibilityState={{selected:magnify===z}} onPress={()=>setMagnify(z)}><Text style={magnify===z?s.white:s.link}>{z}×</Text></Pressable>)}</View>
      <View style={s.row}>{points.map((_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={'Select point '+(i+1)} accessibilityState={{selected:i===selectedPoint}} style={[s.unit,i===selectedPoint&&s.primary]} onPress={()=>{setTargetProposal(null);setSelectedPoint(i);}}><Text style={i===selectedPoint?s.white:s.link}>{i+1}</Text></Pressable>)}</View>
      <View style={s.row}>
       <Pressable style={s.magnifier} accessibilityRole="button" accessibilityLabel={'Magnified point '+(selectedPoint+1)} accessibilityHint="Tap the exact feature to align the crosshair or use the arrow buttons" onPress={event=>nudge((event.nativeEvent.locationX-70)/magnify,(event.nativeEvent.locationY-56)/magnify)}>
@@ -421,10 +423,10 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     <Text style={s.heading}>{method==='rectangle'?'Reference dimensions':method==='reference'?'Known reference length':'Camera calibration'}</Text>
     {method==='rectangle'?<>
       <Text style={s.body}>Choose the dimensions across the first and second edges you marked. Both target points must be on the reference plane.</Text>
-      <View style={s.row}>{[['210','297','A4 portrait'],['297','210','A4 landscape'],['148','210','A5 portrait'],['297','420','A3 portrait']].map(([w,h,label])=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:rectangleWidth===w&&rectangleHeight===h}} style={[s.unit,rectangleWidth===w&&rectangleHeight===h&&s.primary]} onPress={()=>{setRectangleWidth(w);setRectangleHeight(h);}}><Text style={rectangleWidth===w&&rectangleHeight===h?s.white:s.link}>{label}</Text></Pressable>)}</View>
+      <View style={s.row}>{[['210','297','A4 portrait'],['297','210','A4 landscape'],['148','210','A5 portrait'],['297','420','A3 portrait'],['420','594','A2 portrait']].map(([w,h,label])=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:rectangleWidth===w&&rectangleHeight===h}} style={[s.unit,rectangleWidth===w&&rectangleHeight===h&&s.primary]} onPress={()=>{setRectangleWidth(w);setRectangleHeight(h);}}><Text style={rectangleWidth===w&&rectangleHeight===h?s.white:s.link}>{label}</Text></Pressable>)}</View>
       <View style={s.row}>{numeric('Reference width (mm)',rectangleWidth,setRectangleWidth,'210')}{numeric('Reference height (mm)',rectangleHeight,setRectangleHeight,'297')}</View>
       <Text style={s.body}>Use blank, flat paper or a precisely measured rectangle. Keep it large and near the length, flat against the surface; avoid the outer edges of an ultra-wide photo.</Text>
-      <View style={s.refinement}><Text style={s.heading}>Measuring from 1–4 metres?</Text><Text style={s.body}>For best results use a larger, measured flat reference (for example a 600 × 400 mm board), near the span you are measuring. Keep the same plane, use the normal 1× camera, and expand the photo to mark its exact corners.</Text>
+      <View style={s.refinement}><Text style={s.heading}>Measuring from 1–4 metres?</Text><Text style={s.body}>For best results use a larger, measured flat reference (for example a 600 × 400 mm board), near the span you are measuring. Keep the same plane, use the normal 1× camera, and expand the photo to mark its exact corners.</Text>{useMetricPose&&metricPose&&referenceSizeHint!=null&&<Text style={s.label}>At this fitted distance, aim for a reference with a shortest side around {referenceSizeHint} mm or larger. Tilt may need a bigger reference.</Text>}
        {lensPreset&&posePresetEligible&&lensSource!=='reference-calibrated'&&<><Pressable accessibilityRole="button" accessibilityLabel="Use saved lens for long range" style={[s.action,s.secondary]} onPress={()=>{setFocal(lensPreset.focal35.toFixed(2));setLensFromPhoto(false);setLensSource('reference-calibrated');setRecordedCheck(null);setSavedKey('');}}><Text style={s.link}>Use saved {lensPreset.focal35.toFixed(2)} mm lens calibration</Text></Pressable><Text style={s.body}>Only choose this if you used the same physical camera lens, zoom and uncropped photo mode.</Text></>}
        {lensAssistEligible?<><Pressable accessibilityRole="button" accessibilityLabel="Lens-assisted long-range mode" accessibilityState={{selected:useMetricPose}} style={[s.action,s.secondary,useMetricPose&&s.primary]} onPress={()=>{pixelCache.current.clear();setSnapProposal(null);setTargetProposal(null);setLensAssist(v=>!v);setRecordedCheck(null);setSavedKey('');}}><Text style={useMetricPose?s.white:s.link}>{useMetricPose?'✓ Lens-assisted long-range mode':'Use lens-assisted long-range mode'}</Text></Pressable><Text style={s.body}>Uses your {focal} mm equivalent {lensSource==='reference-calibrated'?'measured lens calibration':'photo lens metadata'} to fit a rigid three-dimensional plane. It does not need you to guess the camera distance. Use an uncropped, unzoomed photo.</Text></>:<Text style={s.body}>Lens-assisted mode needs reliable standard-lens metadata or a matching measured lens calibration. The usual 4-corner reference works without either.</Text>}
        {useMetricPose&&points.length===(precision?10:6)&&(!metricPose?<Text style={s.error}>The lens-assisted geometry is inconsistent or ambiguous. Use a larger reference, move closer, or switch back to the standard reference method.</Text>:<Text style={s.label}>Estimated reference range: {(metricPose.rangeMm/1000).toFixed(2)} m · reference fit {metricPose.rmsResidualPx.toFixed(2)} screen pixels. Fit quality is not an accuracy guarantee.</Text>)}
@@ -451,6 +453,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
        {distanceMode==='both'&&numeric('Camera to second mark (m)',secondDistance,setSecondDistance,'e.g. 3.2')}
        {numeric('Measured distance tolerance (mm, optional)',rangeTolerance,setRangeTolerance,'e.g. 20')}
        <Text style={s.body}>At 1–4 m, enter a tape or laser measured range where possible, not a guess. The optional tolerance is the largest expected error in the entered range{distanceMode==='both'?' for each endpoint':''}; if blank, the tool illustrates ±10%. For a flat surface, use the 4-corner reference instead to avoid distance guesses.</Text>
+       {(distanceM??0)>=1&&referenceSizeHint!=null&&<Text style={s.label}>At roughly {distanceM} m, aim for a reference at least {referenceSizeHint} mm on its shorter side, for a straight-on photo.</Text>}
        {(distanceM??0)>=1&&<Pressable accessibilityRole="button" accessibilityLabel="Use reference for longer distance" style={[s.action,s.secondary]} onPress={()=>setMode('rectangle')}><Text style={s.link}>Use a measured reference instead (recommended for a flat surface)</Text></Pressable>}
        {rangeToleranceInvalid&&<Text style={s.error}>Enter a tolerance of at least 1 mm and less than half the entered distance.</Text>}
        <View style={s.row}>{['0.5','1','2','3','4','5'].map(d=><Pressable key={d} accessibilityRole="button" accessibilityState={{selected:distance===d}} style={[s.unit,distance===d&&s.primary]} onPress={()=>setDistance(d)}><Text style={distance===d?s.white:s.link}>{d} m</Text></Pressable>)}</View>
@@ -472,6 +475,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      <Text accessibilityLiveRegion="polite" style={s.number}>{formatted??'—'}</Text>
      <Text style={s.body}>{formatted?method==='rectangle'?(precision?'Perspective fit using eight marked reference points on the same flat plane.':'Perspective-corrected length on the same flat plane as the reference.'):method==='reference'?(referenceAngle?'Scaled to your reference and corrected for the entered surface angles.':'Scaled to your reference object on the same plane.'):method==='floor'?'Calculated from camera height, tilt and lens.':distanceMode==='both'?'Calculated from the two entered endpoint ranges and lens. Not automatically measured depth.':'Calculated from camera distance, lens and surface angle. Not automatically measured depth.':status}</Text>
      {geometryAdvice.map(hint=><Text key={hint} style={s.body}>{hint}</Text>)}
+     {approximateScale!=null&&approximateScale>=3&&<Text style={s.body}>On this preview, one screen pixel represents about {approximateScale.toFixed(1)} mm along the estimated length. Expand and zoom to refine the marks; zoom does not create new image detail.</Text>}
      {modelsDisagree&&<Text style={s.error}>The lens-assisted and standard reference models differ by more than 5%. Recheck the actual lens and reference marks, or use a larger reference. This is not independent verification.</Text>}
      {!!sensitivityText&&<View style={s.accuracy}><Text style={sensitivity?.unstable?s.error:s.label}>{sensitivityText}</Text><Text style={s.body}>{sensitivityNote} Not a guaranteed error bound; camera crop, distortion and non-flat surfaces may add error.</Text></View>}
      {method==='rectangle'&&check&&<View style={s.accuracy}><Text style={s.heading}>Recorded reference check</Text><Text style={check.withinTolerance===false?s.error:s.body}>{referenceCheckText(check)}</Text></View>}
@@ -551,7 +555,7 @@ export function expandedPhotoFrame(base:PhotoRect,view:PhotoView,box:{width:numb
 }
 export function zoomPhotoAt(base:PhotoRect,box:{width:number;height:number},view:PhotoView,zoom:number,anchor:Point,destination=anchor):PhotoView{
  const old=expandedPhotoFrame(base,view,box);
- zoom=clamp(zoom,1,6);
+ zoom=clamp(zoom,1,12);
  const p={x:clamp((anchor.x-old.x)/old.w,0,1),y:clamp((anchor.y-old.y)/old.h,0,1)};
  const w=base.w*zoom,h=base.h*zoom;
  const offset={x:clamp(destination.x-box.width/2-(p.x-.5)*w,-Math.max(0,(w-box.width)/2),Math.max(0,(w-box.width)/2)),y:clamp(destination.y-box.height/2-(p.y-.5)*h,-Math.max(0,(h-box.height)/2),Math.max(0,(h-box.height)/2))};
@@ -583,7 +587,7 @@ export function ExpandedPhotoMeasure({photo,points,selected,needed,referenceCoun
   if(!base)return;
   clearGesture();
   const anchor={x:box.width/2,y:box.height/2};
-  const next=clamp(viewRef.current.zoom*factor,1,6);
+  const next=clamp(viewRef.current.zoom*factor,1,12);
   setViewport(zoomPhotoAt(base,box,viewRef.current,next,anchor));
  };
  const twoTouches=(e:GestureResponderEvent,g:PhotoGesture)=>{
@@ -669,7 +673,7 @@ export function ExpandedPhotoMeasure({photo,points,selected,needed,referenceCoun
     <View style={ex.toolbar}>
      {control('Zoom out',<Minus size={20} color={C.teal}/>,()=>buttonZoom(1/1.5),view.zoom<=1)}
      <Text style={ex.zoom}>{view.zoom.toFixed(1)}×</Text>
-     {control('Zoom in',<Plus size={20} color={C.teal}/>,()=>buttonZoom(1.5),view.zoom>=6)}
+     {control('Zoom in',<Plus size={20} color={C.teal}/>,()=>buttonZoom(1.5),view.zoom>=12)}
      {control('Fit photo',<Text style={ex.controlText}>Fit</Text>,()=>{clearGesture();setViewport(centreView);})}
      <View style={{flex:1}}/>
      {control('Undo expanded point',<><Undo2 size={17} color={C.teal}/><Text style={ex.controlText}>Undo</Text></>,onUndo,!points.length)}
