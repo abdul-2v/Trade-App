@@ -1,18 +1,19 @@
 import {toolInterface} from './ToolInterface';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Animated,BackHandler,Easing,Image,Keyboard,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,Animated,BackHandler,Easing,Image,Keyboard,Modal,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import {requireNativeModule} from 'expo';
 import ReceiptPhotoOcr from './ReceiptPhotoOcr';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import {ArrowLeft,ArrowRight,Camera,Check,CheckCircle2,FileText,Image as ImageIcon,Plus,Receipt,ScanLine,ShieldCheck,X} from 'lucide-react-native';
+import {ArrowLeft,ArrowRight,Camera,Check,CheckCircle2,FileText,Image as ImageIcon,Plus,Receipt,ScanLine,ZoomIn,ZoomOut,ShieldCheck,X} from 'lucide-react-native';
 import {FadeSlideIn,MotionPressable,useAppForeground,useReducedMotion} from './Motion';
-import {usePhoneViewport} from './PhoneLayout';
+import {ModalSafeArea,usePhoneViewport} from './PhoneLayout';
 import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {parseProfitPence,saveProfitExpense,validProfitDate} from './lib/nativeProfitTools.mjs';
 import {parseReceipt,receiptReview,receiptItemReconciliation,scanExpenseDescription,type ReceiptCategory,type ReceiptDraft,type ReceiptObservation} from './lib/receiptScanner.mjs';
+import {needsSecondReceiptReading,compareReceiptReadings} from './lib/receiptCandidateReview.mjs';
 import {receiptExpenseMatches} from './lib/receiptExpenseMatch.mjs';
 import {filterReceiptArchive,type ReceiptArchiveRecord,type ReceiptArchiveRole} from './lib/receiptArchive.mjs';
 
@@ -62,6 +63,37 @@ function ScanFrame({source,observations,phase,manual,progress}:{source:Source|nu
  </View>;
 }
 
+// Read the original at full width on both platforms, with explicit zoom
+// controls that remain available on Android (where iOS ScrollView zoom is absent).
+function OriginalDocumentViewer({source,observations,onClose}:{source:Source;observations:ReceiptObservation[];onClose:()=>void}){
+ const viewport=usePhoneViewport(),[zoom,setZoom]=useState(1),[markText,setMarkText]=useState(false),[failed,setFailed]=useState(false);
+ const [size,setSize]=useState({w:source.width||0,h:source.height||0});
+ const [width,setWidth]=useState(Math.max(240,viewport.width-24));
+ const imageWidth=width*zoom,imageHeight=size.w>0&&size.h>0?imageWidth*size.h/size.w:imageWidth;
+ const boxes=observations.filter(o=>(o.page??0)===0&&[o.x,o.y,o.width,o.height].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1)&&o.width!>0&&o.height!>0);
+ useEffect(()=>{if(size.w||!source.uri||typeof Image.getSize!=='function')return;let active=true;Image.getSize(source.uri,(w,h)=>{if(active&&w>0&&h>0)setSize({w,h})},()=>{});return()=>{active=false;};},[source.uri,size.w]);
+ return <Modal visible presentationStyle="fullScreen" animationType="fade" onRequestClose={onClose} accessibilityViewIsModal>
+  <ModalSafeArea style={s.viewerRoot}>
+   <View style={s.viewerHeader}><View style={{flex:1,minWidth:0}}><Text style={s.viewerTitle}>Original document</Text><Text numberOfLines={1} style={s.viewerHint}>{source.name}</Text></View><MotionPressable onPress={onClose} accessibilityLabel="Close original document" style={s.viewerButton}><X size={23} color="#FFFFFF"/></MotionPressable></View>
+   <View style={s.viewerControls}>
+    <MotionPressable onPress={()=>setZoom(z=>Math.max(1,z-.5))} disabled={zoom<=1} accessibilityLabel="Zoom out original" style={s.viewerButton}><ZoomOut size={21} color="#FFFFFF"/></MotionPressable>
+    <MotionPressable onPress={()=>setZoom(1)} accessibilityLabel="Reset original zoom" style={s.viewerButton}><Text style={s.viewerHint}>{Math.round(zoom*100)}%</Text></MotionPressable>
+    <MotionPressable onPress={()=>setZoom(z=>Math.min(4,z+.5))} disabled={zoom>=4} accessibilityLabel="Zoom in original" style={s.viewerButton}><ZoomIn size={21} color="#FFFFFF"/></MotionPressable>
+    {boxes.length?<MotionPressable onPress={()=>setMarkText(v=>!v)} accessibilityLabel="Toggle recognised text highlights" accessibilityState={{selected:markText}} style={[s.viewerButton,markText&&{backgroundColor:'#287869'}]}><Text style={s.viewerHint}>{markText?'Hide text marks':'Show text marks'}</Text></MotionPressable>:null}
+   </View>
+   <View style={{flex:1,minHeight:0}} onLayout={event=>{const w=event.nativeEvent.layout.width;if(w>0)setWidth(Math.max(1,w-16));}}>
+    {failed?<View style={{padding:20}}><Text style={s.viewerHint}>The original image is unavailable. Return to the extracted details.</Text></View>:<ScrollView nestedScrollEnabled style={{flex:1}} contentContainerStyle={{padding:8}}>
+     <ScrollView horizontal nestedScrollEnabled contentContainerStyle={{width:imageWidth}}>
+      <View style={{width:imageWidth,height:imageHeight,backgroundColor:'#FFFFFF',position:'relative'}}>
+       <Image accessibilityLabel="Original receipt or invoice image" source={{uri:source.uri}} resizeMode="contain" style={{width:imageWidth,height:imageHeight}} onError={()=>setFailed(true)} onLoad={event=>{const src=event.nativeEvent.source;if(src.width>0&&src.height>0)setSize({w:src.width,h:src.height});}}/>
+       {markText&&size.w>0?boxes.slice(0,500).map((o,i)=><View key={i} pointerEvents="none" style={[s.detected,{left:o.x!*imageWidth,top:o.y!*imageHeight,width:Math.min(o.width!,1-o.x!)*imageWidth,height:Math.min(o.height!,1-o.y!)*imageHeight}]}/>):null}
+      </View>
+     </ScrollView>
+    </ScrollView>}
+   </View><Text style={s.viewerFooter}>Scroll to inspect small print. Zoom in to verify amounts against the original.</Text>
+  </ModalSafeArea>
+ </Modal>;
+}
 type ScannerProps={userId:string;role?:ReceiptArchiveRole;goBack:()=>void;openExpenses:()=>void};
 export default function ReceiptScannerScreen(props:ScannerProps){
  // A different identity starts a fresh workspace, even if navigation reuses the screen.
@@ -80,6 +112,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
  const [manual,setManual]=useState(false),[progress,setProgress]=useState<number|null>(null);
  const [archive,setArchive]=useState<ReceiptArchiveRecord[]>([]),[archiveQuery,setArchiveQuery]=useState(''),[archivePage,setArchivePage]=useState(0),[archiveOpen,setArchiveOpen]=useState(false),[archiveBusy,setArchiveBusy]=useState(false),[archiveNotice,setArchiveNotice]=useState(''),[archiveSaved,setArchiveSaved]=useState<ReceiptArchiveRecord|null>(null),[archiveDirty,setArchiveDirty]=useState(false),[archiveSelected,setArchiveSelected]=useState<ReceiptArchiveRecord|null>(null);
  const archiveRepo=useRef<typeof import('./lib/nativeReceiptArchive')|null>(null),archiveAttempt=useRef<{id:string;createdAt:string}|null>(null),archiveRevision=useRef(0);
+ const [originalViewer,setOriginalViewer]=useState<{source:Source;observations:ReceiptObservation[]}|null>(null);
  const [photoJob,setPhotoJob]=useState<{token:number;base64:string;kind:'image'|'pdf'}|null>(null);
  const photoPending=useRef<{token:number;resolve:(lines:ReceiptObservation[])=>void;reject:(error:Error)=>void}|null>(null);
  const lock=useRef(false),pickerLock=useRef(false),generation=useRef(0),mounted=useRef(true);
@@ -97,7 +130,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
  });
  const busy=phase==='scanning'||phase==='highlight'||choosing;
  const disabled=saving||archiveBusy||!!pending;
- const reset=()=>{if(lock.current)return;archiveAttempt.current=null;setArchiveSaved(null);setArchiveDirty(false);setArchiveNotice('');generation.current+=1;cancelPhoto();setManual(false);setProgress(null);setPhase('idle');setSource(null);setObservations([]);setDraft(null);setCostAmount('');setCostDate('');setConfirmedPaid(false);setDuplicateReview(null);setError('');setPasteOpen(false);setPasted('');setShowText(false);setPending(null);setSaved(null);};
+ const reset=()=>{if(lock.current)return;setOriginalViewer(null);archiveAttempt.current=null;setArchiveSaved(null);setArchiveDirty(false);setArchiveNotice('');generation.current+=1;cancelPhoto();setManual(false);setProgress(null);setPhase('idle');setSource(null);setObservations([]);setDraft(null);setCostAmount('');setCostDate('');setConfirmedPaid(false);setDuplicateReview(null);setError('');setPasteOpen(false);setPasted('');setShowText(false);setPending(null);setSaved(null);};
  const enterManually=()=>{
   if(!source||source.kind==='sample'||source.kind==='text')return;
   generation.current+=1;cancelPhoto();setProgress(null);setObservations([]);
@@ -120,6 +153,33 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
    setObservations([]);setDraft({...parseReceipt([]),kind:next.kind==='pdf'?'invoice':'receipt'});setCostAmount('');setCostDate('');setConfirmedPaid(false);
    setManual(true);setPhase('review');setError(message);
   };
+  const fallbackData=async()=>{
+   if(photoBase64)return photoBase64;
+   if(!next.uri||!current())return '';
+   try{
+    const {File}=await import('expo-file-system');const local=new File(next.uri);
+    if(!local.exists||local.size<4||local.size>15*1024*1024)return '';
+    if(next.kind==='pdf'){const data=await local.base64();return data.startsWith('JVBERi0')?data:'';}
+    const data=await local.base64();if(data.startsWith('/9j/'))return data;
+    // Convert non-JPEG photos for local OCR only; keep the original attachment.
+    const {manipulateAsync,SaveFormat}=await import('expo-image-manipulator');
+    const longest=Math.max(next.width||0,next.height||0);
+    const actions=longest>3600?[{resize:next.width!>=next.height!?{width:3600}:{height:3600}}]:[];
+    const converted=await manipulateAsync(next.uri,actions,{compress:.92,format:SaveFormat.JPEG,base64:true});
+    try{if(converted.uri!==next.uri)new File(converted.uri).delete();}catch{/* Cache only. */}
+    return converted.base64||'';
+   }catch{return '';}
+  };
+  const nativeThenFallback=async()=>{
+   let primary:ReceiptObservation[]=[];
+   try{primary=await scanner!.recognize(next.uri!,next.kind==='pdf');}catch{/* Native failure can use the local WebView reader. */}
+   if(!current())return primary;
+   if(!needsSecondReceiptReading(primary))return primary;
+   const data=await fallbackData();if(!data||!current())return primary;
+   if(current())setProgress(null);
+   try{const alternate=await readPhoto(token,data,next.kind==='pdf'?'pdf':'image');return compareReceiptReadings(primary,alternate);}
+   catch{return primary;}
+  };
   if(!provided&&!scanner&&next.kind==='pdf'&&!photoBase64){
    manualReview('The PDF could not be prepared for automatic reading. Enter the details or paste the PDF text below.');return;
   }
@@ -127,7 +187,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
   try{
    let recognition:Promise<ReceiptObservation[]>;
    if(provided)recognition=Promise.resolve(provided);
-   else if(scanner&&next.uri)recognition=scanner.recognize(next.uri,next.kind==='pdf');
+   else if(scanner&&next.uri)recognition=nativeThenFallback();
    else if(next.kind==='image'&&photoBase64)recognition=readPhoto(token,photoBase64);
    else if(next.kind==='pdf'&&photoBase64)recognition=readPhoto(token,photoBase64,'pdf');
    else throw new Error('This photo could not be read automatically. Please enter the details below.');
@@ -226,7 +286,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
   }catch(e){if(mounted.current)setArchiveNotice(e instanceof Error?e.message:'The document could not be saved. Please try again.');}
   finally{lock.current=false;if(mounted.current)setArchiveBusy(false);}
  };
- const openOriginal=async(record:ReceiptArchiveRecord)=>{try{const repo=archiveRepo.current??await import('./lib/nativeReceiptArchive');await repo.openReceiptArchive(userId,role,record);}catch(e){if(mounted.current)setArchiveNotice(e instanceof Error?e.message:'Could not open the original document.');}};
+ const openOriginal=async(record:ReceiptArchiveRecord)=>{try{const repo=archiveRepo.current??await import('./lib/nativeReceiptArchive');const uri=repo.receiptArchiveUri(userId,role,record);if(record.source.kind==='image'&&uri){if(mounted.current)setOriginalViewer({source:{...record.source,uri},observations:[]});return;}await repo.openReceiptArchive(userId,role,record);}catch(e){if(mounted.current)setArchiveNotice(e instanceof Error?e.message:'Could not open the original document.');}};
  const reopenDocument=(record:ReceiptArchiveRecord)=>{if(lock.current)return;generation.current++;archiveAttempt.current=null;setArchiveSaved(record);setArchiveDirty(false);setArchiveSelected(null);setArchiveNotice('');setDraft(record.draft);const uri=archiveRepo.current?.receiptArchiveUri(userId,role,record)??undefined;setSource({...record.source,uri});setObservations([]);setManual(true);setCostAmount(record.draft.paymentUncertain?'':record.draft.kind==='invoice'?record.draft.paidAmount:record.draft.paidAmount||record.draft.total);setCostDate(record.draft.paymentDateUncertain?'':record.draft.paymentDate||(record.draft.kind==='receipt'?record.draft.date:''));setConfirmedPaid(false);setDuplicateReview(null);setError('');setPhase('review');};
  const removeDocument=(record:ReceiptArchiveRecord)=>Alert.alert('Delete this saved document?','Its saved local copy and extracted details will be removed. Any separately recorded expense is unchanged.',[{text:'Keep',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>{void (async()=>{try{const repo=archiveRepo.current??await import('./lib/nativeReceiptArchive');archiveRevision.current++;await repo.deleteReceiptArchive(userId,role,record.id);if(mounted.current){setArchive(old=>old.filter(r=>r.id!==record.id));setArchiveSelected(null);setArchiveNotice('Saved document deleted.');}}catch(e){if(mounted.current)setArchiveNotice(e instanceof Error?e.message:'Could not delete the saved document.');}})();}}]);
  const shareDocument=async(record:ReceiptArchiveRecord)=>{const d=record.draft;const lines=[d.supplier||record.source.name,d.kind==='invoice'?'Invoice details':'Receipt details',d.reference?'Reference: '+d.reference:'',d.date?'Document date: '+d.date:'',d.total?'Document total: '+(d.currency||'Currency unconfirmed')+' '+d.total:'',d.subtotal?'Subtotal: '+d.subtotal:'',d.vat?'VAT: '+d.vat:'',...d.items.slice(0,20).map(i=>i.name+' — '+i.amount),'Extracted from a document; check against the original.'];try{await Share.share({message:lines.filter(Boolean).join('\n')});}catch{if(mounted.current)setArchiveNotice('Could not open sharing.');}};
@@ -259,6 +319,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
  const itemsCheck=draft?receiptItemReconciliation(draft.items,draft.subtotal,draft.total):null;
  const paste=()=>{if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}void run(source?.kind==='image'||source?.kind==='pdf'?source:{kind:'text',name:'Document text'},pasted.split(/\r?\n/).map(text=>({text})));};
  return <View style={s.root}>
+  {originalViewer?<OriginalDocumentViewer source={originalViewer.source} observations={originalViewer.observations} onClose={()=>setOriginalViewer(null)}/>:null}
   {photoJob?<ReceiptPhotoOcr key={photoJob.token} base64={photoJob.base64} kind={photoJob.kind}
    onResult={lines=>finishPhoto(photoJob.token,lines)} onError={message=>finishPhoto(photoJob.token,null,message)}
    onProgress={value=>{if(generation.current===photoJob.token)setProgress(value);}}/>:null}
@@ -270,6 +331,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
     <FadeSlideIn delay={230}><Text style={s.successHint}>Saved as an unassigned business expense in Job profit & expenses.</Text><MotionPressable onPress={openExpenses} style={s.primary}><Text style={s.primaryText}>View expenses</Text><ArrowRight size={20} color="#FFFFFF"/></MotionPressable><View style={{backgroundColor:C.white,borderRadius:12,padding:8,marginTop:8}}>{archiveSaveButton}</View><MotionPressable onPress={reset} style={s.secondary}><Text style={s.secondaryText}>Scan another document</Text></MotionPressable></FadeSlideIn>
    </View></FadeSlideIn>:<>
     <ScanFrame source={source} phase={phase} observations={observations} manual={manual} progress={progress}/>
+    {source?.kind==='image'&&source.uri&&!busy?<MotionPressable accessibilityLabel="Inspect original document" onPress={()=>setOriginalViewer({source,observations})} style={s.secondary}><ZoomIn size={20} color={C.teal}/><Text style={s.secondaryText}>Inspect original · zoom in</Text></MotionPressable>:null}
     {phase==='idle'?<View style={s.actions}>
      {choosing?<ActivityIndicator color={C.teal}/>:null}
      <MotionPressable onPress={()=>void select('camera')} disabled={choosing} style={s.primary}><Camera size={21} color="#FFFFFF"/><Text style={s.primaryText}>Take a photo</Text></MotionPressable>
@@ -332,6 +394,8 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
 }
 
 const s=StyleSheet.create({
+ viewerRoot:{flex:1,backgroundColor:'#10282E'},viewerHeader:{flexDirection:'row',alignItems:'center',gap:12,padding:16},viewerTitle:{fontSize:21,fontWeight:'600',color:'#FFFFFF'},viewerHint:{color:'#D9E8E8',fontSize:14,fontWeight:'500'},viewerControls:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8,paddingHorizontal:16,paddingBottom:10},viewerButton:{minHeight:44,minWidth:44,paddingHorizontal:12,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'#29474C'},viewerFooter:{fontSize:13,color:'#D9E8E8',padding:14,textAlign:'center'},
+
  root:{flex:1,minHeight:0,backgroundColor:C.white},header:{flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.line,...toolInterface.header},
  back:{alignItems:'center',justifyContent:'center',...toolInterface.back},headerTitle:{fontSize:23,fontWeight:'600',letterSpacing:-.5,color:C.ink},headerSub:{fontSize:12,color:C.muted,marginTop:3},
  scroll:{padding:14,paddingBottom:28,gap:13,...toolInterface.content},stage:{backgroundColor:C.darkTeal,padding:16,alignItems:'center',justifyContent:'space-between',gap:15,overflow:'hidden',...toolInterface.hero},
