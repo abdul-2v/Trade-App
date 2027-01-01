@@ -1,3 +1,4 @@
+import './test-camera-target-crop.mjs';
 import assert from 'node:assert/strict';
 import {luminanceImage,refineImageCorner,suggestReferenceCorners} from '../lib/cameraReferenceRefinement.mjs';
 import {estimateRectangleMillimetres} from '../lib/cameraMeasure.mjs';

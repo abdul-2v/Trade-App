@@ -118,6 +118,11 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const clearMarks=()=>{setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapApplied(false);setSnapProposal(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
  const undo=()=>{const removed=markRef.current.length-1;setTargetProposal(null);setTargetApplied(old=>old.filter(i=>i<removed));if(markRef.current.length<=4)setSnapApplied(false);setSnapProposal(null);markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
  const setMode=(mode:Exclude<Method,'live'|'repeat'>)=>{if(method!==mode){setMethod(mode);setReferenceTolerance('');setRangeTolerance('');setLensAssist(false);clearMarks();}};
+ const startLongRange=()=>{
+  if(method!=='rectangle'){setMode('rectangle');}
+  pixelCache.current.clear();setSnapProposal(null);setTargetProposal(null);setLensAssist(true);setRecordedCheck(null);setSavedKey('');
+  setNotice('Use a measured large flat reference near your target. Take or choose an unzoomed photo, then mark its four corners.');
+ };
  const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string,perLineCalibration?:string[],livePhoto?:MeasurementPhotoSource)=>{
   if(savingRef.current)return false;
   const expectedOwner=owner.current,initialCaptureGroup=captureGroup.current;
@@ -200,7 +205,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
    const detected=photoLensCalibration(asset.exif,asset.width,asset.height);setLensIdentity(photoLensIdentity(asset.exif));
    setExpanded(false);pixelCache.current.clear();photoUriRef.current=asset.uri;captureGroup.current='photo-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
-   setKnown('');setReferenceTolerance('');setRangeTolerance('');setLensAssist(false);setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
+   setKnown('');setReferenceTolerance('');setRangeTolerance('');setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
    if(mounted.current&&pickerOwner===owner.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
@@ -310,9 +315,12 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   snapPending.current=true;setSnapBusy(true);setSnapProposal(null);setTargetProposal(null);setMarkError('');
   const current=()=>mounted.current&&owner.current===expectedOwner&&photoUriRef.current===source.uri&&frameRef.current===frame&&pixelCache.current.version()===cacheVersion&&markRef.current===original&&selectedPointRef.current===i&&refiningRef.current;
   try{
-   const {readReferencePixels}=await import('./lib/cameraPhotoPixels');
-   const image=await pixelCache.current.read(expectedOwner,source,(p:ImagePicker.ImagePickerAsset)=>readReferencePixels(p,useMetricPose),useMetricPose?'long-range':'standard');if(!current())return;
-   const suggestion=suggestTargetCorner(image,original[i],frame);
+   const {readReferencePixels,readHighDetailTarget}=await import('./lib/cameraPhotoPixels');
+   let suggestion=typeof readHighDetailTarget==='function'?await readHighDetailTarget(source,original[i],frame).catch(()=>undefined):undefined;if(!current())return;
+   if(suggestion===undefined){
+    const image=await pixelCache.current.read(expectedOwner,source,(p:ImagePicker.ImagePickerAsset)=>readReferencePixels(p,useMetricPose),useMetricPose?'long-range':'standard');if(!current())return;
+    suggestion=suggestTargetCorner(image,original[i],frame);
+   }
    if(!suggestion){setMarkError('No clear nearby corner detected. Your mark is unchanged; use the magnifier for other endpoints.');return;}
    setTargetProposal({uri:source.uri,marks:original,index:i,point:suggestion.point,displacementPx:suggestion.displacementPx});
   }catch(e){if(current())setMarkError('Local corner refinement unavailable. Your original mark is unchanged.');}
@@ -361,6 +369,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     <Text style={s.heading}>Photo measure</Text>
     <View style={s.row}>{(['quick','floor','reference','rectangle'] as const).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:method===mode}} onPress={()=>setMode(mode)} style={[s.mode,method===mode&&s.primary]}><Text style={method===mode?s.white:s.link}>{mode==='quick'?'Quick estimate':mode==='floor'?'Floor':mode==='reference'?'Known reference':'4-corner reference'}</Text></Pressable>)}</View>
     <Text style={s.body}>{method==='quick'?'Take an uncropped 1× photo. Keep the length near the middle of the frame. Enter the distance along the centre of the image, or choose a different distance basis.':method==='floor'?'Photograph a flat floor. Enter the actual camera height and downward tilt.':method==='rectangle'?'Best photo option for angled surfaces: put a flat A4 sheet or known rectangle on the same surface, with all four corners visible. No camera distance or lens input needed.':'Place an object of known length on the same flat surface. Photograph it straight on.'}</Text>
+    {(method!=='rectangle'||!lensAssist)&&<Pressable accessibilityRole="button" accessibilityLabel="Start long-range reference" style={[s.action,s.secondary]} onPress={startLongRange}><Text style={s.link}>Measuring from 1–4 metres? Start long-range reference</Text></Pressable>}
+    {method==='rectangle'&&lensAssist&&<Text style={s.body}>{useMetricPose?'Long-range lens assistance ready. Use a large measured reference, keep it on the target plane and mark its four corners.':'Long-range reference selected. Use the normal 1× camera; lens assistance will activate only if suitable metadata or a matching calibration is available. The standard reference still works without it.'}</Text>}
     {method==='rectangle'&&<View style={s.refinement}>
      <Pressable accessibilityRole="button" accessibilityLabel="Precision reference" accessibilityState={{selected:precision}} style={[s.action,s.secondary]} onPress={()=>{setPrecision(v=>!v);setTargetProposal(null);setTargetApplied([]);markRef.current=markRef.current.slice(0,4);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setRefine(false);setMarkError('');setSavedKey('');setNotice('');}}><Text style={s.link}>{precision?'✓ 8-point precision on':'Use 8-point precision'}</Text></Pressable>
      <Text style={s.body}>{precision?'Before the photo, use a ruler to mark the exact halfway point of each edge of a flat rectangle. Mark the 4 corners, then the 4 marked midpoints clockwise from the top. Do not guess midpoints on an angled photo.':'Optional: 4 extra measured edge midpoints can reduce the effect of small tapping errors. Use a ruler to mark the physical midpoints first.'}</Text>
@@ -470,7 +480,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
        {numeric('Measured distance tolerance (mm, optional)',rangeTolerance,setRangeTolerance,'e.g. 20')}
        <Text style={s.body}>At 1–4 m, enter a tape or laser measured range where possible, not a guess. The optional tolerance is the largest expected error in the entered range{distanceMode==='both'?' for each endpoint':''}; if blank, the tool illustrates ±10%. For a flat surface, use the 4-corner reference instead to avoid distance guesses.</Text>
        {(distanceM??0)>=1&&referenceSizeHint!=null&&<Text style={s.label}>At roughly {distanceM} m, aim for a reference at least {referenceSizeHint} mm on its shorter side, for a straight-on photo.</Text>}
-       {(distanceM??0)>=1&&<Pressable accessibilityRole="button" accessibilityLabel="Use reference for longer distance" style={[s.action,s.secondary]} onPress={()=>setMode('rectangle')}><Text style={s.link}>Use a measured reference instead (recommended for a flat surface)</Text></Pressable>}
+       {(distanceM??0)>=1&&<Pressable accessibilityRole="button" accessibilityLabel="Use reference for longer distance" style={[s.action,s.secondary]} onPress={startLongRange}><Text style={s.link}>Use a measured reference instead (recommended for a flat surface)</Text></Pressable>}
        {rangeToleranceInvalid&&<Text style={s.error}>Enter a tolerance of at least 1 mm and less than half the entered distance.</Text>}
        <View style={s.row}>{['0.5','1','2','3','4','5'].map(d=><Pressable key={d} accessibilityRole="button" accessibilityState={{selected:distance===d}} style={[s.unit,distance===d&&s.primary]} onPress={()=>setDistance(d)}><Text style={distance===d?s.white:s.link}>{d} m</Text></Pressable>)}</View>
        <Text style={s.body}>{distanceMode==='both'?'Measure both straight-line distances from the same camera-lens position. Works for points at different depths without assuming a flat surface. Guessed ranges can be very inaccurate.':distanceMode==='axis'?'Estimate along the camera’s centre line, not to the nearest endpoint.':distanceMode==='perpendicular'?'Use the shortest distance from the camera to the plane.':distanceMode==='midpoint'?'Use the straight-line distance from the camera lens to the physical middle of the length.':'Use the straight-line distance from the camera lens to the selected mark.'}{distanceMode==='both'?'':' A 10% distance error creates about a 10% length error.'}</Text>
