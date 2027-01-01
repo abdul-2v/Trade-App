@@ -13,10 +13,10 @@ import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetr
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement,repeatMeasurementSummary} from './lib/cameraMeasureRecords.mjs';
-import {persistMeasurementPhoto,measurementPhotoUri,deleteMeasurementPhoto} from './lib/cameraMeasurePhoto';
+import {persistMeasurementPhoto,measurementPhotoUri,deleteMeasurementPhoto,type MeasurementPhotoSource} from './lib/cameraMeasurePhoto';
 import {suggestReferenceCorners,suggestTargetCorner} from './lib/cameraReferenceRefinement.mjs';
 type Method='quick'|'floor'|'reference'|'rectangle'|'live'|'repeat';
-type SavedPhoto={id:string;width:number;height:number;points:Point[];referenceCount:number;lines:number[][]};
+type SavedPhoto={kind?:'ar-rendered';id:string;width:number;height:number;points:Point[];referenceCount:number;lines:number[][]};
 type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;createdAt:string;calibration?:string;captureGroup?:string;photo?:SavedPhoto};
 const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR',repeat:'Repeat check'};
 type Point={x:number;y:number};
@@ -114,11 +114,11 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const clearMarks=()=>{setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapApplied(false);setSnapProposal(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
  const undo=()=>{const removed=markRef.current.length-1;setTargetProposal(null);setTargetApplied(old=>old.filter(i=>i<removed));if(markRef.current.length<=4)setSnapApplied(false);setSnapProposal(null);markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
  const setMode=(mode:Exclude<Method,'live'|'repeat'>)=>{if(method!==mode){setMethod(mode);setReferenceTolerance('');setRangeTolerance('');setLensAssist(false);clearMarks();}};
- const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string,perLineCalibration?:string[])=>{
+ const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string,perLineCalibration?:string[],livePhoto?:MeasurementPhotoSource)=>{
   if(savingRef.current)return false;
   const expectedOwner=owner.current,initialCaptureGroup=captureGroup.current;
   const isPhoto=kind!=='live'&&kind!=='repeat';
-  const snapshot=isPhoto&&photo?{asset:photo,points:points.map(p=>({...p})),referenceCount,lines:lines.filter(pair=>pair.every(i=>i<points.length)).map(pair=>[...pair])}:null;
+  const snapshot=isPhoto&&photo?{asset:photo,points:points.map(p=>({...p})),referenceCount,lines:lines.filter(pair=>pair.every(i=>i<points.length)).map(pair=>[...pair])}:kind==='live'&&livePhoto?{asset:livePhoto,points:[],referenceCount:0,lines:[]}:null;
   if(!expectedOwner){setNotice('Sign in to save measurements.');return false;}
   savingRef.current=true;setSaving(true);setNotice('');
   let storedPhoto:SavedPhoto|undefined,committed=false;
@@ -127,18 +127,18 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    const id=data.session?.user.id;
    if(error||!id||id!==expectedOwner||owner.current!==expectedOwner)throw new Error('Sign in to save measurements.');
    const stamp=new Date().toISOString();
-   if(isPhoto){
+   if(isPhoto||kind==='live'){
     if(!snapshot)throw new Error('The measurement photo is missing. Please select it again.');
     const photoId='measure-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);
     const image=await persistMeasurementPhoto(id,photoId,snapshot.asset);
-    storedPhoto={...image,points:snapshot.points,referenceCount:snapshot.referenceCount,lines:snapshot.lines};
+    storedPhoto={...image,...(kind==='live'?{kind:'ar-rendered' as const}:{}),points:snapshot.points,referenceCount:snapshot.referenceCount,lines:snapshot.lines};
     const sessionAfter=await supabase.auth.getSession();
     if(sessionAfter.error||sessionAfter.data.session?.user.id!==id||owner.current!==expectedOwner||!mounted.current)throw new Error('The account changed before saving. Please retry.');
    }
    const entries=mmValues.map((mm,i)=>({id:stamp+'-'+Math.random().toString(36).slice(2,10)+'-'+i,name:label.trim()||('Measurement '+new Date(stamp).toLocaleDateString('en-GB')+(mmValues.length>1?' · Line '+(i+1):'')),mm,unit:displayUnit,method:kind,createdAt:stamp,calibration:perLineCalibration?.[i]??calibration,...(isPhoto&&initialCaptureGroup?{captureGroup:initialCaptureGroup}:{}),...(storedPhoto?{photo:storedPhoto}:{})}));
    const next=appendMeasurements(localStorage,id,entries);
    committed=true;
-   if(mounted.current&&owner.current===id){setRecords(next);setNotice(storedPhoto?'Measurement and marked photo saved on this device.':entries.length===1?'Measurement saved on this device.':entries.length+' measurements saved on this device.');}
+   if(mounted.current&&owner.current===id){setRecords(next);setNotice(storedPhoto?(entries.length===1?'Measurement and marked photo saved on this device.':entries.length+' measurements and marked photo saved on this device.'):entries.length===1?'Measurement saved on this device.':entries.length+' measurements saved on this device.');}
    return true;
   }catch(e){
    if(storedPhoto&&!committed)try{deleteMeasurementPhoto(expectedOwner,storedPhoto.id);}catch{}
@@ -335,7 +335,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     <Text style={s.body}>Find a flat surface, then mark two points in the camera view. No reference object needed.</Text>
     <View style={s.row}><Pressable style={[s.action,s.primary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void openLive()}><Camera size={18} color="white"/><Text style={s.white}>Open live camera</Text></Pressable></View>
    </View>:<Text style={s.foot}>Live AR is unavailable in this build. Photo estimates work here.</Text>}
-   {Live&&<Live onSave={(values,liveUnit,details,perLine)=>saveEntries(values,'live',liveUnit,'Live camera measurement',details,perLine)} onClose={()=>setLive(null)} onUnavailable={reason=>{setLive(null);setError(reason);}}/>}
+   {Live&&<Live onSave={(values,liveUnit,details,perLine,livePhoto)=>saveEntries(values,'live',liveUnit,'Live camera measurement',details,perLine,livePhoto)} onClose={()=>setLive(null)} onUnavailable={reason=>{setLive(null);setError(reason);}}/>}
    <View style={s.panel}>
     <Text style={s.heading}>Photo measure</Text>
     <View style={s.row}>{(['quick','floor','reference','rectangle'] as const).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:method===mode}} onPress={()=>setMode(mode)} style={[s.mode,method===mode&&s.primary]}><Text style={method===mode?s.white:s.link}>{mode==='quick'?'Quick estimate':mode==='floor'?'Floor':mode==='reference'?'Known reference':'4-corner reference'}</Text></Pressable>)}</View>
@@ -482,7 +482,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    <View style={s.panel}>
     <Pressable accessibilityRole="button" accessibilityLabel="Saved measurements" accessibilityState={{expanded:showSaved}} style={s.savedHeader} onPress={()=>setShowSaved(v=>!v)}><Bookmark size={19} color={C.teal}/><Text style={s.heading}>Saved measurements ({records.length})</Text><Text style={s.link}>{showSaved?'Hide':'View'}</Text></Pressable>
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.body}>{notice}</Text>}
-    {showSaved&&<><Text style={s.body}>New photo measurements include the image and marked points, saved privately on this device for this account. Older readings may only contain the estimate.</Text>
+    {showSaved&&<><Text style={s.body}>New camera measurements include the image and marked points, saved privately on this device for this account. Older readings may only contain the estimate.</Text>
      {!records.length&&<Text style={s.body}>No saved measurements yet.</Text>}
      {!!records.length&&<><TextInput accessibilityLabel="Find saved measurements" value={recordSearch} onChangeText={v=>{setRecordSearch(v);setRecordLimit(30);}} placeholder="Find a measurement" style={s.input} placeholderTextColor={C.muted}/>
       <Text style={s.body}>Select two or more independent readings of the same physical length to compare repeatability.</Text>
