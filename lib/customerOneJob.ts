@@ -1,7 +1,9 @@
+import {oneJobWholeDays,validateOneJobDependencies,oneJobDependencyPlan,removeOneJobStageAndLinks} from './oneJobDependencies.mjs';
+export {removeOneJobStageAndLinks};
 export const oneJobTrades=['Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'] as const;
 type Trade=(typeof oneJobTrades)[number];
 type StageStatus='planned'|'requested'|'booked'|'done';
-export type OneJobStage={id:string;trade:Trade|'';task:string;status:StageStatus;targetDate?:string;note?:string;title?:string;done?:boolean;notes?:string;target_date?:string;estimate?:number|string|null;spent?:number|string|null};
+export type OneJobStage={id:string;trade:Trade|'';task:string;status:StageStatus;targetDate?:string;note?:string;title?:string;done?:boolean;notes?:string;target_date?:string;estimate?:number|string|null;spent?:number|string|null;durationDays?:number|string|null;dependsOnId?:string|null;waitDays?:number|string|null;completedOn?:string};
 export type OneJobProject={id:string;customer_id:string;title:string;address:string|null;brief:string|null;stages:OneJobStage[];updated_at:string};
 export type OneJobDraft={title:string;address:string;brief:string;stages:OneJobStage[]};
 export const oneJobTemplates=[
@@ -39,7 +41,7 @@ export function oneJobStageView(raw:unknown):OneJobStage{
  const task=typeof r.task==='string'?r.task:text(r.title);
  const note=typeof r.note==='string'?r.note:text(r.notes);
  const targetDate=typeof r.targetDate==='string'?r.targetDate:stageDateFromISO(r.target_date);
- return {...r,id:text(r.id),trade,status,task,note,targetDate,estimate:r.estimate as OneJobStage['estimate'],spent:r.spent as OneJobStage['spent']};
+ return {...r,id:text(r.id),trade,status,task,note,targetDate,estimate:r.estimate as OneJobStage['estimate'],spent:r.spent as OneJobStage['spent'],durationDays:r.durationDays as OneJobStage['durationDays'],dependsOnId:r.dependsOnId as OneJobStage['dependsOnId'],waitDays:r.waitDays as OneJobStage['waitDays'],completedOn:text(r.completedOn)};
 }
 export function stageMoneyPence(value:unknown):number|null|'invalid'{
  if(value==null||typeof value==='string'&&!value.trim())return null;
@@ -58,7 +60,9 @@ export function buildOneJobStage(raw:unknown):OneJobStage{
  const stage=oneJobStageView(raw),estimate=stageMoneyPence(stage.estimate),spent=stageMoneyPence(stage.spent);
  if(estimate==='invalid'||spent==='invalid')throw Error('Enter valid recorded costs or leave unknown amounts blank.');
  const task=stage.task.trim(),note=stage.note?.trim()||'',targetDate=stage.targetDate?.trim()||'';
- return {...stage,task,title:task,note:note||undefined,notes:note,targetDate:targetDate||undefined,target_date:targetDate?stageDateISO(targetDate):undefined,done:stage.status==='done',estimate:estimate===null?null:estimate/100,spent:spent===null?null:spent/100};
+ const duration=oneJobWholeDays(stage.durationDays,1,365),wait=oneJobWholeDays(stage.waitDays,0,365),dependsOnId=text(stage.dependsOnId).trim(),completedOn=stage.status==='done'?text(stage.completedOn).trim():'';
+ if(duration==='invalid'||wait==='invalid')throw Error('Use whole calendar days for duration and waiting period.');
+ return {...stage,task,title:task,note:note||undefined,notes:note,targetDate:targetDate||undefined,target_date:targetDate?stageDateISO(targetDate):undefined,done:stage.status==='done',estimate:estimate===null?null:estimate/100,spent:spent===null?null:spent/100,durationDays:duration===null?undefined:duration,dependsOnId:dependsOnId||undefined,waitDays:dependsOnId&&wait!==null?wait:undefined,completedOn:completedOn||undefined};
 }
 export function oneJobBudgetInsights(input:unknown[]){
  const stages=(Array.isArray(input)?input:[]).map(oneJobStageView);
@@ -84,7 +88,7 @@ export function oneJobIssue(draft:OneJobDraft){
   if((stage.note?.trim().length||0)>600)return 'Shorten the note for stage '+(i+1)+' to 600 characters.';
   if(stageMoneyPence(stage.estimate)==='invalid'||stageMoneyPence(stage.spent)==='invalid')return 'Enter valid costs in stage '+(i+1)+' (up to two decimals) or leave unknown amounts blank.';
  }
- return '';
+ return validateOneJobDependencies(draft.stages.map(oneJobStageView))[0]||'';
 }
 
 export function moveOneJobStage(stages:OneJobStage[],index:number,delta:-1|1){
@@ -116,5 +120,5 @@ export function oneJobScheduleInsights(stages:OneJobStage[],now=new Date()){
  const orderConflicts:{earlier:OneJobStage;later:OneJobStage}[]=[];
  let previous:OneJobStage|undefined;
  for(const stage of open){const date=dayKey(stage.targetDate);if(!date)continue;if(previous&&dayKey(previous.targetDate)>date)orderConflicts.push({earlier:previous,later:stage});previous=stage;}
- return {overdue,dueToday,undated,earliest:dated[0]??null,orderConflicts,booked:open.filter(s=>s.status==='booked').length,requested:open.filter(s=>s.status==='requested').length};
+ return {dependencyPlan:oneJobDependencyPlan(stages.map(oneJobStageView),today),overdue,dueToday,undated,earliest:dated[0]??null,orderConflicts,booked:open.filter(s=>s.status==='booked').length,requested:open.filter(s=>s.status==='requested').length};
 }
