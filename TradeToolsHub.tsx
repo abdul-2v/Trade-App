@@ -13,6 +13,7 @@ import {overflowCanScroll} from './lib/phoneLayout.mjs';
 import {allTools,playbooks,quickTools,searchDocumentTemplates,searchTradeTools,toolById,toolGroups,type Tool,type ToolDestination} from './lib/tradeToolsCatalog';
 import {theme} from './theme';
 import SpecialistToolsScreen,{type SpecialistView} from './SpecialistToolsScreen';
+import {rankToolCatalog} from './lib/toolCatalogSearch.mjs';
 import {specialistCount,searchSpecialistTools} from './lib/specialistTools.mjs';
 import {mechanicTools} from './lib/automotive.mjs';
 
@@ -74,12 +75,12 @@ export default function TradeToolsHub({view,onChange,onOpen,onAutomotiveAction,o
  const group=toolGroups.find(g=>g.id===view.group);
  const playbook=playbooks.find(p=>p.id===view.playbook);
  const query=view.query??'';
- const hits=useMemo(()=>[...searchDocumentTemplates(query),...searchTradeTools(query)],[query]);
+ const hits=useMemo(()=>{const docs=searchDocumentTemplates(query),direct=searchTradeTools(query);return [...docs,...(direct.length?direct:rankToolCatalog(allTools,query,t=>[t.title,t.keywords,t.detail,'']))];},[query]);
  const specialistHits=useMemo(()=>searchSpecialistTools(query),[query]);
- const automotiveHits=useMemo(()=>{const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);return words.length?mechanicTools.filter(t=>words.every(w=>(t.title+' '+t.description+' mechanic').toLowerCase().includes(w))):[];},[query]);
+ const automotiveHits=useMemo(()=>rankToolCatalog(mechanicTools,query,t=>[t.title,t.fields.map(f=>f.label).join(' '),t.description,'mechanic automotive vehicle']),[query]);
  const categoryMode=view.section==='category'&&!!group;
  const categoryQuery=categoryMode?query.trim().toLowerCase():'';
- const categoryTools=group?.tools.filter(item=>!categoryQuery||categoryQuery.split(/\s+/).every(word=>[item.title,item.detail,item.keywords].join(' ').toLowerCase().includes(word)))??[];
+ const categoryTools=group?(categoryQuery?rankToolCatalog(group.tools,categoryQuery,item=>[item.title,item.keywords,item.detail,group.title]):group.tools):[];
  // Keep category entries readable rather than shrinking them to fit a page.
  // Short screens and larger text use fewer entries; overflow stays scrollable.
  const pageSize=group?.id==='people'&&!categoryQuery?4:stack||heightForPage<430?2:heightForPage<720||fontScale>1.2?4:6;

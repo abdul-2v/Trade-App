@@ -66,6 +66,7 @@ function compile(code,modules={},context=[]){
  return exports;
 }
 const catalog=compile(read('lib/tradeToolsCatalog.ts'));
+const toolCatalogSearch=await import('../lib/toolCatalogSearch.mjs');
 function mountHub(screen,props){
  const state=[];let cursor=0;
  const runtime={createElement:(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity)}),
@@ -79,7 +80,7 @@ function mountHub(screen,props){
   'react-native':hosts,'lucide-react-native':icons,'./Motion':{FadeSlideIn:'FadeSlideIn',MotionPressable:'MotionPressable'},
   './ToolMotionArt':{ToolMotionArt:'ToolMotionArt',ToolMotionProvider:'ToolMotionProvider'},
   './TradarGuide':{__esModule:true,default:'GuideButton'},'./PhoneLayout':{usePhoneViewport:()=>screen},'./lib/phoneLayout.mjs':{overflowCanScroll},
-  './lib/tradeToolsCatalog':catalog,'./lib/specialistTools.mjs':specialistTools,'./lib/automotive.mjs':automotive,'./SpecialistToolsScreen':{__esModule:true,default:'SpecialistToolsScreen'},'./theme':{theme:{colors:icons,font:icons}}
+  './lib/tradeToolsCatalog':catalog,'./lib/toolCatalogSearch.mjs':toolCatalogSearch,'./lib/specialistTools.mjs':specialistTools,'./lib/automotive.mjs':automotive,'./SpecialistToolsScreen':{__esModule:true,default:'SpecialistToolsScreen'},'./theme':{theme:{colors:icons,font:icons}}
  }).default;
  return ()=>{cursor=0;return Hub(props);};
 }
@@ -200,6 +201,10 @@ for(const profile of profiles){
   }else control(trade(),'Clear tool search').props.onPress();
  }
  const search=descendants(trade()).find(n=>n.props.accessibilityLabel==='Search tools');
+ search.props.onChangeText('how do i compare tyer size');
+ assert.ok(descendants(trade()).some(n=>n.props.accessibilityLabel==='Open Tyre size calculator'));
+ search.props.onChangeText('how many bags of plaster needed');
+ assert.ok(descendants(trade()).some(n=>n.props.accessibilityLabel==='Open Plaster bag calculator'));
  search.props.onChangeText('no-real-tool-matches-zzq');
  assert.ok(descendants(trade()).some(n=>n.children.includes('No matching tools')));
  search.props.onChangeText('RAMS');
