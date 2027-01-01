@@ -37,3 +37,5 @@ assert.deepEqual(profitReceiptSummary([doc],[payment]),{recordedPence:2550,unrec
 assert.deepEqual(profitReceiptSummary([doc],[payment,payment]),profitReceiptSummary([doc],[payment]));
 for(const summary of [profitReceiptSummary([doc],[payment],false),profitReceiptSummary([doc],[{...payment,invoice_id:'unknown'}]),profitReceiptSummary([doc],[payment,{...payment,amount:'25.51'}]),profitReceiptSummary([doc],[{...payment,amount:'108.01'}]),profitReceiptSummary([{...doc,id:''}],[])])assert.deepEqual(summary,{recordedPence:null,unrecordedPaidPence:null,review:true});
 console.log('Native Job Profit: net discount and VAT reconciliation, payment receipt completeness, paid status gap, duplicate and invalid payment safeguards passed.');
+
+await import('./test-profit-labour-scenario.mjs');
