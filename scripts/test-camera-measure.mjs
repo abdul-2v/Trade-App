@@ -45,7 +45,7 @@ let sensitivityCalls=0;
 const cornerImage={width:640,height:320,gray:new Uint8Array(640*320)};
 for(let y=0;y<320;y++)for(let x=0;x<640;x++)cornerImage.gray[y*640+x]=(x>=90&&x<=268&&y>=50&&y<=176)?225:45;
 for(let y=160;y<245;y++)for(let x=420;x<560;x++)cornerImage.gray[y*640+x]=225;
-let pixelReads=0,lastReadDetail=false,readPixels=async()=>cornerImage;
+let pixelReads=0,lastReadDetail=false,readPixels=async()=>cornerImage,readDetailed=async()=>undefined;
 let changeAuth,readSession=async()=>({data:{session},error:null}),liveAvailable=false,loadLive=async()=>null;
 const photos=new Map();
 let persistPhoto=async(owner,id,asset)=>{photos.set(owner+':'+id,asset.uri);return {id,width:asset.width,height:asset.height};};
@@ -53,7 +53,7 @@ const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'ex
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMetricPose.mjs':metricPose,'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraMeasurePhoto':{persistMeasurementPhoto:(...args)=>persistPhoto(...args),measurementPhotoUri:(owner,id)=>photos.get(owner+':'+id)??null,deleteMeasurementPhoto:(owner,id)=>photos.delete(owner+':'+id)},'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:(_photo,highDetail=false)=>{pixelReads++;lastReadDetail=highDetail;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMetricPose.mjs':metricPose,'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraMeasurePhoto':{persistMeasurementPhoto:(...args)=>persistPhoto(...args),measurementPhotoUri:(owner,id)=>photos.get(owner+':'+id)??null,deleteMeasurementPhoto:(owner,id)=>photos.delete(owner+':'+id)},'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:(_photo,highDetail=false)=>{pixelReads++;lastReadDetail=highDetail;return readPixels()},readHighDetailTarget:(...args)=>readDetailed(...args)},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -197,6 +197,11 @@ await press('Find nearby target corner');has(/Check proposed blue target/);asser
 await press('Keep my target mark');assert.ok(!ui().some(n=>n.type==='Text'&&/Check proposed blue target/.test(text(n))));
 await press('Find nearby target corner');has(/Check proposed blue target/);await press('Use proposed target');has(/Selected target corner accepted/);
 assert.equal(pixelReads,decodedOnce,'Repeat reference and endpoint refinements reuse the same private grayscale decode');
+readDetailed=async(_photo,mark)=>({point:mark,displacementPx:0});await press('Find nearby target corner');has(/Check proposed blue target/);await press('Keep my target mark');
+assert.equal(pixelReads,decodedOnce,'A successful high-detail crop does not decode the full thumbnail');
+readDetailed=async()=>null;await press('Find nearby target corner');has(/No clear nearby corner detected/);
+assert.equal(pixelReads,decodedOnce,'Ambiguous high-detail evidence must not be replaced by lower-detail guessing');
+readDetailed=async()=>undefined;
 let finishTarget;appStateListener('background');readPixels=()=>new Promise(resolve=>{finishTarget=resolve;});button('Find nearby target corner').props.onPress();await new Promise(resolve=>setImmediate(resolve));
 await press('Undo point');finishTarget(cornerImage);await new Promise(resolve=>setImmediate(resolve));assert.ok(!ui().some(n=>n.type==='Text'&&/Check proposed blue target/.test(text(n))),'stale target suggestion discarded after undo');
 assert.equal(pixelReads,decodedOnce+1,'Backgrounding clears the one-photo memory cache');
@@ -232,10 +237,10 @@ await press('Delete Repeat check');await press('Delete Perspective repeat');awai
 // Lens-assisted reference entry uses the actual EXIF lens, not default 26 mm.
 pickerResult={canceled:false,assets:[{uri:'file://metric.jpg',width:4000,height:3000,exif:{FocalLengthIn35mmFilm:26}}]};
 await press('Replace photo');
-await press('4-corner reference');await press('A4 portrait');
+await press('Start long-range reference');await press('A4 portrait');has(/Long-range lens assistance ready/);
 canvas().props.onLayout({nativeEvent:{layout:{width:320,height:320}}});
 const metricFrame=measure.fitPhoto(320,320,4000,3000),metricF=Math.hypot(metricFrame.w,metricFrame.h)*26/Math.hypot(36,24);
-await press('Lens-assisted long-range mode');
+assert.equal(button('Lens-assisted long-range mode').props.accessibilityState.selected,true);
 const physical=[[-105,-148.5],[105,-148.5],[105,148.5],[-105,148.5],[-460,280],[460,280]];
 physical.forEach(([x,y])=>tap(metricFrame.x+metricFrame.w/2+metricF*x/3000,metricFrame.y+metricFrame.h/2+metricF*y/3000));
 has(/Estimated reference range:\s*3\.00\s*m/);has(/≈ 92 cm/);
