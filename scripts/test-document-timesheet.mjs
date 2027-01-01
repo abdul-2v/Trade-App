@@ -5,7 +5,8 @@ const base={date:'2027-01-01',start:'09:00',finish:'17:00',breakMinutes:'45',ove
 assert.equal(calculateTimeEntry(base).netMinutes,435);
 assert.equal(calculateTimeEntry({...base,start:'22:00',finish:'06:00',overnight:true}).netMinutes,435);
 assert.match(calculateTimeEntry({...base,start:'22:00',finish:'06:00'}).error,/overnight/);
-assert.match(calculateTimeEntry({...base,date:'2027-03-28'}).error,/clock-change/);
+assert.equal(calculateTimeEntry({...base,date:'2027-03-28'}).netMinutes,435);
+assert.match(calculateTimeEntry({...base,date:'2027-03-28',start:'01:30'}).error,/does not exist/);
 assert.match(calculateTimeEntry({...base,breakMinutes:'480'}).error,/break/);
 const entry=appendTimeEntry('',base);assert.ok(entry.value);
 const second=appendTimeEntry(entry.value,{...base,start:'18:00',finish:'19:10',breakMinutes:'5'});
@@ -18,4 +19,5 @@ const timesheet=templates.tradesperson.find(t=>t.id==='timesheet');
 assert.ok(validateDocument(timesheet,{entries:second.value,start:'2027-01-01',end:'2027-01-02',hours:'8'}).some(e=>e.includes('do not match')));
 assert.ok(!validateDocument(timesheet,{entries:second.value,start:'2027-01-01',end:'2027-01-02',hours:'8.33'}).some(e=>e.includes('do not match')));
 const receipt=templates.tradesperson.find(t=>t.id==='payment-receipt');assert.ok(validateDocument(receipt,{paidDate:'2027-01-02',date:'2027-01-01'}).some(e=>e.includes('Received date')));
-console.log('PASS timesheet net minutes, explicit overnight, UK clock-change guard, overlapping rows, manual rows, period validation and document chronology');
+console.log('PASS timesheet net minutes, explicit overnight, UK clock-change arithmetic, overlapping rows, manual rows, period validation and document chronology');
+await import('./test-timesheet-clock-changes.mjs');
