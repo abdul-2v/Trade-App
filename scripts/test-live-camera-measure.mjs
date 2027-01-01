@@ -1,8 +1,9 @@
+import './test-camera-photo-storage.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 import * as geometry from '../lib/liveCameraMeasure.mjs';
-const {measuredPlanePoint,stablePlanePoint,measuredSurfaceSample,stableSurfaceSamples,distanceMetres,cameraPose,cameraPoseMoved,cameraPoseExcursion,observedRayMotion,observedSpread}=geometry;
+const {measuredPlanePoint,stablePlanePoint,measuredSurfaceSample,stableSurfaceSamples,distanceMetres,cameraPose,cameraPoseMoved,cameraPoseExcursion,observedRayMotion,observedSpread,longRangeSamplingPolicy}=geometry;
 const plane=position=>({type:'ExistingPlaneUsingExtent',transform:{position}});
 const depth=(position,source='lidar',confidence=.95)=>({type:'DepthPoint',hasDepthData:true,depthValue:1,depthConfidence:confidence,depthSource:source,transform:{position}});
 assert.deepEqual(measuredSurfaceSample([depth([0,1,2])]).point,[0,1,2]);
@@ -58,18 +59,19 @@ const React={
  useRef(initial){const i=hook++;return stack[i]??(stack[i]={current:initial});},
  useEffect(fn){const i=hook++;if(!(i in stack)){stack[i]=true;effects.push(fn);}},
 };
+const savedShots=[];let shotFailure=false;
 const rn=Object.fromEntries(['Modal','Pressable','Text','View','ScrollView'].map(x=>[x,x]));
-Object.assign(rn,{AppState:{currentState:'active',addEventListener(_,fn){listener=fn;return{remove(){}};}},
+Object.assign(rn,{Image:{getSize:async()=>({width:900,height:1200})},AppState:{currentState:'active',addEventListener(_,fn){listener=fn;return{remove(){}};}},
  PixelRatio:{getPixelSizeForLayoutSize:x=>Math.round(x*3)},StyleSheet:{create:x=>x,absoluteFill:{position:'absolute'}}});
 const viro={ViroARScene:'Scene',ViroARSceneNavigator:'Navigator',ViroPolyline:'Polyline',ViroSphere:'Sphere',ViroText:'WorldText',ViroMaterials:{createMaterials(){}},
  ViroTelemetry:{setEnabled(v){assert.equal(v,false)}},ViroTrackingStateConstants:{TRACKING_NORMAL:3},async isARSupportedOnDevice(){return {isARSupported:true}}};
 const modules={react:{__esModule:true,default:React,...React},'react-native':rn,'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
- '@reactvision/react-viro':viro,'./lib/liveCameraMeasure.mjs':geometry,'lucide-react-native':{Crosshair:'Crosshair',Undo2:'Undo2',X:'X',Plus:'Plus',Check:'Check'}};
+ '@reactvision/react-viro':viro,'./lib/liveCameraMeasure.mjs':geometry,'./lib/cameraMeasurePhoto':{cleanupLiveMeasurementScreenshot:(uri,filename)=>savedShots.push({uri,filename})},'lucide-react-native':{Crosshair:'Crosshair',Undo2:'Undo2',X:'X',Plus:'Plus',Check:'Check'}};
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../LiveCameraMeasureScene.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(modules[name],name);return modules[name]});
 assert.equal(await exp.checkLiveMeasure(),true);
 const all=x=>x?.children?[x,...x.children.flatMap(all)]:[];
-const ui=()=>{hook=0;const tree=all(exp.default({onClose:()=>close++,onUnavailable:()=>unavailable++,onSave:async(values,unit,calibration,perLine)=>{persisted.push({values,unit,calibration,perLine});return true;}}));effects.splice(0).forEach(e=>e());return tree;};
+const ui=()=>{hook=0;const tree=all(exp.default({onClose:()=>close++,onUnavailable:()=>unavailable++,onSave:async(values,unit,calibration,perLine,photo)=>{persisted.push({values,unit,calibration,perLine,photo});return true;}}));effects.splice(0).forEach(e=>e());return tree;};
 const nav=()=>ui().find(x=>x.type==='Navigator');
 const provider=()=>ui().find(x=>x.type==='Provider');
 const label=(x,label)=>x.children.some(c=>c===label||c?.children?.includes(label));
@@ -104,7 +106,11 @@ assert.deepEqual(world.filter(x=>x.type==='WorldText').map(x=>x.props.text),['â‰
 assert.equal(world.filter(x=>x.type==='Polyline').length,2);
 btn('Inches').props.onPress();assert.ok(text(/â‰ˆ 19.7 in/));
 btn('Done').props.onPress();assert.ok(text(/Review measurements/));
-btn('Save measurements').props.onPress();await tick();assert.equal(persisted.length,1);assert.equal(persisted[0].unit,'in');assert.match(persisted[0].calibration,/Plane tracking/);assert.equal(persisted[0].perLine.length,2);assert.match(persisted[0].perLine[0],/observed combined endpoint spread 0 mm/);assert.ok(Math.abs(persisted[0].values[0]-500)<1e-8);assert.equal(btn('Saved').props.disabled,true);
+nav().props.ref.current={takeScreenshot:async(name,saveToRoll)=>{assert.equal(saveToRoll,false);return shotFailure?{success:false}:{success:true,url:'/private/'+name+'.jpg'};}};
+shotFailure=true;btn('Save measurements').props.onPress();await tick();assert.equal(persisted.length,0,'do not save numeric record if required screenshot fails');
+shotFailure=false;
+
+btn('Save measurements').props.onPress();await tick();assert.equal(persisted.length,1);assert.equal(persisted[0].unit,'in');assert.match(persisted[0].calibration,/Plane tracking/);assert.equal(persisted[0].perLine.length,2);assert.match(persisted[0].perLine[0],/observed combined endpoint spread 0 mm/);assert.ok(Math.abs(persisted[0].values[0]-500)<1e-8);assert.equal(btn('Saved').props.disabled,true);assert.equal(persisted[0].photo.width,900);assert.match(persisted[0].photo.uri,/^file:\/\/\/private\/tradar-live-/);assert.equal(savedShots.length,1,'temporary screenshot is removed after persistence');
 btn('Measure more').props.onPress();btn('Undo point').props.onPress();assert.equal(provider().props.value.points.length,3);
 
 nav().props.onTrackingUpdated(2);assert.ok(!text(/19.7 in/));assert.equal(provider().props.value.points.length,0);
@@ -132,6 +138,19 @@ provider().props.value.onCameraPose(pose());
 marksHit.push(...repeat([0,0,-.5]));btn('Mark point').props.onPress();
 provider().props.value.onCameraPose(pose([.002,0,0],.007));
 await tick();assert.equal(provider().props.value.points.length,1);btn('Undo point').props.onPress();
+// At 4m, gather nine actual observations and preserve the stricter gate.
+provider().props.value.onCameraPose(pose());
+marksHit.push(...Array.from({length:9},()=>[plane([0,0,-4])]));
+const callsBefore=hitCalls.length;btn('Mark point').props.onPress();await new Promise(r=>setTimeout(r,620));
+assert.equal(hitCalls.length-callsBefore,9);assert.equal(provider().props.value.points.length,1);btn('Undo point').props.onPress();
+assert.equal(longRangeSamplingPolicy(1).samples,5);assert.equal(longRangeSamplingPolicy(2.5).samples,7);assert.equal(longRangeSamplingPolicy(4).samples,9);
+assert.ok(longRangeSamplingPolicy(4).motion<longRangeSamplingPolicy(1).motion);
+// A single distant jump between surfaces rejects the whole mark.
+const sampleFar=[0,.002,.003,.001,.002,.002,.003,.002,.03].map(x=>measuredSurfaceSample([plane([x,0,-4])]));
+assert.equal(stableSurfaceSamples(sampleFar,longRangeSamplingPolicy(4).spread),null);
+const closeCluster=[0,.001,.002,.003,.001,.002,.003,.002,.001].map(x=>measuredSurfaceSample([plane([x,0,-4])]));
+assert.ok(stableSurfaceSamples(closeCluster,longRangeSamplingPolicy(4).spread));
+
 // Orientation/viewport changes invalidate only the mark in flight, not an earlier line.
 provider().props.value.onCameraPose(pose());
 marksHit.push(...repeat([0,0,-1]));btn('Mark point').props.onPress();
@@ -148,4 +167,5 @@ listener('active');assert.ok(nav());assert.equal(btn('Mark point').props.disable
 nav().props.onARSessionError();assert.equal(unavailable,1);
 btn('PHOTO').props.onPress();assert.equal(close,1);
 console.log('Live Camera Measure: real screen tested with simulated plane hits, pixel mapping, duplicate taps, tracking recovery and fallback.');
+
 
