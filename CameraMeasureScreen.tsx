@@ -316,9 +316,9 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   const current=()=>mounted.current&&owner.current===expectedOwner&&photoUriRef.current===source.uri&&frameRef.current===frame&&pixelCache.current.version()===cacheVersion&&markRef.current===original&&selectedPointRef.current===i&&refiningRef.current;
   try{
    const {readReferencePixels,readHighDetailTarget}=await import('./lib/cameraPhotoPixels');
-   let suggestion=await readHighDetailTarget(source,original[i],frame).catch(()=>undefined);if(!current())return;
+   let suggestion=typeof readHighDetailTarget==='function'?await readHighDetailTarget(source,original[i],frame).catch(()=>undefined):undefined;if(!current())return;
    if(suggestion===undefined){
-    const image=await pixelCache.current.read(expectedOwner,source,(p:ImagePicker.ImagePickerAsset)=>readReferencePixels(p,true),'long-range');if(!current())return;
+    const image=await pixelCache.current.read(expectedOwner,source,(p:ImagePicker.ImagePickerAsset)=>readReferencePixels(p,useMetricPose),useMetricPose?'long-range':'standard');if(!current())return;
     suggestion=suggestTargetCorner(image,original[i],frame);
    }
    if(!suggestion){setMarkError('No clear nearby corner detected. Your mark is unchanged; use the magnifier for other endpoints.');return;}
