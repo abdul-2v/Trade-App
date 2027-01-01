@@ -24,7 +24,7 @@ function Field({label,value,change,multi,placeholder}:{label:string;value:string
  <TextInput value={value} onChangeText={change} placeholder={placeholder} placeholderTextColor="#94A2A2"
  style={[s.input,multi&&{minHeight:81}]} multiline={multi} textAlignVertical={multi?'top':'center'}/></View>;
 }
-export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpened,leaveGuard,appointmentStart}:{goBack:()=>void;initialCreate?:boolean;appointmentStart?:string;onCreateOpened?:()=>void;leaveGuard?:React.RefObject<((leave:()=>void)=>void)|null>}){
+export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpened,leaveGuard,appointmentStart,initialDay,onSaved}:{goBack:()=>void;initialCreate?:boolean;appointmentStart?:string;initialDay?:string;onSaved?:(start:string)=>void;onCreateOpened?:()=>void;leaveGuard?:React.RefObject<((leave:()=>void)=>void)|null>}){
  const handledCreate=useRef(false);
  const [uid,setUid]=useState('');
  const [loading,setLoading]=useState(true);
@@ -44,8 +44,8 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  const [items,setItems]=useState<Appointment[]>([]);
  const [customers,setCustomers]=useState<Customer[]>([]);
  const jobAppointment=appointmentStart&&Number.isFinite(Date.parse(appointmentStart))?new Date(appointmentStart):null;
- const [view,setView]=useState<'upcoming'|'past'|'week'>(jobAppointment?'week':'upcoming');
- const [weekDay,setWeekDay]=useState(()=>ukDayOf(jobAppointment||new Date()));
+ const [view,setView]=useState<'upcoming'|'past'|'week'>(jobAppointment||initialDay?'week':'upcoming');
+ const [weekDay,setWeekDay]=useState(()=>initialDay||ukDayOf(jobAppointment||new Date()));
  const {width,fontScale}=useWindowDimensions();
  const weekWrap=width<390||fontScale>1.15;
  const [editing,setEditing]=useState(false);
@@ -137,9 +137,9 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  useEffect(()=>{
   if(!initialCreate||loading||!uid||!hasLoaded||handledCreate.current)return;
   handledCreate.current=true;
-  if(!editing)startNew();
+  if(!editing)startNew(initialDay);
   onCreateOpened?.();
- },[initialCreate,loading,uid,hasLoaded,editing]);
+ },[initialCreate,loading,uid,hasLoaded,editing,initialDay]);
  const startEdit=(v:Appointment)=>{
   if(writes.busy())return;
   if(v.job_id){Alert.alert('Confirmed booking','To change the time of an accepted Tradarr job, use Request a different time below. Both parties must agree.');return;}
@@ -213,7 +213,7 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
      supabase.from('trade_appointments').insert({...attempt,updated_at}).select('*').single(),
    });
    if(!snapshot)attemptedCreates.forget(draft);
-   remember(row);setEditing(false);if(view==='week')setWeekDay(ukDayOf(new Date(row.starts_at)));else setView('upcoming');editRow.current=null;
+   remember(row);setEditing(false);if(view==='week')setWeekDay(ukDayOf(new Date(row.starts_at)));else setView('upcoming');editRow.current=null;onSaved?.(row.starts_at);
   }catch(e:any){
    if(snapshot){
     // Reload, but retain the user's unsaved draft until they choose to leave it.
@@ -267,7 +267,7 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
   leaveGuard.current=requestLeave;
   return()=>{if(leaveGuard.current===requestLeave)leaveGuard.current=null;};
  },[leaveGuard,editing,customerId,title,name,address,notes,date,time,duration,writes]);
- const leave=()=>requestLeave(()=>{if(!editing){goBack();return;}setEditing(false);setPickCustomer(false);editRow.current=null;});
+ const leave=()=>requestLeave(()=>{if(!editing||onSaved){goBack();return;}setEditing(false);setPickCustomer(false);editRow.current=null;});
  const now=Date.now();
  const today=ukDayOf(new Date(now));
  const weekDays=view==='week'?diaryWeek(weekDay):[];
@@ -328,7 +328,7 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  <View style={{flexDirection:'row',gap:10}}><View style={{flex:1}}><Field label="Date (YYYY-MM-DD)" value={date} change={setDate}/></View>
  <View style={{flex:1}}><Field label="Start time (HH:MM)" value={time} change={setTime}/></View></View>
  <Text style={s.label}>Time reserved</Text>
- <View style={s.chips}>{[30,60,90,120,180].map(d=><MotionPressable key={d} onPress={()=>setDuration(d)} style={[s.chip,d===duration&&s.chipOn]}>
+ <View style={s.chips}>{[30,60,90,120,180,240,360,480,720].map(d=><MotionPressable key={d} onPress={()=>setDuration(d)} style={[s.chip,d===duration&&s.chipOn]}>
  <Text style={[s.chipText,d===duration&&s.chipTextOn]}>{d<60?d+'m':d/60+'h'}</Text></MotionPressable>)}</View>
  <Text style={s.label}>Find a time that fits</Text><Text style={s.note}>Leave a buffer around existing visits and published Grid slots. Choose enough travel and preparation time for your actual journey.</Text>
  <View style={s.chips}>{[0,15,30,60].map(b=><MotionPressable key={b} accessibilityRole="button" accessibilityLabel={'Buffer '+b+' minutes'} onPress={()=>setSuggestBuffer(b)} style={[s.chip,suggestBuffer===b&&s.chipOn]}><Text style={[s.chipText,suggestBuffer===b&&s.chipTextOn]}>{b}m buffer</Text></MotionPressable>)}</View>
@@ -443,3 +443,4 @@ const s=StyleSheet.create({
  smallText:{fontSize:12,fontWeight:'600',color:C.teal},
  empty:{backgroundColor:'#FFFFFF',alignItems:'center',gap:9,padding:26,...theme.shadow,...toolInterface.panel},emptyTitle:{color:C.ink,...toolInterface.section}
 });
+

@@ -27,6 +27,8 @@ import TradeInvoicesScreen from './TradeInvoicesScreen';
 import TradeQuotesScreen from './TradeQuotesScreen';
 import TradeCustomersScreen from './TradeCustomersScreen';
 import TradeDiaryScreen from './TradeDiaryScreen';
+import JobPlanning,{usePrivateJobsCalendar,useJobTimingForecasts,type PrivateCalendarJob} from './JobPlanning';
+import {combineAgenda,forecastAffectsVisit} from './lib/jobPlanning.mjs';
 import TradeProfitScreen from './TradeProfitScreen';
 import ReceiptScannerScreen from './ReceiptScannerScreen';
 import CameraMeasureScreen from './CameraMeasureScreen';
@@ -225,7 +227,7 @@ type CustomerScreen =
 
 type TradeScreen = 'tradeHome' | 'tradeJobs' | 'tradeMap' | 'tradeMessages' | 'tradeTools' | 'tradeProfile' | 'tradeInvoices' | 'tradeQuotes' | 'tradeCustomers' | 'tradeDiary' | 'tradeProfit' | 'tradeReceiptScanner' | 'tradeMaterials' | 'tradeCameraMeasure' | 'tradeDocuments' | 'tradeGrid' | 'tradeCollective' | 'tradeCrew' | 'tradeCrewManager' | 'tradeBusinessSuite' | 'tradeRoutes' | 'tradeHours' | 'tradeTrust' | 'tradeSupport' | 'tradeSafety' | 'tradeStaff' | 'tradePro' | 'tradeAssurance' | 'tradePulse' | 'tradeNext';
 type Mode = 'customer' | 'tradesperson' | 'crew';
-type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string; notificationJobId?:string };
+type TradeJobsEntry = { view: 'offers' | 'active' | 'history'; filter: 'all' | 'urgent' | 'flexible'; detailKey?:string; notificationJobId?:string; agendaDay?:string };
 
 // Both trade Home and Jobs use the same server-side availability rules.
 // A missing/failed database result must never be interpreted as "offline".
@@ -804,6 +806,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   const [materialKitPreviewId,setMaterialKitPreviewId]=useState<string|null>(null);
   const [tradeJobLink,setTradeJobLink]=useState<{job:JobDocumentTarget;origin:TradeJobsEntry}|null>(null);
   const [tradeJobsEntry, setTradeJobsEntry] = useState<TradeJobsEntry>({ view: 'offers', filter: 'all' });
+  const [jobsDiaryEntry,setJobsDiaryEntry]=useState<{day:string;appointmentStart?:string}|null>(null);
   // The tool Back action restores the user's category, search or playbook.
   // The bottom Tools tab is the explicit reset to the workspace root.
   const [tradeHub,setTradeHub]=useState<HubView>(overviewHub);
@@ -819,7 +822,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   useEffect(()=>{accountSettingsReturn.current=null;accountSettingsEntry.current=null;profileFromHome.current=false;setTradeHub(overviewHub);setProFromTools(false);setHoursFromTools(false);setToolDocument(undefined);setReturnInvoiceToCustomer(null);setRestoreCustomerBook(null);setSmartGridDraft(null);},[session?.user.id,mode]);
   const navigateTrade = (screen: TradeScreen, startCreate=false, toolEntry=false) => {
     accountSettingsReturn.current=null;accountSettingsEntry.current=null;profileFromHome.current=false;
-    setTradeJobLink(null);
+    setTradeJobLink(null);setJobsDiaryEntry(null);
     if(screen==='tradeTools')setTradeHub(overviewHub);
     if(screen==='tradePro')setProFromTools(toolEntry);
     if(screen==='tradeHours')setHoursFromTools(toolEntry);
@@ -842,11 +845,14 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   const returnToTradeTools=()=>{
     if(accountSettingsReturn.current){returnToTradeProfile();return;}
     setTradeCreateEntry(null);
+    if(jobsDiaryEntry){setTradeJobsEntry({view:'active',filter:'all',agendaDay:jobsDiaryEntry.day});setJobsDiaryEntry(null);setTradeScreen('tradeJobs');return;}
     if(tradeJobLink){
       setTradeJobsEntry(tradeJobLink.origin);setTradeJobLink(null);setTradeScreen('tradeJobs');return;
     }
     setTradeScreen('tradeTools');
   };
+  const openJobsDiary=(day:string,appointmentStart?:string)=>{navigateTrade('tradeDiary',!appointmentStart);setJobsDiaryEntry({day,appointmentStart});};
+  const savedJobsDiary=(start:string)=>{setTradeCreateEntry(null);setJobsDiaryEntry(null);setTradeJobsEntry({view:'active',filter:'all',agendaDay:ukDayKey(start)||undefined});setTradeScreen('tradeJobs');};
   const openTradeJobTool=(tool:StageTool,job:JobDocumentTarget,origin:TradeJobsEntry)=>{
     const dest:Partial<Record<StageTool,TradeScreen>>={
       quotes:'tradeQuotes',invoice:'tradeInvoices',materials:'tradeMaterials',diary:'tradeDiary',
@@ -1276,6 +1282,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
       openJobs: openTradeJobs,
       jobsEntry: tradeJobsEntry,
       openJobTool:openTradeJobTool,
+      openJobsDiary,
       switchToCustomer: () => {
         setMode('customer');
         setCustomerScreen('home');
@@ -1296,10 +1303,10 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeCustomersScreen key={session.user.id}
       initialCustomerId={restoreCustomerBook} leaveGuard={customersLeaveGuard} goBack={returnToTradeTools}
       onOpenHistory={(kind,id,customerId)=>{if(kind==='invoices')openStoredInvoice(id,customerId);}}/></TradeShell>;
-    if (tradeScreen === 'tradeDiary') return <TradeShell current="tradeDiary" navigate={next=>{
+    if (tradeScreen === 'tradeDiary') return <TradeShell current={jobsDiaryEntry?'tradeJobs':'tradeDiary'} navigate={next=>{
       const leave=()=>navigateTrade(next);
       if(diaryLeaveGuard.current)diaryLeaveGuard.current(leave);else leave();
-    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen key={session.user.id} appointmentStart={tradeJobLink?.job.appointmentStart} leaveGuard={diaryLeaveGuard}
+    }} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}><TradeDiaryScreen key={session.user.id} appointmentStart={jobsDiaryEntry?.appointmentStart||tradeJobLink?.job.appointmentStart} initialDay={jobsDiaryEntry?.day} onSaved={jobsDiaryEntry?savedJobsDiary:undefined} leaveGuard={diaryLeaveGuard}
       initialCreate={tradeCreateEntry==='tradeDiary'} onCreateOpened={()=>setTradeCreateEntry(null)} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeReceiptScanner') return <TradeShell current="tradeReceiptScanner" navigate={navigateTrade} hideNavigation swipeActions={{}} swipeEdgeOnly>
       <ReceiptScannerScreen key={session.user.id} userId={session.user.id} goBack={returnToTradeTools} openExpenses={()=>navigateTrade('tradeProfit')}/></TradeShell>;
@@ -7582,6 +7589,7 @@ function TradeJobsScreen({
   navigate,
   jobsEntry,
   openJobTool,
+  openJobsDiary,
   onOpenSandbox,inlinePreview,onOpenTestChat,
 }: {
   inlinePreview?:InlinePreview;
@@ -7591,6 +7599,7 @@ function TradeJobsScreen({
   switchToCustomer: () => void;
   jobsEntry: TradeJobsEntry;
   openJobTool:(tool:StageTool,job:JobDocumentTarget,origin:TradeJobsEntry)=>void;
+  openJobsDiary:(day:string,appointmentStart?:string)=>void;
   onOpenSandbox?:()=>void;
 }) {
   type OfferJob = {
@@ -7629,8 +7638,8 @@ function TradeJobsScreen({
   const [jobsClock,setJobsClock]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setJobsClock(Date.now()),15000);return()=>clearInterval(timer)},[]);
   const today=ukDayKey(jobsClock)!;
-  const [agendaDay,setAgendaDay]=useState(today);
-  const [agendaStart,setAgendaStart]=useState(today);
+  const [agendaDay,setAgendaDay]=useState(jobsEntry.agendaDay||today);
+  const [agendaStart,setAgendaStart]=useState(jobsEntry.agendaDay||today);
   const [allUpcoming,setAllUpcoming]=useState(false);
   const [mapVisible,setMapVisible]=useState(true);
   const [selectedAreaId,setSelectedAreaId]=useState<string|null>(null);
@@ -8287,6 +8296,10 @@ function TradeJobsScreen({
   const agendaRows=allRows.filter(r=>jobBucket(r.job)==='active'||['completed','paid','invoice'].includes(jobStage(r.job))).filter(r=>!savedJobsOnly||savedJobKeys.includes(r.key)).filter(r=>!jobQuery.trim()||[r.job.request.issue,r.job.request.trade,r.job.request.testJob?.customer,r.job.request.location_label,jobDisplayStage(jobStage(r.job))].join(' ').toLowerCase().includes(jobQuery.trim().toLowerCase())).map(r=>{const visit=appointmentWindow(r.job.request);return {...r,start:visit.confirmed?visit.requested:null}});
   const timedRows=allUpcoming?agendaRows.filter(r=>jobBucket(r.job)==='active'&&r.start).sort((a,b)=>Date.parse(a.start!)-Date.parse(b.start!)):orderAgenda(agendaRows,agendaDay);
   const untimedRows=agendaRows.filter(r=>jobBucket(r.job)==='active'&&!r.start);
+  const privateDiary=usePrivateJobsCalendar(currentUserId,agendaDay,allUpcoming,jobsView==='active');
+  const privateRows=privateDiary.rows.filter(row=>!savedJobsOnly&&(!jobQuery.trim()||[row.title,row.customer_name,row.address,row.status,'private job'].join(' ').toLowerCase().includes(jobQuery.trim().toLowerCase())));
+  const combinedAgenda=combineAgenda(timedRows,privateRows);
+  const timingForecasts=useJobTimingForecasts(currentUserId,jobsView==='active').filter(f=>allRows.some(r=>jobBucket(r.job)==='active'&&!r.job.request.testJob&&(r.source==='market'?'job':'urgent')+':'+r.job.request.id===f.key));
   const acceptedRow=acceptedTarget?allRows.find(row=>row.source===acceptedTarget.source&&String(row.job.request.id)===acceptedTarget.requestId&&row.job.offerStatus==='accepted'&&jobBucket(row.job)!=='offers'):undefined;
   const selectedJob=acceptedTarget?acceptedRow:allRows.find(row=>row.key===detailKey);
   const contactJobId=selectedJob?.job.request.id;
@@ -8324,7 +8337,7 @@ function TradeJobsScreen({
     const route=(tool:StageTool)=>()=>{
       if(test){setTestTool({job:test,tool});return;}
       setDetailKey(null);
-      openJobTool(tool,ref,{view:jobsView,filter:offerFilter,detailKey:(kind==='job'?'market:':'urgent:')+job.offerId});
+      openJobTool(tool,ref,{view:jobsView,filter:offerFilter,agendaDay,detailKey:(kind==='job'?'market:':'urgent:')+job.offerId});
     };
     return <>{quoteCount>0?<MotionPressable accessibilityRole="button" accessibilityLabel="Open job quotes" onPress={route('quotes')} style={styles.compactUtilityRow}>
       <FileText size={19} color={theme.colors.teal}/><View style={{flex:1,minWidth:0}}><Text style={styles.compactUtilityTitle}>{jobQuoteCopy(quoteCount,'tradesperson')}</Text>
@@ -8353,15 +8366,26 @@ function TradeJobsScreen({
     const place=jobAreaLabel(j.request.testJob?.area||j.request.location_label);
     const customer=j.request.testJob?.customer;
     const quote=jobQuoteCopy(waitingQuotesFor(j,row.source==='urgent'?'urgent':'job'),'tradesperson');
+    const forecastKey=(row.source==='urgent'?'urgent':'job')+':'+j.request.id;
+    const forecast=timingForecasts.find(f=>f.key===forecastKey);
+    const atRisk=!done&&forecastAffectsVisit(timingForecasts,row.start,jobsClock,forecastKey);
     return <View key={row.key} style={{flexDirection:'row',alignItems:'stretch',gap:10}}>
       <View style={{width:roomyJobsText?70:53,paddingTop:15}}><Text style={{fontSize:13,fontWeight:'600',color:done?uiMuted:uiInk}}>{row.start?jobTime(row.start):'—'}</Text>{withDate&&row.start?<Text style={{fontSize:11,color:uiMuted}}>{dateHeading(ukDayKey(row.start)!,today).subtitle}</Text>:null}</View>
       <View style={{width:12,alignItems:'center',paddingTop:19}}><View style={{position:'absolute',top:0,bottom:0,width:1,backgroundColor:uiRule}}/>{done?<CheckCircle2 size={14} color="#8A9996" fill="#F7F8F7"/>:<View style={{width:10,height:10,borderRadius:5,backgroundColor:running?'#26775D':'#9EADAA',borderWidth:1,borderColor:'white'}}/>}</View>
       <MotionPressable accessibilityRole="button" accessibilityLabel={'Open job '+postedBrief(j.request.issue).title+' '+jobDisplayStage(stage)} onPress={()=>openRow(row.key)} style={{flex:1,minWidth:0,...sheetRow}}>
-        <View style={{flex:1,minWidth:0}}><Text style={listTitle}>{postedBrief(j.request.issue).title||j.request.trade||'Job'}{j.request.testJob?' · Test':''}</Text><Text style={small}>{[customer,j.request.trade,place].filter(Boolean).join(' · ')||'Job details'}</Text><Text style={{fontSize:12,fontWeight:'500',color:running?'#206D58':uiMuted}}>{jobDisplayStage(stage)}</Text>{quote?<Text style={{fontSize:12,color:uiOrange}}>{quote}</Text>:null}</View>
+        <View style={{flex:1,minWidth:0}}><Text style={listTitle}>{postedBrief(j.request.issue).title||j.request.trade||'Job'}{j.request.testJob?' · Test':''}</Text><Text style={small}>{[customer,j.request.trade,place].filter(Boolean).join(' · ')||'Job details'}</Text><Text style={{fontSize:12,fontWeight:'500',color:running?'#206D58':uiMuted}}>{jobDisplayStage(stage)}</Text>{quote?<Text style={{fontSize:12,color:uiOrange}}>{quote}</Text>:null}{forecast?<Text style={{fontSize:12,color:uiOrange}}>{Date.parse(forecast.finish)>jobsClock?'Estimated finish '+jobTime(forecast.finish):'Finish estimate elapsed · update needed'}</Text>:null}{atRisk?<Text style={{fontSize:12,color:uiOrange}}>Earlier job may affect this visit</Text>:null}</View>
         <ChevronRight size={18} color={uiInk}/>
       </MotionPressable>
       {currentUserId&&savedJobRecord.owner===currentUserId?<MotionPressable accessibilityRole="button" accessibilityLabel={savedJobKeys.includes(row.key)?'Remove saved job':'Save job'} onPress={()=>toggleSavedJob(row.key)} style={{width:28,alignItems:'center',justifyContent:'center'}}><Bookmark size={15} color={savedJobKeys.includes(row.key)?uiOrange:uiMuted} fill={savedJobKeys.includes(row.key)?uiOrange:'none'}/></MotionPressable>:null}
     </View>
+  };
+  const renderPrivateAgenda=(row:PrivateCalendarJob,withDate=false)=>{
+    const done=row.status==='completed';
+    return <View key={'private:'+row.id} style={{flexDirection:'row',alignItems:'stretch',gap:10}}>
+      <View style={{width:roomyJobsText?70:53,paddingTop:15}}><Text style={{fontSize:13,fontWeight:'600',color:done?uiMuted:uiInk}}>{jobTime(row.starts_at)}</Text>{withDate?<Text style={{fontSize:11,color:uiMuted}}>{dateHeading(ukDayKey(row.starts_at)!,today).subtitle}</Text>:null}<Text style={{fontSize:11,color:uiMuted}}>{jobTime(row.ends_at)}</Text></View>
+      <View style={{width:12,alignItems:'center',paddingTop:19}}><View style={{position:'absolute',top:0,bottom:0,width:1,backgroundColor:uiRule}}/><View style={{width:10,height:10,borderRadius:5,backgroundColor:done?'#9EADAA':'#26775D',borderWidth:1,borderColor:'white'}}/></View>
+      <MotionPressable accessibilityRole="button" accessibilityLabel={'Open private job '+row.title} onPress={()=>openJobsDiary(ukDayKey(row.starts_at)||agendaDay,row.starts_at)} style={{flex:1,minWidth:0,...sheetRow}}><View style={{flex:1,minWidth:0}}><Text style={listTitle}>{row.title}</Text>{row.customer_name?<Text style={small}>{row.customer_name}</Text>:null}<Text style={{fontSize:12,fontWeight:'500',color:done?uiMuted:theme.colors.teal}}>Private job · {done?'Completed':'Booked'}</Text>{!done&&forecastAffectsVisit(timingForecasts,row.starts_at,jobsClock)?<Text style={{fontSize:12,color:uiOrange}}>Earlier job may affect this visit</Text>:null}</View><ChevronRight size={18} color={uiInk}/></MotionPressable><View style={{width:28}}/>
+    </View>;
   };
   const emptyPanel=(title:string,detail:string)=><View style={{paddingVertical:22,alignItems:'center',gap:5}}><Text style={listTitle}>{title}</Text><Text style={[small,{textAlign:'center'}]}>{detail}</Text></View>;
   const linkRow=(title:string,onPress:()=>void)=><MotionPressable accessibilityRole="button" onPress={onPress} style={sheetRow}><Text style={[listTitle,{flex:1,fontWeight:'600'}]}>{title}</Text><ChevronRight size={18} color={uiInk}/></MotionPressable>;
@@ -8430,9 +8454,11 @@ function TradeJobsScreen({
           </View>
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingTop:15,paddingBottom:7}}>
             <View style={{flex:1}}><Text style={{fontSize:25,color:uiInk,fontWeight:'700',letterSpacing:-.6}}>{allUpcoming?'Upcoming jobs':scheduleHeading.title}</Text><Text style={small}>{allUpcoming?'All confirmed active visits':scheduleHeading.subtitle}</Text></View>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Add your own job" onPress={()=>openJobsDiary(allUpcoming?today:agendaDay)} style={{minHeight:44,flexDirection:'row',gap:4,paddingHorizontal:10,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:uiInk}}><Plus size={17} color="white"/><Text style={{fontSize:12,fontWeight:'700',color:'white'}}>Add job</Text></MotionPressable>
             <MotionPressable accessibilityRole="button" accessibilityLabel="Return to today" onPress={()=>{setAgendaStart(today);setAgendaDay(today);setAllUpcoming(false)}} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}><CalendarDays size={22} color={uiInk}/></MotionPressable><MotionPressable accessibilityRole="button" accessibilityLabel="Job filters" onPress={()=>setShowJobFilters(true)} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}><SlidersHorizontal size={20} color={uiInk}/></MotionPressable>
           </View>
-          {timedRows.length?timedRows.map(row=>renderAgenda(row,allUpcoming)):emptyPanel('No confirmed visits','Accepted jobs without a time are shown below.')}
+          {combinedAgenda.length?combinedAgenda.map(item=>item.kind==='private'?renderPrivateAgenda(item.row,allUpcoming):renderAgenda(item.row,allUpcoming)):privateDiary.loading?<View style={{paddingVertical:22,alignItems:'center'}}><ActivityIndicator color={theme.colors.teal}/></View>:privateDiary.error?null:emptyPanel('No confirmed visits','Add your own job or arrange a visit below.')}
+          {privateDiary.error?<MotionPressable accessibilityRole="button" onPress={privateDiary.retry} style={{paddingVertical:10}}><Text style={{fontSize:12,color:uiOrange}}>{privateDiary.error} Tap to retry.</Text></MotionPressable>:null}
           {untimedRows.length?<><Text style={{fontSize:16,fontWeight:'700',color:uiInk,paddingTop:17,paddingBottom:3}}>To arrange / ongoing</Text>{untimedRows.map(row=>renderAgenda(row))}</>:null}
           {linkRow(allUpcoming?'Back to today':'Upcoming jobs',()=>{setAllUpcoming(v=>!v);if(allUpcoming){setAgendaStart(today);setAgendaDay(today)}})}
           {linkRow('View job history',showHistory)}
@@ -8464,6 +8490,7 @@ function TradeJobsScreen({
             <JobDetailOverview job={job} urgent={urgent} contactName={!test&&offerContact&&offerContact.jobId===job.request.id?offerContact.name:!test&&jobContact&&jobContact.jobId===job.request.id?jobContact.name:undefined} onChat={test?()=>{setDetailKey(null);onOpenTestChat?.(job.offerId)}:jobContact&&jobContact.jobId===job.request.id?()=>{setDetailKey(null);onOpenTestChat?.(jobContact.conversationId)}:undefined}/>
             {bucket==='offers'?<JobGuideHint role="tradesperson" offer={bucket==='offers'} compact={bucket==='offers'}/>:null}
             {!test&&<JobPriceProposals key={'price:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} budget={urgent?null:job.request.standard_price==null?null:Number(job.request.standard_price)} budgetRange={urgent?null:budgetRangeFromIssue(job.request.issue)} canSend={bucket==='offers'||bucket==='active'}>{!test&&(bucket==='offers'||bucket==='active')&&<QuickJobQuote key={'quote:'+job.request.id} jobId={job.request.id} source={urgent?'urgent':'job'} brief={postedBrief(job.request.issue).title||job.request.issue} onDetailed={()=>{setDetailKey(null);openJobTool('quotes',{id:String(job.request.id),kind:urgent?'urgent':'job',title:postedBrief(job.request.issue).title||job.request.issue},{view:jobsView,filter:offerFilter,detailKey:(urgent?'urgent:':'market:')+job.offerId})}}/>}</JobPriceProposals>}
+            {bucket==='active'&&!test&&currentUserId&&job.request.customer_id&&['accepted','matched','en_route','arrived','in_progress'].includes(job.request.status)?<JobPlanning jobId={String(job.request.id)} owner={currentUserId} customerId={String(job.request.customer_id)} source={urgent?'urgent':'job'} title={postedBrief(job.request.issue).title||job.request.trade||'Job'} plannedEnd={bookingWindow.confirmed?bookingWindow.end:null}/>:null}
             {bucket==='active'&&!urgent&&!test&&['accepted','en_route'].includes(job.request.status)?<BookingReschedulePanel viewerId={currentUserId||''} jobId={job.request.id} currentStart={bookingWindow.confirmed?bookingWindow.requested:null} currentEnd={bookingWindow.confirmed?bookingWindow.end:null} onUpdated={()=>{void loadMarketJobs(currentUserId||undefined)}}/>:null}
             {bucket==='active'&&!urgent&&job.request.status==='en_route'?<MotionPressable accessibilityRole="button" onPress={()=>setMarketEtaPickerJobId(job.request.id)} style={styles.compactUtilityRow}><Clock3 size={18} color={theme.colors.teal}/><Text style={styles.compactUtilityTitle}>Update arrival estimate</Text></MotionPressable>:null}
             {marketEtaPickerJobId===job.request.id?<View style={{padding:14,borderRadius:16,backgroundColor:'#EAF2EF',gap:8}}><Text style={styles.compactUtilityTitle}>Choose estimated arrival</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{ARRIVAL_ETA_PRESETS.map(minutes=><MotionPressable key={minutes} disabled={busyId===job.offerId} onPress={()=>void setMarketJourneyEta(market,minutes)} accessibilityRole="button" style={{padding:12,borderRadius:12,backgroundColor:'white'}}><Text style={{color:theme.colors.teal,fontWeight:'800'}}>{minutes} min</Text></MotionPressable>)}</View></View>:null}

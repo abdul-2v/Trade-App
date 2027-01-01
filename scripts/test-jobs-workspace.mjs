@@ -27,3 +27,6 @@ assert(review.includes('Review offer')&&review.includes('compact={bucket===\'off
 assert(review.indexOf('</ScrollView>')<review.indexOf('Accept job'),'Acceptance actions remain fixed outside the scroll view');
 assert(review.includes("respondToOffer(job,'accepted')")&&review.includes("respondToMarketOffer(market,'accepted')"));
 console.log('Compact offer review structure, coarse preview and fixed acceptance actions passed.');
+
+// Calendar private jobs and fair overrun planning are part of the jobs suite.
+import './test-job-planning.mjs';
