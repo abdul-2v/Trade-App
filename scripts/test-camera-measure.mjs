@@ -7,6 +7,7 @@ import './test-camera-geometry.mjs';
 import * as measure from '../lib/cameraMeasure.mjs';
 import * as refinement from '../lib/cameraReferenceRefinement.mjs';
 import * as pixelCache from '../lib/cameraPixelCache.mjs';
+import * as referenceCheck from '../lib/cameraReferenceCheck.mjs';
 const {fitPhoto,photoPoint,referenceMillimetres,estimateMillimetres}=measure;
 const wide=fitPhoto(320,320,4000,2000);
 assert.deepEqual(wide,{x:0,y:80,w:320,h:160});
@@ -49,7 +50,7 @@ const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'ex
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:()=>{pixelReads++;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraReferenceCheck.mjs':referenceCheck,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPixelCache.mjs':pixelCache,'./lib/cameraPhotoPixels':{readReferencePixels:()=>{pixelReads++;return readPixels()}},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});

@@ -7,13 +7,14 @@ import {ArrowLeft,Camera,Image as ImageIcon,Ruler,Undo2,Bookmark,Trash2} from 'l
 import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
 import {theme} from './theme';
 import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './LiveCameraMeasure';
+import {referenceCheckKey,referenceCheckEligible,referenceCheckSummary,referenceCheckText,type CheckSummary} from './lib/cameraReferenceCheck.mjs';
 import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,calibratePhotoLens,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement} from './lib/cameraMeasure.mjs';
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement,repeatMeasurementSummary} from './lib/cameraMeasureRecords.mjs';
 import {suggestReferenceCorners,suggestTargetCorner} from './lib/cameraReferenceRefinement.mjs';
 type Method='quick'|'floor'|'reference'|'rectangle'|'live'|'repeat';
-type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;createdAt:string;calibration?:string};
+type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;createdAt:string;calibration?:string;captureGroup?:string};
 const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR',repeat:'Repeat check'};
 type Point={x:number;y:number};
 type Unit='mm'|'cm'|'m'|'in';
@@ -27,7 +28,7 @@ const C=theme.colors;
 export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [live,setLive]=useState<LiveMeasureComponent|null>(null);
  const [photo,setPhoto]=useState<ImagePicker.ImagePickerAsset|null>(null);
- const photoUriRef=useRef<string|null>(null),pixelCache=useRef(createPhotoPixelCache());
+ const photoUriRef=useRef<string|null>(null),captureGroup=useRef<string|null>(null),pixelCache=useRef(createPhotoPixelCache());
  const [box,setBox]=useState({width:0,height:0});
  const [points,setPoints]=useState<Point[]>([]);
  const [method,setMethod]=useState<Exclude<Method,'live'|'repeat'>>('quick');
@@ -68,6 +69,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const markRef=useRef<Point[]>([]);
  const [known,setKnown]=useState('');
  const [referenceTolerance,setReferenceTolerance]=useState('');
+ const [checkKnown,setCheckKnown]=useState(''),[checkTolerance,setCheckTolerance]=useState(''),[recordedCheck,setRecordedCheck]=useState<{key:string;summary:CheckSummary}|null>(null);
  const [repeatIds,setRepeatIds]=useState<string[]>([]);
  const [recordSearch,setRecordSearch]=useState('');
  const [recordLimit,setRecordLimit]=useState(30);
@@ -93,7 +95,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!active)return;
    if(owner.current===id&&id!==null)return;
    pixelCache.current.clear();
-   if(owner.current&&owner.current!==id){setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);setSnapApplied(false);photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
+   if(owner.current&&owner.current!==id){setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);setSnapApplied(false);photoUriRef.current=null;captureGroup.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
    owner.current=id;setRecords([]);setNotice('');setRepeatIds([]);setRecordSearch('');setRecordLimit(30);setReferenceTolerance('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
@@ -102,12 +104,12 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   const foreground=AppState.addEventListener('change',state=>{if(state!=='active')pixelCache.current.clear();});
   return()=>{active=false;mounted.current=false;pixelCache.current.clear();foreground.remove();subscription.unsubscribe();};
  },[]);
- const clearMarks=()=>{setTargetProposal(null);setTargetApplied([]);setSnapApplied(false);setSnapProposal(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
+ const clearMarks=()=>{setRecordedCheck(null);setCheckKnown('');setCheckTolerance('');setTargetProposal(null);setTargetApplied([]);setSnapApplied(false);setSnapProposal(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
  const undo=()=>{const removed=markRef.current.length-1;setTargetProposal(null);setTargetApplied(old=>old.filter(i=>i<removed));if(markRef.current.length<=4)setSnapApplied(false);setSnapProposal(null);markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
  const setMode=(mode:Exclude<Method,'live'|'repeat'>)=>{if(method!==mode){setMethod(mode);setReferenceTolerance('');clearMarks();}};
  const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string,perLineCalibration?:string[])=>{
   if(savingRef.current)return false;
-  const expectedOwner=owner.current;
+  const expectedOwner=owner.current,initialCaptureGroup=captureGroup.current;
   if(!expectedOwner){setNotice('Sign in to save measurements.');return false;}
   savingRef.current=true;setSaving(true);setNotice('');
   try{
@@ -115,7 +117,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    const id=data.session?.user.id;
    if(error||!id||id!==expectedOwner||owner.current!==expectedOwner)throw new Error('Sign in to save measurements.');
    const stamp=new Date().toISOString();
-   const entries=mmValues.map((mm,i)=>({id:stamp+'-'+Math.random().toString(36).slice(2,10)+'-'+i,name:label.trim()||('Measurement '+new Date(stamp).toLocaleDateString('en-GB')+(mmValues.length>1?' · Line '+(i+1):'')),mm,unit:displayUnit,method:kind,createdAt:stamp,calibration:perLineCalibration?.[i]??calibration}));
+   const entries=mmValues.map((mm,i)=>({id:stamp+'-'+Math.random().toString(36).slice(2,10)+'-'+i,name:label.trim()||('Measurement '+new Date(stamp).toLocaleDateString('en-GB')+(mmValues.length>1?' · Line '+(i+1):'')),mm,unit:displayUnit,method:kind,createdAt:stamp,calibration:perLineCalibration?.[i]??calibration,...(kind!=='live'&&kind!=='repeat'&&initialCaptureGroup?{captureGroup:initialCaptureGroup}:{})}));
    const next=appendMeasurements(localStorage,id,entries);
    if(mounted.current&&owner.current===id){setRecords(next);setNotice(entries.length===1?'Measurement saved on this device.':entries.length+' measurements saved on this device.');}
    return true;
@@ -168,7 +170,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    const asset=result.assets[0];
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
    const detected=photoLensCalibration(asset.exif,asset.width,asset.height);
-   pixelCache.current.clear();photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
+   pixelCache.current.clear();photoUriRef.current=asset.uri;captureGroup.current='photo-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
    setKnown('');setReferenceTolerance('');setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
    if(mounted.current&&pickerOwner===owner.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
@@ -207,6 +209,14 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const referenceCount=method==='rectangle'?(precision?8:4):method==='reference'?2:0;
  const activeProposal=snapProposal&&snapProposal.uri===photo?.uri&&snapProposal.marks===markRef.current?snapProposal:null;
  const activeTarget=targetProposal&&targetProposal.uri===photo?.uri&&targetProposal.marks===markRef.current&&targetProposal.index===selectedPoint&&refine?targetProposal:null;
+ const checkKey=method==='rectangle'?referenceCheckKey({photoId:photo?.uri,photoWidth:photo?.width,photoHeight:photo?.height,points,referenceCount,widthMm, heightMm:rectangleHeightMm,precision}):'';
+ const check=recordedCheck?.key===checkKey&&checkKey?recordedCheck.summary:null;
+ const checkDraft=method==='rectangle'&&referenceCheckEligible(points,referenceCount,frame)?referenceCheckSummary(result,checkKnown,checkTolerance):null;
+ const checkNote=check?' · '+referenceCheckText(check):'';
+ const anotherTarget=()=>{
+  if(method!=='rectangle'||points.length<referenceCount||snapBusy||activeProposal||activeTarget)return;
+  setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);markRef.current=markRef.current.slice(0,referenceCount);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setRefine(false);setCheckKnown('');setCheckTolerance('');setName('');setMarkError('');setSavedKey('');setNotice('Mark another length on the same reference plane.');
+ };
  const targetPreviewMarks=activeTarget?points.map((p,i)=>i===activeTarget.index?activeTarget.point:p):null;
  const previewMarks=activeProposal?[...activeProposal.corners,...points.slice(4)]:null;
  const previewResult=previewMarks?(precision?estimatePrecisionRectangleMillimetres(previewMarks,widthMm??NaN,rectangleHeightMm??NaN,frame):estimateRectangleMillimetres(previewMarks,widthMm??NaN,rectangleHeightMm??NaN,frame)):null;
@@ -321,7 +331,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
         if(Math.abs(newRatio/oldRatio-1)>.015){setLensFromPhoto(false);setLensWarning('Displayed photo dimensions differ from the original. Use a reference for scale.');}
         pixelCache.current.clear();setPhoto(current=>current?.uri===photo.uri?{...current,width:w,height:h}:current);
         clearMarks();
-       }} onError={()=>{if(photoUriRef.current!==photo.uri)return;pixelCache.current.clear();photoUriRef.current=null;setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
+       }} onError={()=>{if(photoUriRef.current!==photo.uri)return;pixelCache.current.clear();photoUriRef.current=null;captureGroup.current=null;setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
        <Svg width={box.width} height={box.height} style={StyleSheet.absoluteFill}>
         {lines.map(([i,j])=>{if(!points[i]||!points[j])return null;const a=screenPoint(points[i]),b=screenPoint(points[j]);return <Line key={i+'-'+j} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i<referenceCount&&j<referenceCount?'#FFD77B':'#72FFDB'} strokeWidth={3}/>;})}
         {activeProposal?.corners.map((p,i)=>{const a=screenPoint(p),b=screenPoint(activeProposal.corners[(i+1)%4]);return <React.Fragment key={'proposal-'+i}><Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#58B7FF" strokeWidth={2} strokeDasharray="5 4"/><Circle cx={a.x} cy={a.y} r={9} fill="none" stroke="#58B7FF" strokeWidth={3}/></React.Fragment>;})}
@@ -415,11 +425,14 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      <Text style={s.body}>{formatted?method==='rectangle'?(precision?'Perspective fit using eight marked reference points on the same flat plane.':'Perspective-corrected length on the same flat plane as the reference.'):method==='reference'?(referenceAngle?'Scaled to your reference and corrected for the entered surface angles.':'Scaled to your reference object on the same plane.'):method==='floor'?'Calculated from camera height, tilt and lens.':distanceMode==='both'?'Calculated from the two entered endpoint ranges and lens. Not automatically measured depth.':'Calculated from camera distance, lens and surface angle. Not automatically measured depth.':status}</Text>
      {geometryAdvice.map(hint=><Text key={hint} style={s.body}>{hint}</Text>)}
      {!!sensitivityText&&<View style={s.accuracy}><Text style={sensitivity?.unstable?s.error:s.label}>{sensitivityText}</Text><Text style={s.body}>{sensitivityNote} Not a guaranteed error bound; camera crop, distortion and non-flat surfaces may add error.</Text></View>}
+     {method==='rectangle'&&check&&<View style={s.accuracy}><Text style={s.heading}>Recorded reference check</Text><Text style={check.withinTolerance===false?s.error:s.body}>{referenceCheckText(check)}</Text></View>}
+     {method==='rectangle'&&formatted&&result!=null&&<View style={s.refinement}><Text style={s.heading}>Check a second known span (optional)</Text><Text style={s.body}>Measure a different length on the same flat plane with a tape or laser, then mark its two endpoints in this photo. Compare that known length with the camera estimate; do not use the calibration rectangle’s own marks as a check.</Text>{numeric('Measured check length (mm)',checkKnown,setCheckKnown,'e.g. 500')}{numeric('Acceptable difference (mm, optional)',checkTolerance,setCheckTolerance,'Your job tolerance')}{checkDraft?<Text style={checkDraft.withinTolerance===false?s.error:s.body}>{referenceCheckText(checkDraft)}</Text>:!!checkKnown.trim()?<Text style={s.error}>Use two distinct endpoints away from the calibration marks, a valid length and valid tolerance.</Text>:null}<Pressable accessibilityRole="button" accessibilityLabel="Record reference check" disabled={!checkKey||!checkDraft||!!activeProposal||!!activeTarget||snapBusy||!!sensitivity?.unstable||toleranceInvalid} style={[s.action,s.secondary,(!checkKey||!checkDraft||!!activeProposal||!!activeTarget||snapBusy||!!sensitivity?.unstable||toleranceInvalid)&&s.disabled]} onPress={()=>{if(checkDraft){setRecordedCheck({key:checkKey,summary:checkDraft});setNotice('Check recorded for this unchanged reference. It does not guarantee other measurements.');}}}><Text style={s.link}>Record check for this reference</Text></Pressable>
+     <Pressable accessibilityRole="button" accessibilityLabel="New length, same reference" disabled={snapBusy||!!activeProposal||!!activeTarget} style={[s.action,s.secondary]} onPress={anotherTarget}><Text style={s.link}>Measure another length · keep reference</Text></Pressable></View>}
      {unitsRow(outputUnit,setOutputUnit,'Output unit')}
      {formatted&&result!=null&&<>
       <TextInput accessibilityLabel="Measurement name" value={name} maxLength={80} onChangeText={setName} placeholder="Name (optional, e.g. TV width)" placeholderTextColor={C.muted} style={s.input}/>
-      <Pressable accessibilityRole="button" disabled={saving||savedKey===key||toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy} style={[s.action,s.primary,(saving||savedKey===key||toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+snapProvenance+targetProvenance+lensProvenance+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
-      <Pressable accessibilityRole="button" style={[s.action,s.secondary,(toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy)&&s.disabled]} disabled={toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+snapProvenance+targetProvenance+lensProvenance+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving||savedKey===key||toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy} style={[s.action,s.primary,(saving||savedKey===key||toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+snapProvenance+targetProvenance+lensProvenance+checkNote+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
+      <Pressable accessibilityRole="button" style={[s.action,s.secondary,(toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy)&&s.disabled]} disabled={toleranceInvalid||!!activeProposal||!!activeTarget||snapBusy} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+snapProvenance+targetProvenance+lensProvenance+checkNote+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
      </>}
     </View>
    </View>}
@@ -430,8 +443,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      {!records.length&&<Text style={s.body}>No saved measurements yet.</Text>}
      {!!records.length&&<><TextInput accessibilityLabel="Find saved measurements" value={recordSearch} onChangeText={v=>{setRecordSearch(v);setRecordLimit(30);}} placeholder="Find a measurement" style={s.input} placeholderTextColor={C.muted}/>
       <Text style={s.body}>Select two or more independent readings of the same physical length to compare repeatability.</Text>
-      {repeatSummary&&<View style={s.accuracy}><Text style={s.heading}>Repeat check · {repeatSummary.count} readings</Text><Text style={s.number}>{formatMeasurement(repeatSummary.medianMm,outputUnit)}</Text><Text style={s.body}>Observed {formatMeasurement(repeatSummary.minMm,outputUnit)} to {formatMeasurement(repeatSummary.maxMm,outputUnit)} · spread {repeatSummary.spreadMm.toFixed(1)} mm ({repeatSummary.spreadPercent.toFixed(1)}%)</Text><Text style={s.body}>Median describes only the selected readings, not guaranteed accuracy. {repeatSummary.methods.length>1?'Mixed methods may have different systematic errors. ':''}Check the same physical span with a tape or laser.</Text>
-       <Pressable accessibilityRole="button" disabled={saving} style={[s.action,s.primary,saving&&s.disabled]} onPress={()=>void saveEntries([repeatSummary.medianMm],'repeat',outputUnit,'Repeat check',repeatSummary.count+' manually selected same-span estimates · observed '+repeatSummary.minMm.toFixed(1)+'–'+repeatSummary.maxMm.toFixed(1)+' mm · '+repeatSummary.spreadPercent.toFixed(1)+'% spread, not accuracy').then(ok=>{if(ok)setRepeatIds([]);})}><Text style={s.white}>Save repeat median</Text></Pressable>
+      {repeatSummary&&<View style={s.accuracy}><Text style={s.heading}>Repeat check · {repeatSummary.count} readings</Text><Text style={s.number}>{formatMeasurement(repeatSummary.medianMm,outputUnit)}</Text><Text style={s.body}>Observed {formatMeasurement(repeatSummary.minMm,outputUnit)} to {formatMeasurement(repeatSummary.maxMm,outputUnit)} · spread {repeatSummary.spreadMm.toFixed(1)} mm ({repeatSummary.spreadPercent.toFixed(1)}%)</Text><Text style={s.body}>Median describes only the selected readings, not guaranteed accuracy. {repeatSummary.methods.length>1?'Mixed methods may have different systematic errors. ':''}{repeatSummary.samePhotoReadings?'Some readings reused the same photo; they are not independent. ':''}{repeatSummary.unknownCaptureCount?'Capture independence is unknown for some readings. ':''}Check the same physical span with a tape or laser.</Text>
+       <Pressable accessibilityRole="button" disabled={saving} style={[s.action,s.primary,saving&&s.disabled]} onPress={()=>void saveEntries([repeatSummary.medianMm],'repeat',outputUnit,'Repeat check',repeatSummary.count+' manually selected same-span estimates'+(repeatSummary.samePhotoReadings?' · reused photo, not independent':'')+' · observed '+repeatSummary.minMm.toFixed(1)+'–'+repeatSummary.maxMm.toFixed(1)+' mm · '+repeatSummary.spreadPercent.toFixed(1)+'% spread, not accuracy').then(ok=>{if(ok)setRepeatIds([]);})}><Text style={s.white}>Save repeat median</Text></Pressable>
        <Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>setRepeatIds([])}><Text style={s.link}>Clear comparison</Text></Pressable></View>}
       {!!recordSearch&&filteredRecords.length===0&&<Text style={s.body}>No matching measurements.</Text>}</>}
      {filteredRecords.slice(0,recordLimit).map(r=><View key={r.id} style={s.savedRow}><Text style={s.heading}>{r.name}</Text><Text style={s.number}>{formatMeasurement(r.mm,r.unit)}</Text><Text style={s.body}>{methodNames[r.method]} · {new Date(r.createdAt).toLocaleDateString('en-GB')}</Text>{!!r.calibration&&<Text style={s.body}>{r.calibration}</Text>}{r.method!=='repeat'&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:repeatIds.includes(r.id)}} accessibilityLabel={'Compare '+r.name} style={[s.action,s.secondary]} disabled={repeatIds.length>=12&&!repeatIds.includes(r.id)} onPress={()=>toggleRepeat(r)}><Text style={s.link}>{repeatIds.includes(r.id)?'✓ Selected for comparison':'Compare this reading'}</Text></Pressable>}<View style={s.row}><Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>shareRecord(r)}><Text style={s.link}>Share</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Delete '+r.name} style={[s.action,s.secondary]} onPress={()=>removeRecord(r.id)}><Trash2 size={17} color={C.teal}/><Text style={s.link}>Delete</Text></Pressable></View></View>)}
