@@ -1,3 +1,4 @@
+import './test-camera-heldout-board.mjs';
 import assert from 'node:assert/strict';
 import {calibratedRectangleMeasurement,calibratedPlaneSensitivity} from '../lib/cameraMetricPose.mjs';
 import {estimateRectangleMillimetres,estimateSensitivity} from '../lib/cameraMeasure.mjs';
