@@ -1,24 +1,25 @@
 import {toolInterface} from './ToolInterface';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ArrowLeft,CalendarClock,Check,ChevronRight,Home,Plus,ShieldCheck,Trash2,Wrench} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
+import {londonToday,validHomeDay,addHomeMonths,homeDateIssue,homeCareSummary} from './lib/homeCare';
+import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 const C=theme.colors;
 type Property={id:string;customer_id:string;label:string;address:string;created_at:string};
 type Category='repair'|'service'|'inspection'|'warranty'|'other';
 type RecordRow={id:string;customer_id:string;property_id:string;title:string;category:Category;completed_on:string|null;next_due:string|null;notes:string|null;created_at:string};
 type CompletedJob={id:string;trade:string;issue:string;completed_at:string|null;status:string};
 const categories:Category[]=['repair','service','inspection','warranty','other'];
-const format=(s:string|null)=>s?new Date(s+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
-const today=()=>new Date().toISOString().slice(0,10);
-const checkDate=(s:string)=>!s.trim()||/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(new Date(s+'T12:00:00').getTime())&&new Date(s+'T12:00:00').toISOString().slice(0,10)===s;
-function Field({label,value,set,placeholder,multi}:{label:string;value:string;set:(v:string)=>void;placeholder?:string;multi?:boolean}){
+const format=(s:string|null)=>s&&validHomeDay(s)?new Date(s+'T12:00:00Z').toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',year:'numeric'}):'';
+const today=londonToday;
+function Field({label,value,set,placeholder,multi,locked=false}:{label:string;value:string;set:(v:string)=>void;placeholder?:string;multi?:boolean;locked?:boolean}){
  return <View style={s.field}><Text style={s.fieldLabel}>{label}</Text>
- <TextInput value={value} onChangeText={set} placeholder={placeholder} placeholderTextColor="#93A0A2"
+ <TextInput accessibilityLabel={label} editable={!locked} value={value} onChangeText={set} placeholder={placeholder} placeholderTextColor="#93A0A2"
   style={[s.input,multi&&{minHeight:90}]} multiline={multi} textAlignVertical={multi?'top':'center'}/></View>;
 }
 export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
@@ -31,55 +32,55 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
  const [detailsExpanded,setDetailsExpanded]=useState(false);
  const selected=properties.find(p=>p.id===selectedId)||properties[0]||null;
  const currentRecords=records.filter(r=>r.property_id===selected?.id);
- const upcoming=useMemo(()=>currentRecords.filter(r=>r.next_due&&r.next_due<=new Date(Date.now()+30*86400000).toISOString().slice(0,10))
-  .sort((a,b)=>String(a.next_due).localeCompare(String(b.next_due))),[records,selected?.id]);
+ const latest=useRef(createLatestRequest()).current,write=useRef(createSingleFlight()).current,owner=useRef('');
+ const pendingProperty=useRef<{id:string;customer_id:string;label:string;address:string}|null>(null),pendingRecord=useRef<{id:string;customer_id:string;property_id:string;title:string;category:Category;completed_on:string|null;next_due:string|null;notes:string|null}|null>(null);
+ const care=homeCareSummary(currentRecords);const upcoming=care.upcoming;
+ const [recordFilter,setRecordFilter]=useState<Category|'all'>('all');const shownRecords=currentRecords.filter(r=>recordFilter==='all'||r.category===recordFilter);
+ const clearOwner=()=>{owner.current='';setUid('');setProperties([]);setRecords([]);setJobs([]);setSelectedId(null);setScreen('list');setPropertyName('');setAddress('');setTitle('');setNotes('');setDue('');setCompleted(today());setKind('repair');setRecordFilter('all');pendingProperty.current=null;pendingRecord.current=null;};
  const load=useCallback(async(refresh=false)=>{
-  refresh?setRefreshing(true):setBusy(true);
-  const {data:auth}=await supabase.auth.getUser();if(!auth.user){setError('Please sign in to manage your home.');setBusy(false);setRefreshing(false);return;}
-  setUid(auth.user.id);
-  const [p,r,j,u]=await Promise.all([
-   supabase.from('customer_properties').select('*').eq('customer_id',auth.user.id).order('created_at'),
-   supabase.from('customer_home_records').select('*').eq('customer_id',auth.user.id).order('created_at',{ascending:false}).limit(300),
-   supabase.from('jobs').select('id,trade,issue,completed_at,status').eq('customer_id',auth.user.id).eq('status','completed').order('completed_at',{ascending:false}).limit(30),
-   supabase.from('urgent_requests').select('id,trade,issue,status').eq('customer_id',auth.user.id).eq('status','completed').limit(30)
-  ]);
-  if(p.error||r.error)setError(p.error?.message||r.error?.message||'Could not load your home records.');else setError('');
-  setProperties((p.data||[]) as Property[]);setRecords((r.data||[]) as RecordRow[]);
-  setJobs([...(j.data||[]),...(u.data||[]).map(x=>({...x,completed_at:null}))] as CompletedJob[]);
-  setBusy(false);setRefreshing(false);
+  if(write.busy())return;const current=latest.start();refresh?setRefreshing(true):setBusy(true);
+  try{
+   let auth;try{auth=await supabase.auth.getUser();}catch{if(current())clearOwner();throw Error('Reconnect to verify your account.');}
+   if(!current())return;const id=auth.data.user?.id;if(auth.error||!id){clearOwner();throw Error('Please sign in to manage your home.');}
+   if(owner.current!==id){clearOwner();owner.current=id;setUid(id);}
+   const [p,r,j,u]=await Promise.allSettled([
+    supabase.from('customer_properties').select('*').eq('customer_id',id).order('created_at'),
+    supabase.from('customer_home_records').select('*').eq('customer_id',id).order('created_at',{ascending:false}).limit(300),
+    supabase.from('jobs').select('id,trade,issue,completed_at,status').eq('customer_id',id).eq('status','completed').order('completed_at',{ascending:false}).limit(30),
+    supabase.from('urgent_requests').select('id,trade,issue,status').eq('customer_id',id).eq('status','completed').limit(30)
+   ]);
+   if(!current())return;
+   const good=(x:PromiseSettledResult<any>)=>x.status==='fulfilled'&&!x.value.error;
+   if(p.status==='fulfilled'&&good(p))setProperties((p.value.data||[]) as Property[]);
+   if(r.status==='fulfilled'&&good(r))setRecords((r.value.data||[]) as RecordRow[]);
+   if(j.status==='fulfilled'&&u.status==='fulfilled'&&good(j)&&good(u))setJobs([...(j.value.data||[]).map((x:CompletedJob)=>({...x,id:'job:'+x.id})),...(u.value.data||[]).map((x:Omit<CompletedJob,'completed_at'>)=>({...x,id:'urgent:'+x.id,completed_at:null}))]);
+   setError([p,r,j,u].every(good)?'':'Some home records or completed jobs could not refresh. Cached data may be incomplete; refresh before editing.');
+  }catch(e){if(current())setError(e instanceof Error?e.message:'Could not load home records.');}
+  finally{if(current()){setBusy(false);setRefreshing(false);}}
  },[]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{void load();return()=>latest.invalidate();},[load]);
  useWorkspaceRefresh(uid,'home-passport',()=>load(true),saving||busy||refreshing);
+ const startWrite=()=>{if(!uid||error||busy||refreshing)return null;const release=write.start();if(!release)return null;latest.invalidate();setSaving(true);return()=>{release();setSaving(false);};};
  const createProperty=async()=>{
-  if(saving||!uid)return;
   if(!propertyName.trim()||!address.trim()){Alert.alert('Property details needed','Enter a name and address.');return;}
-  setSaving(true);
-  const {data,error:e}=await supabase.from('customer_properties').insert({
-   customer_id:uid,label:propertyName.trim(),address:address.trim()
-  }).select('*').single();
-  setSaving(false);
-  if(e||!data){Alert.alert('Could not save property',e?.message||'Please try again.');return;}
-  setProperties(old=>[...old,data as Property]);setSelectedId(data.id);setPropertyName('');setAddress('');setScreen('list');
+  const finish=startWrite();if(!finish)return;
+  const draft=pendingProperty.current??{id:makeClientWriteId(),customer_id:uid,label:propertyName.trim(),address:address.trim()};pendingProperty.current=draft;
+  try{const table=()=>supabase.from('customer_properties');const saved=await confirmedWrite<Property>({write:()=>table().insert(draft).select('*').single(),verify:()=>table().select('*').eq('id',draft.id).eq('customer_id',uid).maybeSingle(),matches:row=>!!row&&Object.entries(draft).every(([key,value])=>row[key as keyof Property]===value)});if(owner.current!==uid)return;
+   setProperties(old=>[...old.filter(p=>p.id!==saved.id),saved]);setSelectedId(saved.id);setPropertyName('');setAddress('');pendingProperty.current=null;setScreen('list');
+  }catch{Alert.alert('Could not confirm property','Retry to check the same saved property without creating a duplicate.');}finally{finish();}
  };
  const createRecord=async()=>{
-  if(saving||!uid||!selected)return;
-  if(!title.trim()){Alert.alert('Enter a record title','Describe the repair, service, warranty or inspection.');return;}
-  if(!checkDate(completed)||!checkDate(due)){Alert.alert('Check the dates','Use YYYY-MM-DD, or leave a date blank.');return;}
-  setSaving(true);
-  const {data,error:e}=await supabase.from('customer_home_records').insert({
-   customer_id:uid,property_id:selected.id,title:title.trim(),category:kind,
-   completed_on:completed.trim()||null,next_due:due.trim()||null,notes:notes.trim()||null
-  }).select('*').single();
-  setSaving(false);
-  if(e||!data){Alert.alert('Could not save record',e?.message||'Please try again.');return;}
-  setRecords(old=>[data as RecordRow,...old]);setTitle('');setNotes('');setDue('');setCompleted(today());setKind('repair');setDetailsExpanded(false);setScreen('list');
+  if(!selected||!title.trim()){Alert.alert('Enter a record title','Describe the repair, service, warranty or inspection.');return;}
+  const issue=homeDateIssue(completed.trim(),due.trim());if(issue){Alert.alert('Check the dates',issue);return;}
+  const finish=startWrite();if(!finish)return;
+  const draft=pendingRecord.current??{id:makeClientWriteId(),customer_id:uid,property_id:selected.id,title:title.trim(),category:kind,completed_on:completed.trim()||null,next_due:due.trim()||null,notes:notes.trim()||null};pendingRecord.current=draft;
+  try{const table=()=>supabase.from('customer_home_records');const saved=await confirmedWrite<RecordRow>({write:()=>table().insert(draft).select('*').single(),verify:()=>table().select('*').eq('id',draft.id).eq('customer_id',uid).eq('property_id',draft.property_id).maybeSingle(),matches:row=>!!row&&Object.entries(draft).every(([key,value])=>row[key as keyof RecordRow]===value)});if(owner.current!==uid)return;
+   setRecords(old=>[saved,...old.filter(r=>r.id!==saved.id)]);setTitle('');setNotes('');setDue('');setCompleted(today());setKind('repair');setDetailsExpanded(false);pendingRecord.current=null;setScreen('list');
+  }catch{Alert.alert('Could not confirm record','Retry to check this same saved record without creating a duplicate.');}finally{finish();}
  };
  const removeRecord=(v:RecordRow)=>Alert.alert('Delete this record?',v.title,[{text:'Cancel',style:'cancel'},
-  {text:'Delete',style:'destructive',onPress:async()=>{
-   const {error:e}=await supabase.from('customer_home_records').delete().eq('id',v.id).eq('customer_id',uid);
-   if(e)Alert.alert('Could not delete',e.message);else setRecords(old=>old.filter(r=>r.id!==v.id));
-  }}]);
- const back=()=>screen!=='list'?setScreen('list'):goBack();
+  {text:'Delete',style:'destructive',onPress:async()=>{if(owner.current!==v.customer_id)return;const finish=startWrite();if(!finish)return;try{const table=()=>supabase.from('customer_home_records');await confirmedWrite<{id:string}|null>({write:async()=>{const result=await table().delete().eq('id',v.id).eq('customer_id',uid).eq('property_id',v.property_id).select('id').maybeSingle();return !result.error&&result.data?.id===v.id?{data:null,error:null}:{data:{id:v.id},error:result.error};},verify:()=>table().select('id').eq('id',v.id).eq('customer_id',uid).eq('property_id',v.property_id).maybeSingle(),matches:row=>row===null});setRecords(old=>old.filter(r=>r.id!==v.id));}catch{Alert.alert('Could not confirm deletion','Refresh to check whether the record was removed.');}finally{finish();}}}]);
+ const back=()=>{if(write.busy())return;if(pendingProperty.current||pendingRecord.current){Alert.alert('Save not confirmed','Retry the same item, or return to the list and refresh before creating another. The original may already have been saved.',[{text:'Keep draft',style:'cancel'},{text:'Return and refresh',onPress:()=>{pendingProperty.current=null;pendingRecord.current=null;setPropertyName('');setAddress('');setTitle('');setNotes('');setDue('');setCompleted(today());setScreen('list');void load(true);}}]);return;}if(screen!=='list')setScreen('list');else goBack();};
  return <View style={s.root}>
   <View style={s.header}><MotionPressable style={s.back} onPress={back} accessibilityRole="button" accessibilityLabel="Back"><ArrowLeft size={22} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.overline}>YOUR PROPERTY</Text><Text style={s.heading}>{screen==='newProperty'?'Add property':screen==='newRecord'?'Add home record':'My Home'}</Text></View>
@@ -87,24 +88,24 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
   {busy?<ActivityIndicator size="large" color={C.teal} style={{marginTop:60}}/>:
   <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{void load(true)}} tintColor={C.teal}/>}>
-   {error?<View style={s.card}><Text style={s.meta}>{error}</Text></View>:null}
+   {error?<View style={s.card}><Text style={s.meta}>{error}</Text><MotionPressable disabled={saving||refreshing} style={s.actionTextButton} accessibilityLabel="Refresh home records" onPress={()=>void load(true)}><Text style={s.actionText}>Refresh</Text></MotionPressable></View>:null}
    {screen==='newProperty'?<>
     <Text style={s.intro}>Create a private home profile. This information is only visible to you.</Text>
     <View style={s.card}>
-     <Field label="Property name *" value={propertyName} set={setPropertyName} placeholder="e.g. Main home, Mum's house"/>
-     <Field label="Property address *" value={address} set={setAddress} multi placeholder="Street, town and postcode"/>
-     <MotionPressable onPress={()=>{void createProperty()}} disabled={saving} style={s.primary}>
+     <Field label="Property name *" locked={saving||!!pendingProperty.current} value={propertyName} set={setPropertyName} placeholder="e.g. Main home, Mum's house"/>
+     <Field label="Property address *" locked={saving||!!pendingProperty.current} value={address} set={setAddress} multi placeholder="Street, town and postcode"/>
+     <MotionPressable onPress={()=>{void createProperty()}} disabled={saving||!!error||refreshing} style={s.primary}>
       {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Save property</Text>}</MotionPressable>
     </View>
    </>:screen==='newRecord'?<>
     <Text style={s.intro}>Add a repair, service, inspection or warranty. A future due date will appear in your on-screen reminders.</Text>
     <View style={s.card}>
-     <Field label="Record title *" value={title} set={setTitle} placeholder="e.g. Boiler annual service"/>
+     <Field label="Record title *" locked={saving||!!pendingRecord.current} value={title} set={setTitle} placeholder="e.g. Boiler annual service"/>
      <Text style={s.fieldLabel}>Category</Text><View style={s.choices}>
-      {categories.map(c=><MotionPressable key={c} onPress={()=>setKind(c)} style={[s.chip,kind===c&&s.chipOn]}>
+      {categories.map(c=><MotionPressable key={c} disabled={saving||!!pendingRecord.current} onPress={()=>setKind(c)} style={[s.chip,kind===c&&s.chipOn]}>
        <Text style={[s.chipText,kind===c&&s.chipTextOn]}>{c[0].toUpperCase()+c.slice(1)}</Text></MotionPressable>)}
      </View>
-     <Field label="Work date (YYYY-MM-DD, optional)" value={completed} set={setCompleted} placeholder="2026-11-16"/>
+     <Field label="Work date (YYYY-MM-DD, optional)" locked={saving||!!pendingRecord.current} value={completed} set={setCompleted} placeholder="2026-11-16"/>
      <MotionPressable style={s.moreDetails} onPress={()=>setDetailsExpanded(v=>!v)}
        accessibilityRole="button" accessibilityLabel="Reminders and additional record details"
        accessibilityState={{expanded:detailsExpanded}}>
@@ -113,15 +114,16 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
       <ChevronRight size={18} color={C.teal} style={detailsExpanded?{transform:[{rotate:'90deg'}]}:undefined}/>
      </MotionPressable>
      {detailsExpanded&&<View>
-      <Field label="Next due (YYYY-MM-DD, optional)" value={due} set={setDue} placeholder="2027-11-16"/>
-      <Field label="Details or warranty notes (optional)" value={notes} set={setNotes} multi placeholder="Who did the work, what was replaced, document reference..."/>
+      <Field label="Next due (YYYY-MM-DD, optional)" locked={saving||!!pendingRecord.current} value={due} set={setDue} placeholder="2027-11-16"/>
+      {validHomeDay(completed)&&!pendingRecord.current?<><Text style={s.meta}>If you know the agreed interval or warranty term, calculate the date from your recorded work date. This is not a prescribed maintenance interval.</Text><View style={s.choices}>{[1,3,6,12,24].map(n=><MotionPressable disabled={saving} key={n} style={s.chip} accessibilityLabel={'Set next due in '+n+' months'} onPress={()=>setDue(addHomeMonths(completed,n))}><Text style={s.chipText}>{n} months</Text></MotionPressable>)}</View></>:null}
+      <Field label="Details or warranty notes (optional)" locked={saving||!!pendingRecord.current} value={notes} set={setNotes} multi placeholder="Who did the work, what was replaced, document reference..."/>
      </View>}
      <Text style={s.tiny}>Reminders currently appear inside My Home only. They are not push notifications.</Text>
-     <MotionPressable onPress={()=>{void createRecord()}} disabled={saving} style={s.primary}>
+     <MotionPressable onPress={()=>{void createRecord()}} disabled={saving||!!error||refreshing} style={s.primary}>
       {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Save home record</Text>}</MotionPressable>
     </View>
    </>:<>
-    <WorkspaceSummary kind="home" kicker="Property care" title="Your home, organised." description="Maintenance, repairs and warranties, all attached to the right property." metrics={error?[]:[{value:properties.length,label:'Properties'},{value:currentRecords.length,label:'Property records'},{value:upcoming.length,label:'Due in 30 days'}]}/>
+    <WorkspaceSummary kind="home" kicker="Property care" title="Your home, organised." description="Maintenance, repairs and warranties, all attached to the right property." metrics={error?[]:[{value:properties.length,label:'Properties'},{value:currentRecords.length,label:'Property records'},{value:care.overdue.length,label:'Overdue'},{value:care.dueToday.length+care.coming.length,label:'Due within 30 days'}]}/>
     {properties.length?<>
       <Text style={s.section}>Your properties</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs}>
        {properties.map(p=><MotionPressable key={p.id} onPress={()=>setSelectedId(p.id)}
@@ -131,6 +133,7 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
       {selected?<View style={s.propertyCard}><View style={{flex:1}}><Text style={s.propertyTitle}>{selected.label}</Text><Text style={s.meta}>{selected.address}</Text></View>
        <Home size={23} color={C.teal}/></View>:null}
       <View style={s.sectionRow}><Text style={s.section}>Upcoming care</Text><CalendarClock size={21} color={C.teal}/></View>
+      {care.undated.length?<Text style={s.meta}>{care.undated.length} records without a due date. Confirm expiry or service timing from your paperwork where applicable.</Text>:null}
       {upcoming.length?upcoming.map(r=><View key={r.id} style={s.due}>
        <View style={{flex:1}}><Text style={s.recordTitle}>{r.title}</Text><Text style={s.meta}>{r.next_due&&r.next_due<today()?'Overdue: ':'Due: '}{format(r.next_due)}</Text></View>
        <CalendarClock size={20} color={C.teal}/></View>):<View style={s.smallEmpty}>
@@ -139,7 +142,8 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
       <View style={s.sectionRow}><Text style={s.section}>Your home records</Text>
         <MotionPressable style={s.actionTextButton} onPress={()=>setScreen('newRecord')}>
          <Plus color={C.teal} size={17}/><Text style={s.actionText}>Add record</Text></MotionPressable></View>
-      {currentRecords.length?currentRecords.map(r=><View key={r.id} style={s.record}>
+      {currentRecords.length?<View style={s.choices}>{(['all',...categories] as const).map(c=><MotionPressable key={c} accessibilityLabel={'Filter records: '+c} onPress={()=>setRecordFilter(c)} style={[s.chip,recordFilter===c&&s.chipOn]}><Text style={[s.chipText,recordFilter===c&&s.chipTextOn]}>{c==='all'?'All records':c}</Text></MotionPressable>)}</View>:null}
+      {shownRecords.length?shownRecords.map(r=><View key={r.id} style={s.record}>
        <View style={s.recordIcon}><Wrench size={20} color={C.teal}/></View>
        <View style={{flex:1}}><Text style={s.recordTitle}>{r.title}</Text>
         <Text style={s.meta}>{r.category} {r.completed_on?'· '+format(r.completed_on):''}</Text>
@@ -147,7 +151,7 @@ export default function CustomerHomePassportScreen({goBack}:{goBack:()=>void}){
         {r.next_due?<Text style={s.next}>Next due: {format(r.next_due)}</Text>:null}</View>
        <MotionPressable onPress={()=>removeRecord(r)} style={{padding:8}} accessibilityRole="button" accessibilityLabel={'Delete '+r.title}>
         <Trash2 color={C.coralDark} size={17}/></MotionPressable>
-      </View>):<View style={s.smallEmpty}><Text style={s.meta}>Your records will appear here. Save your first repair or service to get started.</Text>
+      </View>):<View style={s.smallEmpty}><Text style={s.meta}>{currentRecords.length?'No records match this category.':'Your records will appear here. Save your first repair or service to get started.'}</Text>
         <MotionPressable style={s.primary} onPress={()=>setScreen('newRecord')}><Plus color="#FFFFFF" size={18}/><Text style={s.primaryText}>Add first record</Text></MotionPressable></View>}
     </>:<View style={s.smallEmpty}><Text style={s.emptyTitle}>Set up your first home</Text>
        <Text style={s.meta}>Add an address to start keeping a secure history of work and reminders.</Text>
