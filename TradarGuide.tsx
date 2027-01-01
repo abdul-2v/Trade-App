@@ -1,17 +1,19 @@
 import React,{useState} from 'react';
 import {Keyboard,Modal,Platform,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
-import {ArrowLeft,ArrowRight,BookOpen,BriefcaseBusiness,ChevronRight,CircleHelp,Clock3,Compass,House,Info,MapPin,MessageCircle,Search,Settings,Wrench,X} from 'lucide-react-native';
+import {ArrowLeft,ArrowRight,BookOpen,BriefcaseBusiness,ChevronRight,CircleHelp,Clock3,Compass,House,Info,MapPin,MessageCircle,Search,Settings,Wrench,X,Zap,CalendarDays,Route} from 'lucide-react-native';
 import {ModalSafeArea} from './PhoneLayout';
 import {FadeSlideIn,MotionPressable} from './Motion';
-import {findGuides,guideCategories,topicLabels,type GuideRole,type GuideTopic,type UserGuide} from './lib/userGuides.mjs';
+import {findGuides,guideCategories,topicLabels,guideForOfferMode,offerModeForGuide,offerGuideLabels,type OfferGuideMode,type GuideRole,type GuideTopic,type UserGuide} from './lib/userGuides.mjs';
 
 const icons={home:House,jobs:BriefcaseBusiness,job:Clock3,map:MapPin,inbox:MessageCircle,tools:Wrench,profile:Settings};
 const C={ink:'#10272C',teal:'#20565A',muted:'#53696D',line:'#DCE5E1',soft:'#E6EFEB',surface:'#F5F7F6',orange:'#B6472A'};
 const colors={home:'#E5EFEA',jobs:'#F8E8E0',job:'#E9EEEA',map:'#E2EFEB',inbox:'#E7EDF0',tools:'#F3EDE2',profile:'#E8ECEB'};
 
-function TopicGlyph({topic,small=false}:{topic:Exclude<GuideTopic,'all'>;small?:boolean}){
- const Icon=icons[topic]||BookOpen;
- return <View style={[s.glyph,small&&s.smallGlyph,{backgroundColor:colors[topic]}]}><Icon size={small?17:22} strokeWidth={1.8} color={topic==='jobs'?C.orange:C.teal}/></View>;
+const offerIcons={urgent:Zap,flexible:CalendarDays,route:Route,street_run:MapPin};
+function TopicGlyph({topic,small=false,offerMode=null}:{topic:Exclude<GuideTopic,'all'>;small?:boolean;offerMode?:OfferGuideMode|null}){
+ const Icon=offerMode?offerIcons[offerMode]:icons[topic]||BookOpen;
+ const urgent=offerMode==='urgent'||(!offerMode&&topic==='jobs');
+ return <View style={[s.glyph,small&&s.smallGlyph,{backgroundColor:offerMode&&!urgent?colors.map:colors[topic]}]}><Icon size={small?17:22} strokeWidth={1.8} color={urgent?C.orange:C.teal}/></View>;
 }
 function GuideSteps({guide,compact=false}:{guide:UserGuide;compact?:boolean}){
  return <View style={compact?s.compactSteps:s.steps}>{guide.steps.map((step,i)=><View key={i} style={[s.step,i===guide.steps.length-1&&{paddingBottom:0}]}>
@@ -23,18 +25,20 @@ function GuideNote({guide}:{guide:UserGuide}){
  return <View style={s.note}><Info size={18} color={C.teal} strokeWidth={2}/><View style={{flex:1,minWidth:0}}><Text style={s.noteTitle}>Good to know</Text><Text style={s.noteText}>{guide.note}</Text></View></View>;
 }
 
-export default function GuideButton({role,topic='all',label,light=false}:{role:GuideRole;topic?:GuideTopic;label?:string;light?:boolean}){
+export default function GuideButton({role,topic='all',label,light=false,offerMode,onShowOffers}:{role:GuideRole;topic?:GuideTopic;label?:string;light?:boolean;offerMode?:string;onShowOffers?:(mode:OfferGuideMode)=>void}){
  const [open,setOpen]=useState(false),[category,setCategory]=useState<GuideTopic>(topic),[query,setQuery]=useState(''),[selected,setSelected]=useState<UserGuide|null>(null);
  const {width,fontScale}=useWindowDimensions();
  const single=width<350||fontScale>1.2;
- const show=()=>{setCategory(topic);setQuery('');setSelected(null);setOpen(true)};
+ const show=()=>{const guide=guideForOfferMode(role,offerMode);setCategory(guide?'jobs':topic);setQuery('');setSelected(guide);setOpen(true)};
  const close=()=>{Keyboard.dismiss();setOpen(false)};
  const selectTopic=(t:GuideTopic)=>{Keyboard.dismiss();setQuery('');setSelected(null);setCategory(t)};
  const openGuide=(g:UserGuide)=>{Keyboard.dismiss();setSelected(g)};
  const searching=!!query.trim(),matches=findGuides(role,category,query),categories=guideCategories(role);
  const featured=findGuides(role,'home')[0];
+ const selectedMode=offerModeForGuide(selected?.id);
+ const done=()=>{close();if(selectedMode&&onShowOffers)onShowOffers(selectedMode);};
  const renderRow=(g:UserGuide,index:number)=><MotionPressable key={g.id} onPress={()=>openGuide(g)} accessibilityRole="button" accessibilityLabel={g.title} pressScale={.99} style={[s.row,index>0&&s.rowBorder]}>
-   <TopicGlyph topic={g.topic} small/><View style={{flex:1,minWidth:0}}><Text style={s.rowTitle}>{g.title}</Text><Text style={s.rowDetail}>{g.description}</Text></View><ChevronRight size={18} color="#78908D"/>
+   <TopicGlyph topic={g.topic} small offerMode={offerModeForGuide(g.id)}/><View style={{flex:1,minWidth:0}}><Text style={s.rowTitle}>{g.title}</Text><Text style={s.rowDetail}>{g.description}</Text></View><ChevronRight size={18} color="#78908D"/>
  </MotionPressable>;
  return <>
   <Pressable onPress={show} accessibilityRole="button" accessibilityLabel={label||'How this screen works'} hitSlop={4} style={({pressed})=>[s.trigger,Platform.OS==='android'&&{minWidth:48,minHeight:48},label&&s.labelTrigger,pressed&&{opacity:.65}]}>
@@ -51,9 +55,9 @@ export default function GuideButton({role,topic='all',label,light=false}:{role:G
       <Pressable accessibilityRole="button" accessibilityLabel="Close guide" onPress={close} style={s.icon}><X size={22} color={C.ink}/></Pressable>
     </View>
     {selected?<ScrollView key={selected.id} style={{flex:1}} contentContainerStyle={s.article} keyboardShouldPersistTaps="handled">
-      <FadeSlideIn key={selected.id}><View style={s.articleHero}><TopicGlyph topic={selected.topic}/><Text style={s.category}>{topicLabels[selected.topic]}</Text><Text accessibilityRole="header" style={s.articleTitle}>{selected.title}</Text><Text style={s.description}>{selected.description}</Text></View>
+      <FadeSlideIn key={selected.id}><View style={s.articleHero}><TopicGlyph topic={selected.topic} offerMode={selectedMode}/><Text style={s.category}>{topicLabels[selected.topic]}</Text><Text accessibilityRole="header" style={s.articleTitle}>{selected.title}</Text><Text style={s.description}>{selected.description}</Text></View>
        <GuideSteps guide={selected}/><GuideNote guide={selected}/>
-       <MotionPressable accessibilityRole="button" onPress={close} pressScale={.98} style={s.done}><Text style={s.doneText}>Back to Tradar</Text><ArrowRight size={18} color="white"/></MotionPressable>
+       <MotionPressable accessibilityRole="button" onPress={done} pressScale={.98} style={s.done}><Text style={s.doneText}>{selectedMode&&onShowOffers?`View ${offerGuideLabels[selectedMode]} offers`:'Back to Tradar'}</Text><ArrowRight size={18} color="white"/></MotionPressable>
       </FadeSlideIn>
     </ScrollView>:<>
       <View style={s.search}><Search size={20} color={C.muted}/><TextInput accessibilityLabel="Search guides" placeholder="Search for a topic or question" placeholderTextColor="#687B7E" value={query} onChangeText={setQuery} style={s.input} returnKeyType="search" autoCorrect={false}/>{query?<Pressable onPress={()=>setQuery('')} accessibilityRole="button" accessibilityLabel="Clear guide search" style={s.clear}><X size={18} color={C.muted}/></Pressable>:null}</View>
