@@ -20,14 +20,14 @@ const start=new Date(Date.now()+36000000).toISOString(),end=new Date(Date.now()+
 const open={id:'slot',tradesperson_id:'trader',trade:'Plumber',area_label:'Leicester',status:'open',starts_at:start,ends_at:end};
 const request={id:'request',slot_id:'slot',customer_id:'customer',summary:'Fit the spare kitchen tap',status:'pending',created_at:start,
  slot_trade:'Plumber',slot_area_label:'Leicester',slot_starts_at:start,slot_ends_at:end,slot_tradesperson_id:'trader'};
-let data=null, authThrows=true, slotsThrows=false, withdrawRace=false;
+let data=null, authThrows=true, slotsThrows=false, withdrawRace=false, changedSlot=false;
 function from(table){
  const call={table,action:'read',filters:{}};
  const response=async single=>{
   calls.push(call);
   if(table==='trade_grid_slots'){
    if(slotsThrows)throw Error('slot load offline');
-   return {data:[open],error:null};
+   return {data:single?(changedSlot?{...open,price_note:"Changed price"}:open):[open],error:null};
   }
   if(table==='trade_grid_requests'){
    if(call.action==='insert'){await tick();data={...request,...call.payload};throw Error('lost ACK after commit');}
@@ -84,6 +84,9 @@ button(render(),'Try again').props.onPress();await tick();
 button(render(),'At least 120 minutes').props.onPress();assert.match(text(render()),/No slots match/);button(render(),'Any duration').props.onPress();
 button(render(),'Plumber · Leicester'+new Date(start).toLocaleString('en-GB',{timeZone:'Europe/London',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'60 min windowPrice to be agreed').props.onPress();
 find(render(),n=>n.type==='TextInput'&&n.props.multiline).props.onChangeText(request.summary);
+changedSlot=true;button(render(),"Request this slot").props.onPress();await tick();await tick();assert.equal(calls.filter(x=>x.action==="insert").length,0);assert.match(alerts.at(-1)[0],/slot changed/);changedSlot=false;
+// refresh the changed slot before trying the same reviewed enquiry
+const control=[...nodes(render())].find(x=>x.props?.refreshControl);await control.props.refreshControl.props.onRefresh();await tick();await tick();
 const submit=button(render(),'Request this slot');
 submit.props.onPress();submit.props.onPress();await tick();await tick();
 assert.equal(calls.filter(x=>x.action==='insert').length,1);
@@ -94,7 +97,7 @@ withdrawRace=true;
 button(render(),'Withdraw request').props.onPress();
 assert.match(alerts.at(-1)[0],/Withdraw this enquiry/);
 const confirm=alerts.at(-1)[2].at(-1);confirm.onPress();await tick();await tick();
-assert.match(text(render()),/Confirmed appointment/);
+assert.match(text(render()),/Accepted appointment window/);
 assert.deepEqual(calls.find(c=>c.action==='update').filters,{id:'request',customer_id:'customer',status:'pending'});
 assert.equal(openings.length,0);
 const message=button(render(),'Message tradesperson');message.props.onPress();message.props.onPress();await tick();await tick();

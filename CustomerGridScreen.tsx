@@ -1,5 +1,5 @@
 import {toolInterface} from './ToolInterface';
-import {filterGridSlots,validGridWindow,gridSlotMinutes,overlappingAcceptedGrid,type GridFilter} from './lib/customerGrid';
+import {filterGridSlots,validGridWindow,gridSlotMinutes,overlappingAcceptedGrid,sameGridTerms,type GridFilter} from './lib/customerGrid';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -16,7 +16,7 @@ type Request={id:string;slot_id:string;customer_id:string;summary:string;status:
 const dateTime=(v:string)=>new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const requestStatus=(row:Request,now=Date.now())=>{
  switch(row.status){
-  case 'accepted':return 'Confirmed appointment';
+  case 'accepted':return row.slot_ends_at&&Date.parse(row.slot_ends_at)<=now?'Accepted window · time passed':'Accepted appointment window';
   case 'pending':return row.slot_starts_at&&Date.parse(row.slot_starts_at)<=now?'Window passed · not confirmed':'Awaiting tradesperson · not booked';
   case 'withdrawn':return 'Withdrawn · closed';
   case 'declined':return 'Declined · closed';
@@ -96,11 +96,14 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
   try{
    // The database already enforces one enquiry per customer and slot.
    // Read first so a committed request is recovered even after the slot closed.
+   const auth=await supabase.auth.getUser();if(auth.error||auth.data.user?.id!==uid)throw Error('Account changed. Sign in again.');
    const initial=await readRequest(liveSlot.id);
    if(initial.error)throw initial.error;
    if(initial.data){remember(initial.data as Request);setDetails('');return;}
-   if(!validGridWindow(liveSlot,uid)){
-    Alert.alert('That slot has started','Choose a different work slot.');return;
+   const fresh=await supabase.from('trade_grid_slots').select('id,tradesperson_id,trade,area_label,starts_at,ends_at,price_note,status').eq('id',liveSlot.id).maybeSingle();
+   if(fresh.error)throw fresh.error;
+   if(!fresh.data||!validGridWindow(fresh.data as Slot,uid)||!sameGridTerms(liveSlot,fresh.data as Slot)){
+    Alert.alert('That slot changed','Refresh and review the published time, area and price note before sending.');setSlotsReady(false);return;
    }
    const row=await confirmedWrite<Request>({
     write:()=>supabase.from('trade_grid_requests').insert({slot_id:liveSlot.id,customer_id:uid,summary}).select(requestFields).single(),
@@ -124,6 +127,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
   if(!uid||!traderId||selectedRequest?.status!=='accepted'||!requestsReady)return;
   const finish=beginMutation();if(!finish)return;
   try{
+   const auth=await supabase.auth.getUser();if(auth.error||auth.data.user?.id!==uid)throw Error('Account changed.');
    const current=await readRequest(selectedRequest.slot_id);
    if(current.error)throw current.error;
    const request=current.data as Request|null;
@@ -154,6 +158,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
   if(!uid||!selectedRequest||selectedRequest.status!=='pending'||!requestsReady)return;
   const finish=beginMutation();if(!finish)return;
   try{
+   const auth=await supabase.auth.getUser();if(auth.error||auth.data.user?.id!==uid)throw Error('Account changed.');
    const row=await confirmedWrite<Request>({
     write:()=>supabase.from('trade_grid_requests').update({status:'withdrawn'})
      .eq('id',selectedRequest.id).eq('customer_id',uid).eq('status','pending').select(requestFields).maybeSingle(),

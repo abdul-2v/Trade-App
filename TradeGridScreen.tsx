@@ -8,6 +8,8 @@ import {theme} from './theme';
 import {advanceISOByMinutes,formatUKDateTime,ukSlotToISO} from './lib/scheduling';
 import {clearToolReceipt,londonClock,londonDay,peekToolReceipt,startToolReceipt,type SmartGridDraft} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {containsCollectivePrivateDetails} from './lib/customerCollectiveIntelligence.mjs';
+import {sameGridTerms} from './lib/customerGrid';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 const C=theme.colors;
@@ -73,8 +75,10 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
   try{
    const start=ukSlotToISO(date.trim(),time.trim());
    const end=start&&advanceISOByMinutes(start,duration);
-   if(!trade.trim()||!area.trim())throw Error('Enter your trade and approximate work area.');
+   if(trade.trim().length<2||trade.trim().length>60||area.trim().length<2||area.trim().length>90||priceNote.trim().length>180)throw Error('Enter a valid trade, approximate area and optional price note.');
+   if([trade,area,priceNote].some(containsCollectivePrivateDetails))throw Error('Published details must not include a full postcode, street address, telephone or email.');
    if(!start||!end)throw Error('Choose a real UK date and start time.');
+   const later=new Date(Date.parse(start)+3600000);if(londonDay(later)===date.trim()&&londonClock(later.toISOString())===time.trim())throw Error('This hour repeats when UK clocks change. Choose an unambiguous start time.');
    if(!GRID_DURATIONS.includes(duration))throw Error('Choose one of the available durations.');
    const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your account.');
    if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to the same account before publishing.');
@@ -128,10 +132,13 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
   try{
    const {data:auth,error:authError}=await supabase.auth.getUser();if(authError||auth.user?.id!==uid)throw Error('Sign in to the same account.');
    const read=()=>supabase.from('trade_grid_slots').select('*').eq('id',slot.id).eq('tradesperson_id',uid).maybeSingle();
-   const previous=await read();if(previous.error||previous.data?.status!==slot.status)throw Error('This slot changed on another device. Refresh before editing.');
+   const previous=await read();if(previous.error||previous.data?.status!==slot.status||!sameGridTerms(slot,previous.data as Slot))throw Error('This slot changed on another device. Refresh before editing.');
    if(status==='open'){
-    const {data,error}=await supabase.from('trade_appointments').select('id').eq('tradesperson_id',uid).eq('status','scheduled').lt('starts_at',slot.ends_at).gt('ends_at',slot.starts_at).limit(1);
-    if(error||data?.length)throw Error('This window may overlap a scheduled visit. Review the diary before reopening.');
+    const [appointments,other]=await Promise.all([
+     supabase.from('trade_appointments').select('id').eq('tradesperson_id',uid).eq('status','scheduled').lt('starts_at',slot.ends_at).gt('ends_at',slot.starts_at).limit(1),
+     supabase.from('trade_grid_slots').select('id').eq('tradesperson_id',uid).neq('id',slot.id).in('status',['open','paused','booked']).lt('starts_at',slot.ends_at).gt('ends_at',slot.starts_at).limit(1)
+    ]);
+    if(appointments.error||other.error||appointments.data?.length||other.data?.length)throw Error('This window may overlap a scheduled visit or another opening. Review the diary before reopening.');
    }
    const result=await confirmedWrite<Slot>({write:()=>supabase.from('trade_grid_slots').update({status}).eq('id',slot.id).eq('tradesperson_id',uid).eq('status',slot.status).select('*').maybeSingle(),verify:read,matches:row=>!!row&&row.id===slot.id&&row.tradesperson_id===uid&&row.status===status});
    if(readOwner.current===uid)setSlots(old=>old.map(s=>s.id===slot.id?result:s));
@@ -147,7 +154,14 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
    try{
     const {data:auth,error:authError}=await supabase.auth.getUser();if(authError||auth.user?.id!==uid)throw Error('Sign in to the same account.');
     const fresh=await supabase.from('trade_grid_slots').select('*').eq('id',slot.id).eq('tradesperson_id',uid).maybeSingle();
-    if(fresh.error||fresh.data?.status!=='open'||Date.parse(fresh.data.starts_at)<=Date.now())throw Error('This slot has changed or already started. Refresh before responding.');
+    if(fresh.error||fresh.data?.status!=='open'||Date.parse(fresh.data.starts_at)<=Date.now()||!sameGridTerms(slot,fresh.data as Slot))throw Error('This slot has changed or already started. Refresh before responding.');
+    if(status==='accepted'){
+     const [appointments,other]=await Promise.all([
+      supabase.from('trade_appointments').select('id').eq('tradesperson_id',uid).eq('status','scheduled').lt('starts_at',fresh.data.ends_at).gt('ends_at',fresh.data.starts_at).limit(1),
+      supabase.from('trade_grid_slots').select('id').eq('tradesperson_id',uid).neq('id',slot.id).in('status',['open','paused','booked']).lt('starts_at',fresh.data.ends_at).gt('ends_at',fresh.data.starts_at).limit(1)
+     ]);
+     if(appointments.error||other.error||appointments.data?.length||other.data?.length)throw Error('A visit or another opening now overlaps this window. Review the diary before accepting.');
+    }
     const columns='id,slot_id,customer_id,summary,status,created_at,trade_grid_slots(id,tradesperson_id,starts_at,area_label,trade)';
     const read=async()=>{const r=await supabase.from('trade_grid_requests').select(columns).eq('id',row.id).eq('slot_id',slot.id).maybeSingle();return {data:normalizeGridRequest(r.data),error:r.error};};
     const result=await confirmedWrite<Request>({write:async()=>{const r=await supabase.from('trade_grid_requests').update({status}).eq('id',row.id).eq('slot_id',slot.id).eq('status','pending').select(columns).maybeSingle();return {data:normalizeGridRequest(r.data),error:r.error};},verify:read,matches:r=>!!r&&r.id===row.id&&r.slot_id===slot.id&&r.status===status&&r.trade_grid_slots?.tradesperson_id===uid});
