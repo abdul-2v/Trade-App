@@ -461,7 +461,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   return (worker?.display_name||'Accepted team member')+' · '+(request?.title||'Crew request');
  };
  const allCrewLogs=list('trade_suite_crew_hours'),startWeek=addCivilDays(today,-6)||today;
- const visibleCrewLogs=allCrewLogs.filter(row=>crewPeriod==='all'||String(row.worked_on)>=startWeek);
+ const visibleCrewLogs=allCrewLogs.filter(row=>crewPeriod==='all'||(String(row.worked_on)>=startWeek&&String(row.worked_on)<=today));
  const crewTotals=visibleCrewLogs.reduce((totals,row)=>({
   hundredths:totals.hundredths+Math.round(num(row.hours)*100),
   pence:totals.pence+(row.hourly_cost===null?0:crewCostPence(row.hours,row.hourly_cost)),
@@ -470,6 +470,17 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const logHours=()=>void run(async()=>{
   if(!selectedCrew)throw new Error('Select an accepted Crew member.');
   const row=validateCrewTime({applicationId:selectedCrew.id,date:hoursDate,hours:hoursCount,rate:hoursRate,note:hoursNote},today);
+  const applicant=await withRequestDeadline(()=>supabase.from('crew_applications').select('id,request_id,worker_id,status').eq('id',selectedCrew.id).maybeSingle(),9000,'Could not verify the Crew member.');
+  if(applicant.error||!applicant.data||applicant.data.status!=='accepted'||applicant.data.request_id!==selectedCrew.request_id)throw Error('This member is no longer available for this request. Refresh Crew.');
+  const requestId=applicant.data.request_id;
+  const request=await withRequestDeadline(()=>supabase.from('crew_requests').select('id,owner_id').eq('id',requestId).eq('owner_id',uid).maybeSingle(),9000,'Could not verify your Crew request.');
+  if(request.error||!request.data)throw Error('Could not verify your Crew request.');
+  const prior=await withRequestDeadline(()=>supabase.from('trade_suite_crew_hours').select('id,hours,worked_on,application_id,hourly_cost,note').eq('tradesperson_id',uid).eq('application_id',row.application_id).eq('worked_on',row.worked_on).limit(250),9000,'Could not check the recorded hours.');
+  if(prior.error||!prior.data||prior.data.length>=250)throw Error('Could not safely verify the existing hours.');
+  const receipt=peekToolReceipt(localStorage,uid,'trade_suite_crew_hours',row);
+  const other=prior.data.filter(x=>x.id!==receipt);
+  if(other.some(x=>!Number.isFinite(Number(x.hours))||Number(x.hours)<=0||Number(x.hours)>24))throw Error('The existing hours need review before recording more.');
+  if(other.reduce((n,x)=>n+Math.round(Number(x.hours)*100),0)+Math.round(row.hours*100)>2400)throw Error('The total for this member and assignment on that date exceeds 24 hours. Review the earlier logs.');
   await createWorkflowRow('trade_suite_crew_hours',row);
   setHoursCount('');setHoursNote('');
   if(row.worked_on<startWeek)setCrewPeriod('all');
@@ -939,6 +950,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <View style={sx.wrap}><Pill label="Today" active={hoursDate===today} onPress={()=>setHoursDate(today)}/>
       <Pill label="Yesterday" active={hoursDate===addCivilDays(today,-1)} onPress={()=>setHoursDate(addCivilDays(today,-1)||today)}/></View>
      <Input label="Date (YYYY-MM-DD)" value={hoursDate} onChange={setHoursDate}/>
+     {selectedCrew?<Text style={sx.muted}>{allCrewLogs.filter(x=>x.application_id===hoursApp&&x.worked_on===hoursDate).reduce((n,x)=>n+Number(x.hours||0),0).toFixed(2)} hours already loaded for this assignment and date. Enter actual worked hours, not elapsed time including unpaid breaks.</Text>:null}
      <Input label="Hours worked" value={hoursCount} onChange={setHoursCount} number placeholder="e.g. 7.5"/>
      <Input label="Agreed hourly cost (£, optional)" value={hoursRate} onChange={setHoursRate} number/>
      <Input label="Internal note (optional)" value={hoursNote} onChange={setHoursNote} multiline/>

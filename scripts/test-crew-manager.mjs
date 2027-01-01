@@ -5,11 +5,25 @@ const crewSource=readFileSync(new URL('../TradarrCrewScreen.tsx',import.meta.url
 assert.match(themeSource,/customerBackground:\s*'#FFFFFF'/,'Crew and shared tool backgrounds must be pure white');
 assert.match(themeSource,/customerTabBar:\s*'#FFFFFF'/,'Customer safe-area surface must be pure white');
 assert.match(crewSource,/root:\{flex:1,backgroundColor:C\.customerBackground\}/,'Crew uses the shared white surface');
-import {newGroup,publishGroupOffer,newMember,saveTeamMember,newTask,saveTeamTask,ukToday} from '../lib/crewManager.mjs';
+import {newGroup,publishGroupOffer,newMember,saveTeamMember,newTask,saveTeamTask,ukToday,crewAssignmentSummary,reviewGroupOffer} from '../lib/crewManager.mjs';
 const calls=[];
+const tables={crew_team_members:[],crew_team_tasks:[]};
+let loseAck=false,race=false;
 const db={
  rpc:async(name,args)=>{calls.push({name,args});return {data:args.p_group_id,error:null}},
- from:table=>({upsert:value=>({select:()=>({single:async()=>{calls.push({table,value});return {data:value,error:null}}})})})
+ from:table=>{
+  let payload=null,action='read';const filters={};
+  const q={select(){return q},eq(k,v){filters[k]=v;return q},is(k,v){filters[k]=v;return q},insert(v){action='insert';payload=v;return q},update(v){action='update';payload=v;return q},
+  async maybeSingle(){
+   const values=tables[table];
+   if(action==='read')return {data:values.find(r=>Object.entries(filters).every(([k,v])=>r[k]===v))??null,error:null};
+   if(race&&action==='update'){race=false;const record=values.find(r=>r.id===filters.id);record.name='Other-device race';}
+   if(action==='insert'){if(values.some(r=>r.id===payload.id))return {data:null,error:{code:'23505'}};values.push({...payload});calls.push({table,value:payload});}
+   if(action==='update'){const r=values.find(r=>Object.entries(filters).every(([k,v])=>r[k]===v));if(!r)return {data:null,error:null};Object.assign(r,payload);calls.push({table,value:payload});}
+   if(loseAck){loseAck=false;throw Error('lost acknowledgement');}
+   return {data:values.find(r=>r.id===(payload.id??filters.id))??null,error:null};
+  }};return q;
+ }
 };
 const draft={...newGroup('group-id','offer-id','Plumbing'),service:'Annual boiler servicing',area:'Leicester',target:'5',price:'80.50',terms:'Includes labour and standard service checks',vat:true};
 assert.equal(await publishGroupOffer(db,draft),'group-id');
@@ -27,5 +41,31 @@ assert.equal(calls[2].value.member_id,'member-id');
 assert.equal(calls[2].value.actual_hours,2);
 await assert.rejects(()=>saveTeamTask(db,'owner-id',{...task,actual_hours:'25'}));
 await assert.rejects(()=>saveTeamTask(db,'owner-id',{...task,due_on:'2026-02-30'}));
+assert.throws(()=>reviewGroupOffer({...draft,target:'4.001'}));
+assert.throws(()=>reviewGroupOffer({...draft,price:'1e2'}));
+assert.throws(()=>reviewGroupOffer({...draft,price:'80.005'}));
+loseAck=true;
+const updated=await saveTeamMember(db,'owner-id',{...member,name:'Modified name'},member);
+assert.equal(updated.name,'Modified name');
+const baseline={...member,name:'Modified name'};
+tables.crew_team_members[0].notes='Website notes';
+const patched=await saveTeamMember(db,'owner-id',{...baseline,name:'Second name'},baseline);
+assert.equal(patched.notes,'Website notes');
+await assert.rejects(()=>saveTeamMember(db,'owner-id',{...baseline,name:'Conflict'},baseline),/another device/);
+const newBaseline={...baseline,name:'Second name',notes:'Website notes'};
+race=true;
+await assert.rejects(()=>saveTeamMember(db,'owner-id',{...newBaseline,name:'Attempted edit'},newBaseline));
+assert.equal(tables.crew_team_members[0].name,'Other-device race');
+await assert.rejects(()=>saveTeamTask(db,'owner-id',{...task,id:'other-task',member_id:'missing'}),/available member/);
+const summary=crewAssignmentSummary([
+ {id:'1',member_id:'m',status:'planned',due_on:'2026-12-30',actual_hours:'1.50',hourly_cost:'19.95'},
+ {id:'2',member_id:'m',status:'done',due_on:'2027-01-01',actual_hours:'2.00',hourly_cost:null},
+ {id:'3',member_id:'m',status:'cancelled',due_on:'2027-01-01',actual_hours:'0.50',hourly_cost:'20.00'}
+],[{id:'m',status:'away'}],'2027-01-01');
+assert.equal(summary.costPence,3993);
+assert.equal(summary.hoursHundredths,400);
+assert.equal(summary.missingRates,1);
+assert.equal(summary.overdue.length,1);
+assert.equal(summary.needsAvailability.length,1);
 assert.match(ukToday(),/^\d{4}-\d{2}-\d{2}$/);
 console.log('Crew group posting, member records, assignment and validation checks passed');
