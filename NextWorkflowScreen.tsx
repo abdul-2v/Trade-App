@@ -7,7 +7,7 @@ import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
-import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,calendarICS} from './lib/nextWorkflows.mjs';
+import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,splitBasketPlan,landedBasketPlan,calendarICS} from './lib/nextWorkflows.mjs';
 import {linePence} from './lib/documentMoney.mjs';
 import {ukSlotToISO} from './lib/scheduling';
 import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
@@ -49,6 +49,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const [applied,setApplied]=useState(()=>({from:ukDate().slice(0,4)+'-01-01',to:ukDate()}));
  const [sharing,setSharing]=useState(false);
  const [selected,setSelected]=useState(''),[merchant,setMerchant]=useState(''),[prices,setPrices]=useState<Record<string,string>>({}),[observations,setObservations]=useState<SupplierObservation[]>([]);
+ const [scenarioKey,setScenarioKey]=useState(''),[supplierFees,setSupplierFees]=useState<Record<string,string>>({});
  const [comparisonDirty,setComparisonDirty]=useState(false),[comparisonSaved,setComparisonSaved]=useState(false);
  const [reviewed,setReviewed]=useState<LocalReviews>({}),[showReviewed,setShowReviewed]=useState(false);
  const [dayKey,setDayKey]=useState(ukDate()),[visibleReviews,setVisibleReviews]=useState(25),[visibleKits,setVisibleKits]=useState(24),[visiblePriceLines,setVisiblePriceLines]=useState(20);
@@ -94,7 +95,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  },[role,feature,applied.from,applied.to]);
  useEffect(()=>{if(feature!=='voice')void load();return()=>{serial.current++;};},[load,feature]);
  useWorkspaceRefresh(feature==='voice'?'':workspaceUid,'next-'+feature,()=>load(true),loading);
- const unsavedComparison=comparisonDirty||Object.values(prices).some(p=>p.trim());
+ const unsavedComparison=comparisonDirty||Object.values(prices).some(p=>p.trim())||!!scenarioKey&&Object.values(supplierFees).some(p=>p.trim());
  const leave=()=>{if(feature==='voice'&&voice.trim())Alert.alert('Leave voice note?','Your current note has not been transferred to an invoice.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else if(feature==='supply'&&unsavedComparison)Alert.alert('Leave comparison?','Unsaved prices or changes will be lost.',[{text:'Keep comparing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else goBack();};
  useSwipeActions({back:leave},20);
  const financeLimited=limited.includes('invoices')||limited.includes('payments');
@@ -110,13 +111,15 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const timelineVisible=allJobs.filter(j=>timelineFilter==='all'||(timelineFilter==='past')===j.closed);
  const kit=arr(data.kits).find(x=>x.id===selected)||arr(data.kits)[0];
  const kitId=String(kit?.id||'');
+ const costScenarioScope=workspaceUid&&kitId?workspaceUid+':'+kitId:'';
+ const includeOrderCosts=!!costScenarioScope&&scenarioKey===costScenarioScope;
  const items=useMemo(()=>arr(kit?.items).filter(i=>!i.done),[kit]);
  const kitItemsRef=useRef(items);kitItemsRef.current=items;
  useEffect(()=>{
   if(feature!=='supply')return;
   let saved:SupplierObservation[]=[];
   if(workspaceUid&&kitId)try{saved=savedSupplierComparison(localStorage,workspaceUid,kitId,kitItemsRef.current);}catch{}
-  setObservations(saved);setPrices({});setMerchant('');setComparisonSaved(saved.length>0);setComparisonDirty(false);setVisiblePriceLines(20);
+  setObservations(saved);setPrices({});setMerchant('');setScenarioKey('');setSupplierFees({});setComparisonSaved(saved.length>0);setComparisonDirty(false);setVisiblePriceLines(20);
  },[feature,workspaceUid,kitId]);
  useEffect(()=>{
   if(feature!=='followUps'||!workspaceUid)return;
@@ -125,6 +128,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const activePrices=useMemo(()=>supplierPricesForItems(observations,items),[observations,items]);
  const comparison=useMemo(()=>basketComparison(items,activePrices),[items,activePrices]);
  const split=useMemo(()=>splitBasketPlan(items,activePrices,clockNow.getTime()),[items,activePrices,clockNow]);
+ const landed=useMemo(()=>includeOrderCosts?landedBasketPlan(items,activePrices,supplierFees,clockNow.getTime()):null,[includeOrderCosts,items,activePrices,supplierFees,clockNow]);
  const chooseKit=(id:string)=>{
   if(id===kitId)return;
   if(unsavedComparison)Alert.alert('Switch material list?','Unsaved prices or changes on this list will be lost.',[{text:'Stay here',style:'cancel'},{text:'Switch list',style:'destructive',onPress:()=>setSelected(id)}]);
@@ -191,11 +195,11 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
   setObservations(saved);setComparisonSaved(saved.length>0);setComparisonDirty(false);
  }catch(e:any){Alert.alert('Could not save comparison',e?.message||'Try again.');}};
  const removeSupplier=(name:string)=>{
-  setObservations(old=>old.filter(o=>o.merchant!==name));setComparisonDirty(true);
+  setObservations(old=>old.filter(o=>o.merchant!==name));setSupplierFees(old=>{const next={...old};delete next[name];return next;});setComparisonDirty(true);
  };
  const sharePrices=async()=>{
   if(!comparison.length)return;
-  try{await Share.share({message:[kit.name,...comparison.map(r=>r.merchant+': '+ money(r.total)+' ('+(r.complete?'complete basket':r.priced+'/'+items.length+' priced')+')'),...(split.complete?['Lowest recent recorded split basket: '+money(split.total),...split.groups.map(g=>g.merchant+': '+money(g.total)+' · '+g.items.map(i=>i.quantity+' '+i.unit+' '+i.name).join('; '))]:[]),'Manually recorded price observations, not live quotes. Excludes stock, delivery and travel.'].join('\n')});}
+  try{await Share.share({message:[kit.name,...comparison.map(r=>r.merchant+': '+ money(r.total)+' ('+(r.complete?'complete basket':r.priced+'/'+items.length+' priced')+')'),...(split.complete?['Lowest recent recorded split basket: '+money(split.total),...split.groups.map(g=>g.merchant+': '+money(g.total)+' · '+g.items.map(i=>i.quantity+' '+i.unit+' '+i.name).join('; '))]:[]),...(landed?.status==='ready'?['Order-cost scenario: '+money(landed.total)+' (goods '+money(landed.goods)+' + entered order costs '+money(landed.fees)+')',...landed.groups.map(g=>g.merchant+': '+money(g.total)+' including '+money(g.fee)+' entered order costs')]:[]),'Manually recorded price observations, not live quotes. Base basket excludes delivery and travel; optional scenario includes only explicitly entered fixed order costs. Verify stock and actual checkout.'].join('\n')});}
   catch(e:any){Alert.alert('Could not share comparison',e?.message||'Try again.');}
  };
  const route=(v:string)=>openTool(v);
@@ -353,6 +357,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
     })}
     {!comparison.length?<Empty>Add confirmed prices from at least one supplier.</Empty>:null}
     {comparison.length?<View style={s.rowBlock}><Text style={s.h2}>Lowest recorded split basket</Text>{split.complete?<><Text style={s.hero}>{money(split.total)} · {split.groups.length} supplier{split.groups.length===1?'':'s'}</Text>{split.saving!==null?<Text style={s.muted}>{money(split.saving)} below the cheapest complete single-supplier basket ({split.bestSingle}), before travel or delivery.</Text>:<Text style={s.muted}>No complete single-supplier basket at confirmed recent prices.</Text>}{split.groups.map(g=><View key={g.merchant} style={s.rowBlock}><Text style={s.rowTitle}>{g.merchant} · {money(g.total)}</Text>{g.items.map((i,n)=><Text key={n} style={s.muted}>{i.quantity} {i.unit} {i.name} · {money(i.total)}</Text>)}</View>)}</>:<Text style={s.muted}>Need recent confirmed prices for: {split.missing.join(', ')||'all open items'}.</Text>}{split.stale?<Text style={s.muted}>{split.stale} prices older than 7 days excluded. Reconfirm them before using this plan.</Text>:null}<Text style={s.muted}>Recorded prices only. Check like-for-like product specifications, VAT, stock, delivery and travel before buying.</Text></View>:null}
+    {comparison.length?<View style={s.rowBlock}><Text style={s.h2}>Include delivery or collection costs</Text><Text style={s.muted}>Enter one fixed additional cost for placing an order with each supplier, including delivery or a collection cost you choose. Enter 0 only if there is no extra cost. The cheapest items may not be the cheapest order.</Text><Button label={includeOrderCosts?'Hide order cost scenario':'Compare including order costs'} secondary onPress={()=>{setScenarioKey(includeOrderCosts?'':costScenarioScope);if(!includeOrderCosts)setSupplierFees({});}}/>{includeOrderCosts&&landed?<>{landed.status==='too-many'?<Text style={s.muted}>Compare up to 10 suppliers at a time for an exact plan. Remove suppliers you do not want to consider.</Text>:<>{landed.merchants.map(name=><Field key={name} label={name+' · fixed order cost (£)'} value={supplierFees[name]||''} onChange={v=>setSupplierFees(old=>({...old,[name]:v}))} numeric/>)}{landed.status==='ready'?<><Text style={s.hero}>{money(landed.total)} including order costs</Text><Text style={s.muted}>Goods {money(landed.goods)} · entered extras {money(landed.fees)} · {landed.groups.length} supplier{landed.groups.length===1?'':'s'}</Text>{landed.groups.map(g=><View key={g.merchant} style={s.rowBlock}><Text style={s.rowTitle}>{g.merchant} · {money(g.total)}</Text><Text style={s.muted}>{money(g.fee)} fixed order cost</Text>{g.items.map((i,n)=><Text key={n} style={s.muted}>{i.quantity} {i.unit} {i.name} · {money(i.total)}</Text>)}</View>)}</>:<Text style={s.muted}>{landed.status==='missing-fees'?'Enter confirmed fixed order costs for '+landed.missing.join(', '):landed.status==='missing-prices'?'Need recent confirmed prices for '+landed.missing.join(', '):'Add open material items to compare.'}</Text>}</>}<Text style={s.muted}>This scenario stays in this view. It assumes one order per supplier and excludes minimum order rules, product-specific delivery, stock and unentered charges. Check actual checkout before buying.</Text></>:null}</View>:null}
     <Button label="Save prices on this device" disabled={!!error||loading||!comparisonDirty} onPress={savePrices}/>
     <Button label="Share comparison" secondary disabled={!comparison.length} onPress={()=>void sharePrices()}/>
     <Button label="Open supplier map" secondary onPress={()=>route('suppliers')}/>
