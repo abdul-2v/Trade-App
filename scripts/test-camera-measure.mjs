@@ -293,6 +293,23 @@ if(!ui().some(n=>n.type==='Pressable'&&n.props.accessibilityLabel?.startsWith('D
 await press('Delete Live camera measurement');assert.ok(photos.has(livePhotoKey),'shared image stays until last reading is deleted');
 await press('Delete Live camera measurement');assert.ok(!photos.has(livePhotoKey),'last reading removes shared image');
 
+// More than one page must remain reachable without mounting every saved
+// full-resolution image. Search resets paging; the last page is clamped.
+const archiveOwner={user:{id:'archive-owner'}};
+const stamp=new Date().toISOString();
+records.appendMeasurements(localStorage,archiveOwner.user.id,Array.from({length:25},(_,i)=>({id:'archive-'+i,name:'Archive '+i,mm:100+i,unit:'mm',method:'quick',createdAt:stamp})));
+changeAuth('SIGNED_IN',archiveOwner);
+if(!ui().some(n=>n.type==='Pressable'&&n.props.accessibilityLabel==='Delete Archive 0'))await press('Saved measurements');
+assert.equal(ui().filter(n=>n.type==='Pressable'&&n.props.accessibilityLabel?.startsWith('Delete Archive ')).length,8);
+has(/1\s*–\s*8\s*of\s*25/);
+await press('Next saved measurements');has(/9\s*–\s*16\s*of\s*25/);
+await press('Next saved measurements');has(/17\s*–\s*24\s*of\s*25/);
+await press('Next saved measurements');has(/25\s*–\s*25\s*of\s*25/);
+assert.equal(button('Next saved measurements').props.disabled,true);
+assert.ok(button('Delete Archive 24'));
+input('Find saved measurements').props.onChangeText('Archive 0');
+assert.ok(button('Delete Archive 0'));
+assert.ok(!ui().some(n=>n.type==='Pressable'&&n.props.accessibilityLabel==='Next saved measurements'));
 changeAuth('SIGNED_OUT',null);
 assert.ok(!ui().some(n=>n.type===mockLive),'live modal closes on sign-out');
 has(/Saved measurements \(\s*0\s*\)/);
