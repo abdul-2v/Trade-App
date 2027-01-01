@@ -58,10 +58,12 @@ create function public.tradar_innovation_invite(p_record uuid) returns uuid lang
 declare result uuid; r public.tradar_innovation_records%rowtype; who uuid:=auth.uid();
 begin
  if who is null then raise exception 'Sign in required'; end if;
- select * into r from public.tradar_innovation_records where id=p_record and owner_id=who;
+ perform pg_advisory_xact_lock(hashtextextended(who::text,0));
+ select * into r from public.tradar_innovation_records where id=p_record and owner_id=who for update;
  if not found or r.kind not in ('relay','circle','live','surplus') then raise exception 'This record cannot be shared'; end if;
  if r.kind='relay' and r.workspace='tradesperson' and r.payload->>'consent' is distinct from 'Confirmed permission to share this scope' then raise exception 'Confirm customer permission before sharing'; end if;
  if r.payload ? 'photo' or r.payload ? 'secondPhoto' then raise exception 'Remove private photos before sharing'; end if;
+ if (select count(*) from public.tradar_innovation_invites where owner_id=who and created_at>now()-interval '1 day')>=30 then raise exception 'Daily invitation limit reached'; end if;
  if (select count(*) from public.tradar_innovation_invites where owner_id=who and record_id=p_record and not revoked and expires_at>now())>=10 then raise exception 'Invitation limit reached'; end if;
  insert into public.tradar_innovation_invites(record_id,owner_id) values(p_record,who) returning token into result;
  return result;
@@ -95,11 +97,16 @@ revoke execute on function public.tradar_innovation_invite(uuid),public.tradar_i
 grant execute on function public.tradar_innovation_invite(uuid),public.tradar_innovation_claim(uuid),public.tradar_innovation_respond(uuid,text,text),public.tradar_innovation_revoke(uuid) to authenticated;
 
 create function public.tradar_innovation_owner_decide(p_invite uuid,p_decision text) returns uuid language plpgsql security definer set search_path='' as $$
-declare result uuid; who uuid:=auth.uid();
+declare result uuid; who uuid:=auth.uid(); target_kind text; target_record uuid;
 begin
  if who is null or p_decision not in ('accepted','declined') then raise exception 'Invalid decision'; end if;
+ select r.id,r.kind into target_record,target_kind from public.tradar_innovation_records r join public.tradar_innovation_invites i on i.record_id=r.id where i.id=p_invite and r.owner_id=who for update of r;
+ if not found then raise exception 'Invitation unavailable'; end if;
+ if target_kind='surplus' and p_decision='accepted' and exists(select 1 from public.tradar_innovation_invites where record_id=target_record and id<>p_invite and owner_decision='accepted' and not revoked) then raise exception 'An enquiry has already been accepted for this offer'; end if;
  update public.tradar_innovation_invites set owner_decision=p_decision where id=p_invite and owner_id=who and claimed_by is not null and not revoked and expires_at>now() and owner_decision='pending' returning record_id into result;
- if result is null then raise exception 'Invitation unavailable or already decided'; end if; return result;
+ if result is null then raise exception 'Invitation unavailable or already decided'; end if;
+ if target_kind='surplus' and p_decision='accepted' then update public.tradar_innovation_surplus set active=false where record_id=result; end if;
+ return result;
 end $$;
 revoke execute on function public.tradar_innovation_owner_decide(uuid,text) from public,anon;
 grant execute on function public.tradar_innovation_owner_decide(uuid,text) to authenticated;
@@ -167,7 +174,8 @@ revoke execute on function public.tradar_innovation_listing_refresh() from publi
 create function public.tradar_innovation_invite_target(p_record uuid,p_recipient uuid,p_lat double precision,p_lng double precision,p_trade text) returns uuid language plpgsql security definer set search_path='' as $$
 declare r public.tradar_innovation_records%rowtype; who uuid:=auth.uid(); result uuid;
 begin
- if who is null or p_recipient=who then raise exception 'Invalid recipient'; end if;
+ if who is null or p_recipient=who or trade_private.tradarr_trade_paused(p_recipient) then raise exception 'Invalid or unavailable recipient'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(who::text,0));
  select * into r from public.tradar_innovation_records where id=p_record and owner_id=who and kind in ('relay','live');
  if not found then raise exception 'Record unavailable'; end if;
  if r.kind='relay' and r.workspace='tradesperson' and r.payload->>'consent' is distinct from 'Confirmed permission to share this scope' then raise exception 'Confirm customer permission before sharing'; end if;
