@@ -76,7 +76,7 @@ function ReceiptScannerWorkspace({userId,goBack,openExpenses}:ScannerProps){
  const [saving,setSaving]=useState(false),[pending,setPending]=useState<Expense|null>(null),[saved,setSaved]=useState<Expense|null>(null);
  const [duplicateReview,setDuplicateReview]=useState<{ids:string[];approved:boolean}|null>(null);
  const [manual,setManual]=useState(false),[progress,setProgress]=useState<number|null>(null);
- const [photoJob,setPhotoJob]=useState<{token:number;base64:string}|null>(null);
+ const [photoJob,setPhotoJob]=useState<{token:number;base64:string;kind:'image'|'pdf'}|null>(null);
  const photoPending=useRef<{token:number;resolve:(lines:ReceiptObservation[])=>void;reject:(error:Error)=>void}|null>(null);
  const lock=useRef(false),pickerLock=useRef(false),generation=useRef(0),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current+=1;photoPending.current?.reject(new Error('Scan cancelled'));photoPending.current=null;};},[]);
@@ -87,8 +87,8 @@ function ReceiptScannerWorkspace({userId,goBack,openExpenses}:ScannerProps){
   if(lines)pendingPhoto.resolve(lines);else pendingPhoto.reject(new Error(message??'Unable to read this photo.'));
  };
  const cancelPhoto=()=>{if(photoPending.current)finishPhoto(photoPending.current.token,null,'Scan cancelled');};
- const readPhoto=(token:number,base64:string)=>new Promise<ReceiptObservation[]>((resolve,reject)=>{
-  photoPending.current={token,resolve,reject};setPhotoJob({token,base64});
+ const readPhoto=(token:number,base64:string,kind:'image'|'pdf'='image')=>new Promise<ReceiptObservation[]>((resolve,reject)=>{
+  photoPending.current={token,resolve,reject};setPhotoJob({token,base64,kind});
  });
  const busy=phase==='scanning'||phase==='highlight'||choosing;
  const disabled=saving||!!pending;
@@ -115,8 +115,8 @@ function ReceiptScannerWorkspace({userId,goBack,openExpenses}:ScannerProps){
    setObservations([]);setDraft({...parseReceipt([]),kind:next.kind==='pdf'?'invoice':'receipt'});setCostAmount('');setCostDate('');setConfirmedPaid(false);
    setManual(true);setPhase('review');setError(message);
   };
-  if(!provided&&!scanner&&next.kind==='pdf'){
-   manualReview('PDF selected. Automatic PDF reading needs the new app build. You can enter the details or paste the PDF text below.');return;
+  if(!provided&&!scanner&&next.kind==='pdf'&&!photoBase64){
+   manualReview('The PDF could not be prepared for automatic reading. Enter the details or paste the PDF text below.');return;
   }
   setPhase('scanning');
   try{
@@ -124,6 +124,7 @@ function ReceiptScannerWorkspace({userId,goBack,openExpenses}:ScannerProps){
    if(provided)recognition=Promise.resolve(provided);
    else if(scanner&&next.uri)recognition=scanner.recognize(next.uri,next.kind==='pdf');
    else if(next.kind==='image'&&photoBase64)recognition=readPhoto(token,photoBase64);
+   else if(next.kind==='pdf'&&photoBase64)recognition=readPhoto(token,photoBase64,'pdf');
    else throw new Error('This photo could not be read automatically. Please enter the details below.');
    const [lines]=await Promise.all([recognition,reduce?Promise.resolve():pause(provided?1700:900)]);
    if(!current())return;
@@ -150,7 +151,9 @@ function ReceiptScannerWorkspace({userId,goBack,openExpenses}:ScannerProps){
     if(result.canceled||!mounted.current)return;
     const file=result.assets[0];
     if(file.size&&file.size>15*1024*1024){setError('Choose a PDF up to 15 MB and five pages.');return;}
-    void run({kind:'pdf',uri:file.uri,name:file.name});
+    let base64:string|undefined;
+    if(!scanner){try{const {File}=await import('expo-file-system');const local=new File(file.uri);if(local.size>=5&&local.size<=15*1024*1024){const data=await local.base64();if(data.startsWith('JVBERi0'))base64=data;}}catch{/* Manual entry remains available. */}}
+    if(!mounted.current)return;void run({kind:'pdf',uri:file.uri,name:file.name},undefined,base64);
    }else{
     if(kind==='camera'){
      const permission=await ImagePicker.requestCameraPermissionsAsync();
@@ -211,7 +214,7 @@ function ReceiptScannerWorkspace({userId,goBack,openExpenses}:ScannerProps){
  const itemsCheck=draft?receiptItemReconciliation(draft.items,draft.subtotal,draft.total):null;
  const paste=()=>{if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}void run(source?.kind==='image'||source?.kind==='pdf'?source:{kind:'text',name:'Document text'},pasted.split(/\r?\n/).map(text=>({text})));};
  return <View style={s.root}>
-  {photoJob?<ReceiptPhotoOcr key={photoJob.token} base64={photoJob.base64}
+  {photoJob?<ReceiptPhotoOcr key={photoJob.token} base64={photoJob.base64} kind={photoJob.kind}
    onResult={lines=>finishPhoto(photoJob.token,lines)} onError={message=>finishPhoto(photoJob.token,null,message)}
    onProgress={value=>{if(generation.current===photoJob.token)setProgress(value);}}/>:null}
   <View style={s.header}><MotionPressable accessibilityLabel="Back" onPress={back} disabled={saving} style={s.back}><ArrowLeft size={24} color={C.ink}/></MotionPressable><View style={{flex:1,minWidth:0}}><Text style={s.headerTitle}>Receipt & invoice reader</Text><Text style={s.headerSub}>Scan and record business expenses</Text></View></View>
@@ -226,7 +229,7 @@ function ReceiptScannerWorkspace({userId,goBack,openExpenses}:ScannerProps){
      {choosing?<ActivityIndicator color={C.teal}/>:null}
      <MotionPressable onPress={()=>void select('camera')} disabled={choosing} style={s.primary}><Camera size={21} color="#FFFFFF"/><Text style={s.primaryText}>Take a photo</Text></MotionPressable>
      <View style={s.actionRow}><MotionPressable disabled={choosing} onPress={()=>void select('photo')} style={[s.secondary,s.half]}><ImageIcon size={20} color={C.teal}/><Text style={s.secondaryText}>Choose photo</Text></MotionPressable><MotionPressable disabled={choosing} onPress={()=>void select('pdf')} style={[s.secondary,s.half]}><FileText size={20} color={C.teal}/><Text style={s.secondaryText}>Upload PDF</Text></MotionPressable></View>
-     {!scanner?<Text style={s.hint}>Photo scanning may need an internet connection to download the reading engine. PDFs can be selected and entered manually on this build.</Text>:null}
+     {!scanner?<Text style={s.hint}>Photo and PDF scanning may need an internet connection to download the reading engine. Your document stays on this device.</Text>:null}
      <View style={s.actionRow}><MotionPressable disabled={choosing} onPress={()=>void run({kind:'sample',name:'Example receipt'},SAMPLE.map(text=>({text})))} style={[s.textButton,s.half]}><Text style={s.secondaryText}>Try a sample</Text></MotionPressable><MotionPressable disabled={choosing} onPress={()=>{setPasteOpen(!pasteOpen);setError('');}} style={[s.textButton,s.half]}><Text style={s.secondaryText}>{pasteOpen?'Hide text input':'Paste text'}</Text></MotionPressable></View>
      {pasteOpen?<View style={s.paste}><TextInput multiline accessibilityLabel="Document text" placeholder="Paste receipt or invoice text…" value={pasted} onChangeText={setPasted} maxLength={20000} style={s.pasteInput}/><MotionPressable onPress={paste} style={s.primary}><Text style={s.primaryText}>Read text</Text></MotionPressable></View>:null}
      <View style={s.privacy}><ShieldCheck size={18} color={C.teal}/><Text style={s.hint}>Documents are read on your device. Only the expense details you confirm are saved to your account.</Text></View>

@@ -31,3 +31,9 @@ node scripts/benchmark-receipt-ocr-selection.mjs /tmp/tradar-receipt-bench
 ```
 
 The selection script needs the original Git revision `d8692c16737fd95af32bd8c7fee5a6b58842f7e8` available in local history. The benchmark is optional, not an app runtime dependency.
+
+## PDF fallback (older/Expo Go build)
+
+Use direct local PDF text extraction where the page contains usable text; render and OCR scanned/mostly raster pages. The PDF.js 5.6.205 legacy main and worker downloads are pinned to SHA-256 hashes, verified against the CDN bytes; no PDF data is used in any network request. Text bounds preserve page numbers, reject rotated/unusable fragments and ensure no apparent amount is borrowed from a different page. Five pages and 15 MB maximum, 1,000 observations maximum. Native Vision/ML Kit remains preferred when installed; the new WebView fallback runs without the native scanner.
+
+Actual headless Chromium 158 exercised the complete HTML bridge using SHA-verified PDF.js and pinned Tesseract.js assets, with network calls intercepted to the same downloaded bytes. A two-page native-text synthetic invoice and a raster-only synthetic invoice both read exact £48.00 gross, £8.00 VAT, £40.00 net, reference INV-203, date and item quantity/price; the two-page browser result retained page indices 0 and 1. Six-page and encrypted PDFs were rejected. Requests were GETs to the fixed engine assets only (no document upload); the test did not run a physical iPhone or Android WebView. A browser denied the standard Playwright binary download, so the test used an npm-distributed Chromium headless binary. Real-device compatibility remains to be checked.

@@ -7,7 +7,7 @@ const screen=readFileSync(new URL('../ReceiptScannerScreen.tsx',import.meta.url)
 const select=screen.slice(screen.indexOf('const select=async'),screen.indexOf('const change='));
 assert.match(select,/launchImageLibraryAsync\(options\)/);
 assert.match(select,/base64:!scanner/);
-assert.doesNotMatch(select,/if\s*\(\s*!scanner\s*\)/,'Must not block the native photo picker when recognition is missing');
+assert.doesNotMatch(select.slice(select.indexOf("if(kind==='camera')")),/if\s*\(\s*!scanner\s*\)/,'Must not block the native photo picker when recognition is missing');
 assert.match(screen,/readPhoto\(token,photoBase64\)/);
 assert.match(screen,/manualReview\(message/);
 assert.match(screen,/onPress=\{enterManually\}/);
