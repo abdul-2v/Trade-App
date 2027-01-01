@@ -18,6 +18,8 @@ assert.equal(evaluate('van',{required:'A\nB\nA',packed:'a'}).headline,'1 items n
 assert.match(evaluate('recall',{brand:'Beko',model:'abc',finding:'No matching alert found'}).warning,/not proof/);
 assert.equal(evaluate('weather',{location:'Leicester',min:'5',max:'20',rain:'20',hours:'2',forecast:'2027-01-01T09:00:00Z,10,0\n2027-01-01T10:00:00Z,11,10\n2027-01-01T12:00:00Z,12,0'}).headline,'1 candidate windows');
 assert.equal(evaluate('instrument',{device:'Instrument',point:'A',unit:'mm',readings:'2027-01-01,1\n2027-01-02,2'}).rows[2][1],1.5);
+assert.equal(evaluate('instrument',{device:'Meter',point:'test',unit:'A',readings:'a,0.00012\nb,0.00018'}).rows[2][1],0.00015);
+assert.equal(evaluate('instrument',{device:'Meter',point:'test',unit:'A',readings:'a,1000000000000\nb,0.001\nc,-1000000000000'}).rows[2][1],0.000333333333333);
 assert.equal(evaluate('finish',{...defaultPayload('finish'),product:'White'}).headline,'Finish selected');
 assert.throws(()=>evaluate('finish',{...defaultPayload('finish'),product:'White',left:'90',width:'50'}));
 assert.equal(evaluate('relay',{job:'A',trade:'Electrician',scope:'Check issue'}).headline,'Specialist handover prepared');
