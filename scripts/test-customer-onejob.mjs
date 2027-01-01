@@ -21,9 +21,9 @@ assert.equal(domain.stageDateLabel('31/04/2028'),'');
 const planning=domain.oneJobScheduleInsights([{id:'a',task:'Preparation',status:'planned',targetDate:'03/01/2027'},{id:'b',task:'Fit',status:'requested',targetDate:'01/01/2027'},{id:'c',task:'Done',status:'done',targetDate:'01/12/2026'},{id:'d',task:'Undated',status:'booked'}],new Date('2027-01-02T00:00:00Z'));assert.deepEqual(planning.overdue.map(x=>x.id),['b']);assert.deepEqual(planning.undated.map(x=>x.id),['d']);assert.equal(planning.orderConflicts.length,1);assert.equal(planning.earliest.id,'b');assert.equal(planning.requested,1);assert.equal(planning.booked,1);
 let saved=null,offline=false,authFailure=false,dropAck=false,failReceipts=false;
 const writes=[], reads=[], alerts=[], map=[];
-const users={id:'customer-A'};
+const users={id:'customer-A'};let authListener;
 const supabase={
- auth:{async getUser(){if(authFailure)throw Error('fixture server unreachable');return {data:{user:users}};}},
+ auth:{async getUser(){if(authFailure)throw Error('fixture server unreachable');return {data:{user:users}};},onAuthStateChange(fn){authListener=fn;return {data:{subscription:{unsubscribe(){}}}}}},
  from(table){
   assert.equal(table,'customer_onejob_projects');
   let operation='read',payload;
@@ -80,7 +80,7 @@ function mount(){
    StyleSheet:{create:s=>s},Alert:{alert:(...a)=>alerts.push(a)}
   },{get:(o,k)=>o[k]??String(k)}),
   'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),'./Motion':{MotionPressable:'MotionPressable'},'./lib/supabase':{supabase},
-  './theme':{theme:{colors:{},shadow:{}}},'./lib/customerOneJob':domain,'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline
+  './theme':{theme:{colors:{},shadow:{}}},'./lib/customerOneJob':domain,'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}},'./lib/confirmedWrite.mjs':confirmedWrite,'./lib/requestDeadline.mjs':requestDeadline
  };
  deps['./ToolWorkspaceSummary']=loadToolWorkspace(deps);
  const screen=compile('CustomerOneJobScreen.tsx',name=>{assert.ok(name in deps,name);return deps[name];}).default;
@@ -172,3 +172,27 @@ await answer('Delete');
 assert.equal(saved,null);
 assert.match(resumed.text(),/No multi-trade projects yet/);
 console.log('PASS OneJob controls: retry, templates, date validation, stage order, save/reopen, private map handoff, manual status, lost create/update confirmations, stale write protection and deletion');
+
+const legacyStage={id:'legacy',title:'Fit kitchen cabinets',done:false,estimate:125.50,spent:null,notes:'Note from website',websiteExtra:'retain'};
+const view=domain.oneJobStageView(legacyStage);
+assert.equal(view.task,'Fit kitchen cabinets');assert.equal(view.trade,'');assert.equal(view.status,'planned');assert.equal(view.note,'Note from website');
+const observed=domain.oneJobBudgetInsights([legacyStage,{id:'second',task:'Tile floor',trade:'Tiler',status:'booked',estimate:200,spent:0}]);
+assert.equal(observed.estimatedPence,32550);assert.equal(observed.spentPence,0);assert.equal(observed.missingSpent,1);assert.equal(observed.knownSpent,1);assert.equal(observed.headroom,null);
+assert.equal(domain.stageMoneyPence('1e3'),'invalid');assert.equal(domain.stageMoneyPence(''),null);assert.equal(domain.stageMoneyPence('0'),0);
+assert.equal(domain.stageDateFromISO('2028-02-29'),'29/02/2028');assert.equal(domain.stageDateFromISO('2027-02-29'),'');
+const canonical=domain.buildOneJobStage({...view,trade:'Carpenter',status:'booked',spent:'80.01',targetDate:'15/01/2027'});
+assert.equal(canonical.title,canonical.task);assert.equal(canonical.done,false);assert.equal(canonical.websiteExtra,'retain');assert.equal(canonical.estimate,125.5);assert.equal(canonical.spent,80.01);
+const expected={title:'Fixture',address:null,brief:null,stages:[canonical]};
+assert(domain.sameOneJobFields(expected,structuredClone(expected)));assert(!domain.sameOneJobFields({...expected,stages:[{...canonical,estimate:125.51}]},expected));
+saved={id:'legacy-proj',customer_id:users.id,title:'Legacy website project',address:null,brief:null,stages:[legacyStage],updated_at:'2027-01-01T01:00:00Z'};
+const legacyPage=await enter();
+legacyPage.press('Open project Legacy website project');
+assert.match(legacyPage.text(),/Fit kitchen cabinets/);assert.match(legacyPage.text(),/Trade not chosen/);assert.match(legacyPage.text(),/Note from website/);assert.match(legacyPage.text(),/£125.50/);assert.match(legacyPage.text(),/Remaining budget is unavailable/);
+const mapCount=map.length;legacyPage.press('Find trade for next stage');assert.equal(map.length,mapCount);assert.equal(alerts.at(-1)[0],'Choose a trade');
+legacyPage.press('Update Fit kitchen cabinets');assert.equal(legacyPage.control('Planned cost (£, optional)').value,'125.5');assert.equal(legacyPage.control('Recorded spend (£, optional)').value,'');
+legacyPage.type('Recorded spend (£, optional)','1e3');await legacyPage.press('Save project plan');assert.match(legacyPage.text(),/Enter valid costs/);
+legacyPage.press('Carpenter');legacyPage.type('Recorded spend (£, optional)','80.01');await legacyPage.press('Save project plan');
+assert.equal(saved.stages[0].title,'Fit kitchen cabinets');assert.equal(saved.stages[0].websiteExtra,'retain');assert.equal(saved.stages[0].spent,80.01);assert.equal(saved.stages[0].trade,'Carpenter');
+assert.match(legacyPage.text(),/Remaining entered budget: +£45.49/);
+authListener('SIGNED_IN',{user:{id:'customer-B'}});assert.doesNotMatch(legacyPage.text(),/Legacy website project|Fit kitchen cabinets/);assert.match(legacyPage.text(),/Your account changed/);
+console.log('OneJob cross-platform stages: legacy website status and budget, unknown values, explicit trade selection, exact budget receipt, preservation and account isolation passed.');

@@ -8,21 +8,22 @@ import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
-import {oneJobTrades,oneJobTemplates,oneJobStatuses,oneJobIssue,sameOneJobFields,moveOneJobStage,stageDateLabel,oneJobScheduleInsights,type OneJobProject,type OneJobDraft,type OneJobStage} from './lib/customerOneJob';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
+import {oneJobTrades,oneJobTemplates,oneJobStatuses,oneJobIssue,sameOneJobFields,moveOneJobStage,stageDateLabel,oneJobScheduleInsights,oneJobStageView,buildOneJobStage,oneJobBudgetInsights,stageMoneyText,type OneJobProject,type OneJobDraft,type OneJobStage} from './lib/customerOneJob';
 
 const C=theme.colors;
 const projectFields='id,customer_id,title,address,brief,stages,updated_at';
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const emptyDraft=():OneJobDraft=>({title:'',address:'',brief:'',stages:[]});
-const toDraft=(p:OneJobProject):OneJobDraft=>({title:p.title,address:p.address||'',brief:p.brief||'',stages:p.stages});
+const toDraft=(p:OneJobProject):OneJobDraft=>({title:p.title,address:p.address||'',brief:p.brief||'',stages:p.stages.map(oneJobStageView)});
 const stageOrder=Object.entries(oneJobStatuses) as Array<[OneJobStage['status'],string]>;
 const deadline=<T,>(work:()=>PromiseLike<T>)=>withRequestDeadline(work,12000,'Could not confirm the project request.');
 type LeaveGuard=React.RefObject<((leave:()=>void)=>void)|null>;
 
-function Field({label,value,onChange,placeholder,multiline,maxLength,editable}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;multiline?:boolean;maxLength:number;editable:boolean}){
+function Field({label,value,onChange,placeholder,multiline,maxLength,editable,numeric=false}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;multiline?:boolean;maxLength:number;editable:boolean;numeric?:boolean}){
  return <View style={s.field}><Text style={s.label}>{label}</Text>
   <TextInput accessibilityLabel={label} multiline={multiline} textAlignVertical={multiline?'top':'center'} value={value} onChangeText={onChange}
-   editable={editable} maxLength={maxLength} style={[s.input,multiline&&{minHeight:88}]} placeholder={placeholder} placeholderTextColor={C.muted}/></View>;
+   editable={editable} keyboardType={numeric?'decimal-pad':'default'} maxLength={maxLength} style={[s.input,multiline&&{minHeight:88}]} placeholder={placeholder} placeholderTextColor={C.muted}/></View>;
 }
 
 export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{goBack:()=>void;onFindTrade:(trade:string,task:string)=>void;leaveGuard?:LeaveGuard}){
@@ -33,36 +34,48 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
  const [editor,setEditor]=useState<{id:string;base:OneJobProject|null;draft:OneJobDraft}|null>(null);
  const [dirty,setDirty]=useState(false);
  const [activeStage,setActiveStage]=useState<string|null>(null);
- const busy=useRef(false);
+ const busy=useRef(false),owner=useRef(''),authEpoch=useRef(0);
  const selected=projects.find(p=>p.id===selectedId)||null;
  const draft=editor?.draft;
  const schedule=oneJobScheduleInsights(draft?.stages??selected?.stages??[]);
+ const budget=oneJobBudgetInsights(draft?.stages??selected?.stages??[]);
  const loadAgain=()=>{setLoading(true);setSaveError('');setReloadKey(n=>n+1);};
  useEffect(()=>{
-  let active=true;
+  let active=true;const epoch=authEpoch.current;
   async function load(){
    setLoadError('');
    try{
     const {data:a,error:authError}=await deadline(()=>supabase.auth.getUser());
-    if(!active)return;
+    if(!active||epoch!==authEpoch.current)return;
     if(!a.user){
-     setUid('');setProjects([]);setSelectedId(null);
+     owner.current='';setUid('');setProjects([]);setSelectedId(null);
      setLoadError(authError&&authError.name!=='AuthSessionMissingError'?'Could not confirm your account. Check your connection.':'Sign in to view your private projects.');
      return;
     }
+    owner.current=a.user.id;
     const {data,error}=await deadline(()=>supabase.from('customer_onejob_projects').select(projectFields).eq('customer_id',a.user!.id)
      .order('updated_at',{ascending:false}).limit(100));
-    if(!active)return;
+    if(!active||epoch!==authEpoch.current)return;
     if(error)throw error;
     setUid(a.user.id);
-    setProjects((data||[]) as OneJobProject[]);
+    setProjects(((data||[]) as OneJobProject[]).map(p=>({...p,stages:(Array.isArray(p.stages)?p.stages:[]).map(oneJobStageView)})));
    }catch{
-    if(active)setLoadError('Could not load your projects. Check your connection and try again.');
-   }finally{if(active)setLoading(false);}
+    if(active&&epoch===authEpoch.current)setLoadError('Could not load your projects. Check your connection and try again.');
+   }finally{if(active&&epoch===authEpoch.current)setLoading(false);}
   }
   void load();
   return()=>{active=false;};
  },[reloadKey]);
+ useEffect(()=>{
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(event==='INITIAL_SESSION'||session?.user?.id===owner.current)return;
+   authEpoch.current++;owner.current='';setUid('');setProjects([]);setSelectedId(null);setEditor(null);setDirty(false);setActiveStage(null);setSaving(false);setLoading(false);setSaveError('');
+   setLoadError('Your account changed. Reload OneJob to open its own projects.');
+  });
+  return()=>{owner.current='';authEpoch.current++;subscription.unsubscribe();};
+ },[]);
+ useWorkspaceRefresh(uid,'onejob-projects',async()=>{if(!editor&&!busy.current)setReloadKey(n=>n+1);},!!editor||dirty||saving||loading);
+ const currentOwner=()=>!!uid&&owner.current===uid;
  const requestLeave=(leave:()=>void)=>{
   if(busy.current)return;
   if(dirty)Alert.alert('Discard unsaved changes?','Your last saved project is not affected.',[
@@ -106,12 +119,12 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
   }}
  ]);
  const save=async()=>{
-  if(!editor||!uid||busy.current||loading)return;
+  if(!editor||!currentOwner()||busy.current||loading)return;
   const {id,base,draft:next}=editor;
   const issue=oneJobIssue(next);
   if(issue){setSaveError(issue);return;}
   const fields={title:next.title.trim(),address:next.address.trim()||null,brief:next.brief.trim()||null,
-   stages:next.stages.map(x=>({...x,task:x.task.trim(),note:x.note?.trim()||undefined,targetDate:x.targetDate?.trim()||undefined}))};
+   stages:next.stages.map(buildOneJobStage)};
   busy.current=true;setSaving(true);setSaveError('');
   try{
    const matches=(row:OneJobProject|null)=>Boolean(row&&row.id===id&&row.customer_id===uid&&sameOneJobFields(row,fields));
@@ -120,43 +133,51 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
     ?table().update({...fields,updated_at:new Date(Math.max(Date.now(),Date.parse(base.updated_at)+1)).toISOString()})
       .eq('id',id).eq('customer_id',uid).eq('updated_at',base.updated_at).select(projectFields).maybeSingle()
     :table().insert({...fields,id,customer_id:uid}).select(projectFields).single()).catch(()=>null);
+   if(!currentOwner())return;
    let saved=result&&!result.error&&matches(result.data)?result.data as OneJobProject:null;
    if(!saved){
     // The save may have committed before the connection dropped. Read only
     // this exact owner's project; retrying a new draft uses the same UUID.
     const receipt=await deadline(()=>table().select(projectFields).eq('id',id).eq('customer_id',uid).maybeSingle());
+    if(!currentOwner())return;
     if(receipt.error)throw receipt.error;
     if(matches(receipt.data))saved=receipt.data as OneJobProject;
     else if(receipt.data ? (!base||receipt.data.updated_at!==base.updated_at) : Boolean(base)){
      setSaveError('This project changed or was removed on another device. Your edits are still here. Copy anything you want to keep before loading the latest version.');return;
     }else throw new Error('The project save was not confirmed.');
    }
-   setProjects(old=>[saved,...old.filter(x=>x.id!==saved.id)]);setSelectedId(saved.id);closeEditor();
-  }catch{setSaveError('Could not save the project. Your edits are still here. Check your connection and try again.');}
+   if(currentOwner()){const view={...saved,stages:saved.stages.map(oneJobStageView)};setProjects(old=>[view,...old.filter(x=>x.id!==view.id)]);setSelectedId(view.id);closeEditor();}
+  }catch{if(currentOwner())setSaveError('Could not save the project. Your edits are still here. Check your connection and try again.');}
   finally{busy.current=false;setSaving(false);}
  };
  const deleteProject=(p:OneJobProject)=>Alert.alert('Delete this saved project?',p.title,[{text:'Cancel',style:'cancel'},
   {text:'Delete',style:'destructive',onPress:async()=>{
-   if(!uid||busy.current)return;
+   if(!currentOwner()||busy.current)return;
    busy.current=true;setSaving(true);setSaveError('');
    try{
-    const {data,error}=await supabase.from('customer_onejob_projects').delete().eq('id',p.id).eq('customer_id',uid)
-     .eq('updated_at',p.updated_at).select('id').maybeSingle();
-    if(error)throw error;
-    if(!data){setSaveError('This project changed or was removed on another device. Refresh your projects before trying again.');return;}
+    const result=await deadline(()=>supabase.from('customer_onejob_projects').delete().eq('id',p.id).eq('customer_id',uid)
+     .eq('updated_at',p.updated_at).select('id').maybeSingle()).catch(()=>null);
+    if(!currentOwner())return;
+    if(!result||result.error||!result.data){
+     const receipt=await deadline(()=>supabase.from('customer_onejob_projects').select('id,updated_at').eq('id',p.id).eq('customer_id',uid).maybeSingle());
+     if(!currentOwner())return;
+     if(receipt.error||receipt.data){setSaveError('This project changed or deletion could not be confirmed. Refresh your projects before trying again.');return;}
+    }
     setProjects(old=>old.filter(v=>v.id!==p.id));setSelectedId(null);
-   }catch{setSaveError('Could not delete this project. Check your connection and try again.');}
+   }catch{if(currentOwner())setSaveError('Could not delete this project. Check your connection and try again.');}
    finally{busy.current=false;setSaving(false);}
   }}]);
  const startStage=(stage:OneJobStage)=>{
-  if(!busy.current)onFindTrade(stage.trade,stage.task);
+  if(busy.current)return;
+  if(!stage.trade){Alert.alert('Choose a trade','Edit this stage to choose its trade before looking for someone.');return;}
+  onFindTrade(stage.trade,stage.task);
  };
  const refresh=()=>requestLeave(()=>{closeEditor();loadAgain();});
  const nextStage=selected?.stages.find(x=>x.status!=='done');
  const completed=selected?.stages.filter(x=>x.status==='done').length||0;
  const stageEditor=(x:OneJobStage,index:number)=><View key={x.id} style={s.card}>
    <MotionPressable accessibilityRole="button" accessibilityLabel={'Edit stage '+(index+1)} accessibilityState={{expanded:activeStage===x.id}} onPress={()=>setActiveStage(id=>id===x.id?null:x.id)} style={s.row}>
-    <View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1,minWidth:0}}><Text style={s.projectTitle}>{x.task||'Untitled stage'}</Text><Text style={s.meta}>{x.trade} · {oneJobStatuses[x.status]}</Text></View><ChevronRight color={C.teal} size={20}/>
+    <View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1,minWidth:0}}><Text style={s.projectTitle}>{x.task||'Untitled stage'}</Text><Text style={s.meta}>{x.trade||'Trade not chosen'} · {oneJobStatuses[x.status]}</Text></View><ChevronRight color={C.teal} size={20}/>
    </MotionPressable>
    {activeStage===x.id?<View style={{marginTop:12}}>
     <Text style={s.label}>Trade</Text>
@@ -164,7 +185,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
     <Field label="Stage task" value={x.task} onChange={task=>updateStage(x.id,{task})} placeholder="e.g. Fit sockets and test" maxLength={220} editable={!saving}/>
     <Field label="Target date (DD/MM/YYYY, optional)" value={x.targetDate||''} onChange={targetDate=>updateStage(x.id,{targetDate})} placeholder="e.g. 24/01/2027" maxLength={10} editable={!saving}/>
     <Field label="Private stage note (optional)" value={x.note||''} onChange={note=>updateStage(x.id,{note})} placeholder="e.g. Finish first fix before the tiles go down" multiline maxLength={600} editable={!saving}/>
-    <Text style={s.label}>Status (your record)</Text>
+    <View><Field label="Planned cost (£, optional)" value={String(x.estimate??'')} onChange={estimate=>updateStage(x.id,{estimate})} maxLength={12} numeric editable={!saving} placeholder="Leave blank if unknown"/><Field label="Recorded spend (£, optional)" value={String(x.spent??'')} onChange={spent=>updateStage(x.id,{spent})} maxLength={12} numeric editable={!saving} placeholder="Leave blank if unknown"/></View><Text style={s.label}>Status (your record)</Text>
     <View style={s.options}>{stageOrder.map(([status,name])=><MotionPressable accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{checked:x.status===status}} disabled={saving} key={status} onPress={()=>updateStage(x.id,{status})} style={[s.chip,x.status===status&&s.chipOn]}><Text style={[s.chipText,x.status===status&&s.chipTextOn]}>{name}</Text></MotionPressable>)}</View>
     <View style={s.actions}>
      <MotionPressable style={[s.stageSecondary,index===0&&s.disabled]} accessibilityLabel="Move stage up" disabled={index===0||saving} onPress={()=>patch(d=>({...d,stages:moveOneJobStage(d.stages,index,-1)}))}><ArrowUp size={17} color={C.teal}/><Text style={s.outlineText}>Move up</Text></MotionPressable>
@@ -194,6 +215,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
      <Text style={s.section}>Trade stages ({draft.stages.length}/20)</Text>
      {!draft.stages.length?<Text style={s.intro}>Add at least one stage so you know what to arrange first.</Text>:null}
      {draft.stages.length>0?<View style={s.card}><Text style={s.cardTitle}>Plan checks</Text><Text style={s.meta}>{schedule.undated.length} open stages without dates · {schedule.overdue.length} target dates passed · {schedule.dueToday.length} targets today</Text>{schedule.orderConflicts.map((c,i)=><Text key={i} style={s.errorText}>Check order: {c.later.task||'Later stage'} has an earlier target than {c.earlier.task||'the preceding stage'}. Parallel work may be fine; confirm with both trades.</Text>)}</View>:null}
+     {draft.stages.length?<View style={s.card}><Text style={s.cardTitle}>Project costs · your records</Text><Text style={s.meta}>Known planned costs: {budget.knownEstimate?stageMoneyText(budget.estimatedPence/100):"Not recorded"} · recorded spend: {budget.knownSpent?stageMoneyText(budget.spentPence/100):"Not recorded"}</Text><Text style={s.meta}>{budget.missingEstimate} stage estimates not recorded · {budget.missingSpent} spend amounts not recorded</Text>{budget.invalidRecords?<Text style={s.errorText}>Review invalid amounts.</Text>:null}{budget.headroom!==null?<Text style={s.meta}>{budget.headroom<0?'Over entered budget: ':'Remaining entered budget: '}{stageMoneyText(Math.abs(budget.headroom)/100)}</Text>:<Text style={s.meta}>Remaining budget is unavailable until all stages have amounts. Unknown values are not treated as zero.</Text>}</View>:null}
      {draft.stages.map(stageEditor)}
      <MotionPressable accessibilityLabel="Add stage to project" style={[s.outline,draft.stages.length>=20&&s.disabled]} disabled={saving||draft.stages.length>=20} onPress={addStage}><Plus size={17} color={C.teal}/><Text style={s.outlineText}>Add stage to project</Text></MotionPressable>
      {saveError?<Text style={s.errorText} accessibilityLiveRegion="polite">{saveError}</Text>:null}
@@ -210,6 +232,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
     </View>
     <MotionPressable accessibilityLabel="Edit project plan" style={s.primary} disabled={saving} onPress={()=>openEditor(selected)}><Text style={s.primaryText}>Edit project plan</Text></MotionPressable>
     {selected.stages.some(stage=>stage.status!=='done')?<View style={s.card}><Text style={s.cardTitle}>Schedule attention</Text><Text style={s.meta}>{schedule.overdue.length} target dates passed · {schedule.dueToday.length} due today · {schedule.undated.length} to date</Text>{schedule.earliest?<Text style={s.meta}>Earliest open target: {schedule.earliest.task} · {stageDateLabel(schedule.earliest.targetDate)}</Text>:null}{schedule.orderConflicts.map((c,i)=><Text key={i} style={s.errorText}>Check order: {c.later.task} has an earlier target than {c.earlier.task}. Confirm whether they can overlap.</Text>)}<Text style={s.meta}>{schedule.booked} manually marked booked · {schedule.requested} enquiries. Targets are reminders in your plan, not confirmations.</Text></View>:null}
+    {selected.stages.length?<View style={s.card}><Text style={s.cardTitle}>Project costs · your records</Text><Text style={s.meta}>Known planned costs: {budget.knownEstimate?stageMoneyText(budget.estimatedPence/100):"Not recorded"} · recorded spend: {budget.knownSpent?stageMoneyText(budget.spentPence/100):"Not recorded"}</Text><Text style={s.meta}>{budget.missingEstimate} stage estimates not recorded · {budget.missingSpent} spend amounts not recorded</Text>{budget.invalidRecords?<Text style={s.errorText}>Review invalid amounts.</Text>:null}{budget.headroom!==null?<Text style={s.meta}>{budget.headroom<0?'Over entered budget: ':'Remaining entered budget: '}{stageMoneyText(Math.abs(budget.headroom)/100)}</Text>:<Text style={s.meta}>Remaining budget is unavailable until all stages have amounts. Unknown values are not treated as zero.</Text>}</View>:null}
     <Text style={s.section}>Next step</Text>
     <View style={s.card}>{nextStage?<><Text style={s.cardTitle}>{nextStage.task}</Text><Text style={s.meta}>{oneJobStatuses[nextStage.status]}{stageDateLabel(nextStage.targetDate)?' · Target '+stageDateLabel(nextStage.targetDate):''}</Text>
      <Text style={s.meta}>{nextStage.status==='booked'?'Check the appointment details and mark this stage complete after the work is done.':nextStage.status==='requested'?'If you sent an enquiry, follow up in Messages. Mark the stage as booked only once agreed.':'Find a trade for this task, then keep its status up to date here.'}</Text>
@@ -217,7 +240,7 @@ export default function CustomerOneJobScreen({goBack,onFindTrade,leaveGuard}:{go
     </>:<Text style={s.cardTitle}>{selected.stages.length?'All stages marked complete.':'No stages yet. Edit the plan to add one.'}</Text>}</View>
     <Text style={s.section}>Coordinate the work</Text>
     {selected.stages.map((stage,index)=><View key={stage.id} style={s.card}><View style={s.row}><View style={s.stageNumber}><Text style={s.stageNumberText}>{index+1}</Text></View><View style={{flex:1,minWidth:0}}>
-     <Text style={s.projectTitle}>{stage.task}</Text><Text style={s.meta}>{stage.trade}{stageDateLabel(stage.targetDate)?' · Target '+stageDateLabel(stage.targetDate):''}</Text><Text style={s.status}>{oneJobStatuses[stage.status]||'To arrange'}</Text></View>{stage.status==='done'?<Check size={21} color={C.teal}/>:null}</View>
+     <Text style={s.projectTitle}>{stage.task}</Text><Text style={s.meta}>{stage.trade||'Trade not chosen'}{stageDateLabel(stage.targetDate)?' · Target '+stageDateLabel(stage.targetDate):''}</Text><Text style={s.status}>{oneJobStatuses[stage.status]||'To arrange'}</Text></View>{stage.status==='done'?<Check size={21} color={C.teal}/>:null}</View>
      {schedule.overdue.some(x=>x.id===stage.id)?<Text style={s.errorText}>Target date passed · check your plan</Text>:schedule.dueToday.some(x=>x.id===stage.id)?<Text style={s.status}>Target today</Text>:null}
      {stage.note?<Text style={s.meta}>Private note: {stage.note}</Text>:null}
      <View style={s.actions}>
