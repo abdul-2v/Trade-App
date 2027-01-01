@@ -179,3 +179,7 @@ assert.equal(read('TOTAL SALES (EXCLUDING GST) 136.00','TOTAL GST 8.16','TOTAL S
 assert.equal(read('Total Amount 88.20','NETT TOTAL $8.20','Change $0.00').total,'');
 assert.equal(read('Total Amount £120.00','NETT TOTAL £100.00','TOTAL VAT £20.00').total,'120.00');
 assert.equal(read('Tax invoice','Total £6.36','Amt Payable £6.35','Amount paid £0.01').total,'6.36');
+const {receiptReviewSummary}=await import('../lib/receiptReviewSummary.mjs');
+const incompleteSummary=receiptReviewSummary(read('INVOICE','TOTAL £20.00'),'customer');assert.equal(incompleteSummary.present,2);assert.match(incompleteSummary.issues.join(' '),/Supplier.*Document date/);assert.match(incompleteSummary.payment,/not established/);
+const goodSummary=receiptReviewSummary(read('Supplier: TIMBER CO','Receipt date: 01/01/2027','Subtotal £20.00','VAT £4.00','TOTAL £24.00'),'customer');assert.equal(goodSummary.present,4);assert.equal(goodSummary.issues.length,0);assert.match(goodSummary.arithmetic,/reconciles/);
+const wrongSummary=receiptReviewSummary(read('Supplier: TIMBER CO','Receipt date: 01/01/2027','Subtotal £20.00','VAT £4.00','TOTAL £42.00'),'trade');assert.match(wrongSummary.issues.join(' '),/amounts disagree/);

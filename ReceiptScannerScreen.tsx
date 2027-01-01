@@ -13,6 +13,7 @@ import {supabase} from './lib/supabase';
 import {makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {parseProfitPence,saveProfitExpense,validProfitDate} from './lib/nativeProfitTools.mjs';
 import {parseReceipt,receiptReview,receiptItemReconciliation,scanExpenseDescription,type ReceiptCategory,type ReceiptDraft,type ReceiptObservation} from './lib/receiptScanner.mjs';
+import {receiptReviewSummary} from './lib/receiptReviewSummary.mjs';
 import {needsSecondReceiptReading,compareReceiptReadings} from './lib/receiptCandidateReview.mjs';
 import {receiptExpenseMatches} from './lib/receiptExpenseMatch.mjs';
 import {filterReceiptArchive,type ReceiptArchiveRecord,type ReceiptArchiveRole} from './lib/receiptArchive.mjs';
@@ -325,6 +326,17 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
  </View>;
  const archiveSaveButton=<><MotionPressable disabled={archiveBusy||saving||!!pending||!!archiveSaved&&!archiveDirty} onPress={()=>void saveDocument()} style={s.secondary}>{archiveBusy?<ActivityIndicator color={C.teal}/>:<FileText size={19} color={C.teal}/>}<Text style={s.secondaryText}>{archiveSaved?(archiveDirty?'Update saved details':'Document saved'):'Save document'}</Text></MotionPressable>{archiveNotice?<Text style={s.hint} accessibilityRole="alert">{archiveNotice}</Text>:null}</>;
  const itemsCheck=draft?receiptItemReconciliation(draft.items,draft.subtotal,draft.total):null;
+ const reviewSummary=draft?receiptReviewSummary(draft,role):null;
+ const openCurrentPdf=async()=>{
+  if(!source?.uri||source.kind!=='pdf'||busy)return;
+  try{const {File}=await import('expo-file-system');const file=new File(source.uri);
+   if(!file.exists)throw Error('The original PDF is no longer available.');
+   if(!mounted.current)return;
+   if(await file.canPreview({mimeType:'application/pdf'})){if(mounted.current)await file.preview({title:source.name,mimeType:'application/pdf'});return;}
+   const Sharing=await import('expo-sharing');if(!await Sharing.isAvailableAsync())throw Error('PDF preview is not available on this device.');
+   if(mounted.current)await Sharing.shareAsync(file.uri,{mimeType:'application/pdf',dialogTitle:'Open original PDF'});
+  }catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Could not open the original PDF.');}
+ };
  const paste=()=>{if(!pasted.trim()){setError('Paste the receipt or invoice text first.');return;}void run(source?.kind==='image'||source?.kind==='pdf'?source:{kind:'text',name:'Document text'},pasted.split(/\r?\n/).map(text=>({text})));};
  return <View style={s.root}>
   {originalViewer?<OriginalDocumentViewer source={originalViewer.source} observations={originalViewer.observations} onClose={()=>setOriginalViewer(null)}/>:null}
@@ -340,6 +352,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
    </View></FadeSlideIn>:<>
     <ScanFrame source={source} phase={phase} observations={observations} manual={manual} progress={progress}/>
     {source?.kind==='image'&&source.uri&&!busy?<MotionPressable accessibilityLabel="Inspect original document" onPress={()=>setOriginalViewer({source,observations})} style={s.secondary}><ZoomIn size={20} color={C.teal}/><Text style={s.secondaryText}>Inspect original · zoom in</Text></MotionPressable>:null}
+    {source?.kind==='pdf'&&source.uri&&!busy?<MotionPressable accessibilityLabel="Open original PDF" onPress={()=>void openCurrentPdf()} style={s.secondary}><FileText size={20} color={C.teal}/><Text style={s.secondaryText}>Open original PDF</Text></MotionPressable>:null}
     {phase==='idle'?<View style={s.actions}>
      {choosing?<ActivityIndicator color={C.teal}/>:null}
      <MotionPressable onPress={()=>void select('camera')} disabled={choosing} style={s.primary}><Camera size={21} color="#FFFFFF"/><Text style={s.primaryText}>Take a photo</Text></MotionPressable>
@@ -355,6 +368,13 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
      <MotionPressable onPress={reset} style={s.textButton}><Text style={s.secondaryText}>Cancel scan</Text></MotionPressable>
     </View>:draft?<FadeSlideIn><View style={s.reviewSheet}>
      <View style={s.sectionHead}><CheckCircle2 size={24} color={C.teal}/><View style={{flex:1}}><Text style={s.sheetTitle}>{source?.kind==='sample'?'Sample preview':manual?'Enter document details':'Review details'}</Text><Text style={s.hint}>{manual?'Your document is selected. Enter or paste its details below.':'Check the extracted values before saving.'}</Text></View></View>
+     {reviewSummary?<View style={s.smartReview}>
+      <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8}}><Text style={s.smartTitle}>{reviewSummary.issues.length?'Review first':'Ready for your review'}</Text><Text style={s.smartCount}>{reviewSummary.present}/{reviewSummary.total} core fields</Text></View>
+      {reviewSummary.issues.slice(0,4).map((issue,i)=><Text key={i} style={s.smartIssue}>• {issue}</Text>)}
+      <Text style={s.smartMeta}>{reviewSummary.arithmetic} · {reviewSummary.items}</Text>
+      <Text style={s.smartMeta}>{reviewSummary.payment}</Text>
+      <Text style={s.smartMeta}>Fields present are not an OCR accuracy score or proof of payment.</Text>
+     </View>:null}
      {manual?<><MotionPressable onPress={()=>{setPasteOpen(!pasteOpen);}} style={s.secondary}><Text style={s.secondaryText}>{pasteOpen?'Hide text input':'Paste text from this document'}</Text></MotionPressable>{pasteOpen?<View style={s.paste}><TextInput multiline accessibilityLabel="Document text" placeholder="Paste receipt or invoice text…" value={pasted} onChangeText={setPasted} maxLength={20000} style={s.pasteInput}/><MotionPressable onPress={paste} style={s.primary}><Text style={s.primaryText}>Read text</Text></MotionPressable></View>:null}</>:null}
      <View style={s.actionRow}>{(['receipt','invoice'] as const).map(k=><MotionPressable key={k} onPress={()=>change('kind',k)} disabled={disabled} accessibilityState={{selected:draft.kind===k}} style={[s.pill,draft.kind===k&&s.pillSelected]}><Text style={[s.pillText,draft.kind===k&&s.pillTextSelected]}>{k==='receipt'?'Receipt':'Supplier invoice'}</Text></MotionPressable>)}</View>
      <FadeSlideIn delay={50}><Field label="Supplier" value={draft.supplier} onChange={v=>change('supplier',v)} disabled={disabled}/></FadeSlideIn>
@@ -402,6 +422,8 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
 }
 
 const s=StyleSheet.create({
+ smartReview:{backgroundColor:'#EEF5F2',borderColor:'#CEDFD8',borderWidth:1,borderRadius:14,padding:12,gap:6},smartTitle:{fontSize:17,color:'#143137',fontWeight:'600'},smartCount:{fontSize:13,color:'#42615C',fontWeight:'500'},smartIssue:{fontSize:14,lineHeight:20,color:'#8E3E24'},smartMeta:{fontSize:13,lineHeight:18,color:'#49615E'},
+
  viewerRoot:{flex:1,backgroundColor:'#10282E'},viewerHeader:{flexDirection:'row',alignItems:'center',gap:12,padding:16},viewerTitle:{fontSize:21,fontWeight:'600',color:'#FFFFFF'},viewerHint:{color:'#D9E8E8',fontSize:14,fontWeight:'500'},viewerControls:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8,paddingHorizontal:16,paddingBottom:10},viewerButton:{minHeight:44,minWidth:44,paddingHorizontal:12,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'#29474C'},viewerFooter:{fontSize:13,color:'#D9E8E8',padding:14,textAlign:'center'},
 
  root:{flex:1,minHeight:0,backgroundColor:C.white},header:{flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.line,...toolInterface.header},
