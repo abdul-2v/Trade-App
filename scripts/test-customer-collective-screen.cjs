@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const React=require('react'),{create}=require('react-test-renderer'),{act}=React;
 global.IS_REACT_ACT_ENVIRONMENT=true;
 (async()=>{
- const [native,flows,guards,deadline,smart]=await Promise.all(['nativeCollectiveTools','businessSuiteWorkflows','confirmedWrite','requestDeadline','customerCollectiveIntelligence'].map(m=>import('../lib/'+m+'.mjs')));
+ const [native,flows,guards,deadline,smart,scenario]=await Promise.all(['nativeCollectiveTools','businessSuiteWorkflows','confirmedWrite','requestDeadline','customerCollectiveIntelligence','collectiveScenario'].map(m=>import('../lib/'+m+'.mjs')));
  let uid='customer-a',authListener,dropGroup=true,dropJoin=true,dropMessage=true,dropMessageRead=false,mutations=[],opened=0;
  const future=new Date(Date.now()+86400000).toISOString();
  const groups=[{id:'group-1',organiser_id:'trader-a',trade:'Roofing',service:'Gutter cleaning',area_label:'Leicester LE4',desired_window:null,target_homes:5,member_count:0,status:'open',created_at:new Date().toISOString(),closes_at:future}];
@@ -28,7 +28,7 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
  };
  const alerts=[];
  const rn={ActivityIndicator:'Progress',Alert:{alert:(...args)=>alerts.push(args)},RefreshControl:'Refresh',ScrollView:'Scroll',Share:{share:async()=>{}},StyleSheet:{create:x=>x,hairlineWidth:1},Switch:'Switch',Text:'Text',TextInput:'Input',View:'View'};
- const mocks={react:React,'react-native':rn,'lucide-react-native':new Proxy({},{get:()=> 'Icon'}),'./Motion':{MotionPressable:'Press'},'./lib/supabase':{supabase:db},'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}},'./theme':{theme:{colors:{},shadow:{}}},'./lib/nativeCollectiveTools.mjs':native,'./lib/businessSuiteWorkflows.mjs':flows,'./lib/confirmedWrite.mjs':guards,'./lib/requestDeadline.mjs':deadline,'./lib/customerCollectiveIntelligence.mjs':smart};
+ const mocks={react:React,'react-native':rn,'lucide-react-native':new Proxy({},{get:()=> 'Icon'}),'./Motion':{MotionPressable:'Press'},'./lib/supabase':{supabase:db},'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}},'./theme':{theme:{colors:{},shadow:{}}},'./lib/nativeCollectiveTools.mjs':native,'./lib/businessSuiteWorkflows.mjs':flows,'./lib/confirmedWrite.mjs':guards,'./lib/requestDeadline.mjs':deadline,'./lib/customerCollectiveIntelligence.mjs':smart,'./lib/collectiveScenario.mjs':scenario};
  mocks['./ToolWorkspaceSummary']=require('./load-tool-workspace.cjs')(mocks);
  const src=ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../CustomerCollectiveScreen.tsx'),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  const mod={exports:{}};new Function('require','module','exports','localStorage',src)(name=>{assert(name in mocks,name);return mocks[name]},mod,mod.exports,localStorage);
@@ -39,12 +39,12 @@ global.IS_REACT_ACT_ENVIRONMENT=true;
  const press=async(label,count=1)=>{const n=button(label);assert(n,label);assert(!n.props.disabled);await act(async()=>{for(let i=0;i<count;i++)n.props.onPress();await pause();})};
  const field=async(label,value)=>{const n=ui.root.findAllByType('Input').find(n=>n.props.accessibilityLabel===label);assert(n,label);await act(async()=>n.props.onChangeText(value));};
  await act(async()=>{ui=create(React.createElement(mod.exports.default,{goBack(){},openMessages(){opened++}}));await pause();});
- await press('Gutter cleaning');assert.doesNotMatch(text(),/Fixture Roofer/);
- await press('Join this group',2);assert.equal(mutations.filter(m=>m.table==='trade_collective_members').length,1);assert.match(text(),/Fixture Roofer/);
+ await press('Gutter cleaning');assert.doesNotMatch(text(),/Fixture Roofer|Advertised per-home prices/);
+ await press('Join this group',2);assert.equal(mutations.filter(m=>m.table==='trade_collective_members').length,1);assert.match(text(),/Fixture Roofer/);assert.match(text(),/Advertised per-home prices/);assert.match(text(),/1 +VAT unconfirmed/);
  await press('Review enquiry about this offer');assert.equal(mutations.filter(m=>m.table==='messages').length,0);assert.match(text(),/full price including any applicable VAT/);
  await press('Confirm and send enquiry',2);assert.equal(mutations.filter(m=>m.table==='messages').length,1);assert.equal(opened,0);assert.equal(store.size,1);
  groups[0].status='closed';await press('Confirm and send enquiry');assert.equal(mutations.filter(m=>m.table==='messages').length,1);assert.equal(opened,1);assert.equal(store.size,0);groups[0].status='open';
- await press('Leave this group');const leave=alerts.at(-1)[2].find(a=>a.text==='Leave group');await act(async()=>{leave.onPress();await pause();});assert.doesNotMatch(text(),/Fixture Roofer/);
+ await press('Leave this group');const leave=alerts.at(-1)[2].find(a=>a.text==='Leave group');await act(async()=>{leave.onPress();await pause();});assert.doesNotMatch(text(),/Fixture Roofer|Advertised per-home prices/);
  // Navigate back through unlabeled icon actual control.
  const first=ui.root.findAllByType('Press')[0];await act(async()=>first.props.onPress());await press('Start a neighbourhood group');
  await field('Service everyone needs *','Annual window cleaning');await field('Broad area *','LE4 1AA');await press('Review Collective');assert.match(alerts.at(-1)[1],/broad area/);
