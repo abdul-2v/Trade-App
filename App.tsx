@@ -210,6 +210,7 @@ type CustomerScreen =
   | 'rescue'
   | 'priceLens'
   | 'cameraMeasure'
+  | 'customerReceiptReader'
   | 'customerBudget'
   | 'customerHireCheck'
   | 'customerSnags'
@@ -1700,6 +1701,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
     </CustomerShell>;
   }
   if (customerScreen==='homeHealth'||customerScreen==='warranties'||customerScreen==='timeline'||customerScreen==='quoteIntelligence') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><NextWorkflowScreen key={customerScreen} feature={customerScreen} role="customer" goBack={()=>setCustomerScreen('discover')} openTool={route=>{if(route==='properties'){setHomeBackScreen('discover');setCustomerScreen('myHome');}else if(route==='jobs')setCustomerScreen('requests');else if(route==='proposals')setCustomerScreen('customerQuotes');}}/></CustomerShell>;
+  if (customerScreen === 'customerReceiptReader') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly><ReceiptScannerScreen key={session.user.id} role="customer" userId={session.user.id} goBack={()=>setCustomerScreen('discover')} openExpenses={()=>setCustomerScreen('customerInvoices')}/></CustomerShell>;
   if (customerScreen === 'cameraMeasure') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly><CameraMeasureScreen goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'customerDocuments') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}><TradarrDocumentBuilderScreen role="customer" goBack={()=>setCustomerScreen('discover')}/></CustomerShell>;
   if (customerScreen === 'myHome') {
@@ -1907,6 +1909,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
   {route:'rescue' as CustomerScreen,Icon:RotateCw,title:'Rescue',subtitle:'When a booking falls through',detail:'Restart a cancelled request without retyping it.'},
   {route:'priceLens' as CustomerScreen,Icon:BarChart3,title:'Price Lens',subtitle:'Compare real quotations',detail:'Understand scope, pricing and included work.'},
   {route:'collective' as CustomerScreen,Icon:HandCoins,title:'Collective',subtitle:'Neighbourhood group offers',detail:'Join nearby households to request group prices.'},
+  {route:'customerReceiptReader' as CustomerScreen,Icon:FileText,title:'Receipt & invoice reader',subtitle:'Read and keep original documents',detail:'Scan photos or PDFs, review totals and save a private original on this device.'},
   {route:'customerDocuments' as CustomerScreen,Icon:FileText,title:'Create documents',subtitle:'Job briefs and property reports',detail:'Prepare, review and export structured PDFs.'},
   {route:'myHome' as CustomerScreen,Icon:HomeIcon,title:'Home passport',subtitle:'Property and service records',detail:'Keep maintenance history organised.'},
   {route:'customerBudget' as CustomerScreen,Icon:HandCoins,title:'Budget planner',subtitle:'Plan and track costs',detail:'Add expected costs, spending and a contingency.'},
@@ -1920,7 +1923,7 @@ function CustomerDiscoverScreen({navigate}:{navigate:(screen:CustomerScreen)=>vo
  const groups=[
   {id:'planning',title:'Plan & price work',detail:'Camera Measure, projects, quotes and budgets',Icon:ClipboardList,ids:['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence']},
   {id:'availability',title:'Booking & opportunities',detail:'Spare slots, rescue and group work',Icon:CalendarDays,ids:['grid','rescue','collective','timeline']},
-  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerDocuments','myHome','homeHealth','warranties']},
+  {id:'documents',title:'Documents & home',detail:'Property records and useful documents',Icon:FileText,ids:['customerReceiptReader','customerDocuments','myHome','homeHealth','warranties']},
   {id:'confidence',title:'Hire & finish well',detail:'Check a trader and track unfinished work',Icon:ShieldCheck,ids:['customerHireCheck','customerSnags']}
  ];
  const selected=groups.find(g=>g.id===category);
