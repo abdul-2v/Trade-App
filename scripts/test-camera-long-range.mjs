@@ -1,3 +1,4 @@
+import './test-camera-plane-cache.mjs';
 import './test-camera-lens-series.mjs';
 import './test-camera-robustness.mjs';
 import './test-camera-heldout-board.mjs';
