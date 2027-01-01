@@ -45,3 +45,5 @@ console.log('Passed: 130 functional tools across 26 trades, '+visuals+' visual r
 await import('./test-pattern-stock.mjs');
 
 await import('./test-fit-bounds.mjs');
+
+await import('./test-specialist-parity-contract.mjs');
