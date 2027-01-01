@@ -40,11 +40,12 @@ if(process.argv.includes('--logic')){
  const logic=app.slice(app.indexOf('function haversine('),app.indexOf('function loadSuppliers('));
  const merge=app.slice(app.indexOf('function mergeMerchantSources('),app.indexOf('const merchantGroups:'));
  const source=prefix+groups+merge+logic+'\nreturn {classifyShop,convertResults,overpassQuery,mergeMerchantSources,supplierMatchesFilter,supplierFilterLabel};';
- const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.None}}).outputText;
+ const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText;
  const policy=new Function(fs.readFileSync('lib/merchantRelevance.mjs','utf8').replaceAll('export ','')+'\nreturn {classifyMerchant,merchantMatches};')();
  const profile=new Function(fs.readFileSync('lib/merchantProfile.mjs','utf8').replaceAll('export ','')+'\nreturn {merchantFields};')();
  const research=new Function(fs.readFileSync('lib/merchantResearch.mjs','utf8').replaceAll('export ','')+'\nreturn {mergeMerchantMissing};')();
- const f=new Function('theme','supplierRules','classifyMerchant','merchantMatches','merchantFields','mergeMerchantMissing',js)({colors:{}},rules,policy.classifyMerchant,policy.merchantMatches,profile.merchantFields,research.mergeMerchantMissing);
+ // The shared homepage supplier entry point is exported; provide its CommonJS module scope.
+ const f=new Function('exports','theme','supplierRules','classifyMerchant','merchantMatches','merchantFields','mergeMerchantMissing',js)({}, {colors:{}},rules,policy.classifyMerchant,policy.merchantMatches,profile.merchantFields,research.mergeMerchantMissing);
  assert.ok(f.classifyShop({shop:'hardware',name:'Independent Hardware'}).general);
  assert.deepEqual(f.classifyShop({shop:'hardware',name:'Halfords'}),{kinds:['Mechanic'],general:false});
  assert.deepEqual(f.classifyShop({craft:'car_repair',name:'Local Garage'}),{kinds:['Mechanic'],general:false});
