@@ -9,10 +9,10 @@ import {hasLiveMeasureBuild,loadLiveMeasure,type LiveMeasureComponent} from './L
 import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetres,photoLensCalibration,calibratePhotoLens,decimalValue,estimateCameraMillimetres,estimateRectangleMillimetres,estimatePrecisionRectangleMillimetres,estimateReferencePlaneMillimetres,estimateSensitivity,photoGeometryAdvice,formatMeasurement} from './lib/cameraMeasure.mjs';
 
 import {supabase} from './lib/supabase';
-import {readMeasurements,appendMeasurements,deleteMeasurement} from './lib/cameraMeasureRecords.mjs';
-type Method='quick'|'floor'|'reference'|'rectangle'|'live';
+import {readMeasurements,appendMeasurements,deleteMeasurement,repeatMeasurementSummary} from './lib/cameraMeasureRecords.mjs';
+type Method='quick'|'floor'|'reference'|'rectangle'|'live'|'repeat';
 type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;createdAt:string;calibration?:string};
-const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR'};
+const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR',repeat:'Repeat check'};
 type Point={x:number;y:number};
 type Unit='mm'|'cm'|'m'|'in';
 type DistanceMode='axis'|'midpoint'|'first'|'second'|'perpendicular'|'both';
@@ -28,7 +28,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const photoUriRef=useRef<string|null>(null);
  const [box,setBox]=useState({width:0,height:0});
  const [points,setPoints]=useState<Point[]>([]);
- const [method,setMethod]=useState<Exclude<Method,'live'>>('quick');
+ const [method,setMethod]=useState<Exclude<Method,'live'|'repeat'>>('quick');
  const [distance,setDistance]=useState('');
  const [secondDistance,setSecondDistance]=useState('');
  const [distanceMode,setDistanceMode]=useState<DistanceMode>('axis');
@@ -65,6 +65,10 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const savingRef=useRef(false);
  const markRef=useRef<Point[]>([]);
  const [known,setKnown]=useState('');
+ const [referenceTolerance,setReferenceTolerance]=useState('');
+ const [repeatIds,setRepeatIds]=useState<string[]>([]);
+ const [recordSearch,setRecordSearch]=useState('');
+ const [recordLimit,setRecordLimit]=useState(30);
  const [unit,setUnit]=useState<Unit>('cm');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -79,7 +83,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!active)return;
    if(owner.current===id&&id!==null)return;
    if(owner.current&&owner.current!==id){photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);}
-   owner.current=id;setRecords([]);setNotice('');
+   owner.current=id;setRecords([]);setNotice('');setRepeatIds([]);setRecordSearch('');setRecordLimit(30);setReferenceTolerance('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{receivedEvent=true;load(session?.user.id??null);});
@@ -88,8 +92,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  },[]);
  const clearMarks=()=>{markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
  const undo=()=>{markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
- const setMode=(mode:Exclude<Method,'live'>)=>{if(method!==mode){setMethod(mode);clearMarks();}};
- const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string)=>{
+ const setMode=(mode:Exclude<Method,'live'|'repeat'>)=>{if(method!==mode){setMethod(mode);setReferenceTolerance('');clearMarks();}};
+ const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string,perLineCalibration?:string[])=>{
   if(savingRef.current)return false;
   const expectedOwner=owner.current;
   if(!expectedOwner){setNotice('Sign in to save measurements.');return false;}
@@ -99,7 +103,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    const id=data.session?.user.id;
    if(error||!id||id!==expectedOwner||owner.current!==expectedOwner)throw new Error('Sign in to save measurements.');
    const stamp=new Date().toISOString();
-   const entries=mmValues.map((mm,i)=>({id:stamp+'-'+Math.random().toString(36).slice(2,10)+'-'+i,name:label.trim()||('Measurement '+new Date(stamp).toLocaleDateString('en-GB')+(mmValues.length>1?' · Line '+(i+1):'')),mm,unit:displayUnit,method:kind,createdAt:stamp,calibration}));
+   const entries=mmValues.map((mm,i)=>({id:stamp+'-'+Math.random().toString(36).slice(2,10)+'-'+i,name:label.trim()||('Measurement '+new Date(stamp).toLocaleDateString('en-GB')+(mmValues.length>1?' · Line '+(i+1):'')),mm,unit:displayUnit,method:kind,createdAt:stamp,calibration:perLineCalibration?.[i]??calibration}));
    const next=appendMeasurements(localStorage,id,entries);
    if(mounted.current&&owner.current===id){setRecords(next);setNotice(entries.length===1?'Measurement saved on this device.':entries.length+' measurements saved on this device.');}
    return true;
@@ -110,10 +114,14 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  };
  const removeRecord=(id:string)=>{
   if(!owner.current)return;
-  try{setRecords(deleteMeasurement(localStorage,owner.current,id));setNotice('Measurement removed.');setSavedKey('');}
+  try{setRecords(deleteMeasurement(localStorage,owner.current,id));setRepeatIds(ids=>ids.filter(v=>v!==id));setNotice('Measurement removed.');setSavedKey('');}
   catch{setNotice('Could not remove this measurement.');}
  };
- const shareRecord=(r:RecordItem)=>void Share.share({message:'Tradar · '+r.name+'\n'+formatMeasurement(r.mm,r.unit)+'\n'+methodNames[r.method]+' — rough estimate. Check with a tape or laser.'}).catch(()=>setNotice('Could not share. Try again.'));
+ const selectedRepeats=records.filter(r=>repeatIds.includes(r.id)&&r.method!=='repeat');
+ const repeatSummary=repeatMeasurementSummary(selectedRepeats);
+ const filteredRecords=records.filter(r=>(r.name+' '+methodNames[r.method]).toLowerCase().includes(recordSearch.trim().toLowerCase()));
+ const toggleRepeat=(r:RecordItem)=>{if(r.method==='repeat')return;setRepeatIds(ids=>ids.includes(r.id)?ids.filter(id=>id!==r.id):ids.length<12?[...ids,r.id]:ids);};
+ const shareRecord=(r:RecordItem)=>void Share.share({message:'Tradar · '+r.name+'\n'+formatMeasurement(r.mm,r.unit)+'\n'+methodNames[r.method]+(r.calibration?'\n'+r.calibration:'')+'\nRough estimate. Check with a tape or laser.'}).catch(()=>setNotice('Could not share. Try again.'));
 
  const openLive=async()=>{
   if(pending.current)return;
@@ -149,7 +157,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
    const detected=photoLensCalibration(asset.exif,asset.width,asset.height);
    photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
-   setKnown('');setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
+   setKnown('');setReferenceTolerance('');setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
    if(mounted.current&&pickerOwner===owner.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
@@ -163,15 +171,18 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const rollDeg=decimalValue(roll,-90,90);
  const widthMm=decimalValue(rectangleWidth,1,100000),rectangleHeightMm=decimalValue(rectangleHeight,1,100000);
  const lensRangeM=decimalValue(lensRange,.1,20);
+ const toleranceLimit=method==='rectangle'?Math.min(widthMm??0,rectangleHeightMm??0)/4:reference!=null?reference/4:0;
+ const toleranceMm=referenceTolerance.trim()?decimalValue(referenceTolerance,0,toleranceLimit):null;
+ const toleranceInvalid=(method==='rectangle'||method==='reference')&&!!referenceTolerance.trim()&&toleranceMm==null;
  const lensFit=method==='rectangle'&&lensSetup&&lensRangeM!=null&&!lensWarning?calibratePhotoLens(points.slice(0,4),widthMm??NaN,rectangleHeightMm??NaN,lensRangeM*1000,frame):null;
  const samePresetAspect=!!frame&&!!lensPreset&&Math.abs(Math.max(frame.w,frame.h)/Math.min(frame.w,frame.h)/lensPreset.aspect-1)<.015;
  const presetEligible=samePresetAspect&&!lensWarning&&(photoLensHint==null||!!lensPreset&&Math.abs(photoLensHint/lensPreset.focal35-1)<.1);
- const calibration=useMemo(()=>({mode:method,focal35:lens??NaN,distanceMm:(distanceM??NaN)*1000,secondDistanceMm:(secondDistanceM??NaN)*1000,distanceMode,yaw:yawDeg??NaN,pitch:pitchDeg??NaN,roll:rollDeg??NaN,heightMm:(heightM??NaN)*1000,downAngle:tiltDeg??NaN,lensFromPhoto,referenceMm:reference??NaN,widthMm:widthMm??NaN,rectangleHeightMm:rectangleHeightMm??NaN,referenceAngle,precision}),[method,lens,distanceM,secondDistanceM,distanceMode,yawDeg,pitchDeg,rollDeg,heightM,tiltDeg,lensFromPhoto,reference,widthMm,rectangleHeightMm,referenceAngle,precision]);
+ const calibration=useMemo(()=>({mode:method,focal35:lens??NaN,distanceMm:(distanceM??NaN)*1000,secondDistanceMm:(secondDistanceM??NaN)*1000,distanceMode,yaw:yawDeg??NaN,pitch:pitchDeg??NaN,roll:rollDeg??NaN,heightMm:(heightM??NaN)*1000,downAngle:tiltDeg??NaN,lensFromPhoto,referenceMm:reference??NaN,widthMm:widthMm??NaN,rectangleHeightMm:rectangleHeightMm??NaN,referenceAngle,precision,referenceToleranceMm:toleranceMm}),[method,lens,distanceM,secondDistanceM,distanceMode,yawDeg,pitchDeg,rollDeg,heightM,tiltDeg,lensFromPhoto,reference,widthMm,rectangleHeightMm,referenceAngle,precision,toleranceMm]);
  const result=useMemo(()=>method==='reference'?(referenceAngle?estimateReferencePlaneMillimetres(points,reference??NaN,frame,calibration):estimateMillimetres(points,reference??NaN,frame)):method==='rectangle'?(precision?estimatePrecisionRectangleMillimetres(points,widthMm??NaN,rectangleHeightMm??NaN,frame):estimateRectangleMillimetres(points,widthMm??NaN,rectangleHeightMm??NaN,frame)):estimateCameraMillimetres(points,frame,calibration),[method,referenceAngle,precision,points,reference,widthMm,rectangleHeightMm,frame,calibration]);
  const geometryAdvice=useMemo(()=>result==null?[]:photoGeometryAdvice(points,frame,method),[result,points,frame,method]);
- const sensitivity=useMemo(()=>result==null?null:estimateSensitivity(points,frame,method==='rectangle'?{...calibration,heightMm:rectangleHeightMm??NaN}:calibration),[result,points,frame,method,calibration,rectangleHeightMm]);
+ const sensitivity=useMemo(()=>result==null||toleranceInvalid?null:estimateSensitivity(points,frame,method==='rectangle'?{...calibration,heightMm:rectangleHeightMm??NaN}:calibration),[result,points,frame,method,calibration,rectangleHeightMm,toleranceInvalid]);
  const sensitivityText=sensitivity?.unstable?'Sensitive to small changes. Retake closer and straighter, or use a larger known rectangle.':sensitivity?'Input sensitivity: '+formatMeasurement(sensitivity.lowMm,outputUnit)+' to '+formatMeasurement(sensitivity.highMm,outputUnit)+'.':'';
- const sensitivityNote=method==='quick'&&distanceMode==='both'?'Range illustrates independent ±10% endpoint range errors, lens uncertainty and ±2 screen-pixel marks.':method==='quick'?'Range illustrates ±10% distance, small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks; assumes the reference is correct.':'Range illustrates ±2 screen-pixel marks; assumes the known dimensions are correct.';
+ const sensitivityNote=(method==='quick'&&distanceMode==='both'?'Range illustrates independent ±10% endpoint range errors, lens uncertainty and ±2 screen-pixel marks.':method==='quick'?'Range illustrates ±10% distance, small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks.':'Range illustrates ±2 screen-pixel marks.')+((method==='reference'||method==='rectangle')&&toleranceMm!=null?' Also includes entered ±'+toleranceMm+' mm reference dimension tolerance.':(method==='reference'||method==='rectangle')?' Reference-dimension error is not included.':'');
  const formatted=result==null?null:formatMeasurement(result,outputUnit);
  const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration,lensSource]);
  const calibrationText=method==='rectangle'?rectangleWidth+' × '+rectangleHeight+' mm planar reference'+(precision?' · 8 measured reference points':''):method==='reference'?String(known)+' '+unit+' reference'+(referenceAngle?' · lens '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°':''):method==='floor'?height+' m camera height · '+tilt+'° down · '+focal+' mm equivalent · roll '+roll+'°':distanceMode==='both'?distance+' m to start · '+secondDistance+' m to end · lens '+focal+' mm equivalent':distance+' m camera distance ('+distanceLabels[distanceMode]+') · '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°';
@@ -222,7 +233,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     <Text style={s.body}>Find a flat surface, then mark two points in the camera view. No reference object needed.</Text>
     <View style={s.row}><Pressable style={[s.action,s.primary,busy&&s.disabled]} accessibilityRole="button" disabled={busy} onPress={()=>void openLive()}><Camera size={18} color="white"/><Text style={s.white}>Open live camera</Text></Pressable></View>
    </View>:<Text style={s.foot}>Live AR is unavailable in this build. Photo estimates work here.</Text>}
-   {Live&&<Live onSave={(values,liveUnit,details)=>saveEntries(values,'live',liveUnit,'Live camera measurement',details)} onClose={()=>setLive(null)} onUnavailable={reason=>{setLive(null);setError(reason);}}/>}
+   {Live&&<Live onSave={(values,liveUnit,details,perLine)=>saveEntries(values,'live',liveUnit,'Live camera measurement',details,perLine)} onClose={()=>setLive(null)} onUnavailable={reason=>{setLive(null);setError(reason);}}/>}
    <View style={s.panel}>
     <Text style={s.heading}>Photo measure</Text>
     <View style={s.row}>{(['quick','floor','reference','rectangle'] as const).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:method===mode}} onPress={()=>setMode(mode)} style={[s.mode,method===mode&&s.primary]}><Text style={method===mode?s.white:s.link}>{mode==='quick'?'Quick estimate':mode==='floor'?'Floor':mode==='reference'?'Known reference':'4-corner reference'}</Text></Pressable>)}</View>
@@ -326,6 +337,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
       {advanced&&<>{lensFields}{method==='quick'&&distanceMode!=='both'&&angleFields}{!(method==='quick'&&distanceMode==='both')&&rollField}</>}
       {!advanced&&lens==null&&<Text style={s.error}>Enter a lens equivalent between 8 and 300 mm.</Text>}
     </>}
+    {referenceMode&&<View style={s.refinement}>{numeric('Reference dimension tolerance (mm, optional)',referenceTolerance,setReferenceTolerance,'e.g. 1')}<Text style={s.body}>Enter the possible error in your measured reference dimensions. Leave blank if you do not know; the sensitivity range then excludes reference-size uncertainty.</Text>{toleranceInvalid&&<Text style={s.error}>Enter a non-negative tolerance up to one-quarter of the smallest reference dimension.</Text>}</View>}
     <View style={s.result}>
      <Text style={s.link}>ESTIMATED LENGTH</Text>
      <Text accessibilityLiveRegion="polite" style={s.number}>{formatted??'—'}</Text>
@@ -335,8 +347,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      {unitsRow(outputUnit,setOutputUnit,'Output unit')}
      {formatted&&result!=null&&<>
       <TextInput accessibilityLabel="Measurement name" value={name} maxLength={80} onChangeText={setName} placeholder="Name (optional, e.g. TV width)" placeholderTextColor={C.muted} style={s.input}/>
-      <Pressable accessibilityRole="button" disabled={saving||savedKey===key} style={[s.action,s.primary,(saving||savedKey===key)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+lensProvenance+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
-      <Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+lensProvenance+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving||savedKey===key||toleranceInvalid} style={[s.action,s.primary,(saving||savedKey===key||toleranceInvalid)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+lensProvenance+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
+      <Pressable accessibilityRole="button" style={[s.action,s.secondary,toleranceInvalid&&s.disabled]} disabled={toleranceInvalid} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+lensProvenance+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
      </>}
     </View>
    </View>}
@@ -345,7 +357,13 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.body}>{notice}</Text>}
     {showSaved&&<><Text style={s.body}>Saved privately on this device, for this account. Photos are not saved.</Text>
      {!records.length&&<Text style={s.body}>No saved measurements yet.</Text>}
-     {records.map(r=><View key={r.id} style={s.savedRow}><Text style={s.heading}>{r.name}</Text><Text style={s.number}>{formatMeasurement(r.mm,r.unit)}</Text><Text style={s.body}>{methodNames[r.method]} · {new Date(r.createdAt).toLocaleDateString('en-GB')}</Text>{!!r.calibration&&<Text style={s.body}>{r.calibration}</Text>}<View style={s.row}><Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>shareRecord(r)}><Text style={s.link}>Share</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Delete '+r.name} style={[s.action,s.secondary]} onPress={()=>removeRecord(r.id)}><Trash2 size={17} color={C.teal}/><Text style={s.link}>Delete</Text></Pressable></View></View>)}
+     {!!records.length&&<><TextInput accessibilityLabel="Find saved measurements" value={recordSearch} onChangeText={v=>{setRecordSearch(v);setRecordLimit(30);}} placeholder="Find a measurement" style={s.input} placeholderTextColor={C.muted}/>
+      <Text style={s.body}>Select two or more independent readings of the same physical length to compare repeatability.</Text>
+      {repeatSummary&&<View style={s.accuracy}><Text style={s.heading}>Repeat check · {repeatSummary.count} readings</Text><Text style={s.number}>{formatMeasurement(repeatSummary.medianMm,outputUnit)}</Text><Text style={s.body}>Observed {formatMeasurement(repeatSummary.minMm,outputUnit)} to {formatMeasurement(repeatSummary.maxMm,outputUnit)} · spread {repeatSummary.spreadMm.toFixed(1)} mm ({repeatSummary.spreadPercent.toFixed(1)}%)</Text><Text style={s.body}>Median describes only the selected readings, not guaranteed accuracy. {repeatSummary.methods.length>1?'Mixed methods may have different systematic errors. ':''}Check the same physical span with a tape or laser.</Text>
+       <Pressable accessibilityRole="button" disabled={saving} style={[s.action,s.primary,saving&&s.disabled]} onPress={()=>void saveEntries([repeatSummary.medianMm],'repeat',outputUnit,'Repeat check',repeatSummary.count+' manually selected same-span estimates · observed '+repeatSummary.minMm.toFixed(1)+'–'+repeatSummary.maxMm.toFixed(1)+' mm · '+repeatSummary.spreadPercent.toFixed(1)+'% spread, not accuracy').then(ok=>{if(ok)setRepeatIds([]);})}><Text style={s.white}>Save repeat median</Text></Pressable>
+       <Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>setRepeatIds([])}><Text style={s.link}>Clear comparison</Text></Pressable></View>}
+      {!!recordSearch&&filteredRecords.length===0&&<Text style={s.body}>No matching measurements.</Text>}</>}
+     {filteredRecords.slice(0,recordLimit).map(r=><View key={r.id} style={s.savedRow}><Text style={s.heading}>{r.name}</Text><Text style={s.number}>{formatMeasurement(r.mm,r.unit)}</Text><Text style={s.body}>{methodNames[r.method]} · {new Date(r.createdAt).toLocaleDateString('en-GB')}</Text>{!!r.calibration&&<Text style={s.body}>{r.calibration}</Text>}{r.method!=='repeat'&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:repeatIds.includes(r.id)}} accessibilityLabel={'Compare '+r.name} style={[s.action,s.secondary]} disabled={repeatIds.length>=12&&!repeatIds.includes(r.id)} onPress={()=>toggleRepeat(r)}><Text style={s.link}>{repeatIds.includes(r.id)?'✓ Selected for comparison':'Compare this reading'}</Text></Pressable>}<View style={s.row}><Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>shareRecord(r)}><Text style={s.link}>Share</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Delete '+r.name} style={[s.action,s.secondary]} onPress={()=>removeRecord(r.id)}><Trash2 size={17} color={C.teal}/><Text style={s.link}>Delete</Text></Pressable></View></View>)}
     </>}
    </View>
    <Text style={s.foot}>Use measurements for rough planning. Check with a tape or laser before cutting, ordering or fitting. Tradar doesn’t upload your camera or photo data in this tool.</Text>

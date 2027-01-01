@@ -148,12 +148,12 @@ export default function LiveCameraMeasureScene({onClose,onUnavailable,onSave}:Li
   if(!onSave||savePending.current||!unsaved.length)return;
   savePending.current=true;setSaving(true);
   try{
-   if(await onSave(unsaved.map(v=>v.mm),unit,'Five stable surface samples per point: '+[...new Set(unsaved.map(v=>v.source))].join(', ')+' · maximum observed combined endpoint spread '+Math.max(...unsaved.map(v=>v.spread??0))+' mm (not accuracy)')){unsaved.forEach(v=>savedLines.current.add(v.key));setMessage('Measurements saved on this device.');}
+   if(await onSave(unsaved.map(v=>v.mm),unit,'Five stable surface samples per point: '+[...new Set(unsaved.map(v=>v.source))].join(', ')+' · maximum observed combined endpoint spread '+Math.max(...unsaved.map(v=>v.spread??0))+' mm (not accuracy)',unsaved.map(v=>'Five stable samples per endpoint · '+v.source+' · observed combined endpoint spread '+(v.spread??'unknown')+' mm (not accuracy)'))){unsaved.forEach(v=>savedLines.current.add(v.key));setMessage('Measurements saved on this device.');}
    else setMessage('Could not save. Make sure you are signed in and try again.');
   }catch{setMessage('Could not save. Try again.');}
   finally{savePending.current=false;setSaving(false);}
  };
- const share=()=>void Share.share({message:'Tradar camera estimates\n'+measurements.map((m,i)=>'Line '+(i+1)+': '+formatted(m)+' ('+lineSource(i)+')').join('\n')+'\nCheck with a tape or laser before cutting or fitting.'}).catch(()=>setMessage('Could not share. Please try again.'));
+ const share=()=>void Share.share({message:'Tradar camera estimates\n'+measurements.map((m,i)=>'Line '+(i+1)+': '+formatted(m)+' ('+lineSource(i)+', observed combined endpoint spread '+(repeatability(i)??'unknown')+' mm; not accuracy)').join('\n')+'\nCheck with a tape or laser before cutting or fitting.'}).catch(()=>setMessage('Could not share. Please try again.'));
  return <Modal visible animationType="fade" onRequestClose={review?()=>setReview(false):close} presentationStyle="fullScreen" statusBarTranslucent>
   <View style={s.screen}>
    <View style={StyleSheet.absoluteFill} onLayout={e=>{const next=e.nativeEvent.layout;if(pending.current&&(Math.abs(next.width-layout.current.width)>1||Math.abs(next.height-layout.current.height)>1))viewportChanged.current=true;layout.current=next;}}>

@@ -121,6 +121,9 @@ assert.equal(records.readMeasurements(localStorage,session.user.id)[0].method,'r
 assert.ok(Math.abs(records.readMeasurements(localStorage,session.user.id)[0].mm-100)<1e-8);
 await press('New distance, same reference');has(/Tap the first point you want to measure/);
 tap(180,160);tap(210,160);has(/≈ 10 cm/);
+input('Reference dimension tolerance (mm, optional)').props.onChangeText('1');has(/entered ±1 mm reference dimension tolerance/);
+input('Reference dimension tolerance (mm, optional)').props.onChangeText('999');assert.equal(button('Save measurement').props.disabled,true);
+input('Reference dimension tolerance (mm, optional)').props.onChangeText('1');input('Measurement name').props.onChangeText('Perspective repeat');await press('Save measurement');has(/Measurement saved on this device/);
 await press('Precision reference');has(/physically marked halfway point on the top edge/);
 tap(89.55,105);tap(134.1,136.5);tap(89.55,168);tap(45,136.5);
 tap(180,160);tap(210,160);has(/≈ 10 cm/);has(/eight marked reference points/);
@@ -147,7 +150,8 @@ pickerResult={canceled:false,assets:[{uri:'file://newer.jpg',width:4000,height:2
 await press('Replace photo');tap(40,160);has(/Tap the other end/);
 oldLoad({nativeEvent:{source:{width:4000,height:2000}}});has(/Tap the other end/);
 await press('Saved measurements');has(/TV width/);
-await press('Delete TV width');await press('Delete Perspective test');assert.equal(records.readMeasurements(localStorage,session.user.id).length,0);
+await press('Compare Perspective test');await press('Compare Perspective repeat');has(/Repeat check · *2 *readings/);has(/spread *0.0 *mm/);await press('Save repeat median');assert.equal(records.readMeasurements(localStorage,session.user.id)[0].method,'repeat');
+await press('Delete Repeat check');await press('Delete Perspective repeat');await press('Delete TV width');await press('Delete Perspective test');assert.equal(records.readMeasurements(localStorage,session.user.id).length,0);
 // Account may change while the asynchronous session check is pending.
 await press('Quick estimate');
 tap(40,160);tap(120,160);input('Distance to centre of surface (m)').props.onChangeText('2');
