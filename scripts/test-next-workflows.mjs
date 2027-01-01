@@ -169,3 +169,5 @@ assert.deepEqual(ukAccountingTaxYear('2027-04-06',1),{from:'2026-04-06',to:'2027
 console.log('Accounting export de-duplicates exact IDs, withholds conflicting date/identity records and handles UK tax year boundaries.');
 
 await import('./test-quote-reconciliation.mjs');
+
+await import('./test-smart-day-intervals.mjs');
