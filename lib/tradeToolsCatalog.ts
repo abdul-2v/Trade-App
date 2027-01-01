@@ -2,7 +2,7 @@ import type {BusinessFeature} from '../TradeBusinessSuiteScreen';
 import type {NextFeature} from '../NextWorkflowScreen';
 import type {NativeDocumentKind} from '../TradarrDocumentBuilderScreen';
 
-export type ToolRoute='tradeInvoices'|'tradeQuotes'|'tradeProfit'|'tradeReceiptScanner'|'tradeDiary'|'tradeHours'|'tradeRoutes'|'tradeGrid'|'tradeDocuments'|'tradeMaterials'|'tradeCameraMeasure'|'tradeCustomers'|'tradeCollective'|'tradeCrew'|'tradeCrewManager'|'tradePro';
+export type ToolRoute='tradeInvoices'|'tradeQuotes'|'tradeProfit'|'tradeReceiptScanner'|'tradeDiary'|'tradeHours'|'tradeRoutes'|'tradeGrid'|'tradeDocuments'|'tradeMaterials'|'tradeCameraMeasure'|'tradeInnovation'|'tradeCustomers'|'tradeCollective'|'tradeCrew'|'tradeCrewManager'|'tradePro';
 type IconKey='invoice'|'quote'|'money'|'profit'|'insights'|'voice'|'diary'|'radar'|'tasks'|'clock'|'route'|'compass'|'folder'|'messages'|'search'|'box'|'assistant'|'spark'|'people'|'repeat'|'bell'|'profile'|'crew'|'ruler'|'receipt';
 export type ToolDestination={route:ToolRoute;create?:boolean;crewEntry?:'browse'|'post'|'available'}|{suite:BusinessFeature}|{next:NextFeature}|{document:NativeDocumentKind};
 export type Tool={id:string;title:string;detail:string;icon:IconKey;keywords:string;destination:ToolDestination};
@@ -37,6 +37,7 @@ export const toolGroups:ToolGroup[]=[
   tool('record-search','Search business records','Find saved jobs, invoices, documents and contacts.','search','find records history names project lookup',{next:'search'})
  ]},
  {id:'materials',title:'Materials & suppliers',detail:'Build a shopping list and compare prices.',icon:'box',tools:[
+  tool('innovation','Smart workspace','PartLens, RoomBuild, StockLock, Trade Relay and more.','spark','innovation partlens room build scanner tools supplier van recall weather fit instrument finish surplus relay live circle stocklock',{route:'tradeInnovation'}),
   tool('camera-measure','Camera Measure','Mark two points live or estimate from a photo.','ruler','photo ruler distance measurement tape measure dimensions length site',{route:'tradeCameraMeasure'}),
   tool('materials','Materials planner','Build and reuse kits for jobs and merchant runs.','box','stock shopping list quantities supplies purchase order merchants',{route:'tradeMaterials'}),
   tool('assistant','Business Assistant','Find follow-up priorities in your existing records.','assistant','recommendations questions reminders customers analysis',{suite:'assistant'}),
