@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {parseReceipt} from '../lib/receiptScanner.mjs';
+import {archiveScope,receiptAttachmentFormat,makeReceiptArchiveRecord,readReceiptArchiveRecord,matchingReceiptArchive,filterReceiptArchive,saveReceiptArchiveRecord} from '../lib/receiptArchive.mjs';
+const draft=parseReceipt(['WILLOW TRADE','TAX INVOICE','Invoice no: ABC-123','Invoice date: 12/12/2026','Copper pipe 2 x £4.00 £8.00','TOTAL £8.00'].map(text=>({text})));
+const source={kind:'image',uri:'file:///cache/receipt.jpg',name:'Invoice photo',width:800,height:1200};const attachment={extension:'jpg',mime:'image/jpeg',size:15000,digest:'a'.repeat(64)};
+const input={id:'doc-1',createdAt:'2027-01-01T12:00:00Z',source,draft,expenseId:'existing-expense'};
+assert.throws(()=>archiveScope('../other','trade'));assert.throws(()=>archiveScope('owner','admin'));
+assert.notEqual(archiveScope('owner','trade'),archiveScope('owner','customer'));assert.notEqual(archiveScope('owner','trade'),archiveScope('other','trade'));
+assert.deepEqual(receiptAttachmentFormat(Uint8Array.from([255,216,255,224,0,0]),'image'),{extension:'jpg',mime:'image/jpeg'});
+assert.equal(receiptAttachmentFormat(Uint8Array.from([255,216,255,224,0]),'pdf'),null);assert.equal(receiptAttachmentFormat(new TextEncoder().encode('%PDF-1.4'),'image'),null);
+const record=makeReceiptArchiveRecord('owner','customer',{...input,attachment});assert.equal(record.expenseId,undefined);assert.equal(record.source.uri,undefined);assert.equal(record.draft.items[0].quantity,'2');assert.equal(record.draft.paidAmount,'');assert.equal(record.attachment.digest,attachment.digest);
+assert.equal(readReceiptArchiveRecord(JSON.stringify(record),'other','customer',record.id),null);assert.equal(readReceiptArchiveRecord(JSON.stringify(record),'owner','trade',record.id),null);assert.deepEqual(readReceiptArchiveRecord(JSON.stringify(record),'owner','customer',record.id),record);
+assert.throws(()=>makeReceiptArchiveRecord('owner','customer',input),/original document/);
+assert.equal(filterReceiptArchive([record],'abc-123').length,1);assert.equal(filterReceiptArchive([record],'no match').length,0);
+const db=new Map(),files=new Map(),prepared=new Set();let lost=false,failCopy=false;
+const key=(s,id)=>s+'/'+id;
+const io={async read(s,id){return db.get(key(s,id))??null;},async inspect(){return attachment;},async list(s){return [...db].filter(([k])=>k.startsWith(s+'/')).map(([,v])=>v);},async prepare(s,id){assert(!prepared.has(key(s,id)));prepared.add(key(s,id));},async copy(s,id,src,a){assert.equal(src.uri,source.uri);if(failCopy)throw Error('copy failed');files.set(key(s,id),a);},async commit(s,r){assert(files.has(key(s,r.id))||!r.attachment);db.set(key(s,r.id),r);if(lost)throw Error('lost ack');},async rollback(s,id){db.delete(key(s,id));files.delete(key(s,id));prepared.delete(key(s,id));},async hasOriginal(s,r){return files.has(key(s,r.id));}};
+const result=await saveReceiptArchiveRecord(io,'owner','customer',input);assert.equal(result.record.draft.total,'8.00');assert.equal(result.reused,false);assert.equal(files.size,1);
+assert.equal((await saveReceiptArchiveRecord(io,'owner','customer',input)).reused,true);
+assert.equal((await saveReceiptArchiveRecord(io,'owner','customer',{...input,id:'different-id'})).record.id,input.id);assert.equal(files.size,1);
+const trade=await saveReceiptArchiveRecord(io,'owner','trade',{...input,id:'trade-doc'});assert.equal(trade.record.expenseId,'existing-expense');assert.equal(files.size,2);
+const other=await saveReceiptArchiveRecord(io,'other','customer',input);assert.equal(other.record.owner,'other');assert.equal(files.size,3);
+failCopy=true;await assert.rejects(saveReceiptArchiveRecord(io,'third','customer',input),/copy failed/);assert.equal(files.size,3);assert.equal(db.size,3);assert.equal(prepared.size,3);failCopy=false;
+lost=true;const rescued=await saveReceiptArchiveRecord(io,'fourth','customer',input);assert.equal(rescued.record.owner,'fourth');assert.equal(files.size,4);lost=false;
+// A missing prior original is not advertised as an already-saved copy.
+files.delete(key(archiveScope('owner','customer'),input.id));const fresh=await saveReceiptArchiveRecord(io,'owner','customer',{...input,id:'fresh-copy'});assert.equal(fresh.reused,false);assert.equal(fresh.record.id,'fresh-copy');
+console.log('PASS private receipt archive: magic validation, original-file copy before commit, rollback, lost acknowledgement, exact duplicate, account/role isolation, missing-original re-save, no customer expense association.');

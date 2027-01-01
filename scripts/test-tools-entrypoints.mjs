@@ -95,7 +95,7 @@ const destinationId=v=>v.route??v.suite??v.next??v.document;
 const customer={
  'Plan & price work':['cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
  'Booking & opportunities':['grid','rescue','collective','timeline'],
- 'Documents & home':['customerDocuments','myHome','homeHealth','warranties'],
+ 'Documents & home':['customerReceiptReader','customerDocuments','myHome','homeHealth','warranties'],
  'Hire & finish well':['customerHireCheck','customerSnags']
 };
 const profiles=[

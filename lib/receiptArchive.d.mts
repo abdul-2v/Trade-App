@@ -1,0 +1,14 @@
+import type {ReceiptDraft} from './receiptScanner.mjs';
+export type ReceiptArchiveRole='customer'|'trade';
+export type ReceiptArchiveSource={kind:'image'|'pdf'|'text';uri?:string;name:string;width?:number;height?:number};
+export type ReceiptArchiveAttachment={extension:string;mime:string;size:number;digest?:string};
+export type ReceiptArchiveRecord={version:1;id:string;owner:string;role:ReceiptArchiveRole;createdAt:string;source:Omit<ReceiptArchiveSource,'uri'>;draft:ReceiptDraft;attachment?:ReceiptArchiveAttachment;expenseId?:string};
+export type ReceiptArchiveInput={id:string;createdAt:string;draft:ReceiptDraft;source:ReceiptArchiveSource;expenseId?:string};
+export function archiveScope(owner:string,role:ReceiptArchiveRole):string;
+export function receiptAttachmentFormat(bytes:Uint8Array,kind:string):{extension:string;mime:string}|null;
+export function makeReceiptArchiveRecord(owner:string,role:ReceiptArchiveRole,options:ReceiptArchiveInput&{attachment?:ReceiptArchiveAttachment}):ReceiptArchiveRecord;
+export function readReceiptArchiveRecord(raw:string,owner:string,role:ReceiptArchiveRole,id:string):ReceiptArchiveRecord|null;
+export function matchingReceiptArchive(records:ReceiptArchiveRecord[],record:ReceiptArchiveRecord):ReceiptArchiveRecord|null;
+export function filterReceiptArchive(records:ReceiptArchiveRecord[],query?:string):ReceiptArchiveRecord[];
+export type ReceiptArchiveIo={hasOriginal?(scope:string,record:ReceiptArchiveRecord):Promise<boolean>;read(scope:string,id:string):Promise<ReceiptArchiveRecord|null>;inspect(source:ReceiptArchiveSource):Promise<ReceiptArchiveAttachment>;list(scope:string):Promise<ReceiptArchiveRecord[]>;prepare(scope:string,id:string):Promise<void>;copy(scope:string,id:string,source:ReceiptArchiveSource,attachment:ReceiptArchiveAttachment):Promise<void>;commit(scope:string,record:ReceiptArchiveRecord):Promise<void>;rollback(scope:string,id:string):Promise<void>};
+export function saveReceiptArchiveRecord(io:ReceiptArchiveIo,owner:string,role:ReceiptArchiveRole,input:ReceiptArchiveInput):Promise<{record:ReceiptArchiveRecord;reused:boolean}>;
