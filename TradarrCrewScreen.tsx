@@ -6,10 +6,14 @@ import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {theme} from './theme';
+import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {startToolReceipt,clearToolReceipt} from './lib/businessSuiteWorkflows.mjs';
+import {crewPayDetails,validateCrewRequest,crewRequestStatus,crewRowMatches,crewApplicationNote,crewMessageText} from './lib/crewMarketplace.mjs';
+import {withRequestDeadline} from './lib/requestDeadline.mjs';
 
 type Kind='helper'|'skilled'|'apprentice';
 type Tab='hire'|'work'|'people'|'saved'|'profile'|'activity';
-type CrewProfile={user_id:string;display_name:string;headline:string;trade:string;level:Kind;area_label:string;experience_years:number;about:string;availability_note:string;is_visible:boolean;adult_confirmed:boolean};
+type CrewProfile={user_id:string;display_name:string;headline:string;trade:string;level:Kind;area_label:string;experience_years:number;about:string;availability_note:string;is_visible:boolean;adult_confirmed:boolean;updated_at:string};
 type CrewRequest={id:string;owner_id:string;kind:Kind;title:string;trade:string;area_label:string;description:string;starts_at:string|null;ends_at:string|null;pay_amount:number;pay_unit:'hour'|'day'|'year';positions:number;employment_basis:string;status:'open'|'closed';expires_at:string;created_at:string};
 type CrewApplication={id:string;request_id:string;worker_id:string;note:string;status:'applied'|'shortlisted'|'accepted'|'declined'|'withdrawn';created_at:string};
 type CrewMessage={id:string;application_id:string;sender_id:string;body:string;created_at:string};
@@ -18,17 +22,17 @@ type CrewNotice={id:string;title:string;body:string;data:{applicationId?:string}
 const C=theme.colors;
 const kinds:{key:Kind;label:string}[]=[{key:'helper',label:'Extra pair of hands'},{key:'skilled',label:'Skilled trade mate'},{key:'apprentice',label:'Apprenticeship'}];
 const showKind=(v:Kind)=>kinds.find(k=>k.key===v)?.label||v;
-const niceDate=(v:string)=>new Date(v).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const niceDate=(v:string)=>new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const money=(v:number)=>'£'+Number(v).toLocaleString('en-GB',{maximumFractionDigits:2});
 const errorText=(e:any)=>e?.message||'Something went wrong. Please try again.';
-const parseLocal=(value:string)=>{const d=new Date(value.trim().replace(' ','T'));return value.trim()&&Number.isFinite(d.getTime())?d.toISOString():null;};
+
 
 function Field({label,value,onChange,placeholder,multiline=false,keyboardType}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;multiline?:boolean;keyboardType?:'numeric'|'default'}){
  return <View style={s.field}><Text style={s.fieldLabel}>{label}</Text><TextInput
   style={[s.input,multiline&&{minHeight:95,textAlignVertical:'top'}]}
   value={value} onChangeText={onChange} placeholder={placeholder}
   placeholderTextColor="#8C9A98" multiline={multiline} keyboardType={keyboardType||'default'}
-  autoCapitalize="sentences" /></View>;
+  accessibilityLabel={label} autoCapitalize="sentences" /></View>;
 }
 function Chip({label,selected,onPress}:{label:string;selected:boolean;onPress:()=>void}){
  return <MotionPressable style={[s.chip,selected&&s.chipSelected]} onPress={onPress}
@@ -65,6 +69,8 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
  const [postUnit,setPostUnit]=useState<'hour'|'day'|'year'>('day');
  const [postBasis,setPostBasis]=useState<'employment'|'self_employed'|'to_confirm'>('to_confirm');
  const [postPositions,setPostPositions]=useState('1');
+ const [postReview,setPostReview]=useState(false),[kindFilter,setKindFilter]=useState<'all'|Kind>('all');
+ const [crewLimited,setCrewLimited]=useState(false),[clock,setClock]=useState(Date.now);
  const [applicationFor,setApplicationFor]=useState<string|null>(null);
  const [applicationNote,setApplicationNote]=useState('');
  const [openRequest,setOpenRequest]=useState<string|null>(null);
@@ -88,116 +94,174 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
  const [reportDetails,setReportDetails]=useState('');
  const [reportReason,setReportReason]=useState<'safety'|'fraud'|'misconduct'|'harassment'|'other'>('safety');
  const [blocked,setBlocked]=useState<string[]>([]);
+ const profileBaseline=useRef<CrewProfile|null>(null);
+ const owner=useRef(''),reads=useRef(createLatestRequest()),operation=useRef(createSingleFlight());
  const myProfile=useMemo(()=>profiles.find(p=>p.user_id===uid),[profiles,uid]);
  const ownRequests=requests.filter(x=>x.owner_id===uid);
- const activeRequests=requests.filter(x=>x.owner_id!==uid&&x.status==='open'&&new Date(x.expires_at)>new Date());
+ const activeRequests=requests.filter(x=>x.owner_id!==uid&&crewRequestStatus(x,clock)==='open'&&!blocked.includes(x.owner_id));
+ const postDraft={kind:postKind,title:postTitle,trade:postTrade,area:postArea,description:postDescription,start:postStart,end:postEnd,amount:postPay,unit:postUnit,basis:postBasis,positions:postPositions};
+ const payPreview=(()=>{try{return crewPayDetails(postDraft);}catch{return null;}})();
+ const matchingRequests=activeRequests.filter(r=>(kindFilter==='all'||r.kind===kindFilter)&&(r.title+' '+r.trade+' '+r.area_label).toLowerCase().includes(search.trim().toLowerCase()));
  const myApplications=applications.filter(a=>a.worker_id===uid);
 
+ const resetPrivate=()=>{
+  threadSequence.current++;setUid('');setProfiles([]);setRequests([]);setApplications([]);setSaved([]);setNotices([]);setBlocked([]);setMessages([]);setThreadId(null);setOpenRequest(null);setApplicationFor(null);setApplicationNote('');setMessageDraft('');setReportFor(null);setReportDetails('');setHasProfile(false);profileBaseline.current=null;
+  setName('');setHeadline('');setProfileTrade('');setProfileArea('');setProfileLevel('helper');setYears('0');setAbout('');setAvailability('');setVisible(false);setAdult(false);
+  setPostTitle('');setPostTrade('');setPostArea('');setPostDescription('');setPostStart('');setPostEnd('');setPostPay('');setPostPositions('1');setPostReview(false);setCrewLimited(false);
+ };
  const refresh=useCallback(async()=>{
-  const {data:{user},error:authErr}=await supabase.auth.getUser();
-  if(authErr||!user){setError('Please sign in to use Crew.');setLoading(false);return;}
-  setUid(user.id);
-  const [p,r,a,f,n,b]=await Promise.all([
-   supabase.from('crew_profiles').select('*').order('updated_at',{ascending:false}).limit(150),
-   supabase.from('crew_requests').select('*').order('created_at',{ascending:false}).limit(150),
-   supabase.from('crew_applications').select('*').order('created_at',{ascending:false}).limit(300),
-   supabase.from('crew_saved').select('worker_id').eq('owner_id',user.id),
-   supabase.from('tradarr_notifications').select('id,title,body,data,read_at,created_at')
-    .eq('recipient_id',user.id).eq('kind','crew_update').order('created_at',{ascending:false}).limit(80),
-   supabase.from('tradarr_user_blocks').select('blocked_id').eq('blocker_id',user.id),
-  ]);
-  const firstError=p.error||r.error||a.error||f.error||n.error||b.error;
-  if(firstError)setError('Crew is unavailable: '+firstError.message);
-  else{
-   setProfiles((p.data||[]) as CrewProfile[]);
-   setRequests((r.data||[]) as CrewRequest[]);
-   setApplications((a.data||[]) as CrewApplication[]);
-   setSaved((f.data||[]).map(x=>x.worker_id));
-   setNotices((n.data||[]) as CrewNotice[]);
-   setBlocked((b.data||[]).map(x=>x.blocked_id));
+  const current=reads.current.start();
+  try{
+   const {data:{user},error:authErr}=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your Crew account.');
+   if(!current())return;
+   if(authErr||!user){if(authErr?.name!=='AuthRetryableFetchError'){owner.current='';resetPrivate();}throw Error('Sign in or reconnect to use Crew.');}
+   const id=user.id;
+   if(owner.current!==id){resetPrivate();owner.current=id;}
+   setUid(id);
+   const [p,r,a,f,n,b,ownProfile,ownRequests]=await withRequestDeadline(()=>Promise.all([
+    supabase.from('crew_profiles').select('*').eq('is_visible',true).order('updated_at',{ascending:false}).limit(150),
+    supabase.from('crew_requests').select('*').eq('status','open').order('created_at',{ascending:false}).limit(150),
+    supabase.from('crew_applications').select('*').order('created_at',{ascending:false}).limit(300),
+    supabase.from('crew_saved').select('worker_id').eq('owner_id',id),
+    supabase.from('tradarr_notifications').select('id,title,body,data,read_at,created_at').eq('recipient_id',id).eq('kind','crew_update').order('created_at',{ascending:false}).limit(80),
+    supabase.from('tradarr_user_blocks').select('blocked_id').eq('blocker_id',id),
+    supabase.from('crew_profiles').select('*').eq('user_id',id).maybeSingle(),
+    supabase.from('crew_requests').select('*').eq('owner_id',id).order('created_at',{ascending:false}).limit(150),
+   ]),15000,'Could not refresh Crew.');
+   if(!current())return;
+   const firstError=p.error||r.error||a.error||f.error||n.error||b.error||ownProfile.error||ownRequests.error;
+   if(firstError)throw firstError;
+   const appRows=(a.data||[]) as CrewApplication[];
+   const combined=new Map<string,CrewRequest>([...(r.data||[]),...(ownRequests.data||[])].map(row=>[row.id,row as CrewRequest]));
+   const missing=[...new Set(appRows.map(row=>row.request_id))].filter(key=>!combined.has(key));
+   for(let i=0;i<missing.length;i+=60){
+    const extra=await withRequestDeadline(()=>supabase.from('crew_requests').select('*').in('id',missing.slice(i,i+60)),9000,'Could not load your application history.');
+    if(!current())return;
+    if(extra.error)throw extra.error;
+    for(const row of extra.data||[])combined.set(row.id,row as CrewRequest);
+   }
+   const profileMap=new Map<string,CrewProfile>((p.data||[]).map(row=>[row.user_id,row as CrewProfile]));
+   if(ownProfile.data)profileMap.set(id,ownProfile.data as CrewProfile);
+   const applicantIds=[...new Set([...appRows.map(row=>row.worker_id),...(f.data||[]).map(row=>row.worker_id)])].filter(key=>!profileMap.has(key));
+   for(let i=0;i<applicantIds.length;i+=60){
+    const extra=await withRequestDeadline(()=>supabase.from('crew_profiles').select('*').in('user_id',applicantIds.slice(i,i+60)),9000,'Could not load applicant details.');
+    if(!current())return;
+    if(extra.error)throw extra.error;
+    for(const row of extra.data||[])profileMap.set(row.user_id,row as CrewProfile);
+   }
+   if(!current())return;
+   setProfiles([...profileMap.values()]);setRequests([...combined.values()]);setApplications(appRows);
+   setSaved((f.data||[]).map(x=>x.worker_id));setNotices((n.data||[]) as CrewNotice[]);setBlocked((b.data||[]).map(x=>x.blocked_id));
+   setClock(Date.now());setCrewLimited((p.data||[]).length>=150||(r.data||[]).length>=150||(ownRequests.data||[]).length>=150||appRows.length>=300);
    setError('');
-  }
-  setLoading(false);
+  }catch(e){if(current())setError(errorText(e));}
+  finally{if(current())setLoading(false);}
  },[]);
- useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{void refresh();return()=>reads.current.invalidate();},[refresh]);
  useWorkspaceRefresh(uid,'crew',refresh,busy||loading,true);
+ useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),60000);return()=>clearInterval(timer);},[]);
+ useEffect(()=>{let timer:ReturnType<typeof setTimeout>|undefined;const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+  if((session?.user.id||'')===owner.current)return;
+  reads.current.invalidate();owner.current='';resetPrivate();setLoading(true);
+  if(timer)clearTimeout(timer);timer=setTimeout(()=>void refresh(),0);
+ });return()=>{subscription.unsubscribe();if(timer)clearTimeout(timer);};},[refresh]);
  useEffect(()=>{
   if(!myProfile||hasProfile)return;
   setName(myProfile.display_name);setHeadline(myProfile.headline);
   setProfileTrade(myProfile.trade);setProfileArea(myProfile.area_label);
   setProfileLevel(myProfile.level);setYears(String(myProfile.experience_years));
   setAbout(myProfile.about);setAvailability(myProfile.availability_note);
-  setVisible(myProfile.is_visible);setAdult(myProfile.adult_confirmed);setHasProfile(true);
+  setVisible(myProfile.is_visible);setAdult(myProfile.adult_confirmed);setHasProfile(true);profileBaseline.current={...myProfile};
  },[myProfile,hasProfile]);
 
+ useEffect(()=>setPostReview(false),[postKind,postTitle,postTrade,postArea,postDescription,postStart,postEnd,postPay,postUnit,postBasis,postPositions]);
  const run=async(fn:()=>Promise<void>)=>{
-  if(busy)return;setBusy(true);setError('');
-  try{await fn();await refresh();}catch(e){Alert.alert('Crew',errorText(e));}finally{setBusy(false);}
+  const release=operation.current.start();if(!release)return;
+  setBusy(true);setError('');
+  try{
+   const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your account.');
+   if(auth.error||!uid||auth.data.user?.id!==uid||owner.current!==uid)throw Error('Your account is no longer active. Reconnect before making a change.');
+   await fn();await refresh();
+  }catch(e){if(owner.current===uid)Alert.alert('Crew',errorText(e));}finally{release();setBusy(false);}
+ };
+ const insertConfirmed=async(table:string,ownerKey:string,values:Record<string,any>)=>{
+  const id=startToolReceipt(localStorage,uid,table,values,makeClientWriteId);
+  const expected={id,...values};
+  const {status:_status,...identity}=expected as Record<string,any>;
+  const match=(row:Record<string,unknown>|null)=>crewRowMatches(row,table==='crew_requests'||table==='crew_applications'?identity:expected);
+  const read=()=>withRequestDeadline(()=>supabase.from(table).select('*').eq('id',id).eq(ownerKey,uid).maybeSingle(),9000,'Could not confirm this change.');
+  // Check a retained receipt before replaying, to avoid unnecessary inserts and notifications.
+  const existing=await read();
+  if(existing.error)throw existing.error;
+  if(existing.data){
+   if(!match(existing.data))throw Error('This saved attempt has different details. Refresh before trying again.');
+  }else{
+   await confirmedWrite({write:()=>withRequestDeadline(()=>supabase.from(table).insert(expected).select('*').maybeSingle(),9000,'Could not confirm this change.'),verify:read,matches:row=>match(row as Record<string,unknown>|null)});
+  }
+  clearToolReceipt(localStorage,uid,table,values,id);
  };
  const saveProfile=()=>void run(async()=>{
-  if(!adult)throw new Error('Crew is currently for people aged 18 or over.');
-  const payload={user_id:uid,display_name:name.trim(),headline:headline.trim(),
-   trade:profileTrade.trim(),area_label:profileArea.trim(),level:profileLevel,
-   experience_years:Number(years),about:about.trim(),availability_note:availability.trim(),
-   is_visible:visible,adult_confirmed:true,updated_at:new Date().toISOString()};
-  if(!Number.isInteger(payload.experience_years)||payload.experience_years<0||payload.experience_years>60)
-   throw new Error('Enter a valid number of years of experience.');
-  // Upsert attempts to UPDATE immutable user_id on conflicts. Use explicit owner-only
-  // inserts/updates so Supabase column-level grants remain least-privilege.
-  const {user_id:ownerId,...changes}=payload;
-  const result=myProfile
-    ?await supabase.from('crew_profiles').update(changes).eq('user_id',ownerId)
-    :await supabase.from('crew_profiles').insert(payload);
-  if(result.error)throw result.error;
-  Alert.alert('Saved','Your Crew profile has been updated.');
+  if(!adult)throw Error('Crew is currently for people aged 18 or over.');
+  const required=(value:string,min:number,max:number,label:string)=>{const text=value.trim();if(text.length<min||text.length>max)throw Error(label+' must be '+min+'–'+max+' characters.');return text;};
+  if(!/^\d{1,2}$/.test(years.trim())||Number(years)>60)throw Error('Enter 0–60 whole years of experience.');
+  const payload={user_id:uid,display_name:required(name,2,75,'Name'),headline:required(headline,5,100,'Headline'),trade:required(profileTrade,2,60,'Trade'),
+   area_label:required(profileArea,2,80,'Area'),level:profileLevel,experience_years:Number(years),about:required(about,0,800,'About'),availability_note:required(availability,0,180,'Availability'),
+   is_visible:visible,adult_confirmed:true};
+  const read=()=>withRequestDeadline(()=>supabase.from('crew_profiles').select('*').eq('user_id',uid).maybeSingle(),9000,'Could not confirm your Crew profile.');
+  const latest=await read();if(latest.error)throw latest.error;
+  const {user_id,...fields}=payload;
+  const baseline=profileBaseline.current;
+  let result:CrewProfile;
+  if(!baseline&&latest.data&&!crewRowMatches(latest.data,payload))throw Error('A profile already exists. Refresh before editing.');
+  if(baseline&&!latest.data)throw Error('Your profile changed or is no longer available. Refresh before editing.');
+  if(latest.data&&crewRowMatches(latest.data,payload))result=latest.data as CrewProfile;
+  else if(latest.data&&baseline){
+   const current=latest.data;
+   const keys=(Object.keys(fields) as Array<keyof typeof fields>).filter(key=>fields[key]!==baseline[key]);
+   if(keys.some(key=>current[key]!==baseline[key]&&current[key]!==fields[key]))throw Error('This profile changed on another device. Reopen before saving conflicting fields.');
+   const patch=Object.fromEntries(keys.map(key=>[key,fields[key]]));
+   if(!keys.length||crewRowMatches(latest.data,patch))result=latest.data as CrewProfile;
+   else{
+    const stamp=latest.data.updated_at;
+    result=await confirmedWrite({write:()=>withRequestDeadline(()=>supabase.from('crew_profiles').update({...patch,updated_at:new Date().toISOString()}).eq('user_id',uid).eq('updated_at',stamp).select('*').maybeSingle(),9000,'Could not confirm your profile update.'),verify:read,matches:row=>crewRowMatches(row as Record<string,unknown>|null,{user_id,...patch})}) as CrewProfile;
+   }
+  }else result=await confirmedWrite({write:()=>withRequestDeadline(()=>supabase.from('crew_profiles').insert(payload).select('*').maybeSingle(),9000,'Could not confirm your profile.'),verify:read,matches:row=>crewRowMatches(row as Record<string,unknown>|null,payload)}) as CrewProfile;
+  if(owner.current===uid){profileBaseline.current={...result};setHasProfile(false);setProfiles(old=>[...old.filter(x=>x.user_id!==uid),result]);Alert.alert('Saved','Your Crew profile has been updated.');}
  });
  const publish=()=>void run(async()=>{
-  const amount=Number(postPay),positions=Number(postPositions);
-  if(!Number.isFinite(amount)||amount<=0)throw new Error('Add a positive pay amount.');
-  if(!Number.isInteger(positions)||positions<1||positions>20)throw new Error('Positions must be between 1 and 20.');
-  const start=postStart.trim()?parseLocal(postStart):null;
-  const end=postEnd.trim()?parseLocal(postEnd):null;
-  if((postStart.trim()&&!start)||(postEnd.trim()&&!end)||Boolean(start)!==Boolean(end))
-   throw new Error('Use dates like 2026-11-21 08:00 for both start and end, or leave both blank.');
-  if(start&&end&&new Date(end)<=new Date(start))throw new Error('End time must be after start time.');
-  if(postUnit==='year')throw new Error('Use an hourly rate during the Crew pilot.');
-  if(postKind==='apprentice'&&postUnit!=='hour')throw new Error('Use an hourly rate for apprenticeships.');
-  const floor=postKind==='apprentice'?8:12.71;
-  if(postUnit==='hour'&&amount<floor)throw new Error('This hourly rate is below the current Crew pilot minimum. Check UK minimum wage rules.');
-  if(postUnit==='day'){
-   if(!start||!end)throw new Error('Daily rates need a start and end time.');
-   const hours=(new Date(end).getTime()-new Date(start).getTime())/3600000;
-   if(hours<=0||hours>24||amount/hours<12.71)
-     throw new Error('Daily rate must cover a shift of up to 24 hours and meet at least £12.71 per hour.');
-  }
-  const basis=postKind==='apprentice'?'employment':postBasis;
-  const unit=postUnit;
-  const {error:e}=await supabase.from('crew_requests').insert({
-   owner_id:uid,kind:postKind,title:postTitle.trim(),trade:postTrade.trim(),
-   area_label:postArea.trim(),description:postDescription.trim(),starts_at:start,ends_at:end,
-   pay_amount:amount,pay_unit:unit,positions,employment_basis:basis,status:'open'
-  });
-  if(e)throw e;
-  setPosting(false);setPostTitle('');setPostDescription('');setPostStart('');setPostEnd('');setPostPay('');
+  const {payload}=validateCrewRequest(postDraft,uid);
+  await insertConfirmed('crew_requests','owner_id',payload);
+  setPosting(false);setPostReview(false);setPostTitle('');setPostDescription('');setPostStart('');setPostEnd('');setPostPay('');
   Alert.alert('Request published','Eligible Crew members can now apply.');
  });
  const apply=(requestId:string)=>void run(async()=>{
   if(!myProfile||!myProfile.is_visible){setTab('profile');throw new Error('Publish your Crew profile before applying.');}
-  const {error:e}=await supabase.from('crew_applications').insert({
-   request_id:requestId,worker_id:uid,note:applicationNote.trim(),status:'applied'
-  });
-  if(e)throw e;
+  const request=await withRequestDeadline(()=>supabase.from('crew_requests').select('id,owner_id,status,expires_at,ends_at').eq('id',requestId).maybeSingle(),9000,'Could not verify this work.');
+  if(request.error||!request.data||request.data.owner_id===uid||crewRequestStatus(request.data)!=='open')throw Error('This opportunity is no longer open. Refresh Find work.');
+  const note=crewApplicationNote(applicationNote);
+  const existing=await withRequestDeadline(()=>supabase.from('crew_applications').select('id,request_id,worker_id,note,status').eq('request_id',requestId).eq('worker_id',uid).maybeSingle(),9000,'Could not check your application.');
+  if(existing.error)throw existing.error;
+  if(existing.data){if(existing.data.note!==note)throw Error('You already applied for this work. Open your application to check its status.');}
+  else await insertConfirmed('crew_applications','worker_id',{request_id:requestId,worker_id:uid,note,status:'applied'});
   setApplicationFor(null);setApplicationNote('');
-  Alert.alert('Application sent','You can follow its status in Find work.');
+  Alert.alert('Application recorded','You can follow its status in Find work.');
  });
  const changeApplication=(id:string,status:string)=>void run(async()=>{
-  const {error:e}=await supabase.rpc('crew_set_application_status',{p_id:id,p_status:status});
-  if(e)throw e;
+  const verify=()=>withRequestDeadline(()=>supabase.from('crew_applications').select('id,status').eq('id',id).maybeSingle(),9000,'Could not confirm application status.');
+  const before=await verify();if(before.error||!before.data)throw Error('This application is no longer available.');
+  if(before.data.status===status)return;
+  let failure:unknown;
+  try{const {error:e}=await withRequestDeadline(()=>supabase.rpc('crew_set_application_status',{p_id:id,p_status:status}),9000,'Could not confirm the status change.');if(e)throw e;}catch(e){failure=e;}
+  const after=await verify();if(after.error||after.data?.status!==status)throw failure||Error('The status change was not confirmed. Refresh the application.');
  });
  const closeRequest=(id:string)=>Alert.alert('Close request','Stop new applications?',[
   {text:'Keep open',style:'cancel'},
-  {text:'Close',onPress:()=>void run(async()=>{const {error:e}=await supabase.from('crew_requests')
-   .update({status:'closed'}).eq('id',id).eq('owner_id',uid);if(e)throw e;})}
+  {text:'Close',onPress:()=>void run(async()=>{
+   const read=()=>withRequestDeadline(()=>supabase.from('crew_requests').select('id,owner_id,status').eq('id',id).eq('owner_id',uid).maybeSingle(),9000,'Could not verify request closure.');
+   const before=await read();if(before.error||!before.data)throw Error('This request is not available.');
+   if(before.data.status==='closed')return;
+   await confirmedWrite({write:()=>supabase.from('crew_requests').update({status:'closed'}).eq('id',id).eq('owner_id',uid).eq('status','open').select('id,owner_id,status').maybeSingle(),verify:read,matches:row=>crewRowMatches(row as Record<string,unknown>|null,{id,owner_id:uid,status:'closed'})});
+  })}
  ]);
  const toggleSaved=(workerId:string)=>void run(async()=>{
   if(saved.includes(workerId)){const {error:e}=await supabase.from('crew_saved')
@@ -224,16 +288,17 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
    })}
   ]);
  const threadSequence=useRef(0);
+ const activeThread=useRef(threadId);activeThread.current=threadId;
  const loadMessages=useCallback(async(id:string)=>{
   const sequence=++threadSequence.current;
   const {data,error:e}=await supabase.from('crew_messages').select('*')
     .eq('application_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(150);
-  if(sequence!==threadSequence.current)return;
+  if(sequence!==threadSequence.current||!owner.current)return;
   if(e)setError(e.message);else setMessages((data||[]).slice().reverse() as CrewMessage[]);
  },[]);
  useEffect(()=>{
   if(!threadId)return;
-  setMessages([]);void loadMessages(threadId);
+  setMessages([]);setMessageDraft('');void loadMessages(threadId);
   const channel=supabase.channel('crew-thread-'+threadId)
    .on('postgres_changes',{event:'INSERT',schema:'public',table:'crew_messages',
     filter:'application_id=eq.'+threadId},()=>{void loadMessages(threadId)}).subscribe();
@@ -241,11 +306,9 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
  },[threadId,loadMessages]);
  const sendMessage=()=>void run(async()=>{
   if(!threadId||!messageDraft.trim())return;
-  const {error:e}=await supabase.from('crew_messages').insert({
-   application_id:threadId,sender_id:uid,body:messageDraft.trim()
-  });
-  if(e)throw e;
-  setMessageDraft('');await loadMessages(threadId);
+  const body=crewMessageText(messageDraft);
+  await insertConfirmed('crew_messages','sender_id',{application_id:threadId,sender_id:uid,body});
+  if(owner.current===uid&&activeThread.current===threadId){setMessageDraft('');await loadMessages(threadId);}
  });
  const tabItems:{key:Tab;label:string}[]=viewerRole==='crew'?
   [{key:'work',label:'Find work'},{key:'activity',label:'Activity'+(notices.some(n=>!n.read_at)?' •':'')},
@@ -270,7 +333,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
     <MotionPressable onPress={()=>{setThreadId(null);setMessages([])}} style={s.link}>
      <ArrowLeft size={17} color={C.teal}/><Text style={s.linkText}>Back to Crew</Text></MotionPressable>
     <Text style={s.sectionTitle}>{threadRequest?.title||'Crew conversation'}</Text>
-    <Text style={s.muted}>Only the applicant and person hiring can read this conversation.</Text>
+    <Text style={s.muted}>Only the applicant and person hiring can read this conversation.</Text>{error?<Text style={s.notice}>{error}</Text>:null}
     <View style={s.card}>
      {messages.map(m=><View key={m.id} style={[s.bubble,m.sender_id===uid&&s.myBubble]}>
       <Text style={{fontSize:13,color:m.sender_id===uid?'#FFFFFF':C.ink}}>{m.body}</Text>
@@ -289,6 +352,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
       onPress={()=>{setTab(t.key);setPosting(false);setApplicationFor(null);}}/>)}
    </View>
    {error?<View style={[s.card,{borderColor:'#EAB6A3'}]}><Text style={{color:'#9A3F20'}}>{error}</Text></View>:null}
+   {crewLimited?<Text style={s.notice}>Large marketplace: counts refer to loaded records. Refresh or refine the search.</Text>:null}
    {loading?<ActivityIndicator style={{marginTop:60}} color={C.teal}/>:null}
    {reportFor?<View style={s.card}>
      <Text style={s.sectionTitle}>Report a Crew concern</Text>
@@ -310,15 +374,16 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
      <Text style={s.sectionTitle}>New Crew request</Text>
      <Text style={s.fieldLabel}>Who are you looking for?</Text>
      <View style={s.wrap}>{kinds.map(k=><Chip key={k.key} label={k.label} selected={postKind===k.key}
-      onPress={()=>{setPostKind(k.key);if(k.key==='apprentice'){setPostBasis('employment');setPostUnit('hour');}}}/>)}</View>
+      onPress={()=>{setPostKind(k.key);if(k.key==='apprentice'){setPostBasis('employment');setPostUnit('hour');setPostStart('');setPostEnd('');}}}/>)}</View>
      <Field label="Job title" value={postTitle} onChange={setPostTitle} placeholder="Plumber's mate for bathroom fit"/>
      <Field label="Trade" value={postTrade} onChange={setPostTrade} placeholder="Plumbing"/>
      <Field label="Town / general area" value={postArea} onChange={setPostArea} placeholder="Leicester"/>
      <Field label="Work and requirements" value={postDescription} onChange={setPostDescription} multiline
        placeholder="Describe tasks, skills, supervision, equipment, and site access. Do not include the full job address."/>
      {postKind!=='apprentice'?<>
-      <Field label="Start (required for daily pay, YYYY-MM-DD HH:mm)" value={postStart} onChange={setPostStart} placeholder="2026-11-21 08:00"/>
-      <Field label="End (required for daily pay, YYYY-MM-DD HH:mm)" value={postEnd} onChange={setPostEnd} placeholder="2026-11-21 16:00"/>
+      <Text style={s.muted}>Enter both times for daily pay. Hourly work may leave them blank. Use UK local time.</Text>
+      <Field label="Start (UK time, YYYY-MM-DD HH:mm)" value={postStart} onChange={setPostStart} placeholder="2026-11-21 08:00"/>
+      <Field label="End (UK time, YYYY-MM-DD HH:mm)" value={postEnd} onChange={setPostEnd} placeholder="2026-11-21 16:00"/>
      </>:<Text style={s.notice}>Apprenticeships are paid employment and require an approved training programme, an apprenticeship agreement and a training plan. Tradar only introduces applicants.</Text>}
      <Field label="Pay offered (£)" value={postPay} onChange={setPostPay} keyboardType="numeric" placeholder="120"/>
      <Text style={s.fieldLabel}>Pay per</Text>
@@ -332,16 +397,17 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
      <MotionPressable style={s.link} onPress={()=>{void Linking.openURL('https://www.gov.uk/national-minimum-wage-rates')}} accessibilityRole="link">
        <Text style={s.linkText}>Check current UK minimum wage rates</Text><ChevronRight color={C.teal} size={17}/>
      </MotionPressable>
-     <MainButton label={busy?'Publishing…':'Publish request'} onPress={publish} disabled={busy}/>
+     {payPreview?<Text style={s.notice}>Advertised equivalent: £{(payPreview.effectiveHourlyPence/100).toFixed(2)}/hour per person{payPreview.minutes!==null?' · '+Math.floor(payPreview.minutes/60)+'h '+(payPreview.minutes%60)+'m elapsed UK time':''}{payPreview.totalPence!==null?' · £'+(payPreview.totalPence/100).toFixed(2)+' for all advertised positions, if worked in full':''}. Excludes employment costs and is not a legal pay determination.</Text>:null}
+     {postReview?<><Text style={s.notice}>Review the form above. Publishing creates a public listing, not a booking or employment agreement.</Text><MainButton label={busy?'Publishing…':'Confirm and publish request'} onPress={publish} disabled={busy}/><MainButton secondary label="Return to editing" onPress={()=>setPostReview(false)}/></>:<MainButton label="Review request" onPress={()=>{try{validateCrewRequest(postDraft,uid);setPostReview(true);setError('');}catch(e){setError(errorText(e));}}} disabled={busy}/>}
     </View>:null}
     <Text style={s.sectionTitle}>My requests ({ownRequests.length})</Text>
     {!ownRequests.length?<Text style={s.muted}>No Crew requests yet. Your first listing will appear here.</Text>:null}
     {ownRequests.map(r=><View key={r.id} style={s.card}>
      <View style={s.cardTop}><Text style={[s.tag,r.status==='closed'&&{backgroundColor:'#EBECEA'}]}>{showKind(r.kind)}</Text>
-      <Text style={s.muted}>{r.status==='closed'?'Closed':'Open'}</Text></View>
+      <Text style={s.muted}>{crewRequestStatus(r,clock)==='open'?'Open':crewRequestStatus(r,clock)==='expired'?'Expired / time passed':crewRequestStatus(r,clock)==='closed'?'Closed':'Check dates'}</Text></View>
      <Text style={s.cardTitle}>{r.title}</Text>
      <Text style={s.muted}>{r.area_label} · {money(r.pay_amount)} / {r.pay_unit}</Text>
-     <Text style={s.muted}>{applications.filter(a=>a.request_id===r.id).length} application(s)</Text>
+     <Text style={s.muted}>{applications.filter(a=>a.request_id===r.id).length} loaded application(s) · {applications.filter(a=>a.request_id===r.id&&a.status==='accepted').length}/{r.positions} accepted</Text>
      <View style={s.actions}><MainButton secondary label={openRequest===r.id?'Hide applicants':'Review applicants'}
        onPress={()=>setOpenRequest(openRequest===r.id?null:r.id)}/>
       {r.status==='open'?<MainButton secondary label="Close" onPress={()=>closeRequest(r.id)}/>:null}</View>
@@ -372,7 +438,8 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
       <Text style={s.muted}>Show the skills and experience you can offer to other tradespeople.</Text>
       <MainButton label="Set up my profile" onPress={()=>setTab('profile')}/></View>:null}
     <Field label="Search by trade or town" value={search} onChange={setSearch} placeholder="Plumbing, Leicester…"/>
-    {activeRequests.filter(r=>(r.title+' '+r.trade+' '+r.area_label).toLowerCase().includes(search.toLowerCase())).map(r=>{
+    <View style={s.wrap}><Chip label="All roles" selected={kindFilter==='all'} onPress={()=>setKindFilter('all')}/>{kinds.map(k=><Chip key={k.key} label={k.label} selected={kindFilter===k.key} onPress={()=>setKindFilter(k.key)}/>)}</View>
+    {matchingRequests.map(r=>{
      const applied=applications.find(a=>a.request_id===r.id&&a.worker_id===uid);
      return <View key={r.id} style={s.card}>
       <Text style={s.tag}>{showKind(r.kind)}</Text>
@@ -400,7 +467,7 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
         else setApplicationFor(r.id);}}/>}
      </View>;
     })}
-    {!activeRequests.length?<Text style={s.muted}>No live Crew opportunities yet. Check back as tradespeople begin posting.</Text>:null}
+    {!matchingRequests.length?<Text style={s.muted}>{activeRequests.length?'No live work matches these filters.':'No live Crew opportunities yet. Check back as tradespeople begin posting.'}</Text>:null}
     <Text style={s.sectionTitle}>My applications ({myApplications.length})</Text>
     {myApplications.map(a=><View key={a.id} style={s.card}>
       <Text style={s.cardTitle}>{requests.find(r=>r.id===a.request_id)?.title||'Crew request'}</Text>
@@ -411,8 +478,8 @@ export default function TradarrCrewScreen({goBack,viewerRole='tradesperson',init
    {!loading&&tab==='people'&&viewerRole==='tradesperson'?<>
     <Text style={s.sectionTitle}>Available Crew</Text>
     <Text style={[s.muted,{marginBottom:14}]}>Only people who choose to be visible appear here. These are self-described skills, not verified qualifications.</Text>
-    {!profiles.filter(p=>p.user_id!==uid).length?<Text style={s.muted}>No public Crew profiles yet.</Text>:null}
-    {profiles.filter(p=>p.user_id!==uid).map(p=><View key={p.user_id} style={s.card}>
+    {!profiles.filter(p=>p.user_id!==uid&&p.is_visible&&!blocked.includes(p.user_id)).length?<Text style={s.muted}>No public Crew profiles yet.</Text>:null}
+    {profiles.filter(p=>p.user_id!==uid&&p.is_visible&&!blocked.includes(p.user_id)).map(p=><View key={p.user_id} style={s.card}>
      <Text style={s.tag}>{showKind(p.level)}</Text>
      <Text style={s.cardTitle}>{p.display_name}</Text><Text style={s.detail}>{p.headline}</Text>
      <Text style={s.muted}>{p.trade} · {p.area_label} · {p.experience_years} years experience</Text>

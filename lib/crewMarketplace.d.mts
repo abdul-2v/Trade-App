@@ -1,0 +1,10 @@
+type PayDraft={kind:string;unit:string;amount:string;start:string;end:string;positions:string};
+type CrewDraft=PayDraft&{basis:string;title:string;trade:string;area:string;description:string};
+type PayDetails={pence:number;count:number;startsAt:string|null;endsAt:string|null;minutes:number|null;minimumPence:number;effectiveHourlyPence:number;totalPence:number|null};
+export function parseCrewUKTime(value:unknown):string|null;
+export function crewPayDetails(draft:PayDraft,now?:Date):PayDetails;
+export function validateCrewRequest(draft:CrewDraft,owner:string,now?:Date):{payload:{owner_id:string;kind:string;title:string;trade:string;area_label:string;description:string;starts_at:string|null;ends_at:string|null;pay_amount:number;pay_unit:string;positions:number;employment_basis:string;status:'open'};details:PayDetails};
+export function crewRequestStatus(row:{status:string;expires_at:string;ends_at?:string|null},now?:number):'closed'|'expired'|'review'|'open';
+export function crewRowMatches(row:Record<string,unknown>|null,payload:Record<string,unknown>):boolean;
+export function crewApplicationNote(value:unknown):string;
+export function crewMessageText(value:unknown):string;
