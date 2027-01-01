@@ -1,5 +1,7 @@
 import {Directory,File,Paths,FileMode} from 'expo-file-system';
 import {Platform} from 'react-native';
+import {receiptArchiveCsv} from './receiptArchiveExport.mjs';
+import {makeClientWriteId} from './confirmedWrite.mjs';
 import type {ReceiptDraft} from './receiptScanner.mjs';
 import {archiveScope,readReceiptArchiveRecord,receiptAttachmentFormat,saveReceiptArchiveRecord,makeReceiptArchiveRecord,type ReceiptArchiveRecord,type ReceiptArchiveRole,type ReceiptArchiveSource,type ReceiptArchiveInput,type ReceiptArchiveAttachment,type ReceiptArchiveIo} from './receiptArchive.mjs';
 const safe=(id:string)=>{if(!/^[A-Za-z0-9_-]{1,250}$/.test(id))throw Error('Invalid document record.');return id;};
@@ -38,4 +40,24 @@ export async function updateReceiptArchive(owner:string,role:ReceiptArchiveRole,
  const check=readReceiptArchiveRecord(await temporary.text(),owner,role,id);if(!check||JSON.stringify(check)!==JSON.stringify(next)){temporary.delete();throw Error('The corrected details could not be prepared.');}
  try{await temporary.move(destination,{overwrite:true});}catch(e){const after=await io.read(scope,id).catch(()=>null);if(after&&JSON.stringify(after)===JSON.stringify(next))return next;if(!destination.exists){destination.create({overwrite:false});await destination.write(JSON.stringify(before));}throw e;}
  const after=await io.read(scope,id);if(!after||JSON.stringify(after)!==JSON.stringify(next))throw Error('The corrected details could not be confirmed.');return after;
+}
+
+/** Create a temporary CSV of precisely the selected saved records; the user
+ * chooses a destination using the OS share sheet. No automatic upload. */
+export async function shareReceiptArchiveCsv(owner:string,role:ReceiptArchiveRole,ids:string[],isCurrent:()=>boolean){
+ requireNative();const scope=archiveScope(owner,role),io=ioFor(owner,role);
+ if(!ids.length||ids.length>250||new Set(ids).size!==ids.length)throw Error('Choose at least one saved document.');
+ const records:ReceiptArchiveRecord[]=[];for(const id of ids){const r=await io.read(scope,safe(id));if(!r)throw Error('A selected document is no longer saved. Refresh the archive.');records.push(r);}
+ if(!isCurrent())return false;
+ const Sharing=await import('expo-sharing');if(!await Sharing.isAvailableAsync())throw Error('CSV sharing is not available on this device.');
+ if(!isCurrent())return false;
+ const dir=new Directory(Paths.cache,'receipt-exports-v1',scope);dir.create({intermediates:true,idempotent:true});
+ // Remove stale exports in this account's temporary directory only.
+ try{for(const entry of dir.list())if(entry instanceof File&&/^tradar-documents-[A-Za-z0-9_-]+\.csv$/.test(entry.name)&&typeof entry.modificationTime==='number'&&Date.now()-entry.modificationTime>86400000)entry.delete();}catch{/* OS cache cleanup is also available. */}
+ const file=new File(dir,'tradar-documents-'+makeClientWriteId()+'.csv');
+ try{file.create({overwrite:false});const csv=receiptArchiveCsv(owner,role,records);await file.write(csv);
+  const readback=file.exists?await file.text():'';if(readback!==csv&&readback!==csv.slice(1))throw Error('The CSV export could not be verified.');
+  if(!isCurrent()){file.delete();return false;}
+  await Sharing.shareAsync(file.uri,{mimeType:'text/csv',dialogTitle:'Share reviewed document register'});return true;
+ }catch(e){try{if(file.exists)file.delete();}catch{}throw e;}
 }

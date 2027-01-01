@@ -24,3 +24,20 @@ assert.equal(read('TAX INVOICE','Due date: 01/01/2027','TOTAL £15.00').date,'')
 assert.equal(read('Supplier: One Ltd','Seller: Two Ltd','TOTAL £15.00').supplier,'');
 assert.equal(read('TAX INVOICE','TOTAL INCL. VAT £15.00').total,'15.00');
 assert.equal(receiptItemReconciliation([{amount:'1.00',basis:'net'},{amount:'2.00',basis:'gross'}],'3.00','3.00').status,'check');
+const fractional=read('SUPPLIER','Description Qty Unit price Net','Fuel 35.125 £1.4799 £51.98','Subtotal £51.98','Total £51.98');
+assert.equal(fractional.items[0].unitPrice,'1.4799');assert.equal(fractional.items[0].quantity,'35.125');assert.equal(fractional.items[0].arithmetic,'matches');
+const parts=read('SUPPLIER','SKU Description Qty UOM Unit price Total','PIPE-22 Copper pipe 2.5 m £3.1250 £7.81','Total £7.81');
+assert.equal(parts.items[0].sku,'PIPE-22');assert.equal(parts.items[0].unitOfMeasure,'m');assert.equal(parts.items[0].arithmetic,'matches');assert.equal(parts.items[0].unitPrice,'3.1250');
+assert.equal(read('SUPPLIER','Quantity Description Unit Price Total','1 Test for 23 fields 1 $100.00','Total $100.00').items[0].arithmetic,'check');
+assert.equal(read('SUPPLIER','Copper pipe 3 x £4 £12.00','Total £12.00').items[0].unitPrice,'4.00');
+assert.equal(read('SUPPLIER','Description Qty Unit Price Total','Fuel 2 1.33333 2.67','Total £2.67').items.length,0);
+for(let i=1;i<=400;i++){
+ const q=1000+i*97,u=10000+i*31,p=Number((BigInt(q)*BigInt(u)+50000n)/100000n),quantity=(q/1000).toFixed(3),unit=(u/10000).toFixed(4);
+ const good=read('SUPPLIER','Description Qty Unit price Total',`Bulk timber ${quantity} ${unit} ${fmt(p)}`,'Total £'+fmt(p));
+ assert.equal(good.items[0].unitPrice,unit);assert.equal(good.items[0].arithmetic,'matches');
+ const bad=read('SUPPLIER','Description Qty Unit price Total',`Bulk timber ${quantity} ${unit} ${fmt(p+3)}`,'Total £'+fmt(p+3));
+ assert.equal(bad.items[0].arithmetic,'check');
+}
+console.log('PASS 400 high-precision unit-rate and fractional-quantity fixtures and 400 deliberately wrong extensions; SKU/UOM columns and integer unit price.');
+const publicLike=read('CONTOSO LTD. INVOICE','INVOICE: INV-100','DATE: 11/15/2019','QUANTITY DESCRIPTION UNIT PRICE TOTAL','1 Test item 1 $100.00','SUBTOTAL $100.00','SALES TAX $10.00','TOTAL $110.00','PREVIOUS BALANCE $500.00','TOTAL DUE $610.00');
+assert.equal(publicLike.supplier,'CONTOSO LTD.');assert.equal(publicLike.items.length,1);assert.equal(publicLike.items[0].arithmetic,'check');assert.equal(publicLike.total,'110.00');assert.equal(publicLike.balanceDue,'610.00');assert.equal(publicLike.paidAmount,'');

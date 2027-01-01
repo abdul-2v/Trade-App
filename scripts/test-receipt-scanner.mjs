@@ -169,7 +169,13 @@ assert.equal(read('TOTAL £263 02').total,'');assert.equal(read('TOTAL £263. 2'
 assert.equal(read('Tax invoice','TotalAmtPayable: 6.35').total,'');
 assert.equal(read('Tax invoice','TotalAmtPayable: 6.35').balanceDue,'6.35');
 assert.equal(read('Total £6.36','Amt Payable £6.35').total,'');
-assert.equal(read('Tax invoice','Total £6.36','Amt Payable £6.35').total,'6.36');
+assert.equal(read('Tax invoice','Total £6.36','Amt Payable £6.35').total,'');
 assert.equal(read('Total £6.36','Rounding -0.01','Amt Payable £6.35').total,'6.35');
 console.log('PASS explicit OCR punctuation normalization preserves original evidence and refuses guessed decimals or conflicting payable.');
 assert.equal(parseReceipt(compareReceiptReadings(reading('Total £24.00','Total £42.00'),reading('Total £24.00'))).total,'');
+
+assert.equal(read('TOTAL SALES (EXCLUDING GST) 136.00','TOTAL GST 8.16','TOTAL SALES (INCLUSIVE OF GST) 144.18','CASH 144.16').total,'');
+assert.equal(read('TOTAL SALES (EXCLUDING GST) 136.00','TOTAL GST 8.16','TOTAL SALES (INCLUSIVE OF GST) 144.16','CASH 144.16').total,'144.16');
+assert.equal(read('Total Amount 88.20','NETT TOTAL $8.20','Change $0.00').total,'');
+assert.equal(read('Total Amount £120.00','NETT TOTAL £100.00','TOTAL VAT £20.00').total,'120.00');
+assert.equal(read('Tax invoice','Total £6.36','Amt Payable £6.35','Amount paid £0.01').total,'6.36');
