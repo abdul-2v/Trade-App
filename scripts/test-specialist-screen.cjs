@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),React=require('react');
+const {create}=require('react-test-renderer');const {act}=React;global.IS_REACT_ACT_ENVIRONMENT=true;
+const shared=[],alerts=[],theme={colors:{},font:{heading:'System'}};
+const ReactNative={Alert:{alert:(...a)=>alerts.push(a)},Share:{share:async x=>shared.push(x)},ScrollView:'Scroll',StyleSheet:{create:x=>x},Text:'Text',TextInput:'Input',View:'View'};
+const icons=new Proxy({},{get:(_,k)=>k==='__esModule'?true:'Icon'});
+const mocks={'react':React,'react-native':ReactNative,'lucide-react-native':icons,'./Motion':{MotionPressable:'Action'},'./theme':{theme},'./ToolInterface':{toolInterface:{}},'./AutomotiveScreen':()=>null,'./TradarGuide':()=>null,'./ToolCategoryCards':()=>null,'./lib/specialistTools.mjs':require('../lib/specialistTools.mjs')};
+const code=ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../SpecialistToolsScreen.tsx'),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+const m={exports:{}};new Function('require','module','exports',code)(id=>{if(!(id in mocks))throw Error('Unexpected '+id);return mocks[id];},m,m.exports);
+const Screen=m.exports.default;
+(async()=>{let root;await act(async()=>{root=create(React.createElement(Screen,{view:{group:'multi-trade',tool:'multi-trade-3'},onBack:()=>{},onChange:()=>{}}));});
+const action=label=>root.root.findAllByType('Action').find(n=>n.props.accessibilityLabel===label);
+const fill=async(label,value)=>{const node=root.root.findAllByType('Input').find(n=>n.props.accessibilityLabel===label);assert.ok(node,label);await act(async()=>node.props.onChangeText(value));};
+const tap=async label=>{const a=action(label);assert.ok(a,label);await act(async()=>a.props.onPress());};
+const visible=needle=>root.root.findAllByType('Text').some(n=>n.children.join('').includes(needle));
+assert.equal(action('Share calculated results').props.disabled,true);await tap('Load example values');assert.ok(visible('Example values loaded.'));await tap('Share calculated results');assert.match(shared.at(-1).message,/EXAMPLE \/ DEMONSTRATION/);
+await tap('Clear calculator');await fill('Cuts (mm)','6,5,3,2,2,2');await fill('Stock length (mm)','10');await fill('Cut loss (mm)','0');assert.equal(action('Share calculated results').props.disabled,false);assert.ok(visible('Minimum proven for entered cuts'));await tap('Share calculated results');assert.match(shared.at(-1).message,/Stock pieces: 2/);assert.doesNotMatch(shared.at(-1).message,/EXAMPLE \/ DEMONSTRATION/);
+await fill('Stock length (mm)','bad');assert.ok(visible('Stock length (mm):'));assert.equal(action('Share calculated results').props.disabled,true);assert.deepEqual(alerts,[]);await act(async()=>root.unmount());console.log('Specialist screen: real edits, sample protection, optimized result, share, field error and disabled invalid result passed.');})().catch(e=>{console.error(e);process.exitCode=1;});
