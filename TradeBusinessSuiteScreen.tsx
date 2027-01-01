@@ -15,7 +15,7 @@ import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
 
 export type {SmartGridDraft} from './lib/businessSuiteWorkflows.mjs';
-export type QuoteDraftFromSuite={title:string;scope:string;labour:number;materials:number;markup:number;included?:string;excluded?:string;assumptions?:string};
+export type QuoteDraftFromSuite={title:string;scope:string;labour:number|null;materials:number|null;markup:number|null;included?:string;excluded?:string;assumptions?:string};
 export type BusinessFeature='radar'|'quoteStudio'|'assistant'|'smartDiary'|
  'commandCentre'|'moneyHub'|'crewOps'|'repeatEngine'|'bookingProfile'|
  'documentVault'|'insights'|'growthKit';
@@ -777,7 +777,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    {showTools&&feature==='quoteStudio'&&localQuoteOwner===uid?<>
     <View style={sx.bookingPreview}>
      <Text style={sx.bookingPreviewEyebrow}>QUOTE WORKBENCH</Text>
-     <Text style={sx.bookingPreviewName}>{quotePreview?pound(quotePreview.subtotal):'Build your price'}</Text>
+     <Text style={sx.bookingPreviewName}>{quotePreview?.subtotal!=null?pound(quotePreview.subtotal):'Build your price'}</Text>
      <Text style={sx.bookingPreviewBody}>Separate scope from price. Review everything in Quotes before issuing.</Text>
     </View>
     <View style={sx.wrap}>{([['scope','1. Scope'],['pricing','2. Pricing'],['library','Saved templates']] as const).map(([key,label])=>
@@ -794,8 +794,8 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <View style={sx.summary}><Text style={sx.smallBody}>Optional labour calculation</Text><Input label="Total chargeable hours" value={labourHours} onChange={setLabourHours} number/><Input label="Agreed selling rate per hour (£)" value={labourRate} onChange={setLabourRate} number/>{hourlyEstimate!==null?<><Text style={sx.heading}>{pound(hourlyEstimate)} pre-VAT labour estimate</Text><Btn label="Use calculated labour estimate" secondary onPress={()=>setLabour(hourlyEstimate.toFixed(2))}/></>:<Text style={sx.muted}>Enter chargeable hours and your own rate. No market rate is assumed.</Text>}</View>
      <Input label="Materials cost (£)" value={materials} onChange={setMaterials} number/>
      <Input label="Materials markup (%)" value={markup} onChange={setMarkup} number/>
-     {quotePreview?<View style={sx.summary}><Text style={sx.heading}>{!labour.trim()&&!materials.trim()?'Scope only · no price entered':pound(quotePreview.subtotal)+' estimated subtotal'}</Text>
-      <Text style={sx.muted}>Labour {pound(quotePreview.labour)} · Materials with markup {pound(quotePreview.subtotal-quotePreview.labour)}{!materials.trim()?' · materials not priced':''}</Text><Text style={sx.muted}>Markup on material cost is not the same as whole-job gross margin. Use the full quote builder to compare against all estimated costs.</Text>
+     {quotePreview?<View style={sx.summary}><Text style={sx.heading}>{quotePreview.subtotal!==null?pound(quotePreview.subtotal)+' estimated subtotal':quotePreview.knownSubtotal===null?'Scope only · no complete price':'Partial estimate · '+pound(quotePreview.knownSubtotal)+' priced'}</Text>
+      <Text style={sx.muted}>Labour {quotePreview.labour===null?'not entered':pound(quotePreview.labour)} · Materials selling price {quotePreview.materialsSelling===null?'not entered':pound(quotePreview.materialsSelling)}</Text><Text style={sx.muted}>Leave a cost blank if unknown; enter 0 only when genuinely no charge. Unpriced lines must be completed or deliberately removed in the quote builder. Markup on material cost is not the same as whole-job gross margin. Use the full quote builder to compare against all estimated costs.</Text>
      </View>:<Text style={sx.muted}>Complete the project scope and use valid amounts to see the estimate.</Text>}
      {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
      <Btn label="Continue in full quote builder" onPress={()=>handoffQuote()}/>
@@ -809,7 +809,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
       return <Card key={t.id}>
        <Text style={sx.cardTitle}>{draft.title}</Text>
        <Text style={sx.smallBody} numberOfLines={4}>{draft.scope}</Text>
-       {(draft.labour||draft.materials)?<Text style={sx.muted}>Labour {pound(draft.labour)} · Materials {pound(draft.materials)} · Markup {draft.markup}%</Text>:null}
+       <Text style={sx.muted}>Labour {draft.labour===null?'not entered':pound(draft.labour)} · Materials {draft.materials===null?'not entered':pound(draft.materials)} · Markup {draft.markup===null?'not entered':draft.markup+'%'}</Text>
        <Btn label="Use template in full quote" onPress={()=>openQuoteDraft(draft)}/>
        <Btn label="Copy or share" secondary onPress={()=>void shareText(t.title,t.body).catch(e=>setWorkflowError(err(e)))}/>
        <Btn label="Delete template" secondary onPress={()=>confirmDelete('Delete template?',()=>changeDelete('trade_suite_templates',t.id))}/>

@@ -83,7 +83,7 @@ view.press('Share draft scope');await wait();assert.match(shares[0].message,/Par
 const save=view.field('Save as quote template').onPress;save();save();await wait();
 assert.equal(mutations,1,'double tap and lost ACK yield one owned template');
 assert.ok(ledger.some(x=>x.id===[...templates.keys()][0]&&x.tradesperson_id==='person-a'),'lost ACK replay uses exact ID and owner');
-view.press('Use template in full quote');const {subtotal,...builderDraft}=handoffs[0];assert.equal(subtotal,133.2);assert.deepEqual(handoffs[1],builderDraft);
+view.press('Use template in full quote');const {subtotal,knownSubtotal,materialsSelling,...builderDraft}=handoffs[0];assert.equal(subtotal,133.2);assert.deepEqual(handoffs[1],builderDraft);
 const reopened=mount();reopened.nodes();await wait();reopened.nodes();assert.equal(reopened.field('Project or template name').value,'Fixture bathroom');
 userid='person-b';const other=mount();other.nodes();await wait();other.nodes();assert.equal(other.field('Project or template name').value,'');
 other.press('Saved templates');assert.match(other.text(),/No saved quote scopes yet/);
@@ -115,3 +115,11 @@ for(const expected of ['Fixture bathroom','Fit sanitaryware','Tiling','Parking a
 // Builder and rendered preview never created or sent a quote; only the template was saved.
 assert.equal(mutations,1);
 console.log('PASS Quote Workbench reopens actual native builder and unsent HTML preview with full scope, amount and rounded price lines');
+
+const partial=workflows.buildQuoteScope({...entry,title:'Partial scope',included:'Fit sanitaryware',labour:'100',materials:'',markup:'0'});
+assert.equal(partial.subtotal,null);assert.equal(partial.knownSubtotal,100);
+const partialBuilder=mount(partial);partialBuilder.nodes();await wait();partialBuilder.nodes();
+const partialButton=name=>{const n=partialBuilder.nodes().find(n=>n.type==='MotionPressable'&&n.props.onPress&&n.children.some(c=>c?.type==='Text'&&c.children.includes(name)));assert(n,name);n.props.onPress();};
+partialButton('Next: Work');partialButton('Next: Price');
+assert.deepEqual(partialBuilder.nodes().filter(n=>n.props.name==='Price per unit (£)').map(n=>n.props.value),['100','']);
+console.log('PASS native quote handoff: unknown materials remain a blank editable quote line, not a zero charge.');

@@ -3,7 +3,7 @@ import {useSwipeActions} from './SwipeNavigation';
 import {linePence as pennies,documentPricePence,documentQuantity,documentPercentPence,documentTotalsFit,quoteMarginCoach,civilDocumentDate,ukDocumentToday,offsetDocumentDate} from './lib/documentMoney.mjs';
 import {confirmedWrite,createSingleFlight} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
-import {quoteMaterialsPence} from './lib/businessSuiteWorkflows.mjs';
+import {quoteScopeLines} from './lib/businessSuiteWorkflows.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Platform,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
@@ -313,16 +313,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
    :initialDraft.scope);
   setIncluded(initialDraft.included??initialDraft.scope);
   setExcluded(initialDraft.excluded??'');
-  const lineItems:DraftLine[]=[];
-  if(initialDraft.labour>0)lineItems.push({
-   kind:'labour',description:'Labour',quantity:'1',
-   unit_price:String(initialDraft.labour),unit:'job'
-  });
-  if(initialDraft.materials>0)lineItems.push({
-   kind:'material',description:'Materials incl. estimated markup',
-   quantity:'1',unit_price:String(quoteMaterialsPence(initialDraft.materials,initialDraft.markup)/100),
-   unit:'item'
-  });
+  const lineItems:DraftLine[]=quoteScopeLines(initialDraft).map(line=>({...line,quantity:String(line.quantity)}));
   if(lineItems.length)setLines(lineItems);
  },[loading,initialDraft]);
  // A blank shortcut never overwrites an existing Business Suite draft.
