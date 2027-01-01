@@ -5,6 +5,7 @@ import ts from 'typescript';
 import * as records from '../lib/cameraMeasureRecords.mjs';
 import './test-camera-geometry.mjs';
 import * as measure from '../lib/cameraMeasure.mjs';
+import * as refinement from '../lib/cameraReferenceRefinement.mjs';
 const {fitPhoto,photoPoint,referenceMillimetres,estimateMillimetres}=measure;
 const wide=fitPhoto(320,320,4000,2000);
 assert.deepEqual(wide,{x:0,y:80,w:320,h:160});
@@ -38,12 +39,15 @@ const storage=new Map();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
 const session={user:{id:'camera-fixture'}};
 let sensitivityCalls=0;
+const cornerImage={width:640,height:320,gray:new Uint8Array(640*320)};
+for(let y=0;y<320;y++)for(let x=0;x<640;x++)cornerImage.gray[y*640+x]=(x>=90&&x<=268&&y>=50&&y<=176)?225:45;
+let readPixels=async()=>cornerImage;
 let changeAuth,readSession=async()=>({data:{session},error:null}),liveAvailable=false,loadLive=async()=>null;
 const mods={react:{...React,default:React,__esModule:true},'react-native':rn,'expo-image-picker':{
  async requestCameraPermissionsAsync(){return permission;},
  async launchCameraAsync(){cameraCalls++;return pickerResult;},
  async launchImageLibraryAsync(){return pickerResult;}
-},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
+},'lucide-react-native':icons,'react-native-svg':{__esModule:true,default:'Svg',Line:'Line',Circle:'Circle',Text:'SvgText'},'./theme':{theme:{colors:{},font:{}}},'./lib/cameraMeasure.mjs':{...measure,estimateSensitivity(...args){sensitivityCalls++;return measure.estimateSensitivity(...args);}},'./lib/cameraMeasureRecords.mjs':records,'./lib/cameraReferenceRefinement.mjs':refinement,'./lib/cameraPhotoPixels':{readReferencePixels:()=>readPixels()},'./lib/supabase':{supabase:{auth:{async getSession(){return readSession()},onAuthStateChange(fn){changeAuth=fn;return {data:{subscription:{unsubscribe(){}}}};}}}},'./LiveCameraMeasure':{hasLiveMeasureBuild:()=>liveAvailable,loadLiveMeasure:()=>loadLive()}};
 mods['./ToolInterface']=loadToolInterface(mods);
 const {outputText}=ts.transpileModule(fs.readFileSync(new URL('../CameraMeasureScreen.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}});
 const exp={};new Function('exports','require',outputText)(exp,name=>{assert.ok(mods[name],name);return mods[name];});
@@ -129,6 +133,10 @@ tap(89.55,105);tap(134.1,136.5);tap(89.55,168);tap(45,136.5);
 tap(180,160);tap(210,160);has(/≈ 10 cm/);has(/eight marked reference points/);
 await press('Precision reference');has(/Tap the first point you want to measure/);
 tap(180,160);tap(210,160);has(/≈ 10 cm/);
+await press('Refine reference edges');has(/Check proposed blue corners/);assert.equal(button('Save measurement').props.disabled,true);
+await press('Keep my marks');has(/≈ 10 cm/);
+await press('Refine reference edges');has(/Check proposed blue corners/);await press('Use proposed corners');has(/Image-refined reference corners accepted/);
+let finishSnap;readPixels=()=>new Promise(resolve=>{finishSnap=resolve;});button('Refine reference edges').props.onPress();await new Promise(resolve=>setImmediate(resolve));await press('Undo point');finishSnap(cornerImage);await new Promise(resolve=>setImmediate(resolve));assert.ok(!ui().some(n=>n.type==='Text'&&/Check proposed blue corners/.test(text(n))),'stale proposal discarded after undo');readPixels=async()=>cornerImage;tap(210,160);
 await press('Quick estimate');
 // Session-only calibration is not applied automatically and requires a matching image aspect.
 ui().find(n=>n.type==='Pressable'&&text(n).startsWith('Lens & angle settings')).props.onPress();

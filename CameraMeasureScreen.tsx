@@ -10,6 +10,7 @@ import {estimateMillimetres,fitPhoto,lengthInPhoto,photoPoint,referenceMillimetr
 
 import {supabase} from './lib/supabase';
 import {readMeasurements,appendMeasurements,deleteMeasurement,repeatMeasurementSummary} from './lib/cameraMeasureRecords.mjs';
+import {suggestReferenceCorners} from './lib/cameraReferenceRefinement.mjs';
 type Method='quick'|'floor'|'reference'|'rectangle'|'live'|'repeat';
 type RecordItem={id:string;name:string;mm:number;unit:Unit;method:Method;createdAt:string;calibration?:string};
 const methodNames={quick:'Distance & lens',floor:'Floor estimate',reference:'Known reference',rectangle:'Perspective reference',live:'Live AR',repeat:'Repeat check'};
@@ -74,6 +75,10 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [error,setError]=useState('');
  const [settings,setSettings]=useState(false);
  const [markError,setMarkError]=useState('');
+ const [snapBusy,setSnapBusy]=useState(false);
+ const snapPending=useRef(false);
+ const [snapApplied,setSnapApplied]=useState(false);
+ const [snapProposal,setSnapProposal]=useState<{uri:string;marks:Point[];corners:Point[];displacementPx:number}|null>(null);
  const pending=useRef(false);
  const mounted=useRef(true);
  useEffect(()=>{
@@ -82,7 +87,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   const load=(id:string|null)=>{
    if(!active)return;
    if(owner.current===id&&id!==null)return;
-   if(owner.current&&owner.current!==id){photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);}
+   if(owner.current&&owner.current!==id){photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
    owner.current=id;setRecords([]);setNotice('');setRepeatIds([]);setRecordSearch('');setRecordLimit(30);setReferenceTolerance('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
@@ -90,8 +95,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   supabase.auth.getSession().then(({data})=>{if(!receivedEvent)load(data.session?.user.id??null);}).catch(()=>{if(active)setNotice('Sign in to save measurements.');});
   return()=>{active=false;mounted.current=false;subscription.unsubscribe();};
  },[]);
- const clearMarks=()=>{markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
- const undo=()=>{markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
+ const clearMarks=()=>{setSnapApplied(false);setSnapProposal(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
+ const undo=()=>{if(markRef.current.length<=4)setSnapApplied(false);setSnapProposal(null);markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
  const setMode=(mode:Exclude<Method,'live'|'repeat'>)=>{if(method!==mode){setMethod(mode);setReferenceTolerance('');clearMarks();}};
  const saveEntries=async(mmValues:number[],kind:Method,displayUnit:Unit,label:string,calibration?:string,perLineCalibration?:string[])=>{
   if(savingRef.current)return false;
@@ -184,12 +189,16 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const sensitivityText=sensitivity?.unstable?'Sensitive to small changes. Retake closer and straighter, or use a larger known rectangle.':sensitivity?'Input sensitivity: '+formatMeasurement(sensitivity.lowMm,outputUnit)+' to '+formatMeasurement(sensitivity.highMm,outputUnit)+'.':'';
  const sensitivityNote=(method==='quick'&&distanceMode==='both'?'Range illustrates independent ±10% endpoint range errors, lens uncertainty and ±2 screen-pixel marks.':method==='quick'?'Range illustrates ±10% distance, small lens/angle changes and ±2 screen-pixel marks.':method==='floor'?'Range illustrates ±5% height, small lens/angle changes and ±2 screen-pixel marks.':method==='reference'&&referenceAngle?'Range illustrates small lens/angle changes and ±2 screen-pixel marks.':'Range illustrates ±2 screen-pixel marks.')+((method==='reference'||method==='rectangle')&&toleranceMm!=null?' Also includes entered ±'+toleranceMm+' mm reference dimension tolerance.':(method==='reference'||method==='rectangle')?' Reference-dimension error is not included.':'');
  const formatted=result==null?null:formatMeasurement(result,outputUnit);
- const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration,lensSource]);
+ const key=JSON.stringify([photo?.uri,method,points,result,outputUnit,name,calibration,lensSource,snapApplied]);
  const calibrationText=method==='rectangle'?rectangleWidth+' × '+rectangleHeight+' mm planar reference'+(precision?' · 8 measured reference points':''):method==='reference'?String(known)+' '+unit+' reference'+(referenceAngle?' · lens '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°':''):method==='floor'?height+' m camera height · '+tilt+'° down · '+focal+' mm equivalent · roll '+roll+'°':distanceMode==='both'?distance+' m to start · '+secondDistance+' m to end · lens '+focal+' mm equivalent':distance+' m camera distance ('+distanceLabels[distanceMode]+') · '+focal+' mm equivalent · angles '+yaw+'° / '+pitch+'° / roll '+roll+'°';
+ const snapProvenance=method==='rectangle'&&snapApplied?' · image-refined reference corners accepted by you':'';
  const lensProvenance=lensSource==='reference-calibrated'&&(method==='quick'||method==='floor'||method==='reference'&&referenceAngle)?' · same-lens reference calibration used':'';
  const needed=method==='rectangle'?(precision?10:6):method==='reference'?4:2;
  const referenceMode=method==='reference'||method==='rectangle';
  const referenceCount=method==='rectangle'?(precision?8:4):method==='reference'?2:0;
+ const activeProposal=snapProposal&&snapProposal.uri===photo?.uri&&snapProposal.marks===markRef.current?snapProposal:null;
+ const previewMarks=activeProposal?[...activeProposal.corners,...points.slice(4)]:null;
+ const previewResult=previewMarks?(precision?estimatePrecisionRectangleMillimetres(previewMarks,widthMm??NaN,rectangleHeightMm??NaN,frame):estimateRectangleMillimetres(previewMarks,widthMm??NaN,rectangleHeightMm??NaN,frame)):null;
  const status=points.length<needed?(method==='rectangle'?(precision?precisionSteps:rectangleSteps)[points.length]:method==='reference'?steps[points.length]:points.length===0?'Tap the start of the length.':'Tap the end of the length.'):formatted?'Length calculated. Adjust calibration to refine it.':method==='quick'&&distanceMode==='both'&&(distanceM==null||secondDistanceM==null)?'Enter the straight-line range from the camera lens to both marks.':method==='quick'&&distanceM==null?'Two points marked. Enter your approximate camera-to-surface distance below.':method==='reference'&&reference==null?'Enter the known reference length below.':method==='rectangle'?(precision?'Check the four corners and four physically marked midpoints. A wrong mark or bent reference can invalidate the fit. Use Refine points or turn precision mode off.':'Check the four corners, dimensions and same-plane target. Retake with a larger reference if needed.'):method==='floor'&&(heightM==null||tiltDeg==null)?'Enter your actual camera height and tilt below.':'Check the calibration and angles. The selected rays may not reach the surface.';
  const lines=method==='rectangle'?[[0,1],[1,2],[2,3],[3,0],[referenceCount,referenceCount+1]]:[[0,1],[2,3]];
  const screenPoint=(p:Point)=>frame?{x:frame.x+p.x*frame.w,y:frame.y+p.y*frame.h}:{x:0,y:0};
@@ -204,9 +213,26 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   }
   setMarkError('');setNotice('');setSavedKey('');markRef.current=[...previous,p];setPoints(markRef.current);setSelectedPoint(previous.length);
  };
+ const proposeReferenceRefinement=async()=>{
+  if(!photo||!frame||method!=='rectangle'||markRef.current.length<4||snapPending.current||pending.current)return;
+  const source=photo,original=markRef.current,expectedOwner=owner.current;
+  snapPending.current=true;setSnapBusy(true);setSnapProposal(null);setMarkError('');
+  const current=()=>mounted.current&&owner.current===expectedOwner&&photoUriRef.current===source.uri&&markRef.current===original;
+  try{
+   const {readReferencePixels}=await import('./lib/cameraPhotoPixels');
+   const image=await readReferencePixels(source);if(!current())return;
+   const result=suggestReferenceCorners(image,original.slice(0,4),frame);
+   if(!result){setMarkError('Could not find four unambiguous reference edges. Your original marks are unchanged; use the manual magnifier instead.');return;}
+   const corners=result.corners.filter((p):p is Point=>p!=null);if(corners.length!==4)return;
+   setSnapProposal({uri:source.uri,marks:original,corners,displacementPx:result.displacementPx});
+  }catch(e){if(current())setMarkError('Image refinement unavailable for this photo or build. Your original marks are unchanged. Use Refine points instead.');}
+  finally{snapPending.current=false;if(mounted.current)setSnapBusy(false);}
+ };
+ const applyProposal=()=>{if(!activeProposal||!previewMarks)return;markRef.current=previewMarks;setPoints(previewMarks);setSnapApplied(true);setSnapProposal(null);setSavedKey('');setNotice('Reference corners updated; verify the reference and target.');setMarkError('');};
  const nudge=(dx:number,dy:number)=>{
   if(!frame||!markRef.current[selectedPoint]||!Number.isFinite(dx)||!Number.isFinite(dy))return;
   const p=markRef.current[selectedPoint];
+  setSnapProposal(null);if(selectedPoint<4)setSnapApplied(false);
   const next={x:Math.max(0,Math.min(1,p.x+dx/frame.w)),y:Math.max(0,Math.min(1,p.y+dy/frame.h))};
   markRef.current=markRef.current.map((v,i)=>i===selectedPoint?next:v);setPoints(markRef.current);setSavedKey('');setNotice('');setMarkError('');
  };
@@ -268,6 +294,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
        }} onError={()=>{if(photoUriRef.current!==photo.uri)return;photoUriRef.current=null;setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
        <Svg width={box.width} height={box.height} style={StyleSheet.absoluteFill}>
         {lines.map(([i,j])=>{if(!points[i]||!points[j])return null;const a=screenPoint(points[i]),b=screenPoint(points[j]);return <Line key={i+'-'+j} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i<referenceCount&&j<referenceCount?'#FFD77B':'#72FFDB'} strokeWidth={3}/>;})}
+        {activeProposal?.corners.map((p,i)=>{const a=screenPoint(p),b=screenPoint(activeProposal.corners[(i+1)%4]);return <React.Fragment key={'proposal-'+i}><Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#58B7FF" strokeWidth={2} strokeDasharray="5 4"/><Circle cx={a.x} cy={a.y} r={9} fill="none" stroke="#58B7FF" strokeWidth={3}/></React.Fragment>;})}
         {points.map((p,i)=>{const a=screenPoint(p);return <React.Fragment key={i}><Circle cx={a.x} cy={a.y} r={refine&&i===selectedPoint?11:7} fill={i<referenceCount?'#FFD77B':'#72FFDB'} stroke={refine&&i===selectedPoint?'white':'#101C2A'} strokeWidth={2}/><SvgText x={a.x} y={a.y+3.5} fill="#101C2A" fontSize={10} fontWeight="bold" textAnchor="middle">{i+1}</SvgText></React.Fragment>;})}
        </Svg>
       </View>
@@ -277,6 +304,14 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      {referenceMode&&points.length===needed&&<Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>{markRef.current=markRef.current.slice(0,referenceCount);setPoints(markRef.current);setSelectedPoint(referenceCount-1);setRefine(false);setMarkError('');setSavedKey('');setNotice('');}}><Text style={s.link}>New distance, same reference</Text></Pressable>}
      {!!points.length&&<Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={clearMarks}><Text style={s.link}>Clear points</Text></Pressable>}
     </View>
+    {method==='rectangle'&&points.length>=4&&<View style={s.refinement}>
+     <Pressable accessibilityRole="button" accessibilityLabel="Refine reference edges" disabled={snapBusy||!!activeProposal||busy} style={[s.action,s.secondary,(snapBusy||!!activeProposal||busy)&&s.disabled]} onPress={()=>void proposeReferenceRefinement()}><Text style={s.link}>{snapBusy?'Checking photo edges…':'Refine reference edges'}</Text></Pressable>
+     <Text style={s.body}>Optional local photo analysis. Use a large, flat, high-contrast reference with all four corners visible. It proposes blue corner marks; yours stay yellow until you accept.</Text>
+     {activeProposal&&<><Text style={s.label}>Check proposed blue corners</Text><Text style={s.body}>Maximum movement: {activeProposal.displacementPx.toFixed(1)} screen pixels. {formatted&&previewResult!=null?'Manual '+formatted+' · proposed '+formatMeasurement(previewResult,outputUnit)+'. ':''}Only accept if all four blue circles match the actual corners.</Text>
+      {precision&&points.length>=8&&previewResult==null&&formatted&&<Text style={s.body}>The existing midpoint marks may need checking after a corner change.</Text>}
+      <View style={s.row}><Pressable accessibilityRole="button" style={[s.action,s.primary]} onPress={applyProposal}><Text style={s.white}>Use proposed corners</Text></Pressable><Pressable accessibilityRole="button" style={[s.action,s.secondary]} onPress={()=>setSnapProposal(null)}><Text style={s.link}>Keep my marks</Text></Pressable></View></>}
+     {snapApplied&&!activeProposal&&<Text style={s.body}>Image-refined reference corners accepted. This reduces marking error, not lens or surface error.</Text>}
+    </View>}
     {!!points.length&&<Pressable accessibilityRole="button" accessibilityState={{expanded:refine}} style={[s.action,s.secondary]} onPress={()=>{setSelectedPoint(Math.min(selectedPoint,points.length-1));setRefine(v=>!v);}}><Text style={s.link}>{refine?'Hide point refinement':'Refine points'}</Text></Pressable>}
     {refine&&frame&&points[selectedPoint]&&<View style={s.refinement}>
      <Text style={s.label}>Select a point, tap the magnified detail or use small steps</Text>
@@ -347,8 +382,8 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
      {unitsRow(outputUnit,setOutputUnit,'Output unit')}
      {formatted&&result!=null&&<>
       <TextInput accessibilityLabel="Measurement name" value={name} maxLength={80} onChangeText={setName} placeholder="Name (optional, e.g. TV width)" placeholderTextColor={C.muted} style={s.input}/>
-      <Pressable accessibilityRole="button" disabled={saving||savedKey===key||toleranceInvalid} style={[s.action,s.primary,(saving||savedKey===key||toleranceInvalid)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+lensProvenance+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
-      <Pressable accessibilityRole="button" style={[s.action,s.secondary,toleranceInvalid&&s.disabled]} disabled={toleranceInvalid} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+lensProvenance+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving||savedKey===key||toleranceInvalid||!!activeProposal||snapBusy} style={[s.action,s.primary,(saving||savedKey===key||toleranceInvalid||!!activeProposal||snapBusy)&&s.disabled]} onPress={()=>void saveEntries([result],method,outputUnit,name,calibrationText+snapProvenance+lensProvenance+(sensitivityText?' · '+sensitivityText:'')).then(ok=>{if(ok)setSavedKey(key);})}><Bookmark size={18} color="white"/><Text style={s.white}>{saving?'Saving…':savedKey===key?'Saved':'Save measurement'}</Text></Pressable>
+      <Pressable accessibilityRole="button" style={[s.action,s.secondary,(toleranceInvalid||!!activeProposal||snapBusy)&&s.disabled]} disabled={toleranceInvalid||!!activeProposal||snapBusy} onPress={()=>void Share.share({message:'Tradar · '+(name.trim()||'Camera estimate')+'\n'+formatted+'\n'+calibrationText+snapProvenance+lensProvenance+(sensitivityText?'\n'+sensitivityText:'')+'\nRough estimate — verify before cutting or fitting.'}).catch(()=>setNotice('Could not share. Try again.'))}><Text style={s.link}>Share estimate</Text></Pressable>
      </>}
     </View>
    </View>}
