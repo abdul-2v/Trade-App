@@ -18,8 +18,9 @@ const storage={
  async upload(path,body,meta){uploads.push({path,body,meta});return {error:null};},
  async remove(paths){removals.push(paths);return {error:null};}
 };
+let authListener;
 const supabase={
- auth:{async getUser(){if(authOutage)throw Error('fixture auth offline');return {data:{user:{id:uid}}};}},
+ auth:{async getUser(){if(authOutage)throw Error('fixture auth offline');return {data:{user:{id:uid}}};},onAuthStateChange(fn){authListener=fn;return {data:{subscription:{unsubscribe(){}}}}}},
  storage:{from(bucket){assert.equal(bucket,'tradarr-firstfix');return storage;}},
  from(name){
   assert.equal(name,table);
@@ -72,7 +73,7 @@ function mount(){
    effects.push(()=>{old?.clean?.();hooks[i]={deps,clean:effect()};});
   }
  };
- const sources={
+ const sources={'./lib/useWorkspaceRefresh':{useWorkspaceRefresh(){}},
   react:{__esModule:true,default:React,...React},'react-native':new Proxy({
    StyleSheet:{create:s=>s},Alert:{alert:(...a)=>alerts.push(a)},
    Linking:{openURL:async url=>callsToMake.push(url)},Share:{share:async content=>share.push(content)}
@@ -190,3 +191,19 @@ assert.equal(stored.photo_paths.length,0);
 assert.equal(removals.length,1);
 assert.equal(calls.filter(r=>r.action==='update').at(-1).filter.id,id);
 console.log('PASS FirstFix: official emergency referrals, scoped retry, structured brief persistence, private map/share handoffs, and lost brief/photo acknowledgement recovery');
+
+const helperJs=ts.transpileModule(fs.readFileSync(new URL('../lib/firstFixGuidance.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const helpers={};new Function('exports',helperJs)(helpers);
+assert.match(uploads[0].path,/^[^/]+\/[0-9a-f-]{36}\.jpg$/i);
+const legacy=uid+'/1798761600000-abc123.jpg',canonical=uid+'/75c09f94-ddf9-4e3c-8bac-7a16ee4c5e78.png';
+assert(helpers.firstFixPhotoPath(uid,legacy));assert(helpers.firstFixPhotoPath(uid,canonical));
+assert(!helpers.firstFixPhotoPath(uid,'other/'+canonical.split('/')[1]));assert(!helpers.firstFixPhotoPath(uid,uid+'/../secret.jpg'));
+assert(!helpers.firstFixPhotoPaths(uid,[legacy,legacy]));assert(helpers.firstFixPhotoPaths(uid,[legacy,canonical]));
+assert.equal(helpers.firstFixImageType(Uint8Array.from([137,80,78,71,13,10,26,10])),'image/png');
+assert.equal(helpers.firstFixImageType(Uint8Array.from([1,2,3])),null);
+assert.throws(()=>helpers.firstFixDescription({observation:'There is an urgent issue',trade:'Heating',hazard:'gas'}),/emergency help/);
+assert.throws(()=>helpers.firstFixDescription({observation:'An observed fault',trade:'Heating',kind:'Roof leak'}),/category/);
+assert.match(helpers.firstFixDescription({observation:'An observed issue',trade:'Heating',kind:'No heating or hot water',started:'Last few days'}),/Started: Last few days/);
+assert.equal(helpers.firstFixSafeCategory('Heating','Issue category: Private postcode'),undefined);
+authListener('SIGNED_IN',{user:{id:'other-customer'}});assert.doesNotMatch(reopened.text(),/Rear access notes|Private address and boiler issue/);assert.match(reopened.text(),/Your account changed/);
+console.log('FirstFix cross-platform private photo paths, safety-gated observation, valid category, MIME signature and account isolation passed.');

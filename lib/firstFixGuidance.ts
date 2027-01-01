@@ -50,3 +50,47 @@ export const repairPrompts:Record<string,readonly [string,string,string]>={
 };
 export function firstFixPrompts(trade:string){return repairPrompts[trade]??['Which area or item is affected?','What changed, and when did you notice it?','What outcome do you want?'];}
 export function firstFixShareStarter(trade:string,category?:string){const known=category?.trim();return 'I am looking for help with '+(known?known.toLowerCase():trade.toLowerCase()+' work')+'. Please let me know what information would help you assess the job.';}
+
+export const firstFixCategories:Record<string,readonly string[]>={
+ Plumber:['Leak or drip','Drainage problem','Water pressure','General plumbing repair'],
+ Heating:['No heating or hot water','Heating making a noise','Heating controls','General heating repair'],
+ Electrician:['No power','Light or socket not working','General electrical repair'],
+ Builder:['Wall or ceiling damage','Door or window opening','General building repair'],
+ Locksmith:['Lock not working','Lost keys or lockout','General lock repair'],
+ Carpenter:['Door or frame issue','Flooring issue','General carpentry repair'],
+ Roofer:['Roof leak','Damaged roof covering','Guttering issue','General roof repair'],
+ ...repairCategories
+};
+export const firstFixAppearances=['Not sure','Just started','Last few days','Longer than a week'] as const;
+export const firstFixPatterns=['Not sure','Constant','Intermittent','When in use'] as const;
+export const firstFixEmergency={gas:{number:'0800 111 999',message:'In Great Britain, call the National Gas Emergency Service immediately. If there is a fire or immediate danger to life, call 999.'},immediate:{number:'999',message:'In the UK, call emergency services on 999. Do not wait to fill in a brief or book a trade.'}} as const;
+export function firstFixDescription(input:{observation:string;trade:string;kind?:string;where?:string;started?:string;pattern?:string;hazard?:'gas'|'immediate'|null}){
+ if(input.hazard)throw Error('Get emergency help first. Do not wait to complete a repair brief.');
+ const observation=input.observation.trim();
+ if(observation.length<8)throw Error('Describe what you already observed (at least 8 characters).');
+ const kind=input.kind?.trim()||'',where=input.where?.trim()||'',started=input.started?.trim()||'',pattern=input.pattern?.trim()||'';
+ if(kind&&!firstFixCategories[input.trade]?.includes(kind))throw Error('Choose an issue category for this trade or leave it blank.');
+ if(where.length>100||started&&!firstFixAppearances.some(s=>s===started)||pattern&&!firstFixPatterns.some(s=>s===pattern))throw Error('Check the optional room, timing and pattern details.');
+ const description=[observation,kind?'Issue category: '+kind:null,where?'Area: '+where:null,started?'Started: '+started:null,pattern?'Pattern: '+pattern:null].filter(Boolean).join('\n');
+ if(description.length>1200)throw Error('Shorten the description and observations to 1,200 characters total.');
+ return description;
+}
+export function firstFixSafeCategory(trade:string,symptoms:unknown){
+ if(typeof symptoms!=='string')return undefined;
+ const value=symptoms.split('\n').reverse().find(line=>line.startsWith('Issue category: '))?.slice('Issue category: '.length);
+ return value&&firstFixCategories[trade]?.includes(value)?value:undefined;
+}
+// Existing native uploads had a timestamp/random basename; newer mobile and
+// web uploads use UUIDs. Both must remain readable by the exact owner only.
+export function firstFixPhotoPath(owner:unknown,path:unknown){
+ if(typeof owner!=='string'||!owner||owner.includes('/')||typeof path!=='string'||!path.startsWith(owner+'/'))return false;
+ return /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{10,17}-[a-z0-9]{1,12})\.(?:jpg|png)$/i.test(path.slice(owner.length+1));
+}
+export function firstFixPhotoPaths(owner:unknown,paths:unknown):paths is string[]{
+ return Array.isArray(paths)&&paths.length<=3&&new Set(paths).size===paths.length&&paths.every(p=>firstFixPhotoPath(owner,p));
+}
+export function firstFixImageType(bytes:Uint8Array){
+ if([137,80,78,71,13,10,26,10].every((value,index)=>bytes[index]===value))return 'image/png';
+ if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
+ return null;
+}

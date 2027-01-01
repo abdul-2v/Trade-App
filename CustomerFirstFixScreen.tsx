@@ -1,5 +1,5 @@
 import {toolInterface} from './ToolInterface';
-import {repairCategories,firstFixPrompts,firstFixShareStarter} from './lib/firstFixGuidance';
+import {firstFixCategories,firstFixPrompts,firstFixShareStarter,firstFixDescription,firstFixAppearances,firstFixPatterns,firstFixEmergency,firstFixSafeCategory,firstFixPhotoPath,firstFixPhotoPaths,firstFixImageType} from './lib/firstFixGuidance';
 import {WorkspaceSummary,RecordProgress} from './ToolWorkspaceSummary';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Image,Linking,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -10,31 +10,23 @@ import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {confirmedWrite,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 const C=theme.colors;
 const BUCKET='tradarr-firstfix';
 const deadline=<T,>(work:()=>PromiseLike<T>)=>withRequestDeadline(work,12000,'Could not confirm the repair brief request.');
 class StalePhotoEdit extends Error {}
 type Brief={id:string;customer_id:string;trade:string;title:string;symptoms:string;appliance_model:string|null;
  access_notes:string|null;photo_paths:string[];created_at:string;updated_at:string};
-const catalog:Record<string,readonly string[]>={
- Plumber:['Leak or drip','Drainage problem','Water pressure','General plumbing repair'],
- Heating:['No heating or hot water','Heating making a noise','Heating controls','General heating repair'],
- Electrician:['No power','Light or socket not working','General electrical repair'],
- Builder:['Wall or ceiling damage','Door or window opening','General building repair'],
- Locksmith:['Lock not working','Lost keys or lockout','General lock repair'],
- Carpenter:['Door or frame issue','Flooring issue','General carpentry repair'],
- Roofer:['Roof leak','Damaged roof covering','Guttering issue','General roof repair'],
- ...repairCategories
-} as const;
+const catalog=firstFixCategories;
 type Trade='Plumber'|'Heating'|'Electrician'|'Builder'|'Locksmith'|'Carpenter'|'Roofer'|'Multi-trade'|'Mechanic'|'Engineer'|'Gas Engineer'|'Handyman'|'Painter & Decorator'|'Plasterer'|'Tiler'|'Bricklayer'|'Landscaper'|'Groundworker'|'Glazier'|'Flooring Fitter'|'Drainage Engineer'|'HVAC Engineer'|'Welder'|'Joiner'|'Appliance Repair'|'Other';
 type Hazard='gas'|'immediate'|null;
 const trades=Object.keys(catalog) as Trade[];
 const neutralSearch:Record<Trade,string>={Plumber:'Plumbing repair',Heating:'Heating repair',Electrician:'Electrical repair',Builder:'Building repair',Locksmith:'Lock repair',Carpenter:'Carpentry repair',Roofer:'Roof repair',"Multi-trade":"Multi-trade work","Mechanic":"Mechanic work","Engineer":"Engineer work","Gas Engineer":"Gas Engineer work","Handyman":"Handyman work","Painter & Decorator":"Painter & Decorator work","Plasterer":"Plasterer work","Tiler":"Tiler work","Bricklayer":"Bricklayer work","Landscaper":"Landscaper work","Groundworker":"Groundworker work","Glazier":"Glazier work","Flooring Fitter":"Flooring Fitter work","Drainage Engineer":"Drainage Engineer work","HVAC Engineer":"HVAC Engineer work","Welder":"Welder work","Joiner":"Joiner work","Appliance Repair":"Appliance Repair work","Other":"Other repair"};
 const fieldProjection='id,customer_id,trade,title,symptoms,appliance_model,access_notes,photo_paths,created_at,updated_at';
-const appearances=['Not sure','Just started','Last few days','Longer than a week'];
-const patterns=['Not sure','Constant','Intermittent','When in use'];
+const appearances=firstFixAppearances;
+const patterns=firstFixPatterns;
 // UK referral sources: gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers and nationalgas.com/emergency-response.
-const dangerNumbers={gas:'0800 111 999',immediate:'999'} as const;
+const dangerNumbers={gas:firstFixEmergency.gas.number,immediate:firstFixEmergency.immediate.number} as const;
 type LeaveGuard=React.RefObject<((leave:()=>void)=>void)|null>;
 
 function Field({label,value,onChange,multi,placeholder,maxLength,editable}:{label:string;value:string;onChange:(v:string)=>void;multi?:boolean;placeholder?:string;maxLength:number;editable:boolean}){
@@ -74,7 +66,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
  const [hazard,setHazard]=useState<Hazard>(null);
  const [preview,setPreview]=useState(false),[publicText,setPublicText]=useState('');
  const [model,setModel]=useState(''),[access,setAccess]=useState(''),[photoUrls,setPhotoUrls]=useState<Record<string,string>>({});
- const writeLock=useRef(false);
+ const writeLock=useRef(false),owner=useRef(''),authEpoch=useRef(0);
  const draftId=useRef<string|null>(null);
  const selected=rows.find(r=>r.id===selectedId)||null;
  const launchRead=()=>{setBusy(true);setLoadError('');setSaveError('');setReloadKey(n=>n+1);};
@@ -94,39 +86,48 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
   if(!leaveGuard)return;leaveGuard.current=requestLeave;
   return()=>{if(leaveGuard.current===requestLeave)leaveGuard.current=null;};
  },[dirty,preview,publicText,leaveGuard]);
- useEffect(()=>{let active=true;(async()=>{
+ useEffect(()=>{let active=true;const epoch=authEpoch.current;(async()=>{
   try{
    const {data:a,error:authError}=await deadline(()=>supabase.auth.getUser());const id=a.user?.id;
-   if(!active)return;
+   if(!active||epoch!==authEpoch.current)return;
    if(!id){
-    setUid('');setRows([]);setSelectedId(null);
+    owner.current='';setUid('');setRows([]);setSelectedId(null);
     setLoadError(authError&&authError.name!=='AuthSessionMissingError'?'Could not verify your account. Check your connection.':'Sign in to see your private repair briefs.');
     return;
    }
+   owner.current=id;
    const {data,error}=await deadline(()=>supabase.from('customer_firstfix_briefs').select(fieldProjection).eq('customer_id',id)
     .order('created_at',{ascending:false}).limit(100));
-   if(!active)return;
+   if(!active||epoch!==authEpoch.current)return;
    if(error)throw error;
    setUid(id);setRows((data||[]) as Brief[]);
-  }catch{if(active)setLoadError('Could not load your repair briefs. Check your connection and try again.');}
-  finally{if(active)setBusy(false);}
+  }catch{if(active&&authEpoch.current===epoch)setLoadError('Could not load your repair briefs. Check your connection and try again.');}
+  finally{if(active&&authEpoch.current===epoch)setBusy(false);}
  })();return()=>{active=false};},[reloadKey]);
+ useEffect(()=>{
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(event==='INITIAL_SESSION'||session?.user?.id===owner.current)return;
+   authEpoch.current++;owner.current='';setUid('');setRows([]);setSelectedId(null);setPhotoUrls({});setPreview(false);setPublicText('');setCreating(false);resetDraft();setBusy(false);setSaving(false);
+   setLoadError('Your account changed. Reload FirstFix to see its own private briefs.');
+  });
+  return()=>{owner.current='';authEpoch.current++;subscription.unsubscribe();};
+ },[]);
+ useWorkspaceRefresh(uid,'firstfix-briefs',async()=>{if(!writeLock.current&&!creating&&!preview&&!dirty)setReloadKey(n=>n+1);},saving||busy||creating||preview||dirty);
+ const currentOwner=()=>!!uid&&owner.current===uid;
  useEffect(()=>{let active=true;const paths=selected?.photo_paths||[];setPhotoUrls({});
-  (async()=>{const entries=await Promise.all(paths.filter(path=>path.startsWith(uid+'/')).map(async path=>{
+  (async()=>{const entries=await Promise.all(paths.filter(path=>firstFixPhotoPath(uid,path)).map(async path=>{
    const {data}=await supabase.storage.from(BUCKET).createSignedUrl(path,300);
    return [path,data?.signedUrl||''] as const;
-  }));if(active)setPhotoUrls(Object.fromEntries(entries));})().catch(()=>{if(active)setPhotoUrls({})});
+  }));if(active&&currentOwner())setPhotoUrls(Object.fromEntries(entries));})().catch(()=>{if(active&&currentOwner())setPhotoUrls({})});
   return()=>{active=false};
  },[uid,selected?.id,selected?.photo_paths.join('|')]);
  const save=async()=>{
-  if(writeLock.current||!uid||hazard)return;
+  if(writeLock.current||!currentOwner()||hazard)return;
   const observation=symptoms.trim();
   if(title.trim().length<3||observation.length<8){setSaveError('Add a repair title (at least 3 characters) and describe what you observed (at least 8 characters).');return;}
-  const description=[
-   observation,kind?'Issue category: '+kind:null,where.trim()?'Area: '+where.trim():null,
-   started?'Started: '+started:null,pattern?'Pattern: '+pattern:null
-  ].filter(Boolean).join('\n');
-  if(description.length>1200){setSaveError('Shorten the description and observations to 1,200 characters total.');return;}
+  let description:string;
+  try{description=firstFixDescription({observation,trade,kind,where,started,pattern,hazard});}
+  catch(error){setSaveError(error instanceof Error?error.message:'Check your repair details.');return;}
   writeLock.current=true;setSaving(true);setSaveError('');
   let differentBrief=false;
   try{
@@ -144,19 +145,19 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
     },
     matches
    });
+   if(!currentOwner())return;
    setRows(old=>[saved,...old.filter(row=>row.id!==id)]);setSelectedId(id);setCreating(false);resetDraft();
-  }catch{setSaveError(differentBrief
+  }catch{if(currentOwner())setSaveError(differentBrief
    ?'An earlier version of this brief was saved. Your edits are still here. Copy anything you want to keep, then go back to reload the list.'
    :'Could not confirm the repair brief. Your notes are still here. Reconnect and retry this same draft.');}
   finally{writeLock.current=false;setSaving(false);}
  };
  const startMap=(brief:Brief)=>{
-  if(writeLock.current)return;
+  if(writeLock.current||!currentOwner())return;
   if(!trades.includes(brief.trade as Trade))return;
   const group=brief.trade as Trade;
   const choices:readonly string[]=catalog[group];
-  const category=brief.symptoms.split(String.fromCharCode(10)).reverse().find(line=>line.startsWith('Issue category: '));
-  const label=category?.slice('Issue category: '.length);
+  const label=firstFixSafeCategory(group,brief.symptoms);
   onUseBrief(group,label&&(choices.includes(label)||['Fault or damage','Maintenance or servicing','Installation or repair','Other issue'].includes(label))?label:neutralSearch[group]);
  };
  const callForHelp=(issue:Exclude<Hazard,null>)=>{
@@ -164,37 +165,42 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
   void Linking.openURL('tel:'+number.replace(/\s/g,'')).catch(()=>Alert.alert('Could not open the dialler','Call '+number+' directly.'));
  };
  const changePhotos=async(brief:Brief,paths:string[])=>{
+  if(!currentOwner()||!firstFixPhotoPaths(uid,paths))throw Error('Choose up to three private photos belonging to your account.');
   const {data,error}=await deadline(()=>supabase.from('customer_firstfix_briefs').update({
    photo_paths:paths,updated_at:new Date(Math.max(Date.now(),Date.parse(brief.updated_at)+1)).toISOString()
   }).eq('id',brief.id).eq('customer_id',uid).eq('updated_at',brief.updated_at).select(fieldProjection).maybeSingle());
   if(error)throw error;
+  if(!currentOwner())throw Error('Your account changed. Reopen the brief.');
   if(!data)throw new StalePhotoEdit('The brief changed on another device. Refresh before trying again.');
+  if(data.id!==brief.id||data.customer_id!==uid||!Array.isArray(data.photo_paths)||data.photo_paths.length!==paths.length||paths.some((p,i)=>data.photo_paths[i]!==p))throw Error('The photo update was not confirmed.');
   setRows(old=>old.map(r=>r.id===brief.id?data as Brief:r));
  };
  const discardFiles=async(paths:string[])=>{
-  const own=paths.filter(path=>path.startsWith(uid+'/'));
+  if(!currentOwner())return false;
+  const own=paths.filter(path=>firstFixPhotoPath(uid,path));
   if(!own.length)return true;
   try{return !(await deadline(()=>supabase.storage.from(BUCKET).remove(own))).error;}catch{return false;}
  };
  const uploadPhoto=async()=>{
-  if(!selected||!uid||writeLock.current||selected.photo_paths.length>=3)return;
+  if(!selected||!currentOwner()||writeLock.current||selected.photo_paths.length>=3)return;
   writeLock.current=true;setSaving(true);setSaveError('');
   try{
    const permissions=await ImagePicker.requestMediaLibraryPermissionsAsync();
+   if(!currentOwner())return;
    if(!permissions.granted){setSaveError('Allow photo library access to attach an image.');return;}
    const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:false,quality:0.55,base64:true});
-   if(picked.canceled||!picked.assets?.[0])return;
+   if(!currentOwner()||picked.canceled||!picked.assets?.[0])return;
    const data=picked.assets[0].base64;
    if(!data){setSaveError('Your device did not return image data. Try another image.');return;}
    if(data.length>6*1024*1024){setSaveError('Choose a JPEG or PNG under 4 MB.');return;}
    const binary=decodeBase64(data);
    const bytes=new Uint8Array(binary);
-   const png=[137,80,78,71,13,10,26,10].every((value,index)=>bytes[index]===value);
-   const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
-   if(binary.byteLength>4*1024*1024||!png&&!jpeg){setSaveError('Choose a JPEG or PNG under 4 MB.');return;}
-   const path=uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(png?'.png':'.jpg');
-   const uploaded=await deadline(()=>supabase.storage.from(BUCKET).upload(path,binary,{contentType:png?'image/png':'image/jpeg',upsert:false}));
+   const mime=firstFixImageType(bytes);
+   if(binary.byteLength>4*1024*1024||!mime){setSaveError('Choose a JPEG or PNG under 4 MB.');return;}
+   const path=uid+'/'+makeClientWriteId()+(mime==='image/png'?'.png':'.jpg');
+   const uploaded=await deadline(()=>supabase.storage.from(BUCKET).upload(path,binary,{contentType:mime,upsert:false}));
    if(uploaded.error)throw uploaded.error;
+   if(!currentOwner())return;
    // A transport failure can hide a committed update. Verify the current row before cleaning up.
    try{await changePhotos(selected,[...selected.photo_paths,path]);}
    catch(writeError){
@@ -205,34 +211,39 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
     }else{
      const {data:latest,error}=await deadline(()=>supabase.from('customer_firstfix_briefs').select(fieldProjection)
       .eq('id',selected.id).eq('customer_id',uid).maybeSingle());
-     if(!error&&latest?.photo_paths.includes(path)){setRows(old=>old.map(r=>r.id===selected.id?latest as Brief:r));return;}
+     if(currentOwner()&&!error&&latest?.customer_id===uid&&latest?.photo_paths.includes(path)){setRows(old=>old.map(r=>r.id===selected.id?latest as Brief:r));return;}
      // An absent path does not prove a timed-out write cannot commit later.
      // Keep the private binary rather than risking a broken attachment.
     }
     throw Error('Could not confirm the attachment');
    }
-  }catch{setSaveError('Could not confirm the photo attachment. Refresh the brief before retrying.');}
+  }catch{if(currentOwner())setSaveError('Could not confirm the photo attachment. Refresh the brief before retrying.');}
   finally{writeLock.current=false;setSaving(false);}
  };
  const removePhoto=(path:string)=>Alert.alert('Remove this photo?','It will be removed from the repair brief.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:async()=>{
-  if(!selected||!uid||writeLock.current)return;
+  if(!selected||!currentOwner()||writeLock.current)return;
   writeLock.current=true;setSaving(true);setSaveError('');
   try{
    await changePhotos(selected,selected.photo_paths.filter(x=>x!==path));
-   if(!await discardFiles([path]))setSaveError('The photo was detached, but could not be deleted from storage.');
-  }catch{setSaveError('Could not confirm the photo removal. Refresh the brief before retrying.');}
+   if(!await discardFiles([path])&&currentOwner())setSaveError('The photo was detached, but could not be deleted from storage.');
+  }catch{if(currentOwner())setSaveError('Could not confirm the photo removal. Refresh the brief before retrying.');}
   finally{writeLock.current=false;setSaving(false);}
  }}]);
  const deleteBrief=(v:Brief)=>Alert.alert('Delete repair brief?',v.title,[{text:'Cancel',style:'cancel'},
   {text:'Delete',style:'destructive',onPress:async()=>{
-   if(!uid||writeLock.current)return;
+   if(!currentOwner()||writeLock.current)return;
    writeLock.current=true;setSaving(true);setSaveError('');
    try{
-    const {data,error}=await supabase.from('customer_firstfix_briefs').delete().eq('id',v.id).eq('customer_id',uid).eq('updated_at',v.updated_at).select('id').maybeSingle();
-    if(error||!data){setSaveError('Could not delete this version. Refresh the brief before retrying.');return;}
+    const result=await deadline(()=>supabase.from('customer_firstfix_briefs').delete().eq('id',v.id).eq('customer_id',uid).eq('updated_at',v.updated_at).select('id').maybeSingle()).catch(()=>null);
+    if(!currentOwner())return;
+    if(!result||result.error||!result.data){
+     const receipt=await deadline(()=>supabase.from('customer_firstfix_briefs').select('id').eq('id',v.id).eq('customer_id',uid).maybeSingle());
+     if(!currentOwner())return;
+     if(receipt.error||receipt.data){setSaveError('Could not delete this version. Refresh the brief before retrying.');return;}
+    }
     setRows(old=>old.filter(x=>x.id!==v.id));setSelectedId(null);
-    if(!await discardFiles(v.photo_paths))setSaveError('The brief was deleted, but one or more photos could not be removed from storage.');
-   }catch{setSaveError('Could not confirm deletion. Refresh the list before retrying.');}
+    if(!await discardFiles(v.photo_paths)&&currentOwner())setSaveError('The brief was deleted, but one or more photos could not be removed from storage.');
+   }catch{if(currentOwner())setSaveError('Could not confirm deletion. Refresh the list before retrying.');}
    finally{writeLock.current=false;setSaving(false);}
   }}]);
  const back=()=>{
@@ -249,7 +260,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
    {loadError?<View style={s.card}><Text style={s.cardTitle}>{loadError}</Text><MotionPressable accessibilityLabel="Retry loading briefs" style={s.outline} onPress={launchRead}><Text style={s.outlineText}>Try again</Text></MotionPressable></View>:
    preview&&selected?<><View style={s.card}><Text style={s.cardTitle}>Write what you want to share</Text>
     <Text style={s.meta}>Only this text will go to your device’s share sheet. Your saved notes, address, appliance details and photos are not copied. Nothing is sent until you choose how to share.</Text>
-    <MotionPressable accessibilityLabel="Use a general repair message" disabled={saving||!!publicText.trim()||!trades.includes(selected.trade as Trade)} style={s.outline} onPress={()=>{const category=selected.symptoms.split('\n').find(line=>line.startsWith('Issue category: '))?.slice('Issue category: '.length);const safeCategory=catalog[selected.trade]?.includes(category||'')?category:undefined;setPublicText(firstFixShareStarter(selected.trade,safeCategory));}}><Text style={s.outlineText}>Use a general repair message</Text></MotionPressable>
+    <MotionPressable accessibilityLabel="Use a general repair message" disabled={saving||!!publicText.trim()||!trades.includes(selected.trade as Trade)} style={s.outline} onPress={()=>{const safeCategory=firstFixSafeCategory(selected.trade,selected.symptoms);setPublicText(firstFixShareStarter(selected.trade,safeCategory));}}><Text style={s.outlineText}>Use a general repair message</Text></MotionPressable>
     <Field label="Text to share" value={publicText} onChange={setPublicText} multi maxLength={1200} editable={!saving} placeholder="e.g. The kitchen tap has been dripping since Monday."/>
     <MotionPressable accessibilityLabel="Open share sheet" style={[s.primary,!publicText.trim()&&s.disabled]} disabled={!publicText.trim()||saving} onPress={async()=>{
      try{await Share.share({message:publicText.trim()});}catch{Alert.alert('Could not share','Your text is still here. Try again.');}
@@ -270,7 +281,7 @@ export default function CustomerFirstFixScreen({goBack,onUseBrief,leaveGuard,job
        <MotionPressable accessibilityLabel="Suspected gas or carbon monoxide" disabled={saving} accessibilityRole="radio" accessibilityState={{checked:hazard==='gas'}} style={[s.chip,hazard==='gas'&&s.chipOn]} onPress={()=>setHazard('gas')}><Text style={s.chipText}>Suspected gas or carbon monoxide</Text></MotionPressable>
        <MotionPressable accessibilityLabel="Fire or immediate danger" disabled={saving} accessibilityRole="radio" accessibilityState={{checked:hazard==='immediate'}} style={[s.chip,hazard==='immediate'&&s.chipOn]} onPress={()=>setHazard('immediate')}><Text style={s.chipText}>Fire or immediate danger</Text></MotionPressable>
       </View>
-      {hazard?<><View style={s.warning}><ShieldAlert size={21} color={C.teal}/><Text style={s.warningText}>{hazard==='gas'?'In Great Britain, call the National Gas Emergency Service immediately. If there is a fire or immediate danger to life, call 999.':'In the UK, call emergency services on 999. Do not wait to fill in a brief or book a trade.'}</Text></View>
+      {hazard?<><View style={s.warning}><ShieldAlert size={21} color={C.teal}/><Text style={s.warningText}>{firstFixEmergency[hazard].message}</Text></View>
        <MotionPressable accessibilityLabel={'Call '+dangerNumbers[hazard]} style={s.primary} onPress={()=>callForHelp(hazard)}><Phone size={18} color={C.white}/><Text style={s.primaryText}>Call {dangerNumbers[hazard]}</Text></MotionPressable>
        <MotionPressable accessibilityLabel="Return to routine repair" style={s.outline} onPress={()=>setHazard(null)}><Text style={s.outlineText}>Return to routine repair</Text></MotionPressable></>:null}
      </View>
