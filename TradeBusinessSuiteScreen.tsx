@@ -8,7 +8,7 @@ import {ArrowLeft,BriefcaseBusiness,Check,ChevronRight,ClipboardCheck,Lightbulb,
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,diaryScheduleIssues,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 import {ukSlotToISO,formatUKDateTime} from './lib/scheduling';
@@ -405,6 +405,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const workingHours=list('trade_working_hours'),gridSlots=list('trade_grid_slots');
  const datedAppointments=appointments.filter(x=>x.status==='scheduled'&&Date.parse(x.ends_at)>diaryClock);
  const diaryIncomplete=appointments.length>=250||gridSlots.length>=250;
+ const diaryIssues=feature==='smartDiary'?diaryScheduleIssues({workingHours,appointments,gridSlots}):[];
  const gaps=feature==='smartDiary'&&!diaryIncomplete&&!problem?findDiaryOpenings({
   now:new Date(diaryClock),workingHours,appointments,gridSlots,minimum:diaryMinutes,buffer:diaryBuffer,horizon:14
  },ukSlotToISO):[];
@@ -786,9 +787,10 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Text style={sx.muted}>Uses your saved working hours, scheduled visits and Grid openings. The buffer is your estimate, not live traffic. Nothing is booked or published here.</Text>
      <Btn label="Edit working hours" secondary onPress={()=>openTool('tradeHours')}/>
     </Card>
-    {diaryIncomplete?<Empty>Your schedule has too many records to safely calculate openings here. Review the full diary instead.</Empty>:
+    {diaryIssues.length?<Text style={sx.warning}>{diaryIssues.join(' ')} Review the diary before suggesting new openings.</Text>:diaryIncomplete?<Empty>Your schedule has too many records to safely calculate openings here. Review the full diary instead.</Empty>:
      !workingHours.some(x=>x.enabled)?<Empty>Set working hours before looking for spare time. Tradar won’t guess when you’re open.</Empty>:
      !gaps.length?<Empty>No opening matches these settings. Try a shorter job or review your saved diary.</Empty>:null}
+    {gaps.length?<Card><Text style={sx.heading}>{gaps.length} matching openings in the next 14 days</Text><Text style={sx.muted}>{Math.floor(gaps.reduce((n,g)=>n+g.minutes,0)/60)} hours of matching free windows in total, before unrecorded travel, breaks or other work. Next: {formatUKDateTime(gaps[0].startsAt)}.</Text></Card>:null}
     {gaps.slice(0,14).map(g=><Card key={g.startsAt}>
      <Text style={sx.cardTitle}>{formatUKDateTime(g.startsAt)}–{londonClock(g.endsAt)}</Text>
      <Text style={sx.muted}>{g.minutes} min free · review a {g.duration} min opening</Text>

@@ -180,3 +180,7 @@ assert.deepEqual(renderGrowthMessage('Legacy template without placeholders',{}),
 assert.throws(()=>validateGrowthTemplate({...example,title:'T'}),/between 2 and 100/);
 assert.doesNotMatch(GROWTH_EXAMPLES.find(x=>x.category==='review').body,/if you were happy/i);
 console.log('PASS reusable Growth templates, exact personalised preview, missing/malformed fields and legacy plain text');
+
+const {diaryScheduleIssues}=await import('../lib/businessSuiteWorkflows.mjs');
+assert.ok(diaryScheduleIssues({workingHours:[{weekday:1,enabled:true,start_local:'09:00',end_local:'08:00'}],appointments:[],gridSlots:[]}).length);
+assert.ok(diaryScheduleIssues({workingHours:[],appointments:[{status:'scheduled',starts_at:'bad',ends_at:'bad'}],gridSlots:[]}).length);

@@ -66,3 +66,5 @@ export function validateGrowthTemplate(input:{category:GrowthCategory;title:stri
 export function renderGrowthMessage(body:unknown,context:Partial<Record<'customer'|'job'|'business',string>>):{text:string;missing:string[];ready:boolean};
 
 export function quoteHourlyLabour(hours:unknown,rate:unknown):number|null;
+
+export function diaryScheduleIssues(input:{workingHours:Hours[];appointments:Interval[];gridSlots:Interval[]}):string[];

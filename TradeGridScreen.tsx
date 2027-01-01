@@ -1,18 +1,20 @@
 import {toolInterface} from './ToolInterface';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
-import {ArrowLeft,CalendarDays,Check,Clock3,MapPin,Plus,Trash2,Users} from 'lucide-react-native';
+import {ActivityIndicator,Alert,AppState,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ArrowLeft,CalendarDays,Check,Clock3,MapPin,Plus,Trash2,Users,RefreshCw} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {advanceISOByMinutes,formatUKDateTime,ukSlotToISO} from './lib/scheduling';
 import {clearToolReceipt,londonClock,londonDay,peekToolReceipt,startToolReceipt,type SmartGridDraft} from './lib/businessSuiteWorkflows.mjs';
-import {confirmedWrite,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
+import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
 const C=theme.colors;
 type Slot={id:string;tradesperson_id:string;trade:string;area_label:string;starts_at:string;ends_at:string;price_note:string|null;status:'open'|'paused'|'booked'|'closed'};
 type Request={id:string;slot_id:string;customer_id:string;summary:string;status:'pending'|'accepted'|'declined'|'withdrawn';created_at:string;trade_grid_slots:{id:string;tradesperson_id:string;starts_at:string;area_label:string;trade:string}|null};
 const when=formatUKDateTime;
+function normalizeGridRequest(row:any):Request|null{if(!row)return null;const nested=row.trade_grid_slots;const parent=Array.isArray(nested)?nested.length===1?nested[0]:null:nested;return {...row,trade_grid_slots:parent??null} as Request;}
 const GRID_DURATIONS=[60,90,120,180];
 function Entry({label,value,onChange,placeholder}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string}){
  return <View style={s.field}><Text style={s.fieldLabel}>{label}</Text>
@@ -24,6 +26,10 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
  const [slots,setSlots]=useState<Slot[]>([]),[requests,setRequests]=useState<Request[]>([]);
  const [busy,setBusy]=useState(true),[saving,setSaving]=useState(false),[creating,setCreating]=useState(false);
  const [reviewingDiary,setReviewingDiary]=useState(false),[problem,setProblem]=useState('');
+ const [loaded,setLoaded]=useState(false),[stateBusy,setStateBusy]=useState(false),[limited,setLimited]=useState(false),[slotFilter,setSlotFilter]=useState<'active'|'past'|'all'>('active');
+ const readOwner=useRef(''),reads=useRef(createLatestRequest()).current,stateFlight=useRef(createSingleFlight()).current;
+ const [clock,setClock]=useState(Date.now());
+ useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),60000);return()=>clearInterval(timer);},[]);
  const latestDraft=useRef<SmartGridDraft|null>(null),publishFlight=useRef(createSingleFlight());
  useEffect(()=>{
   if(!initialDraft||latestDraft.current===initialDraft)return;
@@ -32,35 +38,43 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
   if(GRID_DURATIONS.includes(initialDraft.duration))setDuration(initialDraft.duration);
   setReviewingDiary(true);setCreating(true);onDraftOpened?.();
  },[initialDraft,onDraftOpened]);
- const load=async()=>{
-  const {data:a}=await supabase.auth.getUser();const id=a.user?.id;
-  if(!id){setBusy(false);return;}setUid(id);
-  const [profile,avail,existing,pending]=await Promise.all([
-   supabase.from('tradesperson_profiles').select('primary_trade').eq('user_id',id).maybeSingle(),
-   supabase.from('trade_availability').select('work_area_label').eq('user_id',id).maybeSingle(),
-   supabase.from('trade_grid_slots').select('*').eq('tradesperson_id',id).order('starts_at',{ascending:false}).limit(100),
-   supabase.from('trade_grid_requests')
-    .select('id,slot_id,customer_id,summary,status,created_at,trade_grid_slots!inner(id,tradesperson_id,starts_at,area_label,trade)')
-    .eq('trade_grid_slots.tradesperson_id',id).order('created_at',{ascending:false}).limit(100)
-  ]);
-  if(existing.error||pending.error)Alert.alert('Grid unavailable',existing.error?.message||pending.error?.message||'Try again.');
-  setTrade(x=>x||profile.data?.primary_trade||'Plumber');
-  setArea(x=>x||avail.data?.work_area_label||'');
-  setSlots((existing.data||[]) as Slot[]);
-  setRequests((pending.data||[]) as unknown as Request[]);
-  setBusy(false);
+ const load=async(silent=false)=>{
+  if(publishFlight.current.busy()||stateFlight.busy())return;
+  const current=reads.start();if(!silent)setBusy(true);
+  try{
+   let result;try{result=await supabase.auth.getUser();}catch{if(current()){readOwner.current='';setUid('');setSlots([]);setRequests([]);setTrade('');setArea('');setLoaded(false);}throw Error('Reconnect to verify your Grid account.');}const {data:a,error:authError}=result;if(!current())return;
+   const id=!authError?a.user?.id:'';
+   if(!id){readOwner.current='';setUid('');setSlots([]);setRequests([]);setTrade('');setArea('');setLoaded(false);throw Error('Sign in to review Grid availability.');}
+   if(readOwner.current!==id){readOwner.current=id;setSlots([]);setRequests([]);setLoaded(false);setTrade('');setArea('');setPriceNote('');}
+   setUid(id);
+   const [profile,avail,existing,pending]=await Promise.all([
+    supabase.from('tradesperson_profiles').select('primary_trade').eq('user_id',id).maybeSingle(),
+    supabase.from('trade_availability').select('work_area_label').eq('user_id',id).maybeSingle(),
+    supabase.from('trade_grid_slots').select('*').eq('tradesperson_id',id).order('starts_at',{ascending:false}).limit(101),
+    supabase.from('trade_grid_requests').select('id,slot_id,customer_id,summary,status,created_at,trade_grid_slots!inner(id,tradesperson_id,starts_at,area_label,trade)').eq('trade_grid_slots.tradesperson_id',id).order('created_at',{ascending:false}).limit(101)
+   ]);
+   if(!current())return;
+   if(existing.error||pending.error)throw Error('Could not verify Grid records. Refresh before changing them.');
+   setTrade(x=>x||profile.data?.primary_trade||'');setArea(x=>x||avail.data?.work_area_label||'');
+   setSlots((existing.data||[]).slice(0,100) as Slot[]);setRequests((pending.data||[]).slice(0,100).map(normalizeGridRequest).filter((r):r is Request=>!!r));
+   setLimited((existing.data||[]).length>100||(pending.data||[]).length>100);setLoaded(true);if(!silent)setProblem('');
+  }catch(e){if(current()){setLoaded(false);setProblem(e instanceof Error?e.message:'Could not load Grid. Check your connection and try again.');}}
+  finally{if(current())setBusy(false);}
  };
- useEffect(()=>{void load().catch(()=>setProblem('Could not load Grid. Check your connection and try again.')).finally(()=>setBusy(false));},[]);
+ useEffect(()=>{void load();return()=>reads.invalidate();},[]);
+ useWorkspaceRefresh(uid,'trade-grid',()=>load(true),busy||saving||stateBusy,true);
+ // Some legacy deployments do not emit a revision for each Grid update.
+ useEffect(()=>{if(!uid)return;const timer=setInterval(()=>{if(AppState.currentState==='active')void load(true);},15000);return()=>clearInterval(timer);},[uid]);
  const publish=async()=>{
-  if(!uid){setProblem('Sign in and reconnect before publishing a Grid opening.');return;}
+  if(!uid||!loaded){setProblem('Refresh and verify your Grid before publishing a new opening.');return;}
   const release=publishFlight.current.start();
   if(!release)return;
-  setSaving(true);setProblem('');
+  reads.invalidate();setSaving(true);setProblem('');
   try{
    const start=ukSlotToISO(date.trim(),time.trim());
    const end=start&&advanceISOByMinutes(start,duration);
    if(!trade.trim()||!area.trim())throw Error('Enter your trade and approximate work area.');
-   if(!start||!end||Date.parse(start)<Date.now()+3*60000)throw Error('Choose a real future date and start time at least three minutes away, in UK time.');
+   if(!start||!end)throw Error('Choose a real UK date and start time.');
    if(!GRID_DURATIONS.includes(duration))throw Error('Choose one of the available durations.');
    const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your account.');
    if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to the same account before publishing.');
@@ -86,6 +100,7 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
      finish(observed.data as Slot);return;
     }
    }
+   if(Date.parse(start)<Date.now()+3*60000)throw Error('Choose a future start time at least three minutes away, in UK time.');
    const [appointments,other]=await withRequestDeadline(()=>Promise.all([
     supabase.from('trade_appointments').select('id').eq('tradesperson_id',uid).eq('status','scheduled')
      .lt('starts_at',end).gt('ends_at',start).limit(1),
@@ -106,26 +121,46 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
   finally{release();setSaving(false);}
  };
  const changeSlot=async(slot:Slot,status:'paused'|'open'|'closed')=>{
-  if(status==='open'&&new Date(slot.starts_at).getTime()<=Date.now()){Alert.alert('This window has passed','Publish another future window instead.');return;}
-  const {data,error}=await supabase.from('trade_grid_slots').update({status}).eq('id',slot.id).eq('tradesperson_id',uid).select('*').single();
-  if(error||!data){Alert.alert('Could not update slot',error?.message||'Try again.');return;}
-  setSlots(old=>old.map(s=>s.id===slot.id?data as Slot:s));
+  if(!loaded||!uid||!['open','paused'].includes(slot.status))return;
+  if(status==='open'&&Date.parse(slot.starts_at)<=Date.now()){Alert.alert('This window has passed','Publish another future window instead.');return;}
+  const release=stateFlight.start();if(!release)return;
+  reads.invalidate();setStateBusy(true);setProblem('');
+  try{
+   const {data:auth,error:authError}=await supabase.auth.getUser();if(authError||auth.user?.id!==uid)throw Error('Sign in to the same account.');
+   const read=()=>supabase.from('trade_grid_slots').select('*').eq('id',slot.id).eq('tradesperson_id',uid).maybeSingle();
+   const previous=await read();if(previous.error||previous.data?.status!==slot.status)throw Error('This slot changed on another device. Refresh before editing.');
+   if(status==='open'){
+    const {data,error}=await supabase.from('trade_appointments').select('id').eq('tradesperson_id',uid).eq('status','scheduled').lt('starts_at',slot.ends_at).gt('ends_at',slot.starts_at).limit(1);
+    if(error||data?.length)throw Error('This window may overlap a scheduled visit. Review the diary before reopening.');
+   }
+   const result=await confirmedWrite<Slot>({write:()=>supabase.from('trade_grid_slots').update({status}).eq('id',slot.id).eq('tradesperson_id',uid).eq('status',slot.status).select('*').maybeSingle(),verify:read,matches:row=>!!row&&row.id===slot.id&&row.tradesperson_id===uid&&row.status===status});
+   if(readOwner.current===uid)setSlots(old=>old.map(s=>s.id===slot.id?result:s));
+  }catch(e){setProblem(e instanceof Error?e.message:'Could not verify the slot update. Refresh before retrying.');setLoaded(false);}
+  finally{release();setStateBusy(false);void load(true);}
  };
  const decide=async(row:Request,status:'accepted'|'declined')=>{
   const slot=slots.find(s=>s.id===row.slot_id);
-  if(!slot||slot.status!=='open'){Alert.alert('Slot no longer available','You cannot accept new requests for this window.');return;}
+  if(!loaded||!slot||slot.status!=='open'){Alert.alert('Slot no longer available','Refresh before accepting a request.');return;}
   const apply=async()=>{
-   const {data,error}=await supabase.from('trade_grid_requests').update({status})
-    .eq('id',row.id).eq('status','pending').select('id,slot_id,customer_id,summary,status,created_at,trade_grid_slots(id,tradesperson_id,starts_at,area_label,trade)').single();
-   if(error||!data){Alert.alert('Could not respond',error?.message||'Try again.');return;}
-   setRequests(old=>old.map(r=>r.id===row.id?data as unknown as Request:r));
-   if(status==='accepted')setSlots(old=>old.map(s=>s.id===row.slot_id?{...s,status:'booked'}:s));
+   const release=stateFlight.start();if(!release)return;
+   reads.invalidate();setStateBusy(true);setProblem('');
+   try{
+    const {data:auth,error:authError}=await supabase.auth.getUser();if(authError||auth.user?.id!==uid)throw Error('Sign in to the same account.');
+    const fresh=await supabase.from('trade_grid_slots').select('*').eq('id',slot.id).eq('tradesperson_id',uid).maybeSingle();
+    if(fresh.error||fresh.data?.status!=='open'||Date.parse(fresh.data.starts_at)<=Date.now())throw Error('This slot has changed or already started. Refresh before responding.');
+    const columns='id,slot_id,customer_id,summary,status,created_at,trade_grid_slots(id,tradesperson_id,starts_at,area_label,trade)';
+    const read=async()=>{const r=await supabase.from('trade_grid_requests').select(columns).eq('id',row.id).eq('slot_id',slot.id).maybeSingle();return {data:normalizeGridRequest(r.data),error:r.error};};
+    const result=await confirmedWrite<Request>({write:async()=>{const r=await supabase.from('trade_grid_requests').update({status}).eq('id',row.id).eq('slot_id',slot.id).eq('status','pending').select(columns).maybeSingle();return {data:normalizeGridRequest(r.data),error:r.error};},verify:read,matches:r=>!!r&&r.id===row.id&&r.slot_id===slot.id&&r.status===status&&r.trade_grid_slots?.tradesperson_id===uid});
+    if(readOwner.current!==uid)return;
+    setRequests(old=>old.map(r=>r.id===row.id?result:r));if(status==='accepted')setSlots(old=>old.map(s=>s.id===slot.id?{...s,status:'booked'}:s));
+   }catch(e){setProblem(e instanceof Error?e.message:'Could not confirm the response. Refresh before retrying.');setLoaded(false);}
+   finally{release();setStateBusy(false);void load(true);}
   };
-  if(status==='accepted'){
-   Alert.alert('Accept this booking request?','You are reserving '+when(slot.starts_at)+' for this customer. Confirm the address, scope and price with them before attending.',
-     [{text:'Cancel',style:'cancel'},{text:'Accept request',onPress:()=>{void apply()}}]);
-  }else await apply();
+  if(status==='accepted'){Alert.alert('Accept this booking request?','You are reserving '+when(slot.starts_at)+' for this customer. Confirm the address, scope and price with them before attending.',[{text:'Cancel',style:'cancel'},{text:'Accept request',onPress:()=>void apply()}]);}
+  else await apply();
  };
+ const pendingCount=requests.filter(r=>r.status==='pending').length,activeSlots=slots.filter(s=>['open','paused','booked'].includes(s.status)&&Date.parse(s.ends_at)>clock);
+ const visibleSlots=slotFilter==='all'?slots:slotFilter==='active'?activeSlots:slots.filter(s=>!activeSlots.some(a=>a.id===s.id));
  return <View style={s.root}>
   <View style={s.header}><MotionPressable onPress={goBack} style={s.back}><ArrowLeft size={22} color={C.ink}/></MotionPressable>
    <View style={{flex:1}}><Text style={s.eyebrow}>BUSINESS TOOLS</Text><Text style={s.heading}>Grid availability</Text></View>
@@ -134,6 +169,7 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
   <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
    <View style={s.hero}><Clock3 size={25} color="#CBE5DF"/><Text style={s.heroTitle}>Fill useful gaps in your diary.</Text>
     <Text style={s.heroSub}>Publish genuine spare windows in an approximate work area. Customers can ask to use one, and you decide whether to accept.</Text></View>
+   <View style={s.card}><Text style={s.cardTitle}>{loaded?activeSlots.length+' active slots · '+pendingCount+' pending enquiries':'Grid records need verification'}</Text>{limited?<Text style={s.meta}>Latest 100 records only.</Text>:null}<MotionPressable accessibilityRole="button" accessibilityLabel="Refresh Grid availability" onPress={()=>void load()} disabled={saving||stateBusy} style={s.reject}><RefreshCw size={16} color={C.teal}/><Text style={s.rejectText}>Refresh availability</Text></MotionPressable></View>
    {creating?<View style={s.card}>
     <Text style={s.section}>{reviewingDiary?'Review your suggested opening':'Publish a work window'}</Text>
     {reviewingDiary?<Text style={s.meta}>Dates and duration came from Smart Diary. Nothing has been published. Check your area, travel and availability before confirming.</Text>:null}
@@ -147,7 +183,7 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
     <Entry label="Price note (optional)" value={priceNote} onChange={setPriceNote} placeholder="e.g. Minimum call-out £60"/>
     <Text style={s.note}>Only your approximate area and this time window are public to signed-in customers. Your live location is not shared.</Text>
     {problem?<Text style={s.errorText} accessibilityRole="alert">{problem}</Text>:null}
-    <MotionPressable disabled={saving} onPress={()=>{void publish()}} style={s.primary} accessibilityLabel="Publish available slot">
+    <MotionPressable disabled={saving||!loaded||stateBusy} onPress={()=>{void publish()}} style={s.primary} accessibilityLabel="Publish available slot">
      {saving?<ActivityIndicator color="#FFFFFF"/>:<Text style={s.primaryText}>Publish available slot</Text>}</MotionPressable>
    </View>:problem?<Text style={s.errorText} accessibilityRole="alert">{problem}</Text>:null}
    <Text style={s.section}>Customer enquiries</Text>
@@ -158,21 +194,21 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
      <Text style={s.meta}>{slot?when(slot.starts_at):'Unknown date'}</Text>
      <Text style={s.summary}>{r.summary}</Text>
      {slot?.status==='open'?<View style={s.buttons}>
-      <MotionPressable onPress={()=>{void decide(r,'accepted')}} style={s.accept}><Check size={18} color="#FFFFFF"/><Text style={s.primaryText}>Accept</Text></MotionPressable>
-      <MotionPressable onPress={()=>{void decide(r,'declined')}} style={s.reject}><Text style={s.rejectText}>Decline</Text></MotionPressable>
+      <MotionPressable disabled={!loaded||stateBusy} onPress={()=>{void decide(r,'accepted')}} style={s.accept}><Check size={18} color="#FFFFFF"/><Text style={s.primaryText}>Accept</Text></MotionPressable>
+      <MotionPressable disabled={!loaded||stateBusy} onPress={()=>{void decide(r,'declined')}} style={s.reject}><Text style={s.rejectText}>Decline</Text></MotionPressable>
      </View>:<Text style={s.meta}>The slot is no longer open; this request cannot be accepted.</Text>}</View>;
-   }):<View style={s.empty}><Text style={s.meta}>No new customer enquiries yet. Publish an available slot to get started.</Text></View>}
-   <Text style={s.section}>Your published slots</Text>
-   {slots.length?slots.map(slot=><View key={slot.id} style={s.card}>
+   }):<View style={s.empty}><Text style={s.meta}>{loaded?'No new customer enquiries in the loaded records.':'Refresh to verify customer enquiries.'}</Text></View>}
+   <Text style={s.section}>Your published slots</Text><View style={s.durations}>{(['active','past','all'] as const).map(f=><MotionPressable key={f} accessibilityRole="button" accessibilityLabel={'Show Grid '+f} onPress={()=>setSlotFilter(f)} style={[s.chip,slotFilter===f&&s.chipOn]}><Text style={[s.chipText,slotFilter===f&&s.chipTextOn]}>{f==='active'?'Active':f==='past'?'Past':'All'}</Text></MotionPressable>)}</View>
+   {visibleSlots.length?visibleSlots.map(slot=><View key={slot.id} style={s.card}>
     <View style={s.row}><MapPin size={19} color={C.teal}/><Text style={s.cardTitle}>{slot.trade} · {slot.area_label}</Text></View>
     <Text style={s.meta}>{when(slot.starts_at)} – {londonClock(slot.ends_at)}</Text>
     <Text style={s.meta}>Status: {slot.status} · {requests.filter(r=>r.slot_id===slot.id).length} enquiries</Text>
     {slot.status==='open'||slot.status==='paused'?<View style={s.buttons}>
-      <MotionPressable style={s.reject} onPress={()=>{void changeSlot(slot,slot.status==='open'?'paused':'open')}}>
+      <MotionPressable style={s.reject} disabled={!loaded||stateBusy} onPress={()=>{void changeSlot(slot,slot.status==='open'?'paused':'open')}}>
        <Text style={s.rejectText}>{slot.status==='open'?'Pause':'Reopen'}</Text></MotionPressable>
-      <MotionPressable style={s.reject} onPress={()=>{void changeSlot(slot,'closed')}}><Trash2 size={16} color={C.coralDark}/>
+      <MotionPressable style={s.reject} disabled={!loaded||stateBusy} onPress={()=>{void changeSlot(slot,'closed')}}><Trash2 size={16} color={C.coralDark}/>
        <Text style={s.rejectText}>Close</Text></MotionPressable></View>:null}
-   </View>):<View style={s.empty}><CalendarDays size={29} color={C.teal}/><Text style={s.meta}>No slots published. Start with a real gap in your schedule.</Text></View>}
+   </View>):<View style={s.empty}><CalendarDays size={29} color={C.teal}/><Text style={s.meta}>{loaded?'No matching slots in loaded records.':'Refresh to verify published slots.'}</Text></View>}
   </ScrollView>}
  </View>;
 }

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as writes from '../lib/confirmedWrite.mjs';
+import * as routeFuel from '../lib/routeFuel.mjs';
 
 const hooks=[],effects=[],alerts=[],calls=[],lookups=[];
 let cursor=0;
@@ -65,7 +66,7 @@ const deps={
  react:React,'react-native':ui,'lucide-react-native':new Proxy({},{get:(_,key)=>String(key)}),
  './Motion':{MotionPressable:'Button'},'./BookingReschedulePanel':{__esModule:true,default:'Reschedule'},
  './theme':{theme:{colors:{},font:{}}},'./lib/confirmedWrite.mjs':writes,'expo-location':{},
- './lib/jobJourney':{},'./lib/routeFuel.mjs':{},'./lib/scheduling':{formatUKDateTime:iso=>iso||''},
+ './lib/jobJourney':{},'./lib/routeFuel.mjs':routeFuel,'./lib/scheduling':{formatUKDateTime:iso=>iso||''},
  './lib/visitAddress':{hasFullVisitAddress:address=>!!address?.includes('1 Market Street'),visitAddressDirectionsUrl:()=>null},
  './lib/supabase':{supabase:{
   auth:{async getUser(){if(authDown)throw Error('offline');return {data:{user:{id:'owner'}},error:null};}},
@@ -75,7 +76,7 @@ const deps={
 deps['./ToolInterface']=loadToolInterface(deps);
 const source=fs.readFileSync(new URL('../TradeRoutePlannerScreen.tsx',import.meta.url),'utf8');
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
-const context={exports:{},require:path=>{assert.ok(path in deps,path);return deps[path];},AbortController,setTimeout,clearTimeout,
+const context={exports:{},require:path=>{assert.ok(path in deps,path);return deps[path];},AbortController,setTimeout,clearTimeout,setInterval:()=>0,clearInterval:()=>{},
  fetch:async url=>{lookups.push(url);return {ok:true,json:async()=>({result:{latitude:52.63456,longitude:-1.13158}})};},
 };
 vm.runInNewContext(compiled,context);
