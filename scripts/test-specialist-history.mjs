@@ -20,3 +20,15 @@ assert.equal(searchSpecialistTools('timber saw kerf')[0].id,'carpenter-1');
 assert.equal(searchSpecialistTools('how much do i need').length,0);
 assert.equal(searchSpecialistTools('unrelated snowman').length,0);
 console.log('Private specialist calculation snapshots, duplicate protection, owner isolation, and natural tool search passed.');
+
+const queryCases=[['how many bags of plaster needed','plasterer-1'],['how much paint do i need for 20m2','painter-decorator-1'],['tile box quantity','tiler-4'],['pipe cut offcuts','plumber-2'],['carpenter timbre cutting','carpenter-1'],['plumbr flow','plumber-1'],['convert 4 ft to mm','engineer-5'],['how much concrete for a slab','builder-4'],['measurment unit converter','engineer-5'],['how many litres of paint for room','painter-decorator-1']];
+for(const [q,id] of queryCases)assert.equal(searchSpecialistTools(q)[0]?.id,id,q);
+assert.equal(searchSpecialistTools('unrelated snowman').length,0);
+const {rankToolCatalog}=await import('../lib/toolCatalogSearch.mjs');
+const {mechanicTools,customerTools}=await import('../lib/automotive.mjs');
+const queryAuto=(items,q)=>rankToolCatalog(items,q,t=>[t.title,t.fields.map(f=>f.label).join(' '),t.description,'mechanic automotive vehicle']);
+assert.equal(queryAuto(mechanicTools,'how do i compare tyer size')[0]?.id,'tyre');
+assert.equal(queryAuto(mechanicTools,'wheel fitmnt')[0]?.id,'wheel');
+assert.equal(queryAuto(customerTools,'how much fuel for my journey')[0]?.id,'journey');
+assert.equal(queryAuto(mechanicTools,'unrelated snowman').length,0);
+console.log('Natural language and bounded typo-tolerant specialist and automotive search cases passed.');
