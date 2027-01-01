@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {PHOTO_OCR_HTML,photoOcrInjection,readPhotoOcrMessage,stretchReceiptContrast} from '../lib/receiptPhotoOcr.mjs';
+import {PHOTO_OCR_HTML,photoOcrInjection,readPhotoOcrMessage,stretchReceiptContrast,normalizeReceiptLighting,candidateQuality} from '../lib/receiptPhotoOcr.mjs';
 import {parseReceipt} from '../lib/receiptScanner.mjs';
 const screen=readFileSync(new URL('../ReceiptScannerScreen.tsx',import.meta.url),'utf8');
 const select=screen.slice(screen.indexOf('const select=async'),screen.indexOf('const change='));
@@ -73,3 +73,14 @@ const identity=await twoPass('Supplier: ABC Timber\nTAX INVOICE\nInvoice no: A-1
 const reviewedIdentity=parseReceipt(identity.result.lines);
 assert.equal(reviewedIdentity.total,'150.00');assert.equal(reviewedIdentity.reference,'');assert.equal(reviewedIdentity.supplier,'');assert.equal(reviewedIdentity.balanceDue,'');
 assert.match(reviewedIdentity.warnings.join(' '),/document reference/);
+
+// Local shadow normalization must preserve alpha and coordinates, reduce
+// background disparity, and leave flat/invalid rasters unchanged.
+const width=128,height=96,pixels=new Uint8ClampedArray(width*height*4);
+for(let y=0;y<height;y++)for(let x=0;x<width;x++){let p=(y*width+x)*4;pixels[p]=pixels[p+1]=pixels[p+2]=x<width/2?100:220;pixels[p+3]=255;if(x===20||x===100)pixels[p]=pixels[p+1]=pixels[p+2]=x<width/2?30:65;}
+assert.equal(normalizeReceiptLighting(pixels,width,height),true);assert.equal(pixels[3],255);assert.ok(Math.abs(pixels[(48*width+10)*4]-pixels[(48*width+118)*4])<25);assert.ok(pixels[(48*width+20)*4]<pixels[(48*width+10)*4]);
+assert.equal(normalizeReceiptLighting(new Uint8ClampedArray(64),width,height),false);
+const visual=candidateQuality({confidence:95,lines:[{text:'£120.00',bbox:{x0:600,x1:700,y0:40,y1:50}},{text:'TOTAL',bbox:{x0:20,x1:100,y0:40,y1:50}}]});assert.equal(visual.total,'120.00');
+const wrongPunctuation=await twoPass('Subtotal £23213\nVAT £4.63\nTOTAL £27.76','Subtotal £23.13\nVAT £4.63\nTOTAL £27.76');assert.equal(parseReceipt(wrongPunctuation.result.lines).subtotal,'');assert.equal(parseReceipt(wrongPunctuation.result.lines).total,'27.76');
+const wrongBoth=await twoPass('Subtotal £23213\nVAT £4.63\nTOTAL £27.76','Subtotal £23213\nVAT £4.63\nTOTAL £27.76');const wrongDraft=parseReceipt(wrongBoth.result.lines);assert.equal(wrongDraft.subtotal,'');assert.equal(wrongDraft.vat,'');assert.match(wrongDraft.warnings.join(' '),/do not reconcile/);
+console.log('PASS local shadow normalization and geometry-aware OCR comparison, lost decimal safeguards.');
