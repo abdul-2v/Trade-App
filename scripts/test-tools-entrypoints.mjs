@@ -94,7 +94,7 @@ const knownTraderDestinations=[
 ];
 const destinationId=v=>v.innovationId?'innovation-'+v.innovationId:(v.route??v.suite??v.next??v.document);
 const customer={
- 'Plan & price work':['innovation-part','innovation-room','innovation-fit','innovation-weather','innovation-finish','innovation','cameraMeasure','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
+ 'Plan & price work':['cameraMeasure','innovation-part','innovation-room','innovation-fit','innovation-weather','innovation-finish','innovation','oneJob','firstFix','priceLens','customerBudget','quoteIntelligence'],
  'Booking & opportunities':['grid','innovation-relay','innovation-stock','innovation-live','innovation-surplus','rescue','collective','timeline'],
  'Documents & home':['innovation-cover','innovation-recall','customerReceiptReader','customerDocuments','myHome','homeHealth','warranties'],
  'Hire & finish well':['innovation-circle','customerHireCheck','customerSnags']
