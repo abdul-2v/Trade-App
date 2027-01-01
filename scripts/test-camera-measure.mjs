@@ -235,7 +235,7 @@ const metricFrame=measure.fitPhoto(320,320,4000,3000),metricF=Math.hypot(metricF
 await press('Lens-assisted long-range mode');
 const physical=[[-105,-148.5],[105,-148.5],[105,148.5],[-105,148.5],[-460,280],[460,280]];
 physical.forEach(([x,y])=>tap(metricFrame.x+metricFrame.w/2+metricF*x/3000,metricFrame.y+metricFrame.h/2+metricF*y/3000));
-has(/Estimated reference range: 3.00 m/);has(/≈ 92 cm/);
+has(/Estimated reference range:\s*3\.00\s*m/);has(/≈ 92 cm/);
 await press('Lens-assisted long-range mode');
 await press('Quick estimate');await press('Replace photo');
 // Account may change while the asynchronous session check is pending.
