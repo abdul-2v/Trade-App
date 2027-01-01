@@ -45,4 +45,16 @@ assert.equal(roomGeometry({polygon:'0,0\n4,0\n4,3\n2,3\n2,2\n0,2'}).area,10);
 assert.throws(()=>roomGeometry({polygon:'0,0\n4,4\n0,4\n4,0'}),/crosses/);
 assert.equal(evaluate('supplier',{order:'NN,10,2.50',delivery:'NN,8',invoice:'NN,10,2.50'}).rows[1][1],'£5.00');
 assert.equal(cleanPayload('relay',{jobId:'11111111-1111-4111-8111-111111111111',jobSource:'urgent'}).jobSource,'urgent');
+// Independent denser interpolation and polygon checks catch paths that collide between coarse samples.
+let seed=5123;const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/2**32);
+let found=0,uncertain=0,blocked=0,violations=0;
+function valid(s,p){const a=p.angle*Math.PI/180,c=Math.cos(a),d=Math.sin(a);for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){const dx=(i/12-.5)*s.L,dy=(j/12-.5)*s.W,x=p.x+c*dx-d*dy,y=p.y+d*dx+c*dy;if(x>s.b+.03||y>s.a+.03||x<-.03&&y<-.03)return false;}return true;}
+for(let i=0;i<80;i++){
+ const d={length:String(Math.round(65+rand()*130)),width:String(Math.round(15+rand()*60)),hallA:String(Math.round(50+rand()*110)),hallB:String(Math.round(50+rand()*110)),margin:String(Math.round(rand()*5))};
+ const s=simulateTurn(d);if(s.status==='found'){found++;for(let j=0;j<s.path.length;j++){if(!valid(s,s.path[j])){violations++;break;}if(j){const p=s.path[j-1],q=s.path[j];let delta=q.angle-p.angle;if(delta>90)delta-=180;if(delta<-90)delta+=180;for(let k=1;k<12;k++){const t=k/12;if(!valid(s,{x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t,angle:p.angle+delta*t})){violations++;break;}}}}}else if(s.status==='blocked')blocked++;else uncertain++;
+}
+console.log({found,uncertain,blocked,violations});
+assert.equal(violations,0,'Independent denser sampled path verification');
+for(let i=0;i<300;i++){const l=1+rand()*15,w=1+rand()*15,a=roomGeometry({polygon:'0,0\n'+l+',0\n'+l+','+w+'\n0,'+w});assert.ok(Math.abs(a.area-l*w)<1e-8);assert.ok(Math.abs(a.perimeter-2*(l+w))<1e-8);}
+
 console.log('15 innovation workflows: role visibility, calculations, unknowns and input guards passed');
