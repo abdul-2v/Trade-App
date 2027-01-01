@@ -4,14 +4,18 @@
 import type {ImagePickerAsset} from 'expo-image-picker';
 import {File} from 'expo-file-system';
 import {luminanceImage} from './cameraReferenceRefinement.mjs';
-export async function readReferencePixels(photo:ImagePickerAsset){
+export async function readReferencePixels(photo:ImagePickerAsset,highDetail=false){
  if(!photo.uri||!Number.isFinite(photo.width)||!Number.isFinite(photo.height)||photo.width<64||photo.height<64||photo.width*photo.height>30000000)
   throw Error('Choose a smaller clear photo to refine its reference corners.');
  const [{ImageManipulator,SaveFormat},{decode}]=await Promise.all([import('expo-image-manipulator'),import('jpeg-js')]);
  let derivative:string|undefined;
  let releaseContext:(()=>void)|undefined,releaseImage:(()=>void)|undefined;
  try{
-  const context=ImageManipulator.manipulate(photo.uri,{maxWidth:1600,maxHeight:1600});releaseContext=()=>context.release();
+  // Keep grayscale below the existing 3 megapixel memory cap. Long-range
+  // detail uses available pixel budget rather than upscaling or retaining EXIF.
+  const ratio=Math.min(1,2200/Math.max(photo.width,photo.height),Math.sqrt(2950000/(photo.width*photo.height)));
+  const options=highDetail?{maxWidth:Math.max(32,Math.floor(photo.width*ratio)),maxHeight:Math.max(32,Math.floor(photo.height*ratio))}:{maxWidth:1600,maxHeight:1600};
+  const context=ImageManipulator.manipulate(photo.uri,options);releaseContext=()=>context.release();
   const rendered=await context.renderAsync();releaseImage=()=>rendered.release();
   const result=await rendered.saveAsync({format:SaveFormat.JPEG,compress:1});
   derivative=result.uri;
@@ -26,3 +30,4 @@ export async function readReferencePixels(photo:ImagePickerAsset){
   if(derivative&&derivative!==photo.uri)try{const file=new File(derivative);if(file.exists)file.delete();}catch{/* private cache cleanup best effort */}
  }
 }
+
