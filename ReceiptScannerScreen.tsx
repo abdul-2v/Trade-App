@@ -177,7 +177,7 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
  };
  const change=<K extends keyof ReceiptDraft,>(key:K,value:ReceiptDraft[K])=>{
   if(disabled)return;
-  setDraft(old=>old?{...old,[key]:value}:old);if(archiveSaved)setArchiveDirty(true);setConfirmedPaid(false);setDuplicateReview(null);setError('');
+  setDraft(old=>old?{...old,[key]:value,...(key==='total'?{rounding:'',grossBeforeRounding:''}:{})}:old);if(archiveSaved)setArchiveDirty(true);setConfirmedPaid(false);setDuplicateReview(null);setError('');
  };
  const save=async()=>{
   if(customer||lock.current||!mounted.current||!userId||!draft||!source||source.kind==='sample'||(pending&&pending.tradesperson_id!==userId))return;
@@ -289,13 +289,14 @@ function ReceiptScannerWorkspace({userId,role='trade',goBack,openExpenses}:Scann
      <View style={s.actionRow}>{(['receipt','invoice'] as const).map(k=><MotionPressable key={k} onPress={()=>change('kind',k)} disabled={disabled} accessibilityState={{selected:draft.kind===k}} style={[s.pill,draft.kind===k&&s.pillSelected]}><Text style={[s.pillText,draft.kind===k&&s.pillTextSelected]}>{k==='receipt'?'Receipt':'Supplier invoice'}</Text></MotionPressable>)}</View>
      <FadeSlideIn delay={50}><Field label="Supplier" value={draft.supplier} onChange={v=>change('supplier',v)} disabled={disabled}/></FadeSlideIn>
      <FadeSlideIn delay={105}><Field label="Document date (YYYY-MM-DD)" value={draft.date} onChange={v=>change('date',v)} disabled={disabled}/><Field label="Reference (optional)" value={draft.reference} onChange={v=>change('reference',v)} disabled={disabled}/></FadeSlideIn>
-     <FadeSlideIn delay={160}><Text style={s.label}>Currency</Text><View style={s.actionRow}>{['GBP','EUR','USD','Other'].map(currency=><MotionPressable key={currency} onPress={()=>change('currency',currency)} disabled={disabled} accessibilityState={{selected:draft.currency===currency}} style={[s.pill,draft.currency===currency&&s.pillSelected]}><Text style={[s.pillText,draft.currency===currency&&s.pillTextSelected]}>{currency}</Text></MotionPressable>)}</View>
+     <FadeSlideIn delay={160}><Text style={s.label}>Currency</Text><View style={s.actionRow}>{[...new Set(['GBP','EUR','USD',...(draft.currency&&!['GBP','EUR','USD','Other'].includes(draft.currency)?[draft.currency]:[]),'Other'])].map(currency=><MotionPressable key={currency} onPress={()=>change('currency',currency)} disabled={disabled} accessibilityState={{selected:draft.currency===currency}} style={[s.pill,draft.currency===currency&&s.pillSelected]}><Text style={[s.pillText,draft.currency===currency&&s.pillTextSelected]}>{currency}</Text></MotionPressable>)}</View>
       <Field label="Document total" value={draft.total} onChange={v=>{if(costAmount===draft.total)setCostAmount(v);change('total',v);}} disabled={disabled} decimal/>
       <Field label="Subtotal (optional)" value={draft.subtotal} onChange={v=>change('subtotal',v)} disabled={disabled} decimal/>
       <Field label="VAT (optional)" value={draft.vat} onChange={v=>change('vat',v)} disabled={disabled} decimal/>
-      {draft.discount?<Text style={s.hint}>Printed discount: £{draft.discount}. Check how it was applied; the paid amount must still be confirmed.</Text>:null}
-      {draft.paidAmount||draft.balanceDue?<Text style={s.hint}>Printed payment: {draft.paidAmount?'£'+draft.paidAmount:'Not detected'} · Printed outstanding: {draft.balanceDue?'£'+draft.balanceDue:'Not detected'}</Text>:null}
-      {[...draft.warnings,...receiptReview(draft)].map((message,i)=><Text key={i} style={s.error}>{message}</Text>)}
+      {draft.rounding&&draft.grossBeforeRounding?<Text style={s.hint}>Before rounding: {draft.grossBeforeRounding} · Printed rounding: {draft.rounding} · Final amount: {draft.total}</Text>:null}
+      {draft.discount?<Text style={s.hint}>Printed discount: {draft.currency==='GBP'?'£':draft.currency&&draft.currency!=='Other'?draft.currency+' ':''}{draft.discount}. Check how it was applied; the paid amount must still be confirmed.</Text>:null}
+      {draft.paidAmount||draft.balanceDue?<Text style={s.hint}>Printed payment: {draft.paidAmount?(draft.currency==='GBP'?'£':draft.currency&&draft.currency!=='Other'?draft.currency+' ':'')+draft.paidAmount:'Not detected'} · Printed outstanding: {draft.balanceDue?(draft.currency==='GBP'?'£':draft.currency&&draft.currency!=='Other'?draft.currency+' ':'')+draft.balanceDue:'Not detected'}</Text>:null}
+      {[...draft.warnings,...receiptReview(draft).filter(message=>!customer||!message.includes('sterling expense'))].map((message,i)=><Text key={i} style={s.error}>{message}</Text>)}
       {Object.values(draft.evidence).some(v=>v.length)?<><MotionPressable onPress={()=>setShowText(!showText)} style={s.textButton}><Text style={s.secondaryText}>{showText?'Hide extraction evidence':'Review extraction evidence'}</Text></MotionPressable>{showText?Object.entries(draft.evidence).filter(([,v])=>v.length).map(([key,values])=><Text key={key} style={s.rawText}>{key}: {values.join(' / ')}</Text>):null}</>:null}
 
      </FadeSlideIn>
