@@ -8,6 +8,7 @@ export type VatStatus=keyof typeof VAT_OPTIONS;
 export type LensQuote={
  id:string;name:string;amount:number;vat_included:boolean;vat_status?:VatStatus;
  included:string;excluded:string;deposit_percent:number|null;confirmed_total?:number;
+ company?:string;vat?:VatStatus;timeframe?:string;notes?:string;
 };
 export function hasAmount(value:unknown):value is number{
  return typeof value==='number'&&Number.isFinite(value)&&value>0;
@@ -26,7 +27,49 @@ export function readDeposit(text:string):number|null|'invalid'{
  const percent=+t.replace(',','.');
  return percent<=100?percent:'invalid';
 }
-export function vatLabel(q:LensQuote){
+const clean=(v:unknown)=>typeof v==='string'?v.trim():'';
+const vatCode=(v:unknown):VatStatus|undefined=>typeof v==='string'&&Object.prototype.hasOwnProperty.call(VAT_OPTIONS,v)?v as VatStatus:undefined;
+const object=(raw:unknown):Record<string,unknown>=>raw!==null&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:{};
+const storedAmount=(value:unknown)=>typeof value==='number'||typeof value==='string'?readAmount(String(value)):null;
+const storedDeposit=(value:unknown)=>{
+ if(value==null||value==='')return null;
+ if(typeof value!=='number'&&typeof value!=='string')return null;
+ const parsed=readDeposit(String(value));return parsed==='invalid'?null:parsed;
+};
+// Canonical display adapter: old web entries used company/vat, while native
+// used name/vat_status. Keep legacy boolean-only VAT unconfirmed and never
+// manufacture an amount, deposit, scope or confirmed total from missing data.
+export function priceLensView(raw:unknown):LensQuote{
+ const r=object(raw);
+ const current=vatCode(r.vat_status),legacy=vatCode(r.vat);
+ const vat_status=current&&legacy&&current!==legacy?'unknown':current??legacy;
+ const name=clean(r.name)||clean(r.company);
+ const confirmed= r.confirmed_total==null||r.confirmed_total===''?undefined:storedAmount(r.confirmed_total)??NaN;
+ return {id:clean(r.id),name,company:name,amount:storedAmount(r.amount)??NaN,vat_included:r.vat_included===true,vat_status,vat:vat_status,
+  included:clean(r.included),excluded:clean(r.excluded),deposit_percent:storedDeposit(r.deposit_percent),confirmed_total:confirmed,
+  timeframe:clean(r.timeframe),notes:clean(r.notes)};
+}
+// New writes intentionally use both aliases so either installed client can
+// display them. Keep unrelated JSON fields when explicitly editing an entry.
+export function buildLensQuote(input:unknown,base?:unknown):LensQuote{
+ const r=object(input),previous=object(base),id=clean(r.id),name=clean(r.name)||clean(r.company),vat=vatCode(r.vat_status)??vatCode(r.vat)??'unknown';
+ const amount=storedAmount(r.amount);
+ const dep=r.deposit_percent==null||r.deposit_percent===''?null:storedDeposit(r.deposit_percent);
+ const confirmed=r.confirmed_total==null||r.confirmed_total===''?undefined:storedAmount(r.confirmed_total);
+ if(!id||name.length<2||name.length>140||amount===null)throw Error('Enter a business name and a positive quoted amount up to £1,000,000, using at most two decimals.');
+ if(r.deposit_percent!=null&&r.deposit_percent!==''&&dep===null)throw Error('Enter a deposit from 0% to 100% or leave it blank.');
+ if(confirmed!==undefined&&(confirmed===null||confirmed<amount))throw Error('The trader-confirmed payable total must be at least the quoted amount.');
+ const included=clean(r.included),excluded=clean(r.excluded),timeframe=clean(r.timeframe),notes=clean(r.notes);
+ if(included.length>500||excluded.length>500||timeframe.length>120||notes.length>500)throw Error('Shorten the quote scope or notes before saving.');
+ const {confirmed_total:_old,...rest}=previous;
+ return {...rest,id,name,company:name,amount,vat_status:vat,vat:vat,vat_included:vat==='included'||vat==='not_applicable',included,excluded,deposit_percent:dep,timeframe,notes,...(confirmed!=null&&vat!=='unknown'?{confirmed_total:confirmed}:{})};
+}
+export function sameLensQuote(a:unknown,b:unknown){
+ const x=priceLensView(a),y=priceLensView(b);
+ return !!x.id&&x.id===y.id&&x.name===y.name&&Number.isFinite(x.amount)&&x.amount===y.amount&&x.vat_status===y.vat_status&&x.vat_included===y.vat_included&&x.included===y.included&&x.excluded===y.excluded&&x.deposit_percent===y.deposit_percent&&x.confirmed_total===y.confirmed_total&&x.timeframe===y.timeframe&&x.notes===y.notes;
+}
+export function vatLabel(row:LensQuote){
+ const q=priceLensView(row);
  if(q.vat_status&&q.vat_status in VAT_OPTIONS)return VAT_OPTIONS[q.vat_status];
  return q.vat_included?'VAT included or not applicable (legacy entry; confirm)':'VAT excluded or unknown (legacy entry; confirm)';
 }
@@ -37,18 +80,20 @@ export function depositLabel(value:number|null|undefined,legacy=false){
 export function poundText(amount:unknown){
  return hasAmount(amount)||amount===0?'£'+amount.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}):'Not stated';
 }
-const normalize=(str:string)=>str?.trim().toLowerCase().replace(/\s+/g,' ')||'';
+const normalize=(str:unknown)=>clean(str).toLowerCase().replace(/\s+/g,' ');
 // Only a trader-confirmed amount may make an excluded/unknown quote comparable.
 // No assumed VAT rate, or ambiguous legacy flag, is used to invent a total.
-export function payablePence(q:LensQuote):number|null{
- if(!hasAmount(q.amount))return null;
+export function payablePence(row:LensQuote):number|null{
+ const q=priceLensView(row);
+ if(!hasAmount(q.amount)||q.confirmed_total!==undefined&&!hasAmount(q.confirmed_total))return null;
  const quoted=Math.round(q.amount*100);
  const confirmed=hasAmount(q.confirmed_total)?Math.round(q.confirmed_total*100):null;
  if(confirmed!=null&&confirmed<quoted)return null;
  if(q.vat_status==='included'||q.vat_status==='not_applicable')return confirmed??quoted;
  return q.vat_status==='excluded'&&confirmed!=null?confirmed:null;
 }
-export function quoteReview(q:LensQuote){
+export function quoteReview(row:LensQuote){
+ const q=priceLensView(row);
  const payable=payablePence(q),deposit=q.deposit_percent;
  const depositKnown=typeof deposit==='number'&&Number.isFinite(deposit)&&deposit>=0&&deposit<=100;
  const missing:string[]=[];
@@ -58,7 +103,9 @@ export function quoteReview(q:LensQuote){
  if(!depositKnown)missing.push('Confirm whether a deposit is needed and when the balance is payable.');
  return {payable,depositKnown,missing,illustrativeDeposit:payable!=null&&depositKnown?Math.round(payable*Math.round(deposit!*100)/10000):null};
 }
-export function comparablePrices(rows:LensQuote[]){
+export function comparablePrices(input:LensQuote[]){
+ const rows=(Array.isArray(input)?input:[]).map(priceLensView);
+ if(rows.some(r=>!r.id||!r.name)||new Set(rows.map(r=>r.id)).size!==rows.length)return {message:'Review the saved quote names and records before comparing prices.'};
  if(rows.length<2)return {message:'Add at least two quotes to compare the recorded terms.'};
  if(rows.some(r=>payablePence(r)===null)){
   return {message:'Confirm the final VAT treatment and a payable total for each quote before comparing prices.'};

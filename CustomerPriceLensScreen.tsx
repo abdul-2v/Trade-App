@@ -7,7 +7,7 @@ import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {confirmedWrite,makeClientWriteId} from './lib/confirmedWrite.mjs';
-import {VAT_OPTIONS,comparablePrices,quoteReview,depositLabel,poundText,readAmount,readDeposit,vatLabel,type LensQuote,type VatStatus} from './lib/customerPriceLens';
+import {VAT_OPTIONS,comparablePrices,priceLensView,buildLensQuote,sameLensQuote,quoteReview,depositLabel,poundText,readAmount,readDeposit,vatLabel,type LensQuote,type VatStatus} from './lib/customerPriceLens';
 import {theme} from './theme';
 const C=theme.colors;
 type Trade='Plumber'|'Electrician'|'Builder'|'Heating'|'Locksmith'|'Carpenter'|'Roofer'|'Multi-trade'|'Mechanic'|'Engineer'|'Gas Engineer'|'Handyman'|'Painter & Decorator'|'Plasterer'|'Tiler'|'Bricklayer'|'Landscaper'|'Groundworker'|'Glazier'|'Flooring Fitter'|'Drainage Engineer'|'HVAC Engineer'|'Welder'|'Joiner'|'Appliance Repair'|'Other';
@@ -44,7 +44,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
  const [extraQuoteTerms,setExtraQuoteTerms]=useState(false);
  const [loadError,setLoadError]=useState(''),[checkError,setCheckError]=useState(''),[proposalsError,setProposalsError]=useState(''),[writeError,setWriteError]=useState('');
  const [pending,setPending]=useState<'create'|'add'|null>(null);
- const readLock=useRef(false),writeLock=useRef(false),mounted=useRef(false),owner=useRef('');
+ const readLock=useRef(false),writeLock=useRef(false),mounted=useRef(false),owner=useRef(''),authEpoch=useRef(0);
  const createId=useRef<string|null>(null),quoteDraft=useRef<LensQuote|null>(null);
  const selected=checks.find(x=>x.id===selectedId)||null;
  const locked=loading||refreshing||saving;
@@ -52,11 +52,11 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
  const dirty=screen==='new'?!!title.trim()||trade!=='Plumber':screen==='edit'&&(!!(name.trim()||amount.trim()||included.trim()||excluded.trim()||deposit.trim()||confirmedTotal.trim())||vat!=='unknown');
  const load=useCallback(async(refresh=false)=>{
   if(readLock.current||writeLock.current)return;
-  readLock.current=true;
+  readLock.current=true;const epoch=authEpoch.current;
   refresh?setRefreshing(true):setLoading(true);
   try{
    const {data:user,error}=await supabase.auth.getUser();
-   if(!mounted.current)return;
+   if(!mounted.current||authEpoch.current!==epoch)return;
    const next=user.user?.id||'';
    if(owner.current!==next){
     owner.current=next;setUid(next);setChecks([]);setReceived([]);setSelectedId(null);
@@ -70,23 +70,34 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
     supabase.from('trade_customer_proposals').select('id,job_id,urgent_request_id,document,decision,delivered_at')
      .eq('customer_id',next).order('delivered_at',{ascending:false}).limit(100)
    ]);
-   if(!mounted.current)return;
+   if(!mounted.current||authEpoch.current!==epoch||owner.current!==next)return;
    if(c.status==='fulfilled'&&!c.value.error){setChecks((c.value.data||[]) as Check[]);setCheckError('');}
    else setCheckError('Could not refresh your saved comparisons. Try again before editing.');
    if(r.status==='fulfilled'&&!r.value.error){setReceived((r.value.data||[]) as Received[]);setProposalsError('');}
    else setProposalsError('Could not refresh proposals. Your manual comparisons are separate.');
-  }catch{if(mounted.current)setLoadError('Could not load Price Lens. Check your connection and try again.');}
-  finally{readLock.current=false;if(mounted.current){setLoading(false);setRefreshing(false);}}
+  }catch{if(mounted.current&&authEpoch.current===epoch)setLoadError('Could not load Price Lens. Check your connection and try again.');}
+  finally{readLock.current=false;if(mounted.current&&authEpoch.current===epoch){setLoading(false);setRefreshing(false);}}
  },[]);
- useEffect(()=>{mounted.current=true;void load();return()=>{mounted.current=false;};},[load]);
+ useEffect(()=>{
+  mounted.current=true;void load();
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(event==='INITIAL_SESSION'||session?.user?.id===owner.current)return;
+   authEpoch.current++;owner.current='';setUid('');setChecks([]);setReceived([]);setSelectedId(null);
+   setTitle('');setTrade('Plumber');setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setConfirmedTotal('');setVat('unknown');
+   setExtraQuoteTerms(false);setWriteError('');setPending(null);createId.current=null;quoteDraft.current=null;setScreen('list');
+   setLoading(false);setRefreshing(false);setLoadError('Your account changed. Reload Price Lens to see its own comparisons.');
+  });
+  return()=>{mounted.current=false;authEpoch.current++;subscription.unsubscribe();};
+ },[load]);
  useWorkspaceRefresh(uid,'price-lens',()=>load(true),locked);
  const beginWrite=()=>{
-  if(readLock.current||writeLock.current||!uid||checkError)return false;
+  if(readLock.current||writeLock.current||!uid||owner.current!==uid||checkError)return false;
   writeLock.current=true;setSaving(true);setWriteError('');return true;
  };
  const finishWrite=()=>{writeLock.current=false;if(mounted.current)setSaving(false);};
  const fetchCheck=(id:string)=>supabase.from('customer_price_checks').select(fields).eq('id',id).eq('customer_id',uid).maybeSingle();
- const updateCheck=(row:Check)=>setChecks(old=>[row,...old.filter(x=>x.id!==row.id)]);
+ const currentOwner=()=>mounted.current&&!!uid&&owner.current===uid;
+ const updateCheck=(row:Check)=>{if(currentOwner()&&row.customer_id===uid)setChecks(old=>[row,...old.filter(x=>x.id!==row.id)]);};
  const clearDraft=()=>{
   setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setConfirmedTotal('');setVat('unknown');setExtraQuoteTerms(false);
   quoteDraft.current=null;setPending(null);
@@ -101,35 +112,37 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
    const saved=await confirmedWrite<Check>({
     write:()=>supabase.from('customer_price_checks').insert(draft).select(fields).single(),
     verify:()=>fetchCheck(id),
-    matches:row=>row?.id===id&&row.customer_id===uid
+    matches:row=>row?.id===id&&row.customer_id===uid&&row.title===draft.title&&row.trade===draft.trade&&Array.isArray(row.quotes)&&row.quotes.length===0
    });
-   if(!mounted.current)return;
+   if(!currentOwner())return;
    updateCheck(saved);setSelectedId(saved.id);setScreen('edit');setTitle('');setPending(null);createId.current=null;
-  }catch{if(mounted.current)setWriteError('Could not confirm the comparison was created. Retry creation to check the same record without making a duplicate.');}
+  }catch{if(currentOwner())setWriteError('Could not confirm the comparison was created. Retry creation to check the same record without making a duplicate.');}
   finally{finishWrite();}
  };
  const append=async()=>{
   if(!selected||writeLock.current)return;
   const price=readAmount(amount),dep=readDeposit(deposit),final=vat==='excluded'&&confirmedTotal.trim()?readAmount(confirmedTotal):null;
   if(!quoteDraft.current&&vat==='excluded'&&confirmedTotal.trim()&&(final===null||price===null||final<price)){setWriteError('Enter the confirmed total, including VAT and mandatory charges, at least as much as the quoted amount. Leave blank if not confirmed.');return;}
-  if(!quoteDraft.current&&(!name.trim()||price==null||dep==='invalid')){
+  if(!quoteDraft.current&&(name.trim().length<2||price==null||dep==='invalid')){
    setWriteError('Enter a company name, a positive amount up to £1,000,000 (up to two decimals), and a deposit between 0% and 100% or leave it blank.');return;
   }
   if(selected.quotes.length>=10&&!quoteDraft.current){setWriteError('This comparison already has ten quotations.');return;}
   if(!beginWrite())return;
   try{
    const id=selected.id,retry=!!quoteDraft.current;
-   const draft=quoteDraft.current??{
+   const draft=quoteDraft.current??buildLensQuote({
     id:makeClientWriteId(),name:name.trim(),amount:price!,vat_included:vat==='included'||vat==='not_applicable',vat_status:vat,
     included:included.trim(),excluded:excluded.trim(),deposit_percent:dep as number|null,...(final!=null?{confirmed_total:final}:{})
-   };
+   });
    quoteDraft.current=draft;setPending('add');
    let base=selected;
    if(retry){
     const latest=await fetchCheck(id);
+    if(!currentOwner())return;
     if(latest.error||!latest.data){setWriteError('Could not confirm the quote. Keep the draft and retry once the saved comparison is available.');return;}
     base=latest.data as Check;
     if(base.quotes.some(q=>q.id===draft.id)){
+     if(!base.quotes.some(q=>sameLensQuote(q,draft))){setWriteError('A quote with this ID has different details. Refresh the comparison before retrying.');return;}
      updateCheck(base);clearDraft();return;
     }
     if(base.updated_at!==selected.updated_at){
@@ -140,10 +153,10 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
    const saved=await confirmedWrite<Check>({
     write:()=>supabase.from('customer_price_checks').update({quotes:[...base.quotes,draft],updated_at:nextStamp(base.updated_at)})
      .eq('id',id).eq('customer_id',uid).eq('updated_at',base.updated_at).select(fields).maybeSingle(),
-    verify:()=>fetchCheck(id),matches:row=>row?.id===id&&row.customer_id===uid&&row.quotes.some(q=>q.id===draft.id)
+    verify:()=>fetchCheck(id),matches:row=>row?.id===id&&row.customer_id===uid&&row.quotes.some(q=>sameLensQuote(q,draft))
    });
-   if(mounted.current){updateCheck(saved);clearDraft();}
-  }catch{if(mounted.current)setWriteError('Could not confirm the quote was saved. Your draft is still here. Retry the same quote to check whether it was saved or whether the list changed.');}
+   if(currentOwner()){updateCheck(saved);clearDraft();}
+  }catch{if(currentOwner())setWriteError('Could not confirm the quote was saved. Your draft is still here. Retry the same quote to check whether it was saved or whether the list changed.');}
   finally{finishWrite();}
  };
  const deleteQuote=(id:string)=>{
@@ -157,8 +170,8 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
        .eq('id',selected.id).eq('customer_id',uid).eq('updated_at',selected.updated_at).select(fields).maybeSingle(),
       verify:()=>fetchCheck(selected.id),matches:row=>row?.id===selected.id&&row.customer_id===uid&&!row.quotes.some(q=>q.id===id)
      });
-     if(mounted.current)updateCheck(saved);
-    }catch{if(mounted.current)setWriteError('Could not confirm removal. Refresh the comparison and review the latest quotes before retrying.');}
+     if(currentOwner())updateCheck(saved);
+    }catch{if(currentOwner())setWriteError('Could not confirm removal. Refresh the comparison and review the latest quotes before retrying.');}
     finally{finishWrite();}
    }}]);
  };
@@ -175,8 +188,8 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
      },
      verify:()=>fetchCheck(selected.id),matches:row=>row===null
     });
-    if(mounted.current){setChecks(old=>old.filter(x=>x.id!==selected.id));setSelectedId(null);setScreen('list');clearDraft();}
-   }catch{if(mounted.current)setWriteError('Could not confirm deletion. Refresh and check whether the comparison changed before trying again.');}
+    if(currentOwner()){setChecks(old=>old.filter(x=>x.id!==selected.id));setSelectedId(null);setScreen('list');clearDraft();}
+   }catch{if(currentOwner())setWriteError('Could not confirm deletion. Refresh and check whether the comparison changed before trying again.');}
    finally{finishWrite();}
   }}]);
  };
@@ -240,10 +253,10 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
    </>:selected?<>
     <View style={s.hero}><Text style={s.heroMini}>PRIVATE PRICE CHECK · {selected.trade.toUpperCase()}</Text><Text style={s.heroTitle}>{selected.title}</Text><Text style={s.heroSub}>{selected.quotes.length} quotations recorded</Text></View>
     <View style={s.card}><Text style={s.cardTitle}>Compare quote terms</Text>
-     {selected.quotes.map((q,index)=>{const review=quoteReview(q);return <View key={q.id} style={s.quoteDetail}>
-      <View style={s.row}><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.name}</Text><Text style={s.meta}>Quote {index+1} · As quoted</Text></View>
+     {selected.quotes.map((raw,index)=>{const q=priceLensView(raw),review=quoteReview(raw);return <View key={q.id} style={s.quoteDetail}>
+      <View style={s.row}><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.name||'Unnamed quote'}</Text><Text style={s.meta}>Quote {index+1} · As quoted</Text></View>
        <Text style={s.price}>{poundText(q.amount)}</Text><MotionPressable accessibilityLabel={'Remove quote '+q.name} disabled={!canSave} onPress={()=>deleteQuote(q.id)} style={{padding:10}}><Trash2 color={C.coralDark} size={17}/></MotionPressable></View>
-      <Terms included={q.included} excluded={q.excluded} vat={vatLabel(q)} deposit={depositLabel(q.deposit_percent,!q.vat_status)}/>
+      <Terms included={q.included} excluded={q.excluded} vat={vatLabel(q)} deposit={depositLabel(q.deposit_percent,!q.vat_status)}/>{q.timeframe?<Text style={s.meta}>Timeframe: {q.timeframe}</Text>:null}{q.notes?<Text style={s.meta}>Notes: {q.notes}</Text>:null}
       {review.payable!=null?<Text style={s.scope}>Recorded payable total: {poundText(review.payable/100)}</Text>:null}
       {review.illustrativeDeposit!=null?<Text style={s.meta}>If the deposit is based on the payable total: {poundText(review.illustrativeDeposit/100)} upfront · {poundText((review.payable!-review.illustrativeDeposit)/100)} balance. Confirm the payment basis.</Text>:null}
       {review.missing.length?<View style={s.reviewBox}><Text style={s.extraTitle}>Clarify before agreeing</Text>{review.missing.map(question=><Text key={question} style={s.meta}>• {question}</Text>)}</View>:null}

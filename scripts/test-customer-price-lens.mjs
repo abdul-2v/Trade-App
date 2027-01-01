@@ -20,13 +20,14 @@ assert.equal(logic.readDeposit('0'),0);
 assert.equal(logic.readDeposit('100.01'),'invalid');
 
 const uid='customer-A', checks=new Map(), requests=[], alerts=[];
+let authListener;
 const received={id:'formal-one',job_id:'job-1',urgent_request_id:null,decision:'pending',document:{
  title:'Quote for boiler work',business_name:'Original Trade LTD',total:727.01,scope_included:'Part and fitting',
  scope_excluded:'Building work',vat_amount:120,deposit_percent:33,optional_extras:[{}]
 }};
 let authOutage=false, proposalsOutage=false, listOutage=false, lostInsert=false, loseUpdateAndVerification=false, verifyFails=false, lostDelete=false;
 const supabase={
- auth:{async getUser(){if(authOutage)throw Error('mock auth outage');return {data:{user:{id:uid}}};}},
+ auth:{async getUser(){if(authOutage)throw Error('mock auth outage');return {data:{user:{id:uid}}};},onAuthStateChange(fn){authListener=fn;return {data:{subscription:{unsubscribe(){}}}}}},
  rpc(){throw Error('Price Lens should not request a market estimate');},
  from(table){
   let action='read',payload;const filter={};
@@ -206,10 +207,36 @@ const ambiguous={amount:100,vat_included:true,included:'Supply and fit',excluded
 assert.equal(logic.payablePence({...ambiguous,vat_status:'excluded',confirmed_total:99}),null);
 assert.equal(logic.quoteReview({...ambiguous,vat_status:'included',deposit_percent:0}).illustrativeDeposit,0);
 const mismatch=[
- {amount:200,vat_status:'included',included:'Fit only',excluded:'None'},
- {amount:400,vat_status:'included',included:'Supply and fit',excluded:'None'}
+ {id:'one',name:'One',amount:200,vat_status:'included',included:'Fit only',excluded:'None'},
+ {id:'two',name:'Two',amount:400,vat_status:'included',included:'Supply and fit',excluded:'None'}
 ];
 assert.match(logic.comparablePrices(mismatch).message,/recorded scope or exclusions differ/);
 assert.equal(logic.comparablePrices(mismatch).difference,undefined);
 assert.equal(requests.filter(r=>r.table==='trade_customer_proposals').every(r=>r.action==='read'),true);
 console.log('PASS Price Lens: independent reads and retry, no proposal writes/market RPC, exact scope/VAT/deposit, stable retries, and concurrent quote-array protection');
+
+const oldWeb={id:'web-one',company:'Legacy Web Ltd',amount:'250.50',vat:'included',included:'Supply and fit',timeframe:'Next month',notes:'Existing web note',unrelated:'preserve'};
+assert.equal(logic.priceLensView(oldWeb).name,'Legacy Web Ltd');
+assert.equal(logic.priceLensView(oldWeb).timeframe,'Next month');
+assert.equal(logic.payablePence(oldWeb),25050);
+assert.equal(logic.quoteReview(oldWeb).depositKnown,false);
+assert.equal(logic.payablePence({...oldWeb,vat_status:'excluded'}),null);
+assert.equal(logic.payablePence({...oldWeb,confirmed_total:'broken'}),null);
+const edited=logic.buildLensQuote({...oldWeb,name:'Legacy Web Ltd',vat_status:'excluded',confirmed_total:'300.60',deposit_percent:'20',excluded:'None'},oldWeb);
+assert.equal(edited.company,edited.name);assert.equal(edited.vat,edited.vat_status);assert.equal(edited.unrelated,'preserve');
+assert.equal(logic.payablePence(edited),30060);assert.equal(logic.quoteReview(edited).illustrativeDeposit,6012);
+assert(logic.sameLensQuote(edited,structuredClone(edited)));
+assert(!logic.sameLensQuote(edited,{...edited,confirmed_total:300.61}));
+assert.throws(()=>logic.buildLensQuote({...edited,deposit_percent:'101'}),/deposit/);
+assert.throws(()=>logic.buildLensQuote({...edited,amount:'1e3'}),/quoted amount/);
+assert.match(logic.comparablePrices([edited,{...edited}]).message,/review the saved quote/i);
+checks.get(firstCreate).quotes.push(oldWeb);
+checks.get(firstCreate).updated_at=new Date(Date.now()+500).toISOString();
+const refreshNode=page.render().find(x=>x.type==='RefreshControl');
+if(refreshNode?.props.onRefresh)await refreshNode.props.onRefresh();else {const scroll=page.render().find(x=>x.props.refreshControl);await scroll?.props.refreshControl?.props?.onRefresh?.();}
+await tick();
+assert.match(page.text(),/Legacy Web Ltd/);
+assert.match(page.text(),/Next month/);assert.match(page.text(),/Existing web note/);
+console.log('Cross-platform Price Lens: legacy web fields, ambiguity, strict amounts, canonical aliases, unknown metadata preservation and exact receipt checks passed.');
+
+authListener('SIGNED_IN',{user:{id:'customer-B'}});assert.doesNotMatch(page.text(),/Legacy Web Ltd|Net quote/);assert.match(page.text(),/Your account changed/);
