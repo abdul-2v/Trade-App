@@ -1,5 +1,6 @@
 /* Exercise the actual native planner with isolated in-memory device storage. */
 import assert from 'node:assert/strict';
+import loadToolInterface from './load-tool-interface.cjs';
 import fs from 'node:fs';
 import ts from 'typescript';
 const root=new URL('../',import.meta.url);
@@ -43,7 +44,7 @@ function mount({mode,userId}){
  const comp=transpile('CustomerPlanningScreen.tsx',name=>({
   react:{__esModule:true,default:ctx,...ctx},'react-native':rn,
   'expo-sqlite/kv-store':fakeStorage,'lucide-react-native':icons,'./Motion':{MotionPressable:'MotionPressable'},
-  './theme':{theme:{colors:icons,font:icons}},'./lib/customerPlanning':domain
+  './theme':{theme:{colors:icons,font:icons}},'./ToolInterface':loadToolInterface({'./theme':{theme:{colors:icons,font:icons}}}),'./lib/customerPlanning':domain
  })[name]).default;
  function render(){
   pointer=0;
@@ -66,10 +67,12 @@ const budget=await mk({mode:'budget',userId:'fixture-A'});
 budget.edit('Project or job name','Kitchen');
 budget.edit('Total budget in pounds','200');
 budget.edit('New item','Parts');budget.press('Add item');
+assert.match(budget.text(),/Partial forecast including reserve/);assert.match(budget.text(),/Unpriced open items: +Parts/);assert.doesNotMatch(budget.text(),/left against budget/);
 budget.edit('Parts estimated','100.25');budget.edit('Parts paid','35.50');
+assert.match(budget.text(),/What if the remaining costs increase/);assert.match(budget.text(),/\+ *10 *% remaining costs/);
 assert.match(budget.text(),/£110\.28/);assert.match(budget.text(),/£35\.50/);
 budget.edit('Parts paid','125.50');
-assert.match(budget.text(),/£135\.53/,'over-estimate spend counts toward forecast');
+assert.match(budget.text(),/£135\.53/,'over-estimate spend counts toward forecast');assert.match(budget.text(),/Costs above estimate/);
 budget.edit('Parts paid','35.50');
 budget.press('Mark Parts as settled');
 assert.match(budget.text(),/£45\.53/,'settled cost is not projected again');
@@ -123,7 +126,7 @@ snagsReload.press('Reset this saved plan');
 await alerts.at(-1)[2].find(x=>x.text==='Reset').onPress();
 assert.match(snagsReload.text(),/0 +\/ +0/);
 assert.equal(rows.size,1,'resetting a snag list must not erase the budget');
-const hire=await mk({mode:'hire',userId:'fixture-A'});
+const hire=await mk({mode:'hire',userId:'fixture-A'});assert.match(hire.text(),/Ask for a fixed, itemised written price/);
 hire.press('Ask for evidence of appropriate insurance');
 await hire.press('Save plan');
 const hireReload=await mk({mode:'hire',userId:'fixture-A'});

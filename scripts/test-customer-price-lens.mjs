@@ -189,7 +189,7 @@ assert.match(page.text(),/No VAT, deposits, extras or market rates are assumed/)
 lostDelete=true;
 page.press('Delete comparison');await dialog('Delete');
 assert.equal(checks.size,0);
-assert.match(page.text(),/Quotes received in Tradarr/);
+assert.match(page.text(),/Quotes received in Tradar/);
 page.press('Start a comparison');page.edit('Job name','Another price check');
 lostInsert=true;verifyFails=true;
 await page.press('Create price check');
@@ -198,6 +198,13 @@ const firstCreate=requests.filter(r=>r.action==='insert').at(-1).payload.id;
 await page.press('Create price check');
 assert.equal(requests.filter(r=>r.action==='insert').at(-1).payload.id,firstCreate);
 assert.equal(checks.size,1);
+// Explicit trader-confirmed inclusive amount: no automatic VAT or market estimate.
+writeQuote('Net quote','521','VAT will be added');page.edit('Confirmed payable total (£)','500');await page.press('Save quotation');assert.match(page.text(),/at least as much as the quoted amount/);assert.equal(checks.get(firstCreate).quotes.length,0);
+page.edit('Confirmed payable total (£)','625.20');await page.press('Save quotation');assert.equal(checks.get(firstCreate).quotes[0].confirmed_total,625.2);assert.match(page.text(),/Recorded payable total: +£625.20/);
+writeQuote('All inclusive','630','VAT included in quoted total');page.edit('Deposit requested (%)','20.5');await page.press('Save quotation');assert.match(page.text(),/Lowest recorded payable total: +£625.20/);assert.match(page.text(),/Difference between recorded totals: +£4.80/);assert.match(page.text(),/£129.15/);assert.match(page.text(),/£500.85/);
+const ambiguous={amount:100,vat_included:true,included:'Supply and fit',excluded:'None',deposit_percent:null};assert.equal(logic.payablePence(ambiguous),null);
+assert.equal(logic.payablePence({...ambiguous,vat_status:'excluded',confirmed_total:99}),null);
+assert.equal(logic.quoteReview({...ambiguous,vat_status:'included',deposit_percent:0}).illustrativeDeposit,0);
 const mismatch=[
  {amount:200,vat_status:'included',included:'Fit only',excluded:'None'},
  {amount:400,vat_status:'included',included:'Supply and fit',excluded:'None'}

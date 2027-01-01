@@ -7,7 +7,7 @@ import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {confirmedWrite,makeClientWriteId} from './lib/confirmedWrite.mjs';
-import {VAT_OPTIONS,comparablePrices,depositLabel,poundText,readAmount,readDeposit,vatLabel,type LensQuote,type VatStatus} from './lib/customerPriceLens';
+import {VAT_OPTIONS,comparablePrices,quoteReview,depositLabel,poundText,readAmount,readDeposit,vatLabel,type LensQuote,type VatStatus} from './lib/customerPriceLens';
 import {theme} from './theme';
 const C=theme.colors;
 type Trade='Plumber'|'Electrician'|'Builder'|'Heating'|'Locksmith'|'Carpenter'|'Roofer'|'Multi-trade'|'Mechanic'|'Engineer'|'Gas Engineer'|'Handyman'|'Painter & Decorator'|'Plasterer'|'Tiler'|'Bricklayer'|'Landscaper'|'Groundworker'|'Glazier'|'Flooring Fitter'|'Drainage Engineer'|'HVAC Engineer'|'Welder'|'Joiner'|'Appliance Repair'|'Other';
@@ -40,7 +40,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
  const [screen,setScreen]=useState<'list'|'new'|'edit'>('list'),[selectedId,setSelectedId]=useState<string|null>(null);
  const [title,setTitle]=useState(''),[trade,setTrade]=useState<Trade>('Plumber');
  const [name,setName]=useState(''),[amount,setAmount]=useState(''),[included,setIncluded]=useState(''),[excluded,setExcluded]=useState('');
- const [vat,setVat]=useState<VatStatus>('unknown'),[deposit,setDeposit]=useState(''),[saving,setSaving]=useState(false);
+ const [vat,setVat]=useState<VatStatus>('unknown'),[deposit,setDeposit]=useState(''),[confirmedTotal,setConfirmedTotal]=useState(''),[saving,setSaving]=useState(false);
  const [extraQuoteTerms,setExtraQuoteTerms]=useState(false);
  const [loadError,setLoadError]=useState(''),[checkError,setCheckError]=useState(''),[proposalsError,setProposalsError]=useState(''),[writeError,setWriteError]=useState('');
  const [pending,setPending]=useState<'create'|'add'|null>(null);
@@ -49,7 +49,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
  const selected=checks.find(x=>x.id===selectedId)||null;
  const locked=loading||refreshing||saving;
  const canSave=!!uid&&!locked&&!checkError;
- const dirty=screen==='new'?!!title.trim()||trade!=='Plumber':screen==='edit'&&(!!(name.trim()||amount.trim()||included.trim()||excluded.trim()||deposit.trim())||vat!=='unknown');
+ const dirty=screen==='new'?!!title.trim()||trade!=='Plumber':screen==='edit'&&(!!(name.trim()||amount.trim()||included.trim()||excluded.trim()||deposit.trim()||confirmedTotal.trim())||vat!=='unknown');
  const load=useCallback(async(refresh=false)=>{
   if(readLock.current||writeLock.current)return;
   readLock.current=true;
@@ -60,7 +60,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
    const next=user.user?.id||'';
    if(owner.current!==next){
     owner.current=next;setUid(next);setChecks([]);setReceived([]);setSelectedId(null);
-    setTitle('');setTrade('Plumber');setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setVat('unknown');
+    setTitle('');setTrade('Plumber');setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setConfirmedTotal('');setVat('unknown');
     setExtraQuoteTerms(false);setWriteError('');setPending(null);createId.current=null;quoteDraft.current=null;setScreen('list');
    }
    if(!next){setLoadError(error&&error.name!=='AuthSessionMissingError'?'Could not verify your account. Check your connection.':'Sign in to view your private comparisons.');return;}
@@ -88,7 +88,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
  const fetchCheck=(id:string)=>supabase.from('customer_price_checks').select(fields).eq('id',id).eq('customer_id',uid).maybeSingle();
  const updateCheck=(row:Check)=>setChecks(old=>[row,...old.filter(x=>x.id!==row.id)]);
  const clearDraft=()=>{
-  setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setVat('unknown');setExtraQuoteTerms(false);
+  setName('');setAmount('');setIncluded('');setExcluded('');setDeposit('');setConfirmedTotal('');setVat('unknown');setExtraQuoteTerms(false);
   quoteDraft.current=null;setPending(null);
  };
  const create=async()=>{
@@ -110,7 +110,8 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
  };
  const append=async()=>{
   if(!selected||writeLock.current)return;
-  const price=readAmount(amount),dep=readDeposit(deposit);
+  const price=readAmount(amount),dep=readDeposit(deposit),final=vat==='excluded'&&confirmedTotal.trim()?readAmount(confirmedTotal):null;
+  if(!quoteDraft.current&&vat==='excluded'&&confirmedTotal.trim()&&(final===null||price===null||final<price)){setWriteError('Enter the confirmed total, including VAT and mandatory charges, at least as much as the quoted amount. Leave blank if not confirmed.');return;}
   if(!quoteDraft.current&&(!name.trim()||price==null||dep==='invalid')){
    setWriteError('Enter a company name, a positive amount up to £1,000,000 (up to two decimals), and a deposit between 0% and 100% or leave it blank.');return;
   }
@@ -120,7 +121,7 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
    const id=selected.id,retry=!!quoteDraft.current;
    const draft=quoteDraft.current??{
     id:makeClientWriteId(),name:name.trim(),amount:price!,vat_included:vat==='included'||vat==='not_applicable',vat_status:vat,
-    included:included.trim(),excluded:excluded.trim(),deposit_percent:dep as number|null
+    included:included.trim(),excluded:excluded.trim(),deposit_percent:dep as number|null,...(final!=null?{confirmed_total:final}:{})
    };
    quoteDraft.current=draft;setPending('add');
    let base=selected;
@@ -239,14 +240,17 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
    </>:selected?<>
     <View style={s.hero}><Text style={s.heroMini}>PRIVATE PRICE CHECK · {selected.trade.toUpperCase()}</Text><Text style={s.heroTitle}>{selected.title}</Text><Text style={s.heroSub}>{selected.quotes.length} quotations recorded</Text></View>
     <View style={s.card}><Text style={s.cardTitle}>Compare quote terms</Text>
-     {selected.quotes.map((q,index)=><View key={q.id} style={s.quoteDetail}>
+     {selected.quotes.map((q,index)=>{const review=quoteReview(q);return <View key={q.id} style={s.quoteDetail}>
       <View style={s.row}><View style={{flex:1,minWidth:0}}><Text style={s.quoteName}>{q.name}</Text><Text style={s.meta}>Quote {index+1} · As quoted</Text></View>
        <Text style={s.price}>{poundText(q.amount)}</Text><MotionPressable accessibilityLabel={'Remove quote '+q.name} disabled={!canSave} onPress={()=>deleteQuote(q.id)} style={{padding:10}}><Trash2 color={C.coralDark} size={17}/></MotionPressable></View>
       <Terms included={q.included} excluded={q.excluded} vat={vatLabel(q)} deposit={depositLabel(q.deposit_percent,!q.vat_status)}/>
-     </View>)}
-     {comparison&&'difference' in comparison?<Text style={s.scope}>Difference between recorded totals: {poundText(comparison.difference)}</Text>:null}
+      {review.payable!=null?<Text style={s.scope}>Recorded payable total: {poundText(review.payable/100)}</Text>:null}
+      {review.illustrativeDeposit!=null?<Text style={s.meta}>If the deposit is based on the payable total: {poundText(review.illustrativeDeposit/100)} upfront · {poundText((review.payable!-review.illustrativeDeposit)/100)} balance. Confirm the payment basis.</Text>:null}
+      {review.missing.length?<View style={s.reviewBox}><Text style={s.extraTitle}>Clarify before agreeing</Text>{review.missing.map(question=><Text key={question} style={s.meta}>• {question}</Text>)}</View>:null}
+     </View>;})}
+     {comparison&&'difference' in comparison?<View style={s.reviewBox}><Text style={s.extraTitle}>Lowest recorded payable total: {poundText(comparison.lowest)}</Text><Text style={s.scope}>{comparison.cheapest?.join(', ')}{comparison.cheapest&&comparison.cheapest.length>1?' (tie)':''}</Text><Text style={s.scope}>Difference between recorded totals: {poundText(comparison.difference)}</Text></View>:null}
      <Text style={s.noteText}>{comparison?.message}</Text>
-     <Text style={s.noteText}>No VAT, deposits, extras or market rates are assumed or added to these totals.</Text>
+     <Text style={s.noteText}>No VAT, deposits, extras or market rates are assumed or added to these totals. A confirmed total is the figure you enter from the trader, not a market estimate.</Text>
     </View>
     <View style={s.card}><Text style={s.cardTitle}>Add a quotation</Text>
      <Field label="Company or tradesperson" value={name} change={setName} maxLength={120} editable={!locked&&!pending} placeholder="e.g. ABC Plumbing"/>
@@ -259,7 +263,8 @@ export default function CustomerPriceLensScreen({goBack,openQuoteCentre,leaveGua
       <Field label="What's not included?" value={excluded} change={setExcluded} maxLength={500} editable={!locked&&!pending} multi placeholder="e.g. Disposal, or 'None' if confirmed"/>
       <Field label="Deposit requested (%)" value={deposit} change={setDeposit} maxLength={6} numeric editable={!locked&&!pending} placeholder="Leave blank if not stated"/>
      </View>:null}
-     <Text style={s.label}>VAT treatment</Text><View style={s.chips}>{vatOptions.map(([code,label])=><MotionPressable key={code} accessibilityRole="radio" accessibilityState={{checked:vat===code}} accessibilityLabel={label} disabled={locked||!!pending} onPress={()=>setVat(code)} style={[s.chip,vat===code&&s.chipSelected]}><Text style={[s.chipText,vat===code&&s.chipTextSelected]}>{label}</Text></MotionPressable>)}</View>
+     <Text style={s.label}>VAT treatment</Text><View style={s.chips}>{vatOptions.map(([code,label])=><MotionPressable key={code} accessibilityRole="radio" accessibilityState={{checked:vat===code}} accessibilityLabel={label} disabled={locked||!!pending} onPress={()=>{setVat(code);if(code!=='excluded')setConfirmedTotal('');}} style={[s.chip,vat===code&&s.chipSelected]}><Text style={[s.chipText,vat===code&&s.chipTextSelected]}>{label}</Text></MotionPressable>)}</View>
+     {vat==='excluded'?<><Text style={s.noteText}>Enter the trader-confirmed total including VAT and any mandatory charges. Leave blank until confirmed.</Text><Field label="Confirmed payable total (£)" value={confirmedTotal} change={setConfirmedTotal} maxLength={10} numeric editable={!locked&&!pending} placeholder="Only if confirmed by the trader"/></>:null}
      {writeError?<><Text style={s.status} accessibilityLiveRegion="polite">{writeError}</Text><MotionPressable accessibilityLabel="Refresh current comparison" disabled={locked} onPress={()=>void load(true)} style={s.textAction}><Text style={s.textActionText}>Refresh comparison</Text></MotionPressable></>:null}
      <MotionPressable accessibilityLabel="Save quotation" disabled={!canSave||selected.quotes.length>=10&&!pending} onPress={append} style={[s.primary,!canSave&&s.disabled]}>
       {saving?<ActivityIndicator color={C.white}/>:<><Plus size={18} color={C.white}/><Text style={s.primaryText}>{pending==='add'?'Retry saving quotation':'Save quotation'}</Text></>}</MotionPressable>
@@ -282,7 +287,7 @@ const s=StyleSheet.create({
  heroSub:{fontSize:12,color:'#D4E7E3',lineHeight:19},heroMini:{fontSize:10,letterSpacing:.4,fontWeight:'500',color:'#C3E6E0'},
  section:{color:C.ink,marginTop:22,marginBottom:12,...toolInterface.section},
  card:{backgroundColor:'#FFFFFF',padding:18,marginBottom:11,...theme.shadow,...toolInterface.panel},
- extraToggle:{flexDirection:'row',alignItems:'center',gap:10,padding:13,backgroundColor:C.tealTint,borderRadius:14,marginBottom:14},
+ reviewBox:{backgroundColor:C.tealTint,borderRadius:12,padding:12,marginTop:9},extraToggle:{flexDirection:'row',alignItems:'center',gap:10,padding:13,backgroundColor:C.tealTint,borderRadius:14,marginBottom:14},
  extraTitle:{fontSize:13,fontWeight:'600',color:C.teal},
  extraSub:{fontSize:11,color:C.muted,lineHeight:16,marginTop:4},
  cardTitle:{color:C.ink,...toolInterface.section},

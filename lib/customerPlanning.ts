@@ -41,3 +41,25 @@ export function parsePlan(raw:string,mode:PlanMode):Plan{
  for(const r of p.rows){if(!r||typeof r.id!=='string'||ids.has(r.id)||typeof r.label!=='string'||typeof r.estimated!=='string'||typeof r.paid!=='string'||typeof r.done!=='boolean'||(r.location!==undefined&&(typeof r.location!=='string'||r.location.length>100))||(r.priority!==undefined&&!['standard','priority'].includes(r.priority))||(r.privateNote!==undefined&&(typeof r.privateNote!=='string'||r.privateNote.length>500)))throw Error('Invalid plan item');ids.add(r.id);}
  return p;
 }
+
+/** Known costs only — blank estimates are not evidence that work costs £0. */
+export function budgetInsights(plan:Plan){
+ const f=budgetForecast(plan),totals=budgetSummary(plan);if(!f||!totals)return null;
+ const missingEstimate=plan.rows.filter(r=>!r.done&&!r.estimated.trim()).map(r=>r.label);
+ const unsettledPaidUnknown=plan.rows.filter(r=>r.done&&!r.paid.trim()).map(r=>r.label);
+ const overruns=plan.rows.flatMap(r=>{const estimated=moneyPence(r.estimated),paid=moneyPence(r.paid);return r.estimated.trim()&&r.paid.trim()&&estimated!==null&&paid!==null&&paid>estimated?[{id:r.id,label:r.label,pence:paid-estimated}]:[];}).sort((a,b)=>b.pence-a.pence);
+ const scenarios=[5,10,20].map(percent=>{const extra=Math.round(f.outstanding*percent/100);return {percent,extra,final:f.estimatedFinal+extra,reserveLeft:totals.reserve-extra,headroom:totals.limit-f.estimatedFinal-extra};});
+ return {missingEstimate,unsettledPaidUnknown,overruns,complete:!missingEstimate.length&&!unsettledPaidUnknown.length,scenarios};
+}
+
+// Prompts for the user's own hiring review — not trade verification or assurance.
+export const hireCheckGuides:Record<string,string>={
+ 'check-0':'Ask for a fixed, itemised written price with quantities and any mandatory charges or VAT. Compare written scope, not only the headline amount.',
+ 'check-1':'Ask which qualifications or registrations apply to the specific job; verify them with the relevant official register where required.',
+ 'check-2':'Ask for the insurer, policy dates and what work is covered. Do not assume a membership badge confirms insurance.',
+ 'check-3':'List exact work, materials, disposal, protection and what is excluded. Confirm who supplies each item.',
+ 'check-4':'Agree when work starts, stage payments, balance and a written approval before any change incurs extra costs.',
+ 'check-5':'Agree a completion walk-through and how unresolved defects will be recorded and reviewed.',
+ 'check-6':'Ask what evidence is relevant to the job: invoices, product guarantees, handover records or applicable certificates.'
+};
+export function snagSummary(rows:PlanRow[]){const open=openSnags(rows);return {open:open.length,priority:open.filter(r=>r.priority==='priority').length,missingLocation:open.filter(r=>!r.location?.trim()).length};}

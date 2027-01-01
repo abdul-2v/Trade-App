@@ -5,7 +5,7 @@ import Storage from 'expo-sqlite/kv-store';
 import {ArrowLeft,Check,ClipboardCheck,HandCoins,Plus,Share2,ShieldCheck,Trash2} from 'lucide-react-native';
 import {MotionPressable} from './Motion';
 import {theme} from './theme';
-import {moneyPence,budgetSummary,budgetForecast,openSnags,snagShareLines,initialPlan,parsePlan,type Plan,type PlanMode,type PlanRow} from './lib/customerPlanning';
+import {moneyPence,budgetSummary,budgetForecast,budgetInsights,hireCheckGuides,snagSummary,openSnags,snagShareLines,initialPlan,parsePlan,type Plan,type PlanMode,type PlanRow} from './lib/customerPlanning';
 const C=theme.colors;
 const copy={
  budget:{title:'Budget planner',sub:'Set your own budget, estimate costs and track what you have spent.',Icon:HandCoins},
@@ -41,6 +41,8 @@ export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard,jo
  const remove=(id:string)=>Alert.alert('Remove this item?','This removes it from your plan.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>update(p=>({...p,rows:p.rows.filter(r=>r.id!==id)}))}]);
  const total=budgetSummary(plan);
  const forecast=budgetForecast(plan);
+ const insights=mode==='budget'?budgetInsights(plan):null;
+ const snagStats=mode==='snags'?snagSummary(plan.rows):null;
  const hasPending=!!newItem.trim();
  const changes=dirty||hasPending;
  const open=mode==='snags'?openSnags(plan.rows):[];
@@ -69,7 +71,7 @@ export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard,jo
  const share=async()=>{
   if(invalid||busy.current||hasPending)return;
   const heading=plan.title.trim()||config.title;
-  const lines=mode==='budget'&&total&&forecast?[heading,'Budget: '+currency(total.limit),'Forecast incl. reserve: '+currency(forecast.withReserve),'Spent: '+currency(total.paid),...plan.rows.map(r=>r.label+': estimate '+currency(moneyPence(r.estimated)||0)+' / spent '+currency(moneyPence(r.paid)||0)+(r.done?' (settled)':''))]:
+  const lines=mode==='budget'&&total&&forecast?[heading,'Budget: '+(plan.limit.trim()?currency(total.limit):'Not stated'),'Forecast incl. reserve (known figures): '+currency(forecast.withReserve),'Spent: '+currency(total.paid),...(insights&&!insights.complete?['Incomplete costs: '+[...insights.missingEstimate,...insights.unsettledPaidUnknown].join(', ')]:[]),...plan.rows.map(r=>r.label+': estimate '+(r.estimated.trim()?currency(moneyPence(r.estimated)||0):'not entered')+' / spent '+(r.paid.trim()?currency(moneyPence(r.paid)||0):'not entered')+(r.done?' (settled)':''))]:
    mode==='snags'?snagShareLines(heading,plan.rows):[heading,...plan.rows.map(r=>(r.done?'[Done] ':'[Open] ')+r.label)];
   try{await Share.share({message:lines.join('\n')});}catch{Alert.alert('Could not share','Please try again.');}
  };
@@ -84,13 +86,17 @@ export default function CustomerPlanningScreen({userId,mode,goBack,leaveGuard,jo
     {mode==='budget'?<>
      <View style={s.card}><Text style={s.label}>Total budget (£)</Text><TextInput value={plan.limit} keyboardType="decimal-pad" maxLength={12} editable={!saving} onChangeText={limit=>update(p=>({...p,limit}))} style={s.input} placeholder="0.00" accessibilityLabel="Total budget in pounds"/>
       <Text style={s.label}>Contingency reserve</Text><View style={s.chips}>{[0,5,10,15,20].map(n=><MotionPressable key={n} onPress={()=>update(p=>({...p,contingency:n}))} accessibilityRole="radio" accessibilityState={{checked:plan.contingency===n}} style={[s.chip,plan.contingency===n&&s.chipOn]}><Text style={[s.chipText,plan.contingency===n&&{color:C.white}]}>{n}%</Text></MotionPressable>)}</View></View>
-     <View style={s.summary}><Text style={s.summaryLabel}>Forecast including reserve</Text><Text style={s.amount}>{forecast?currency(forecast.withReserve):'—'}</Text><Text style={s.summaryLabel}>{total&&forecast?'Spent '+currency(total.paid)+' · Estimated still to pay '+currency(forecast.outstanding)+' · Reserve '+currency(total.reserve):'Enter valid amounts'}</Text>{total&&forecast&&total.limit>0?<Text style={s.summaryLabel}>{forecast.headroom>=0?currency(forecast.headroom)+' left against budget':currency(-forecast.headroom)+' over budget at this forecast'}</Text>:null}</View>
+     <View style={s.summary}><Text style={s.summaryLabel}>{insights&&!insights.complete?'Partial forecast including reserve':'Forecast including reserve'}</Text><Text style={s.amount}>{forecast?currency(forecast.withReserve):'—'}</Text><Text style={s.summaryLabel}>{total&&forecast?'Spent '+currency(total.paid)+' · Estimated still to pay '+currency(forecast.outstanding)+' · Reserve '+currency(total.reserve):'Enter valid amounts'}</Text>{total&&forecast&&total.limit>0&&insights?.complete?<Text style={s.summaryLabel}>{forecast.headroom>=0?currency(forecast.headroom)+' left against budget':currency(-forecast.headroom)+' over budget at this forecast'}</Text>:null}</View>
+     {insights&&!insights.complete?<View style={s.card}><Text style={s.text}>Complete your estimate</Text>{insights.missingEstimate.length?<Text style={s.note}>Unpriced open items: {insights.missingEstimate.join(', ')}</Text>:null}{insights.unsettledPaidUnknown.length?<Text style={s.note}>Settled items with no recorded spend: {insights.unsettledPaidUnknown.join(', ')}. Enter 0 if nothing was paid.</Text>:null}<Text style={s.note}>These blanks are not included as real zero costs. Your final cost may be higher.</Text></View>:null}
+     {insights?.overruns.length?<View style={s.card}><Text style={s.text}>Costs above estimate</Text>{insights.overruns.slice(0,3).map(r=><Text key={r.id} style={s.error}>{r.label}: {currency(r.pence)} above estimate</Text>)}</View>:null}
+     {insights?.complete&&forecast&&forecast.outstanding>0?<View style={s.card}><Text style={s.text}>What if the remaining costs increase?</Text><Text style={s.note}>Illustrations, not predictions. Uses only the known unpaid estimates; reserve is compared with the extra cost, not counted twice.</Text>{insights.scenarios.map(row=><View key={row.percent} style={s.row}><View style={{flex:1}}><Text style={s.label}>+{row.percent}% remaining costs · {currency(row.final)} final</Text><Text style={s.note}>{row.reserveLeft>=0?currency(row.reserveLeft)+' reserve still available':currency(-row.reserveLeft)+' beyond reserve'}{total&&total.limit>0?' · '+(row.headroom>=0?currency(row.headroom)+' under budget':currency(-row.headroom)+' over budget'):''}</Text></View></View>)}</View>:null}
      <Text style={s.note}>The forecast adds money spent to the remaining estimates for unsettled items. Mark an item settled once you know nothing else is due.</Text>
     </>:<View style={s.summary}><Text style={s.summaryLabel}>{mode==='hire'?'Checks completed':'Items resolved'}</Text><Text style={s.amount}>{done} / {plan.rows.length}</Text><View style={s.track}><View style={[s.fill,{width:(plan.rows.length?done/plan.rows.length*100:0)+'%'}]}/></View><Text style={s.summaryLabel}>{mode==='hire'?'Tick a check only when you have reviewed it yourself.':'Mark an item complete after reviewing the fix.'}</Text></View>}
     <Text style={s.section}>{mode==='budget'?'Cost breakdown':mode==='hire'?'Before you agree':'Snag list'}</Text>
     {mode==='snags'?<><View style={s.chips}>{(['all','open'] as const).map(filter=><MotionPressable key={filter} onPress={()=>setSnagFilter(filter)} accessibilityRole="radio" accessibilityState={{checked:snagFilter===filter}} accessibilityLabel={filter==='all'?'Show all snags':'Show open snags'} style={[s.chip,snagFilter===filter&&s.chipOn]}><Text style={[s.chipText,snagFilter===filter&&{color:C.white}]}>{filter==='all'?'All ('+plan.rows.length+')':'Open ('+open.length+')'}</Text></MotionPressable>)}</View>
     {!visible.length?<Text style={s.note}>{plan.rows.length?'No open snags.':'Add a snag to track what needs fixing and where.'}</Text>:null}</>:null}
-    {mode==='hire'&&done<plan.rows.length?<Text style={s.note}>Next check: {plan.rows.find(r=>!r.done)?.label}</Text>:null}
+    {mode==='hire'&&done<plan.rows.length?<View style={s.card}><Text style={s.text}>Next check: {plan.rows.find(r=>!r.done)?.label}</Text><Text style={s.note}>{hireCheckGuides[plan.rows.find(r=>!r.done)?.id||'']}</Text></View>:null}
+    {snagStats&&snagStats.open>0?<Text style={s.note}>{snagStats.priority} priority outstanding · {snagStats.missingLocation} without a location. Add a room or area so the fix is easier to find.</Text>:null}
     {visible.map(row=><View key={row.id} style={s.card}>
      <View style={s.row}>
       {mode!=='budget'?<MotionPressable style={[s.check,row.done&&s.checkOn]} onPress={()=>editRow(row.id,{done:!row.done})} accessibilityRole="checkbox" accessibilityLabel={row.label} accessibilityState={{checked:row.done}}>{row.done?<Check size={20} color={C.white}/>:null}</MotionPressable>:null}

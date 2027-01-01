@@ -7,7 +7,7 @@ export const VAT_OPTIONS={
 export type VatStatus=keyof typeof VAT_OPTIONS;
 export type LensQuote={
  id:string;name:string;amount:number;vat_included:boolean;vat_status?:VatStatus;
- included:string;excluded:string;deposit_percent:number|null;
+ included:string;excluded:string;deposit_percent:number|null;confirmed_total?:number;
 };
 export function hasAmount(value:unknown):value is number{
  return typeof value==='number'&&Number.isFinite(value)&&value>0;
@@ -38,19 +38,40 @@ export function poundText(amount:unknown){
  return hasAmount(amount)||amount===0?'£'+amount.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}):'Not stated';
 }
 const normalize=(str:string)=>str?.trim().toLowerCase().replace(/\s+/g,' ')||'';
+// Only a trader-confirmed amount may make an excluded/unknown quote comparable.
+// No assumed VAT rate, or ambiguous legacy flag, is used to invent a total.
+export function payablePence(q:LensQuote):number|null{
+ if(!hasAmount(q.amount))return null;
+ const quoted=Math.round(q.amount*100);
+ const confirmed=hasAmount(q.confirmed_total)?Math.round(q.confirmed_total*100):null;
+ if(confirmed!=null&&confirmed<quoted)return null;
+ if(q.vat_status==='included'||q.vat_status==='not_applicable')return confirmed??quoted;
+ return q.vat_status==='excluded'&&confirmed!=null?confirmed:null;
+}
+export function quoteReview(q:LensQuote){
+ const payable=payablePence(q),deposit=q.deposit_percent;
+ const depositKnown=typeof deposit==='number'&&Number.isFinite(deposit)&&deposit>=0&&deposit<=100;
+ const missing:string[]=[];
+ if(payable==null)missing.push('Ask for the full payable price including VAT and mandatory charges.');
+ if(!normalize(q.included)||/^(?:none|n\/?a|unknown|not stated|tbc|to be confirmed)$/.test(normalize(q.included)))missing.push('Ask exactly which labour, materials and quantities are included.');
+ if(!normalize(q.excluded)||/^(?:unknown|not stated|tbc|to be confirmed)$/.test(normalize(q.excluded)))missing.push('Ask what is excluded, or confirm there are no exclusions.');
+ if(!depositKnown)missing.push('Confirm whether a deposit is needed and when the balance is payable.');
+ return {payable,depositKnown,missing,illustrativeDeposit:payable!=null&&depositKnown?Math.round(payable*Math.round(deposit!*100)/10000):null};
+}
 export function comparablePrices(rows:LensQuote[]){
  if(rows.length<2)return {message:'Add at least two quotes to compare the recorded terms.'};
- if(rows.some(r=>r.vat_status!=='included'&&r.vat_status!=='not_applicable'||!hasAmount(r.amount))){
+ if(rows.some(r=>payablePence(r)===null)){
   return {message:'Confirm the final VAT treatment and a payable total for each quote before comparing prices.'};
  }
- if(rows.some(r=>!normalize(r.included)||!normalize(r.excluded))){
+ if(rows.some(r=>quoteReview(r).missing.some(m=>m.startsWith('Ask exactly')||m.startsWith('Ask what')))){
   return {message:'Confirm the included work and exclusions for each quote. If there are no exclusions, record that explicitly.'};
  }
  const head=rows[0];
  if(rows.some(r=>normalize(r.included)!==normalize(head.included)||normalize(r.excluded)!==normalize(head.excluded))){
   return {message:'The recorded scope or exclusions differ. Ask for matching written scope before comparing totals.'};
  }
- const amounts=rows.map(r=>Math.round(r.amount*100)).sort((a,b)=>a-b);
- return {difference:(amounts[amounts.length-1]-amounts[0])/100,
-  message:'The recorded scope text matches and final VAT treatment is stated. Confirm specifications and quantities with each trade before agreeing.'};
+ const amounts=rows.map(r=>({id:r.id,name:r.name,pence:payablePence(r)!})).sort((a,b)=>a.pence-b.pence);
+ const cheapest=amounts.filter(r=>r.pence===amounts[0].pence).map(r=>r.name);
+ return {difference:(amounts[amounts.length-1].pence-amounts[0].pence)/100,cheapest,lowest:amounts[0].pence/100,highest:amounts[amounts.length-1].pence/100,
+  message:'The recorded scope text matches and final VAT treatment is stated. Confirm specifications, quantities and all mandatory charges with each trade before agreeing.'};
 }
