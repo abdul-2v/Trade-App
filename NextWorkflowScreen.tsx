@@ -12,6 +12,7 @@ import {linePence} from './lib/documentMoney.mjs';
 import {ukSlotToISO} from './lib/scheduling';
 import {loadAccountingRange,verifyAccountingOwner} from './lib/accountingRangeRepo.mjs';
 import {loadQuoteComparison} from './lib/quoteComparisonRepo.mjs';
+import {loadSmartDay} from './lib/smartDayRepo.mjs';
 import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
 import {learnedBundles,learnedWork} from './lib/learnedWork.mjs';
 import {File,Paths} from 'expo-file-system';
@@ -27,8 +28,8 @@ const customerTables:Record<string,[string,string]>={records:['customer_home_rec
 const needs:Record<NextFeature,string[]>={voice:[],smartDay:['appointments','invoices','payments','kits'],followUps:['invoices','payments','quotes','reminders','credentials','appointments'],memory:['invoices','quotes','appointments'],accounting:['invoices','costs','payments'],supply:['kits'],search:['jobs','urgent','customers','invoices','quotes','documents','appointments','kits'],homeHealth:['records','properties'],warranties:['records','properties'],timeline:['jobs','urgent'],quoteIntelligence:['proposals']};
 const C=theme.colors;
 const cap=500;
-const todaySnapshot=()=>{
- const today=ukDate(),next=new Date(today+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
+const todaySnapshot=(now=new Date())=>{
+ const today=ukDate(now),next=new Date(today+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
  return {today,start:ukSlotToISO(today,'00:00'),end:ukSlotToISO(next.toISOString().slice(0,10),'00:00')};
 };
 const orderField:Record<string,string>={appointments:'starts_at',invoices:'invoice_date',payments:'paid_on',reminders:'due_on',credentials:'valid_until',costs:'spent_on',records:'created_at',properties:'created_at',quotes:'created_at',jobs:'created_at',urgent:'created_at',kits:'updated_at',customers:'created_at',documents:'created_at',proposals:'delivered_at'};
@@ -68,8 +69,9 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    if(ownerRef.current&&ownerRef.current!==uid){setData({});setFetchedAt('');setLimited([]);setSelected('');setObservations([]);setComparisonSaved(false);setComparisonDirty(false);setMerchant('');setPrices({});setReviewed({});setPropertyFilter('all');}
    ownerRef.current=uid;setWorkspaceUid(uid);
    const definitions=role==='tradesperson'?tradeTables:customerTables;
-   const snapshot=todaySnapshot();
+   const requestNow=new Date(),snapshot=todaySnapshot(requestNow);
    const entries=await Promise.all(needs[feature].map(async key=>{
+    if(feature==='smartDay'&&key==='appointments'){const verified=await loadSmartDay(supabase,requestNow,uid);return [key,verified.records,false] as const;}
     const d=definitions[key];if(!d)throw Error('This tool is not available for your account.');
     let request=supabase.from(d[0]).select('*').eq(d[1],uid);
     if(feature==='accounting'){
@@ -101,9 +103,13 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
  const leave=()=>{if(feature==='voice'&&voice.trim())Alert.alert('Leave voice note?','Your current note has not been transferred to an invoice.',[{text:'Keep editing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else if(feature==='supply'&&unsavedComparison)Alert.alert('Leave comparison?','Unsaved prices or changes will be lost.',[{text:'Keep comparing',style:'cancel'},{text:'Leave',style:'destructive',onPress:goBack}]);else goBack();};
  useSwipeActions({back:leave},20);
  const financeLimited=limited.includes('invoices')||limited.includes('payments');
- const day=useMemo(()=>smartDay({...data,appointments:data.appointments||[],kits:data.kits||[]}),[data,dayKey]);
+ const [travelAllowance,setTravelAllowance]=useState(0);
  const [clockNow,setClockNow]=useState(()=>new Date());
- useEffect(()=>{if(!['timeline','homeHealth','warranties','quoteIntelligence','supply'].includes(feature))return;setClockNow(new Date());const timer=setInterval(()=>setClockNow(new Date()),60000);return()=>clearInterval(timer);},[feature]);
+ useEffect(()=>{if(!['timeline','homeHealth','warranties','quoteIntelligence','supply','smartDay'].includes(feature))return;setClockNow(new Date());const timer=setInterval(()=>setClockNow(new Date()),60000);return()=>clearInterval(timer);},[feature]);
+ const day=useMemo(()=>smartDay({...data,appointments:data.appointments||[],kits:data.kits||[],travelAllowance},clockNow),[data,clockNow,travelAllowance]);
+ const dayReady=!!workspaceUid&&!!fetchedAt&&!loading&&!error&&!limited.includes('appointments')&&day.today===dayKey&&day.scheduleComplete;
+ const midnightRefresh=useRef('');
+ useEffect(()=>{if(feature==='smartDay'&&fetchedAt&&day.today!==dayKey&&!loading&&midnightRefresh.current!==day.today){midnightRefresh.current=day.today;void load();}},[feature,fetchedAt,day.today,dayKey,load,loading]);
  const allJobs=useMemo(()=>timelineRows(data.jobs,data.urgent,data.appointments,clockNow),[data,clockNow]);
  const homeReview=useMemo(()=>homeReviewSummary(data.records,clockNow),[data.records,clockNow]);
  const [quoteSet,setQuoteSet]=useState<{id:string;owner:string;version:string;records:R[]}|null>(null),[quoteSetError,setQuoteSetError]=useState(''),[quoteSetLoading,setQuoteSetLoading]=useState(false);
@@ -206,8 +212,24 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
   }catch(e:any){if(current())Alert.alert('Could not prepare export',e?.message||'Try again.');}
   finally{accountingPreflight.current=false;setSharing(false);}
  };
- const exportCalendar=()=>{if(day.visits.length&&!loading&&!error&&!limited.includes('appointments'))
-  return shareFile({name:'tradarr-diary-',body:calendarICS(day.visits),mime:'text/calendar',title:'Share today’s calendar'});};
+ const calendarCheck=useRef(false);
+ const exportCalendar=async()=>{
+  if(!dayReady||!day.visits.length||calendarCheck.current)return;
+  const owner=workspaceUid,version=serial.current,today=day.today,now=clockNow;
+  const current=()=>ownerRef.current===owner&&serial.current===version&&ukDate()===today;
+  const fingerprint=(appointments:R[])=>calendarICS(appointments,new Date(0));
+  const guard=async()=>{if(!current())throw Error('Your diary or account changed. Refresh before sharing.');await verifyAccountingOwner(supabase,owner);if(!current())throw Error('Your diary changed. Refresh before sharing.');};
+  calendarCheck.current=true;setSharing(true);
+  try{
+   const fresh=await loadSmartDay(supabase,now,owner);if(!current())return;
+   const latest=smartDay({appointments:fresh.records},now);
+   if(!latest.scheduleComplete||fingerprint(latest.visits)!==fingerprint(day.visits)){
+    setData(old=>({...old,appointments:fresh.records}));setFetchedAt(new Date().toISOString());Alert.alert('Diary changed','Review the refreshed appointments before exporting.');return;
+   }
+   await shareFile({name:'tradarr-diary-',body:calendarICS(latest.visits),mime:'text/calendar',title:'Share today’s calendar',guard});
+  }catch(e:any){if(current())Alert.alert('Could not verify diary',e?.message||'Try again.');}
+  finally{calendarCheck.current=false;setSharing(false);}
+ };
  const addPrices=()=>{try{
   if(!kitId||!workspaceUid)throw Error('Choose a saved material list first.');
   setObservations(mergeSupplierPrices(items,observations,merchant,prices));
@@ -257,17 +279,17 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
     <Text style={s.eyebrow}>{day.today}</Text>
     <Text style={s.hero}>{day.visits.length}{limited.includes('appointments')?'+':''} scheduled visits</Text>
     <Text style={s.muted}>{day.openMaterials} open material lines{limited.includes('kits')?' in the loaded lists':''} · {financeLimited?'Invoice balance unavailable in this snapshot':money(day.outstanding)+' known outstanding on sent invoices'}</Text>
-    {!limited.includes('appointments')?<Text style={s.muted}>{Math.floor(day.bookedMinutes/60)}h {day.bookedMinutes%60}m scheduled time · {day.overlaps.length} overlapping visit{day.overlaps.length===1?'':'s'}</Text>:null}{day.invoiceReviewCount&&!financeLimited?<Text style={s.muted}>{day.invoiceReviewCount} invoice records need reconciliation before their balances can be used.</Text>:null}<Button label="Open diary" onPress={()=>route('bookings')}/>
+    {dayReady&&day.bookedMinutes!==null?<Text style={s.muted}>{Math.floor(day.bookedMinutes/60)}h {day.bookedMinutes%60}m scheduled within today · {day.overlaps.length} overlapping visit{day.overlaps.length===1?'':'s'}</Text>:<Text style={s.muted}>Diary figures unavailable until the current schedule is verified.</Text>}{day.scheduleReviewCount>0?<Text style={s.muted}>{day.scheduleReviewCount} invalid or conflicting appointments need review.</Text>:null}{day.invoiceReviewCount&&!financeLimited?<Text style={s.muted}>{day.invoiceReviewCount} invoice records need reconciliation before their balances can be used.</Text>:null}<Button label="Open diary" onPress={()=>route('bookings')}/>
    </Card>
    <Card>
     <Text style={s.h2}>Today’s schedule</Text>
-    {day.visits.length?day.visits.slice(0,30).map(v=><Row key={v.id} title={v.title||'Appointment'} detail={time(v.starts_at||v.when)+' – '+time(v.ends_at||v.endsAt)+' · '+(v.address||'No address recorded')}/>):<Empty>No scheduled visits today in the loaded diary.</Empty>}
+    {day.visits.length?day.visits.slice(0,30).map(v=><Row key={v.id} title={v.title||'Appointment'} detail={(v.continuesFromPreviousDay?'From yesterday · ':'')+time(v.starts_at||v.when)+' – '+time(v.ends_at||v.endsAt)+(v.continuesIntoNextDay?' next day':'')+' · '+(v.address||'No address recorded')}/>):<Empty>No scheduled visits today in the loaded diary.</Empty>}
     {day.visits.length>30?<Text style={s.muted}>Showing the first 30 visits. Open diary for the full list.</Text>:null}
-    {day.visits.length?<><Button secondary label="Export today’s calendar" disabled={sharing||loading||!!error||limited.includes('appointments')} onPress={()=>void exportCalendar()}/><Text style={s.muted}>Import it manually. Visit titles are included; address and notes fields are omitted.</Text></>:null}
+    {day.visits.length?<><Button secondary label="Export today’s calendar" disabled={sharing||!dayReady} onPress={()=>void exportCalendar()}/><Text style={s.muted}>Import it manually. Visit titles are included; address and notes fields are omitted.</Text></>:null}
    </Card>
    <Card>
-    <Text style={s.h2}>Potential gaps</Text>{!limited.includes('appointments')&&day.overlaps.length?<View style={s.rowBlock}><Text style={s.rowTitle}>Review possible double-bookings</Text>{day.overlaps.slice(0,10).map(v=><Text key={v.id} style={s.muted}>{v.title} · {v.minutes} minutes overlapping</Text>)}</View>:null}
-    {limited.includes('appointments')?<Empty>Not enough of the diary was loaded to calculate gaps safely.</Empty>:day.gaps.length?day.gaps.slice(0,30).map(g=><Row key={g.start} title={time(g.start)+' – '+time(g.end)} detail={g.minutes+' minutes before travel and preparation'}/>):<Empty>No gaps of 30 minutes or more between today’s visits.</Empty>}
+    <Text style={s.h2}>Potential gaps</Text><Text style={s.muted}>Allow time for travel and preparation between jobs. This is your planning allowance, not live travel time.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[0,15,30,60].map(minutes=><Button key={minutes} secondary={travelAllowance!==minutes} label={minutes===0?'No allowance':minutes+' min'} onPress={()=>setTravelAllowance(minutes)}/>)}</View>{dayReady&&day.overlaps.length?<View style={s.rowBlock}><Text style={s.rowTitle}>Review possible double-bookings</Text>{day.overlaps.slice(0,10).map(v=><Text key={v.id} style={s.muted}>{v.title} · {v.minutes} minutes overlapping</Text>)}</View>:null}
+    {!dayReady?<Empty>Verify today’s diary before calculating gaps.</Empty>:day.gaps.length?day.gaps.slice(0,30).map(g=><Row key={g.start} title={time(g.start)+' – '+time(g.end)} detail={g.minutes+' minute gap · '+g.availableMinutes+' minutes after your allowance'}/>):<Empty>No gaps of 30 minutes or more between today’s visits.</Empty>}{dayReady&&day.tightTransitions.length?<><Text style={s.rowTitle}>Tight transitions</Text>{day.tightTransitions.map(g=><Text key={g.start} style={s.muted}>{g.nextTitle}: {g.shortfallMinutes} min less than your allowance.</Text>)}</>:null}
     <Button secondary label="Review route opportunities" onPress={()=>route('routes')}/>
    </Card>
    <Card>

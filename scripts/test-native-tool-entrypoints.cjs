@@ -48,9 +48,9 @@ const queryLog=[];
 const makeQuery=table=>{
  const comparisons=[];
  const op=(kind,column,value)=>{comparisons.push({kind,column,value});return api;};
- const filtered=()=> (fixtures[table]||[]).filter(row=>comparisons.every(({kind,column,value})=>{if(kind==='eq'||kind==='is')return row[column]===value;if(kind==='gte')return row[column]>=value;if(kind==='lt')return row[column]<value;if(kind==='lte')return row[column]<=value;return value.includes(row[column]);}));
+ const filtered=()=> (fixtures[table]||[]).filter(row=>comparisons.every(({kind,column,value})=>{if(kind==='eq'||kind==='is')return row[column]===value;if(kind==='gte')return row[column]>=value;if(kind==='lt')return row[column]<value;if(kind==='gt')return row[column]>value;if(kind==='lte')return row[column]<=value;return value.includes(row[column]);}));
  const api={
-  select(){return api;},is(k,v){return op('is',k,v)},maybeSingle(){return Promise.resolve({data:filtered()[0]??null,error:null})},eq(k,v){return op('eq',k,v)},gte(k,v){return op('gte',k,v)},lt(k,v){return op('lt',k,v)},lte(k,v){return op('lte',k,v)},in(k,v){return op('in',k,v)},order(){return api},
+  select(){return api;},is(k,v){return op('is',k,v)},maybeSingle(){return Promise.resolve({data:filtered()[0]??null,error:null})},eq(k,v){return op('eq',k,v)},gte(k,v){return op('gte',k,v)},lt(k,v){return op('lt',k,v)},gt(k,v){return op('gt',k,v)},lte(k,v){return op('lte',k,v)},in(k,v){return op('in',k,v)},order(){return api},
   limit(n){queryLog.push({table,comparisons,limit:n});const data=filtered();return Promise.resolve({data:data.slice(0,n),count:data.length,error:null});},
  };
  return api;
@@ -190,13 +190,18 @@ const mount=async (feature,role='tradesperson')=>{
  console.log('PASS Search: multi-term match, case/category filtering and correct navigation');
 
  await mount('smartDay');
- assert(has('Today’s visit'));assert(!has('Old appointment'));assert(has('60 minutes before travel and preparation'));
- assert(queryLog.some(x=>x.table==='trade_appointments'&&x.comparisons.some(y=>y.column==='starts_at'&&y.kind==='gte')));
+ assert(has('Today’s visit'));assert(!has('Old appointment'));assert(has('60 minute gap · 60 minutes after your allowance'));await tap('30 min');assert(has('60 minute gap · 30 minutes after your allowance'));
+ assert(queryLog.some(x=>x.table==='trade_appointments'&&x.comparisons.some(y=>y.column==='ends_at'&&y.kind==='gt')));
  await tap('Export today’s calendar');
  assert.match(shared.at(-1).uri,/\.ics$/);
  assert.match(shared.at(-1).contents,/BEGIN:VCALENDAR/);
  assert(!shared.at(-1).contents.includes('Old appointment'));
- console.log('PASS Smart Day: UK day-scoped query, gaps, and correct ICS share');
+ const countBefore=shared.length;
+ fixtures.trade_appointments[1].title='Changed second visit';
+ await tap('Export today’s calendar');assert.equal(shared.length,countBefore);assert.equal(alerts.at(-1)[0],'Diary changed');assert(has('Changed second visit'));
+ await tap('Export today’s calendar');assert.equal(shared.length,countBefore+1);assert.match(shared.at(-1).contents,/Changed second visit/);
+ fixtures.trade_appointments[1].title='Second visit';
+ console.log('PASS Smart Day: exact UK overlap query, explicit allowance, stale export blocked and reviewed ICS share');
  fixtures.trade_appointments.push({id:'overlap',...common,status:'scheduled',title:'Overlap fixture',starts_at:today+'T09:30:00Z',ends_at:today+'T10:30:00Z'});
  fixtures.trade_invoice_payments.push({id:'malformed',...common,invoice_id:'inv-current',amount:'not money'});
  await tap('Refresh records');assert(has('Review possible double-bookings'));assert(has('Overlap fixture · 30 minutes overlapping'));assert(has('1 invoice records need reconciliation before their balances can be used.'));
