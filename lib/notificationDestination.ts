@@ -29,6 +29,10 @@ export function resolveNotificationTarget(
     if(fields.screen==='quotes'||fields.screen==='customerQuotes')return {mode:'customer',screen:'customerQuotes',conversationId:null,activity:false};
     if(fields.screen==='tradeQuotes')return {mode:'tradesperson',screen:'tradeQuotes',conversationId:null,activity:false};
   }
+  if(kind==='grid_update'&&typeof fields.referenceId==='string'&&uuid.test(fields.referenceId)){
+    if(fields.screen==='grid')return {mode:'customer',screen:'grid',conversationId:null,activity:false};
+    if(fields.screen==='tradeGrid')return {mode:'tradesperson',screen:'tradeGrid',conversationId:null,activity:false};
+  }
   if(mode==='customer'){
     if(kind==='message')return {mode,screen:'messages',conversationId,activity:false};
     if(kind==='admin_notice')return {mode,screen:'messages',conversationId:null,activity:true};

@@ -39,6 +39,9 @@ eq(resolve('tradesperson','job_offer',{}).screen,'tradeJobs');
 eq(resolve('tradesperson','job_offer',{screen:'accountSafety'}).screen,'tradeSafety');
 eq(resolve('crew','crew_update',{conversationId:id}).screen,'crew');
 eq(resolve('crew','crew_update',{conversationId:id}).conversationId,null);
+eq(resolve('tradesperson','grid_update',{screen:'grid',referenceId:id}).mode,'customer');
+eq(resolve('customer','grid_update',{screen:'tradeGrid',referenceId:id}).mode,'tradesperson');
+eq(resolve('customer','grid_update',{screen:'tradeGrid',referenceId:'malformed'}).mode,'customer');
 for(const [kind,c,t] of [
  ['grid_update','grid','tradeGrid'],['scope_update','assurance','tradeAssurance'],
  ['handover_update','assurance','tradeAssurance'],['payment_update','customerInvoices','tradeInvoices'],

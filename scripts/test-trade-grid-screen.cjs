@@ -23,5 +23,6 @@ const tap=async name=>{const b=button(name);assert(b&&!b.props.disabled,name);aw
  await tap('Reopen');assert.equal(slot.status,'open');assert.equal(writes.length,2);
  conflict=true;await tap('Accept');let confirm=alerts.at(-1)[2].find(x=>x.text==='Accept request');await act(async()=>{await confirm.onPress();await new Promise(r=>setImmediate(r));});assert.equal(req.status,'pending');assert.equal(writes.length,2);conflict=false;await tap('Refresh Grid availability');
  await tap('Accept');confirm=alerts.at(-1)[2].find(x=>x.text==='Accept request');await act(async()=>{await confirm.onPress();await new Promise(r=>setImmediate(r));});assert.equal(req.status,'accepted');assert.equal(writes.length,3);assert.equal(writes.at(-1).filters.status,'pending');
+ await act(async()=>{root.update(React.createElement(Screen,{goBack(){},initialRequestId:'request'}));await new Promise(r=>setImmediate(r));});assert(root.root.findAllByType('Text').some(n=>n.children.includes('Referenced Grid enquiry')));
  await act(async()=>root.unmount());console.log('PASS actual Grid: stale status blocked, CAS, lost ACK pause readback, exact pending request acceptance');
 })().catch(async e=>{console.error(e);if(root)await act(async()=>root.unmount());process.exitCode=1;});

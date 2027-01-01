@@ -67,7 +67,7 @@ const source=fs.readFileSync(new URL('../CustomerGridScreen.tsx',import.meta.url
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
 const context={exports:{},require:path=>{assert.ok(path in deps,path);return deps[path];}};
 vm.runInNewContext(compiled,context);
-function render(){slotIndex=0;const tree=context.exports.default({goBack(){},openMessages(){openings.push(true);}});while(effects.length)effects.shift()();return tree;}
+let initialRequestId;function render(){slotIndex=0;const tree=context.exports.default({goBack(){},openMessages(){openings.push(true);},initialRequestId});while(effects.length)effects.shift()();return tree;}
 function* nodes(tree){if(!tree||typeof tree!=='object')return;yield tree;for(const c of tree.children)yield* nodes(c);}
 const text=n=>typeof n==='string'||typeof n==='number'?String(n):n?.children?.map(text).join('')||'';
 const find=(n,check)=>{const node=[...nodes(n)].find(check);assert.ok(node,'Missing control in '+text(n));return node;};
@@ -103,4 +103,5 @@ assert.equal(openings.length,0);
 const message=button(render(),'Message tradesperson');message.props.onPress();message.props.onPress();await tick();await tick();
 assert.equal(openings.length,1);
 assert.equal(calls.filter(x=>x.action==='upsert').length,1);
+button(render(),'Back').props.onPress();initialRequestId='request';render();await tick();await tick();assert.match(text(render()),/Accepted appointment window/);
 console.log('Customer Grid checks passed: auth/read retry, one lost-ACK request, consent, acceptance race, and one reconciled Inbox opening.');

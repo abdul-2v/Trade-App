@@ -24,7 +24,7 @@ const requestStatus=(row:Request,now=Date.now())=>{
  }
 };
 const tr=['All','Plumber','Electrician','Builder','Heating','Locksmith','Carpenter','Roofer','Multi-trade','Mechanic','Engineer','Gas Engineer','Handyman','Painter & Decorator','Plasterer','Tiler','Bricklayer','Landscaper','Groundworker','Glazier','Flooring Fitter','Drainage Engineer','HVAC Engineer','Welder','Joiner','Appliance Repair','Other'];
-export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>void;openMessages:()=>void}){
+export default function CustomerGridScreen({goBack,openMessages,initialRequestId}:{goBack:()=>void;openMessages:()=>void;initialRequestId?:string|null}){
  const [uid,setUid]=useState(''),[slots,setSlots]=useState<Slot[]>([]),[requests,setRequests]=useState<Request[]>([]);
  const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[saving,setSaving]=useState(false);
  const [trade,setTrade]=useState('All'),[area,setArea]=useState(''),[selected,setSelected]=useState<string|null>(null),[details,setDetails]=useState('');
@@ -33,7 +33,7 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
  const [slotsReady,setSlotsReady]=useState(false),[requestsReady,setRequestsReady]=useState(false);
  const latest=useRef(createLatestRequest()).current;
  const write=useRef(createSingleFlight()).current;
- const owner=useRef('');
+ const owner=useRef(''),focusedRequest=useRef<string|null>(null);
  const clearOwner=()=>{
   owner.current='';setUid('');setSlots([]);setRequests([]);setSelected(null);setDetails('');setSlotsReady(false);setRequestsReady(false);
  };
@@ -62,13 +62,22 @@ export default function CustomerGridScreen({goBack,openMessages}:{goBack:()=>voi
    const missing:string[]=[];
    if(ss.status==='fulfilled'&&!ss.value.error){setSlots((ss.value.data||[]) as Slot[]);setSlotsReady(true);}
    else{missing.push('available slots');setSlotsReady(false);}
-   if(rr.status==='fulfilled'&&!rr.value.error){setRequests((rr.value.data||[]) as Request[]);setRequestsReady(true);}
-   else{missing.push('your enquiries');setRequestsReady(false);}
+   if(rr.status==='fulfilled'&&!rr.value.error){
+    let ownRows=(rr.value.data||[]) as Request[];
+    if(initialRequestId&&!ownRows.some(r=>r.id===initialRequestId)){
+     const exact=await supabase.from('trade_grid_requests').select(requestFields).eq('id',initialRequestId).eq('customer_id',id).maybeSingle();
+     if(!current())return;
+     if(exact.error){missing.push('the referenced enquiry');setRequestsReady(false);}
+     else{if(exact.data?.id===initialRequestId&&exact.data.customer_id===id)ownRows=[exact.data as Request,...ownRows];setRequestsReady(true);}
+    }else setRequestsReady(true);
+    setRequests(ownRows);
+    if(initialRequestId&&focusedRequest.current!==initialRequestId){const exact=ownRows.find(r=>r.id===initialRequestId&&r.customer_id===id);if(exact){focusedRequest.current=initialRequestId;setSelected(exact.slot_id);}}
+   }else{missing.push('your enquiries');setRequestsReady(false);}
    if(missing.length)setError('Could not refresh '+missing.join(' or ')+'. Try again for the latest status.');
   }catch(e:any){if(current())setError(e?.message||'Could not load the Grid.');}
   finally{if(current()){setLoading(false);setRefreshing(false);}}
  };
- useEffect(()=>{void load();return ()=>latest.invalidate();},[]);
+ useEffect(()=>{void load();return ()=>latest.invalidate();},[initialRequestId]);
  const filtered=filterGridSlots(slots,{owner:uid,trade,area,period,daypart,minMinutes});
  const selectedRequest=selected?requests.find(r=>r.slot_id===selected):null;
  const liveSlot=slots.find(s=>s.id===selected)||null;

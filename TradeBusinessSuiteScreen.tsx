@@ -8,7 +8,7 @@ import {ArrowLeft,BriefcaseBusiness,Check,ChevronRight,ClipboardCheck,Lightbulb,
 import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {theme} from './theme';
-import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,addCivilMonths,isSameReminder,quoteFollowUps,checklistProgress,vaultStatus,filterVaultDocuments,radarDeadline,recordedCostSummary,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,vaultFileMatches,vaultPathMatches,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,knownNonnegative,validateRadarPrefs,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,diaryScheduleIssues,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
+import {buildQuoteScope,quoteHourlyLabour,formatQuoteScope,restoreQuoteScope,readLocalToolDraft,saveLocalToolDraft,addCivilDays,addCivilMonths,isSameReminder,quoteFollowUps,checklistProgress,vaultStatus,filterVaultDocuments,radarDeadline,recordedCostSummary,formatCivilDay,londonDay,reminderGroup,validateServiceReminder,CHECKLIST_STAGES,formatChecklistTask,readChecklistTask,STARTER_TASKS,startToolReceipt,clearToolReceipt,peekToolReceipt,vaultFileFingerprint,vaultFileMatches,vaultPathMatches,civilUKDay,invoiceCollections,quotePerformance,validateCrewTime,crewCostPence,bookingProfileFields,bookingContactCard,saveBookingContactDraft,knownNonnegative,validateRadarPrefs,saveRadarPreferences,radarMatches,GROWTH_EXAMPLES,validateGrowthTemplate,renderGrowthMessage,findDiaryOpenings,diaryScheduleIssues,londonClock,type SmartGridDraft,type ChecklistStage} from './lib/businessSuiteWorkflows.mjs';
 import {confirmedWrite,createLatestRequest,createSingleFlight,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
@@ -299,7 +299,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   let timer:ReturnType<typeof setTimeout>|undefined;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
    if((session?.user.id||'')===dataOwner.current)return;
-   requests.current.invalidate();dataOwner.current='';setUid('');setRows({});setRadarItems([]);setSelectedJob(null);setGrowthPermission(false);setIncludePublicPhone(false);setLoading(true);
+   requests.current.invalidate();dataOwner.current='';setUid('');setRows({});setRadarItems([]);setRadarDirty(false);radarBaseline.current=undefined;bookingBaseline.current=undefined;setSelectedJob(null);setGrowthPermission(false);setIncludePublicPhone(false);setLoading(true);
    // Leave auth callback before querying Supabase again.
    if(timer)clearTimeout(timer);timer=setTimeout(()=>void refresh(),0);
   });
@@ -334,13 +334,16 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const customers=list('trade_customers');
  const costs=list('trade_job_costs');
  const tasks=list('trade_suite_job_tasks');
+ const radarBaseline=useRef<R|null|undefined>(undefined);
  const radarPrefs=(()=>{try{return validateRadarPrefs({trade:tradeFilter,miles:maxMiles,minimum:minValue,urgent:radarKind==='urgent'});}catch{return null;}})();
  const filteredRadar=radarPrefs?radarMatches(radarItems.filter(x=>radarDeadline(x,diaryClock).kind!=='ended'),{kind:radarKind,trade:radarPrefs.trade_filter,
   miles:radarPrefs.max_distance_miles,minimum:radarPrefs.minimum_job_value,
   allowUnknownDistance:radarUnknown,sort:radarOrder}):[];
  useEffect(()=>{
   const prefs=(rows.trade_suite_radar_prefs||[])[0];
-  if(feature!=='radar'||!prefs||radarDirty)return;
+  if(feature!=='radar'||radarDirty||!Object.hasOwn(rows,'trade_suite_radar_prefs'))return;
+  radarBaseline.current=prefs||null;
+  if(!prefs)return;
   setTradeFilter(prefs.trade_filter||'');setMaxMiles(String(prefs.max_distance_miles||15));setMinValue(String(prefs.minimum_job_value||0));
   setRadarKind(previous=>prefs.urgent_only?'urgent':previous==='standard'?'standard':'all');
  },[feature,rows,radarDirty]);
@@ -360,22 +363,8 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   await Share.share({title,message:body});
  };
  const saveRadar=()=>void run(async()=>{
-  const values=validateRadarPrefs({trade:tradeFilter,miles:maxMiles,minimum:minValue,urgent:radarKind==='urgent'});
-  const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your account.');
-  if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to your business account before saving.');
-  const table='trade_suite_radar_prefs';
-  const get=()=>withRequestDeadline(()=>supabase.from(table).select('*').eq('tradesperson_id',uid).maybeSingle(),9000,'Could not confirm saved Radar preferences.');
-  const existing=await get();
-  if(existing.error)throw Error('Could not check your existing Radar preferences.');
-  const payload={...values,updated_at:new Date().toISOString()};
-  const saved=await confirmedWrite<R>({
-   write:()=>withRequestDeadline(()=>existing.data?
-    supabase.from(table).update(payload).eq('tradesperson_id',uid).select('*').maybeSingle():
-    supabase.from(table).insert({tradesperson_id:uid,...payload}).select('*').maybeSingle(),9000,'Could not save Radar preferences.'),
-   verify:get,
-   matches:row=>!!row&&row.tradesperson_id===uid&&Object.entries(values).every(([key,value])=>row[key]===value)
-  });
-  if(dataOwner.current===uid){setRows(old=>({...old,[table]:[saved]}));setRadarDirty(false);setRadarFilterOpen(false);}
+  const saved=await saveRadarPreferences(supabase,uid,radarBaseline.current,{trade:tradeFilter,miles:maxMiles,minimum:minValue,urgent:radarKind==='urgent'});
+  if(dataOwner.current===uid){radarBaseline.current=saved;setRows(old=>({...old,trade_suite_radar_prefs:[saved]}));setTradeFilter(saved.trade_filter||'');setMaxMiles(String(saved.max_distance_miles));setMinValue(String(saved.minimum_job_value));setRadarKind(v=>saved.urgent_only?'urgent':v==='standard'?'standard':'all');setRadarDirty(false);setRadarFilterOpen(false);}
  });
  const quoteInputs={title:scopeTitle,included:scopeBody,excluded:scopeExcluded,assumptions:scopeAssumptions,labour,materials,markup};
  const quotePreview=(()=>{try{return buildQuoteScope(quoteInputs);}catch{return null;}})();
@@ -434,8 +423,20 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const selectedTasks=selectedJob?tasksFor(selectedJob):[];
  const selectedTaskCount=selectedTasks.filter(t=>t.is_done).length;
  const taskProgress=checklistProgress(selectedTasks);
- const writeChecklistTask=(job:NonNullable<typeof selectedJob>,title:string)=>createWorkflowRow('trade_suite_job_tasks',
-  {job_id:job.id,job_kind:job.kind,title,is_done:false});
+ const checkChecklistJob=async(job:NonNullable<typeof selectedJob>)=>{
+  const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not verify your account.');
+  if(auth.error||auth.data.user?.id!==uid||dataOwner.current!==uid)throw Error('Sign in to the same account before changing a checklist.');
+  const current=await withRequestDeadline(()=>supabase.from(job.kind==='urgent'?'urgent_requests':'jobs').select('id,status,accepted_tradesperson_id').eq('id',job.id).eq('accepted_tradesperson_id',uid).maybeSingle(),9000,'Could not verify the assigned job.');
+  if(current.error||!current.data||current.data.id!==job.id||current.data.accepted_tradesperson_id!==uid||['cancelled','expired'].includes(current.data.status))throw Error('This job is no longer assigned or available. Refresh before changing its checklist.');
+ };
+ const writeChecklistTask=async(job:NonNullable<typeof selectedJob>,title:string)=>{
+  await checkChecklistJob(job);
+  const existing=await withRequestDeadline(()=>supabase.from('trade_suite_job_tasks').select('id,title,job_id,job_kind,tradesperson_id').eq('tradesperson_id',uid).eq('job_id',job.id).eq('job_kind',job.kind).limit(501),9000,'Could not check existing checklist items.');
+  if(existing.error||(existing.data||[]).length>=501)throw Error('The existing checklist could not be fully checked. Refresh before adding tasks.');
+  const values={job_id:job.id,job_kind:job.kind,title,is_done:false};
+  if(existing.data?.some((r:R)=>r.tradesperson_id===uid&&r.job_id===job.id&&r.job_kind===job.kind&&String(r.title).trim().toLowerCase()===title.trim().toLowerCase())){const pending=peekToolReceipt(localStorage,uid,'trade_suite_job_tasks',values);if(pending)try{clearToolReceipt(localStorage,uid,'trade_suite_job_tasks',values,pending);}catch{}return;}
+  await createWorkflowRow('trade_suite_job_tasks',values);
+ };
  const addTask=()=>void run(async()=>{
   if(!selectedJob)throw new Error('Choose a job first.');
   const title=formatChecklistTask(taskStage,taskTitle);
@@ -451,7 +452,17 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    for(const title of missing)await writeChecklistTask(selectedJob,title);
   }catch(e){await refresh();throw e;}
  });
- const setTaskDone=(task:R)=>void run(()=>changeExisting('trade_suite_job_tasks',task.id,{is_done:!task.is_done}));
+ const setTaskDone=(task:R)=>void run(async()=>{
+  if(!selectedJob||task.job_id!==selectedJob.id||task.job_kind!==selectedJob.kind||task.tradesperson_id!==uid)throw Error('Select your own assigned job checklist.');
+  await checkChecklistJob(selectedJob);
+  const wanted=!task.is_done,fields='id,title,job_id,job_kind,tradesperson_id,is_done,created_at';
+  const read=()=>withRequestDeadline(()=>supabase.from('trade_suite_job_tasks').select(fields).eq('id',task.id).eq('tradesperson_id',uid).maybeSingle(),9000,'Task status could not be verified.');
+  const match=(r:R|null)=>!!r&&r.id===task.id&&r.tradesperson_id===uid&&r.job_id===task.job_id&&r.job_kind===task.job_kind&&r.title===task.title;
+  const before=await read();if(before.error||!match(before.data))throw Error('Task changed. Refresh before updating.');
+  if(before.data!.is_done===wanted)return;
+  if(before.data!.is_done!==task.is_done)throw Error('Task status changed. Refresh before updating.');
+  await confirmedWrite<R>({write:()=>withRequestDeadline(()=>supabase.from('trade_suite_job_tasks').update({is_done:wanted}).eq('id',task.id).eq('tradesperson_id',uid).eq('job_id',task.job_id).eq('job_kind',task.job_kind).eq('title',task.title).eq('is_done',task.is_done).select(fields).maybeSingle(),9000,'Task status not confirmed.'),verify:read,matches:r=>match(r)&&r!.is_done===wanted});
+ });
  const acceptedCrew=list('crew_applications').filter(x=>x.status==='accepted'&&
   list('crew_requests').some(r=>r.id===x.request_id&&r.owner_id===uid));
  const selectedCrew=acceptedCrew.find(a=>a.id===hoursApp);
@@ -511,6 +522,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   setReminderTitle('');setReminderNote('');setReminderDate('');
   setRepeatView(reminderGroup(reminder,today));
  });
+ const bookingBaseline=useRef<R|null|undefined>(undefined);
  const bookingProfile=list('tradesperson_profiles')[0];
  const bookingDraft={headline:businessHeadline,services:businessServices,instructions:bookingNotes};
  const bookingCard=(()=>{try{return bookingContactCard(bookingProfile,bookingDraft,includePublicPhone);}catch{return null;}})();
@@ -520,6 +532,8 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   if(!local&&loading)return;
   const saved=(rows.trade_suite_booking_profile||[])[0];
   const preferLocal=local?.unsaved==='yes'||!Object.hasOwn(rows,'trade_suite_booking_profile');
+  if(preferLocal){try{const parsed=local?.baseline?JSON.parse(local.baseline):undefined;bookingBaseline.current=parsed===null||parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:undefined;}catch{bookingBaseline.current=undefined;}}
+  else bookingBaseline.current=saved||null;
   setBusinessHeadline((preferLocal?local?.headline:saved?.headline)||'');
   setBusinessServices((preferLocal?local?.services:saved?.services)||'');
   setBookingNotes((preferLocal?local?.instructions:saved?.booking_instructions)||'');
@@ -532,26 +546,20 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  },[feature,uid,bookingOwner,bookingDirty,rows]);
  useEffect(()=>{
   if(feature==='bookingProfile'&&uid&&uid===bookingOwner)saveLocalToolDraft(localStorage,uid,'booking',
-   {...bookingDraft,phone:includePublicPhone?'yes':'no',unsaved:bookingDirty?'yes':'no'});
+   {...bookingDraft,phone:includePublicPhone?'yes':'no',unsaved:bookingDirty?'yes':'no',baseline:bookingBaseline.current===undefined?'':JSON.stringify(bookingBaseline.current)});
  },[uid,feature,bookingOwner,businessHeadline,businessServices,bookingNotes,includePublicPhone,bookingDirty]);
+ const reloadBooking=()=>{
+  const saved=(rows.trade_suite_booking_profile||[])[0];if(!Object.hasOwn(rows,'trade_suite_booking_profile')){setWorkflowError('Refresh to verify the saved contact draft.');return;}
+  bookingBaseline.current=saved||null;
+  setBusinessHeadline(saved?.headline||'');setBusinessServices(saved?.services||'');setBookingNotes(saved?.booking_instructions||'');
+  setBookingDirty(false);setWorkflowError('');
+ };
  const saveBooking=()=>void run(async()=>{
-  const values=bookingProfileFields(bookingDraft);
-  const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not confirm your account.');
-  if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to the same business account before saving.');
-  const table='trade_suite_booking_profile';
-  const get=()=>withRequestDeadline(()=>supabase.from(table).select('*').eq('tradesperson_id',uid).maybeSingle(),9000,'Could not confirm the private contact draft.');
-  const previous=await get();
-  if(previous.error)throw Error('Could not check the previous draft. Try again when connected.');
-  const payload={...values,updated_at:new Date().toISOString()};
-  const saved=await confirmedWrite<R>({
-   write:()=>withRequestDeadline(()=>previous.data?
-    supabase.from(table).update(payload).eq('tradesperson_id',uid).select('*').maybeSingle():
-    supabase.from(table).insert({tradesperson_id:uid,...payload}).select('*').maybeSingle(),9000,'Could not confirm the private contact draft.'),
-   verify:get,
-   matches:row=>!!row&&row.tradesperson_id===uid&&Object.entries(values).every(([key,value])=>row[key]===value)
-  });
+  const saved=await saveBookingContactDraft(supabase,uid,bookingBaseline.current,bookingDraft);
   if(dataOwner.current!==uid)return;
-  setRows(old=>({...old,[table]:[saved]}));setBookingDirty(false);setBookingPanel('preview');
+  bookingBaseline.current=saved;
+  setBusinessHeadline(saved.headline||'');setBusinessServices(saved.services||'');setBookingNotes(saved.booking_instructions||'');
+  setRows(old=>({...old,trade_suite_booking_profile:[saved]}));setBookingDirty(false);setBookingPanel('preview');
  });
  const shareBooking=async()=>{
   const release=sharingCard.current.start();
@@ -559,6 +567,10 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
   setWorkflowError('');
   try{
    if(!bookingCard?.shareable)throw Error(bookingCard?.reason||'Check your draft before sharing.');
+   const auth=await withRequestDeadline(()=>supabase.auth.getUser(),9000,'Could not verify your account.');
+   if(auth.error||auth.data.user?.id!==uid)throw Error('Sign in to the same business account.');
+   const latest=await withRequestDeadline(()=>supabase.from('tradesperson_profiles').select('user_id,business_name,display_name,primary_trade,public_phone').eq('user_id',uid).maybeSingle(),9000,'Could not check public business details.');
+   if(latest.error||!latest.data||bookingContactCard(latest.data,bookingDraft,includePublicPhone).text!==bookingCard.text){void refresh();throw Error('Public business details changed or could not be checked. Review the latest contact card before sharing.');}
    await shareText('Trade business contact details',bookingCard.text);
   }catch(e){setWorkflowError(err(e));}
   finally{release();}
@@ -744,6 +756,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Input label="Minimum advertised job value (£)" value={minValue} onChange={v=>{setRadarDirty(true);setMinValue(v);}} number/>
      <Pill label="Include unknown distances" active={radarUnknown} onPress={()=>setRadarUnknown(v=>!v)}/>
      <Text style={sx.muted}>Trade, distance, minimum value and Urgent can be saved. The current sort and unknown-distance toggle are for this screen only.</Text>
+     <Btn label="Reload saved filters" secondary onPress={()=>{setRadarDirty(false);void refresh();}}/>
      <Btn label="Save Radar preferences" onPress={saveRadar} disabled={busy}/>
     </Card>:null}
     {!radarPrefs?<Text style={sx.warning}>Enter valid filters: distance 1–100 miles and a non-negative minimum value.</Text>:null}
@@ -1040,6 +1053,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
      <Text style={sx.muted}>{[bookingCard?.name?'Business name ready':'Add your business name in Profile',businessServices.trim().length>=3?'Services described':'Describe your services',includePublicPhone&&bookingCard?.phone||bookingNotes.trim().length>=5?'Contact route ready':'Add contact instructions or choose public phone',businessHeadline.trim()?'Headline ready':'Optional: add a clear headline'].join(' · ')}</Text>
      <Text style={sx.muted}>Only what appears in Preview share text goes to your share sheet. Do not include private job or customer details.</Text>
      {workflowError?<Text style={sx.warning} accessibilityRole="alert">{workflowError}</Text>:null}
+     <Btn label="Reload saved contact draft" secondary onPress={()=>Alert.alert('Reload draft?','Replace editable text with the latest loaded saved contact card?',[{text:'Cancel',style:'cancel'},{text:'Reload',onPress:reloadBooking}])}/>
      <Btn label="Save private contact card" onPress={saveBooking} disabled={busy}/>
     </Card>:<Card>
      <Text style={sx.heading}>What customers will see</Text>

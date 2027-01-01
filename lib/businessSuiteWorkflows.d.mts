@@ -83,3 +83,6 @@ export function vaultExtension(name:unknown):string|null;
 export function vaultMime(ext:string):string|null;
 export function vaultFileMatches(bytes:Uint8Array,ext:string):boolean;
 export function vaultPathMatches(record:Record<string,any>,owner:string):boolean;
+
+export function saveBookingContactDraft(db:any,owner:string,baseline:Record<string,any>|null|undefined,draft:{headline:unknown;services:unknown;instructions:unknown},clock?:()=>Date):Promise<Record<string,any>>;
+export function saveRadarPreferences(db:any,owner:string,baseline:Record<string,any>|null|undefined,input:{trade:unknown;miles:unknown;minimum:unknown;urgent:unknown},clock?:()=>Date):Promise<Record<string,any>>;

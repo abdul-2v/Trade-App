@@ -763,6 +763,8 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   const [nativeJobRequest,setNativeJobRequest]=useState<{owner:string;id:string}|null>(null);
   const [nativeQuoteRecord,setNativeQuoteRecord]=useState<{owner:string;id:string}|null>(null);
   const [nativeInvoiceRecord,setNativeInvoiceRecord]=useState<{owner:string;id:string}|null>(null);
+  const [nativeGridRecord,setNativeGridRecord]=useState<{owner:string;id:string}|null>(null);
+  useEffect(()=>{if((mode==='customer'&&customerScreen!=='grid')||(mode==='tradesperson'&&tradeScreen!=='tradeGrid'))setNativeGridRecord(null);},[mode,customerScreen,tradeScreen]);
   useEffect(()=>{if(mode!=='customer'||customerScreen!=='customerInvoices')setNativeInvoiceRecord(null);},[mode,customerScreen]);
   const consumeNativeInbox=()=>{
     setNativeConversationId(null);
@@ -932,6 +934,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         const data=notice.data||{};
         const safeId=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)?v:null;
         const jobId=safeId(data.jobId)||safeId(data.requestId)||safeId(data.urgentRequestId);
+        const gridId=notice.kind==='grid_update'?safeId(data.referenceId):null;setNativeGridRecord(gridId?{owner:userId,id:gridId}:null);
         const quoteId=safeId(data.quoteId);
         setNativeQuoteRecord(quoteId&&notice.kind==='quote_update'?{owner:userId,id:quoteId}:null);
         const customerInvoiceId=target.screen==='customerInvoices'?(safeId(data.invoiceId)||(notice.kind==='payment_update'?safeId(data.referenceId):null)):null;
@@ -1358,7 +1361,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
         openMessages={() => navigateTrade('tradeMessages')} />
     </TradeShell>;
     if (tradeScreen === 'tradeGrid') return <TradeShell current="tradeGrid" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
-      <TradeGridScreen initialDraft={smartGridDraft} onDraftOpened={()=>setSmartGridDraft(null)} goBack={returnToTradeTools}/></TradeShell>;
+      <TradeGridScreen initialRequestId={nativeGridRecord?.owner===session?.user.id?nativeGridRecord?.id:null} initialDraft={smartGridDraft} onDraftOpened={()=>setSmartGridDraft(null)} goBack={returnToTradeTools}/></TradeShell>;
     if (tradeScreen === 'tradeNext') return <TradeShell current="tradeTools" navigate={navigateTrade} swipeActions={{back:returnToTradeTools}} swipeEdgeOnly={false}>
       <NextWorkflowScreen key={nextFeature} role="tradesperson" feature={nextFeature} goBack={returnToTradeTools}
         openVoiceDraft={draft=>{navigateTrade('tradeInvoices',true);setVoiceInvoiceDraft(draft);}}
@@ -1706,7 +1709,7 @@ function TradarrApp({onLaunchStateChange}:{onLaunchStateChange:(state:LaunchStat
   }
 
   if (customerScreen === 'grid') return <CustomerShell current="discover" navigate={setCustomerScreen} swipeActions={{back:()=>setCustomerScreen('discover')}} swipeEdgeOnly={false}>
-    <CustomerGridScreen goBack={() => setCustomerScreen('discover')} openMessages={() => setCustomerScreen('messages')}/></CustomerShell>;
+    <CustomerGridScreen initialRequestId={nativeGridRecord?.owner===session?.user.id?nativeGridRecord?.id:null} goBack={() => setCustomerScreen('discover')} openMessages={() => setCustomerScreen('messages')}/></CustomerShell>;
   if (customerScreen === 'oneJob') {
     const guardedNavigate=(next:CustomerScreen)=>{
       const leave=()=>setCustomerScreen(next);

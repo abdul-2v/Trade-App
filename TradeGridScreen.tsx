@@ -22,7 +22,7 @@ function Entry({label,value,onChange,placeholder}:{label:string;value:string;onC
  return <View style={s.field}><Text style={s.fieldLabel}>{label}</Text>
   <TextInput accessibilityLabel={label} style={s.input} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor="#90A0A0"/></View>;
 }
-export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goBack:()=>void;initialDraft?:SmartGridDraft|null;onDraftOpened?:()=>void}){
+export default function TradeGridScreen({goBack,initialDraft,onDraftOpened,initialRequestId}:{goBack:()=>void;initialDraft?:SmartGridDraft|null;onDraftOpened?:()=>void;initialRequestId?:string|null}){
  const [uid,setUid]=useState(''),[trade,setTrade]=useState(''),[area,setArea]=useState(''),[date,setDate]=useState(londonDay),[time,setTime]=useState('11:00');
  const [duration,setDuration]=useState(90),[priceNote,setPriceNote]=useState('');
  const [slots,setSlots]=useState<Slot[]>([]),[requests,setRequests]=useState<Request[]>([]);
@@ -58,12 +58,23 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
    if(!current())return;
    if(existing.error||pending.error)throw Error('Could not verify Grid records. Refresh before changing them.');
    setTrade(x=>x||profile.data?.primary_trade||'');setArea(x=>x||avail.data?.work_area_label||'');
-   setSlots((existing.data||[]).slice(0,100) as Slot[]);setRequests((pending.data||[]).slice(0,100).map(normalizeGridRequest).filter((r):r is Request=>!!r));
+   let ownSlots=(existing.data||[]).slice(0,100) as Slot[],ownRequests=(pending.data||[]).slice(0,100).map(normalizeGridRequest).filter((r):r is Request=>!!r);
+   if(initialRequestId&&!ownRequests.some(r=>r.id===initialRequestId)){
+    const exact=await supabase.from('trade_grid_requests').select('id,slot_id,customer_id,summary,status,created_at,trade_grid_slots!inner(id,tradesperson_id,starts_at,area_label,trade)').eq('id',initialRequestId).eq('trade_grid_slots.tradesperson_id',id).maybeSingle();
+    if(!current())return;if(exact.error)throw Error('Could not verify the referenced enquiry.');
+    const row=normalizeGridRequest(exact.data);if(row?.id===initialRequestId&&row.trade_grid_slots?.tradesperson_id===id)ownRequests=[row,...ownRequests];
+   }
+   const focus=ownRequests.find(r=>r.id===initialRequestId);
+   if(focus&&!ownSlots.some(s=>s.id===focus.slot_id)){
+    const exact=await supabase.from('trade_grid_slots').select('*').eq('id',focus.slot_id).eq('tradesperson_id',id).maybeSingle();
+    if(!current())return;if(exact.error)throw Error('Could not verify the referenced work window.');if(exact.data?.tradesperson_id===id&&exact.data.id===focus.slot_id)ownSlots=[exact.data as Slot,...ownSlots];
+   }
+   setSlots(ownSlots);setRequests(ownRequests);
    setLimited((existing.data||[]).length>100||(pending.data||[]).length>100);setLoaded(true);if(!silent)setProblem('');
   }catch(e){if(current()){setLoaded(false);setProblem(e instanceof Error?e.message:'Could not load Grid. Check your connection and try again.');}}
   finally{if(current())setBusy(false);}
  };
- useEffect(()=>{void load();return()=>reads.invalidate();},[]);
+ useEffect(()=>{void load();return()=>reads.invalidate();},[initialRequestId]);
  useWorkspaceRefresh(uid,'trade-grid',()=>load(true),busy||saving||stateBusy,true);
  // Some legacy deployments do not emit a revision for each Grid update.
  useEffect(()=>{if(!uid)return;const timer=setInterval(()=>{if(AppState.currentState==='active')void load(true);},15000);return()=>clearInterval(timer);},[uid]);
@@ -173,6 +184,7 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
   if(status==='accepted'){Alert.alert('Accept this booking request?','You are reserving '+when(slot.starts_at)+' for this customer. Confirm the address, scope and price with them before attending.',[{text:'Cancel',style:'cancel'},{text:'Accept request',onPress:()=>void apply()}]);}
   else await apply();
  };
+ const focusRequest=requests.find(r=>r.id===initialRequestId);
  const pendingCount=requests.filter(r=>r.status==='pending').length,activeSlots=slots.filter(s=>['open','paused','booked'].includes(s.status)&&Date.parse(s.ends_at)>clock);
  const visibleSlots=slotFilter==='all'?slots:slotFilter==='active'?activeSlots:slots.filter(s=>!activeSlots.some(a=>a.id===s.id));
  return <View style={s.root}>
@@ -184,6 +196,7 @@ export default function TradeGridScreen({goBack,initialDraft,onDraftOpened}:{goB
    <View style={s.hero}><Clock3 size={25} color="#CBE5DF"/><Text style={s.heroTitle}>Fill useful gaps in your diary.</Text>
     <Text style={s.heroSub}>Publish genuine spare windows in an approximate work area. Customers can ask to use one, and you decide whether to accept.</Text></View>
    <View style={s.card}><Text style={s.cardTitle}>{loaded?activeSlots.length+' active slots · '+pendingCount+' pending enquiries':'Grid records need verification'}</Text>{limited?<Text style={s.meta}>Latest 100 records only.</Text>:null}<MotionPressable accessibilityRole="button" accessibilityLabel="Refresh Grid availability" onPress={()=>void load()} disabled={saving||stateBusy} style={s.reject}><RefreshCw size={16} color={C.teal}/><Text style={s.rejectText}>Refresh availability</Text></MotionPressable></View>
+   {initialRequestId&&loaded?<View style={s.card}><Text style={s.cardTitle}>{focusRequest?'Referenced Grid enquiry':'Enquiry no longer available'}</Text>{focusRequest?<><Text style={s.meta}>{focusRequest.trade_grid_slots?.trade||'Work window'} · {focusRequest.status}</Text><Text style={s.summary}>{focusRequest.summary}</Text>{focusRequest.status==='pending'?<Text style={s.meta}>Review the matching pending enquiry below.</Text>:null}</>:null}</View>:null}
    {creating?<View style={s.card}>
     <Text style={s.section}>{reviewingDiary?'Review your suggested opening':'Publish a work window'}</Text>
     {reviewingDiary?<Text style={s.meta}>Dates and duration came from Smart Diary. Nothing has been published. Check your area, travel and availability before confirming.</Text>:null}
