@@ -137,6 +137,15 @@ await press('Refine reference edges');has(/Check proposed blue corners/);assert.
 await press('Keep my marks');has(/≈ 10 cm/);
 await press('Refine reference edges');has(/Check proposed blue corners/);await press('Use proposed corners');has(/Image-refined reference corners accepted/);
 let finishSnap;readPixels=()=>new Promise(resolve=>{finishSnap=resolve;});button('Refine reference edges').props.onPress();await new Promise(resolve=>setImmediate(resolve));await press('Undo point');finishSnap(cornerImage);await new Promise(resolve=>setImmediate(resolve));assert.ok(!ui().some(n=>n.type==='Text'&&/Check proposed blue corners/.test(text(n))),'stale proposal discarded after undo');readPixels=async()=>cornerImage;tap(210,160);
+const targetImage={...cornerImage,gray:cornerImage.gray.slice()};for(let y=160;y<245;y++)for(let x=420;x<560;x++)targetImage.gray[y*640+x]=225;
+readPixels=async()=>targetImage;
+await press('Refine points');await press('Select point 6');
+await press('Find nearby target corner');has(/Check proposed blue target/);assert.equal(button('Save measurement').props.disabled,true);
+await press('Keep my target mark');assert.ok(!ui().some(n=>n.type==='Text'&&/Check proposed blue target/.test(text(n))));
+await press('Find nearby target corner');has(/Check proposed blue target/);await press('Use proposed target');has(/Selected target corner accepted/);
+let finishTarget;readPixels=()=>new Promise(resolve=>{finishTarget=resolve;});button('Find nearby target corner').props.onPress();await new Promise(resolve=>setImmediate(resolve));
+await press('Undo point');finishTarget(targetImage);await new Promise(resolve=>setImmediate(resolve));assert.ok(!ui().some(n=>n.type==='Text'&&/Check proposed blue target/.test(text(n))),'stale target suggestion discarded after undo');
+readPixels=async()=>cornerImage;tap(210,160);
 await press('Quick estimate');
 // Session-only calibration is not applied automatically and requires a matching image aspect.
 ui().find(n=>n.type==='Pressable'&&text(n).startsWith('Lens & angle settings')).props.onPress();
