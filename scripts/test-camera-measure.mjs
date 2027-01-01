@@ -34,7 +34,7 @@ const React={
  useMemo(fn,deps){const i=index++;const prior=stack[i];if(!prior||deps.length!==prior.deps.length||deps.some((v,j)=>!Object.is(v,prior.deps[j])))stack[i]={deps,value:fn()};return stack[i].value;},
  useEffect(fn){const i=index++;if(!(i in stack)){stack[i]=true;effects.push(fn);}}
 };
-const rn=Object.fromEntries(['Image','Pressable','ScrollView','Text','TextInput','View'].map(x=>[x,x]));
+const rn=Object.fromEntries(['Image','Pressable','ScrollView','Text','TextInput','View','Modal','SafeAreaView'].map(x=>[x,x]));
 let appStateListener;Object.assign(rn,{AppState:{addEventListener(_event,fn){appStateListener=fn;return {remove(){}}}},Platform:{OS:'android'},Linking:{async openSettings(){openedSettings++}},Keyboard:{dismiss(){}},StyleSheet:{create:x=>x,absoluteFill:{position:'absolute'}}});
 const icons=new Proxy({}, {get:(_,x)=>String(x)});
 const storage=new Map();
@@ -73,6 +73,41 @@ const input=label=>ui().find(n=>n.type==='TextInput'&&n.props.accessibilityLabel
 input('Distance to centre of surface (m)').props.onChangeText('2');
 const mm=measure.estimateCameraMillimetres([{x:.125,y:.5},{x:.375,y:.5}],wide,{mode:'quick',focal35:26,distanceMm:2000,yaw:0,pitch:0});
 const expected=measure.formatMeasurement(mm,'cm');
+has(new RegExp(expected));
+// Expanded workspace: keep the original image-space marks and calibration through
+// zoom, pan, drag, undo and close. Render the child with its own hook slots.
+await press('Expand photo');
+const expandedProps=()=>{const node=ui().find(n=>n.type===exp.ExpandedPhotoMeasure);assert.ok(node,'expanded editor mounted');return node.props;};
+const editor=()=>{const props=expandedProps();index=1000;return all(exp.ExpandedPhotoMeasure(props));};
+const editorButton=label=>{const node=editor().find(n=>n.type==='Pressable'&&n.props.accessibilityLabel===label);assert.ok(node,label);return node.props;};
+const editorCanvas=()=>editor().find(n=>n.props?.accessibilityLabel==='Expanded measurement photo').props;
+const ev=(x,y,touches=[])=>({nativeEvent:{locationX:x,locationY:y,pageX:x,pageY:y,touches}});
+editorCanvas().onLayout({nativeEvent:{layout:{width:360,height:560}}});
+assert.equal(expandedProps().points.length,2);
+const originalPoints=expandedProps().points.map(p=>({...p}));
+editorButton('Zoom in').onPress();editorButton('Zoom in').onPress();
+const editorBackground=editorCanvas();editorBackground.onResponderGrant(ev(320,90));editorCanvas().onResponderMove(ev(290,120));editorCanvas().onResponderRelease(ev(290,120));
+assert.deepEqual(expandedProps().points,originalPoints,'view zoom and panning never mutate measurements');
+editorButton('Fit photo').onPress();
+editorCanvas().onResponderGrant(ev(135,280));editorCanvas().onResponderMove(ev(153,280));
+assert.deepEqual(expandedProps().points,originalPoints,'drag preview stays local until release');
+editorCanvas().onResponderRelease(ev(153,280));
+assert.ok(Math.abs(expandedProps().points[1].x-.425)<1e-9,'drag moves only the selected point');
+editorCanvas().onResponderGrant(ev(153,280));editorCanvas().onResponderMove(ev(135,280));editorCanvas().onResponderRelease(ev(135,280));
+assert.ok(Math.abs(expandedProps().points[1].x-.375)<1e-9);
+editorButton('Nudge point right').onPress();
+assert.ok(Math.abs(expandedProps().points[1].x-(.375+1/360))<1e-9);
+editorButton('Nudge point left').onPress();
+editorButton('Undo expanded point').onPress();
+assert.equal(expandedProps().points.length,1);
+editorCanvas().onResponderGrant(ev(135,280));editorCanvas().onResponderRelease(ev(135,280));
+assert.equal(expandedProps().points.length,2);assert.ok(Math.abs(expandedProps().points[1].x-.375)<1e-9);
+const beforePinch=expandedProps().points.map(p=>({...p}));
+editorCanvas().onResponderGrant(ev(120,250,[{pageX:120,pageY:250},{pageX:180,pageY:250}]));
+editorCanvas().onResponderMove(ev(60,250,[{pageX:60,pageY:250},{pageX:240,pageY:250}]));
+editorCanvas().onResponderRelease(ev(60,250));
+assert.deepEqual(expandedProps().points,beforePinch,'pinch does not create or move measurement marks');
+editorButton('Done marking points').onPress();assert.ok(!ui().some(n=>n.type===exp.ExpandedPhotoMeasure));
 has(new RegExp(expected));
 input('Measurement name').props.onChangeText('TV width');
 await press('Save measurement');has(/Measurement saved on this device/);
@@ -212,4 +247,5 @@ assert.match(app,/customerScreen === 'cameraMeasure'.*CameraMeasureScreen/);
 assert.match(app,/ids:\['cameraMeasure'/);
 assert.match(catalog,/tool\('camera-measure'.*route:'tradeCameraMeasure'/);
 console.log('Camera Measure: geometry, permissions, mark/undo, cancel/replace, and both app entry points passed.');
+
 
