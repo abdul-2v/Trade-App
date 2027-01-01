@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseProfitPence as p,validProfitDate as date,targetMarginPrice as target,profitSpendFor as linked,sumProfitPence as sum,sameProfitExpense as exact,saveProfitExpense as save} from '../lib/nativeProfitTools.mjs';
+import {parseProfitPence as p,validProfitDate as date,targetMarginPrice as target,profitScenario,profitSpendFor as linked,sumProfitPence as sum,sameProfitExpense as exact,saveProfitExpense as save} from '../lib/nativeProfitTools.mjs';
 for(const invalid of ['', '  ', '-1', '0', '0x10','1e2','2.', '.5', '£', '1.0011', '1,00.00', '1,000,000.01', NaN, Infinity, false, null])assert.equal(p(invalid,{positive:true}),null,String(invalid));
 for(const [amount,cents] of [['£26.50',2650],['25,1',2510],['1,000.01',100001],['0.01',1],[0.29,29],['1,000,000',100000000]])assert.equal(p(amount,{positive:true}),cents);
 assert.equal(date('2026-02-30','2026-12-01'),false);assert.equal(date('2026-12-02','2026-12-01'),false);assert.equal(date('2028-02-29','2028-02-29'),true);
@@ -17,3 +17,9 @@ assert.equal(await save(async()=>({error:{code:'42501'}}),async()=>({data:source
 await assert.rejects(save(async()=>({error:{code:'23505',message:'duplicate'}}),async()=>({data:{...source,amount:4},error:null}),source),error=>error?.code==='23505');
 await assert.rejects(save(async()=>({data:null,error:null}),async()=>({data:null,error:null}),source),/not confirmed/);
 console.log('Native profit helpers: strict money/dates, exact pence, linked quote costs, target rounding, owner/ID/payload reconciliation passed.');
+
+const scenario=profitScenario({revenuePence:10000,recordedPence:5000,extra:'£10',marginPercent:'30'});
+assert.deepEqual(scenario,{projected:6000,additional:1000,contribution:4000,margin:40,required:8572,maxCost:7000,headroom:1000});
+assert.equal(profitScenario({revenuePence:10000,recordedPence:5000,extra:'25',marginPercent:'30'}).headroom,-500);
+assert.equal(profitScenario({revenuePence:10000,recordedPence:null,extra:'10',marginPercent:'30'}),null);
+assert.equal(profitScenario({revenuePence:10000,recordedPence:5000,extra:'1e3',marginPercent:'30'}),null);

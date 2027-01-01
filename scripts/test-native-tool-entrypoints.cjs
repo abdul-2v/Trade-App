@@ -182,6 +182,11 @@ const mount=async (feature,role='tradesperson')=>{
  assert.match(shared.at(-1).contents,/BEGIN:VCALENDAR/);
  assert(!shared.at(-1).contents.includes('Old appointment'));
  console.log('PASS Smart Day: UK day-scoped query, gaps, and correct ICS share');
+ fixtures.trade_appointments.push({id:'overlap',...common,status:'scheduled',title:'Overlap fixture',starts_at:today+'T09:30:00Z',ends_at:today+'T10:30:00Z'});
+ fixtures.trade_invoice_payments.push({id:'malformed',...common,invoice_id:'inv-current',amount:'not money'});
+ await tap('Refresh records');assert(has('Review possible double-bookings'));assert(has('Overlap fixture · 30 minutes overlapping'));assert(has('1 invoice records need reconciliation before their balances can be used.'));
+ fixtures.trade_appointments.pop();fixtures.trade_invoice_payments.pop();
+
 
  await mount('accounting');
  await type('From (YYYY-MM-DD)','2025-04-01');

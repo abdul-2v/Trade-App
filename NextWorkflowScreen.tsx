@@ -7,7 +7,7 @@ import {theme} from './theme';
 import {supabase} from './lib/supabase';
 import {useWorkspaceRefresh} from './lib/useWorkspaceRefresh';
 import {useSwipeActions} from './SwipeNavigation';
-import {ukDate,money,smartDay,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,calendarICS} from './lib/nextWorkflows.mjs';
+import {ukDate,money,smartDay,invoiceReviewCount,followUps,typicalDurations,homeReviewSummary,quoteComparisonInsights,timelineRows,basketComparison,calendarICS} from './lib/nextWorkflows.mjs';
 import {ukSlotToISO} from './lib/scheduling';
 import {accountingDocumentsCSV,accountingLedgerCSV,accountingOverview,hasFollowUpReview,mergeSupplierPrices,readFollowUpReviews,reviewedDictation,savedSupplierComparison,saveSupplierComparison,searchKindsForTools,searchToolRecords,supplierPricesForItems,updateFollowUpReview,validAccountingRange,type LocalReviews,type ReviewRow,type SupplierObservation} from './lib/nativeWorkflowTools.mjs';
 import {learnedBundles,learnedWork} from './lib/learnedWork.mjs';
@@ -225,8 +225,8 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    <Card>
     <Text style={s.eyebrow}>{day.today}</Text>
     <Text style={s.hero}>{day.visits.length}{limited.includes('appointments')?'+':''} scheduled visits</Text>
-    <Text style={s.muted}>{day.openMaterials} open material lines{limited.includes('kits')?' in the loaded lists':''} · {financeLimited?'Invoice balance unavailable in this snapshot':money(day.outstanding)+' outstanding on sent invoices'}</Text>
-    <Button label="Open diary" onPress={()=>route('bookings')}/>
+    <Text style={s.muted}>{day.openMaterials} open material lines{limited.includes('kits')?' in the loaded lists':''} · {financeLimited?'Invoice balance unavailable in this snapshot':money(day.outstanding)+' known outstanding on sent invoices'}</Text>
+    {!limited.includes('appointments')?<Text style={s.muted}>{Math.floor(day.bookedMinutes/60)}h {day.bookedMinutes%60}m scheduled time · {day.overlaps.length} overlapping visit{day.overlaps.length===1?'':'s'}</Text>:null}{day.invoiceReviewCount&&!financeLimited?<Text style={s.muted}>{day.invoiceReviewCount} invoice records need reconciliation before their balances can be used.</Text>:null}<Button label="Open diary" onPress={()=>route('bookings')}/>
    </Card>
    <Card>
     <Text style={s.h2}>Today’s schedule</Text>
@@ -235,7 +235,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
     {day.visits.length?<><Button secondary label="Export today’s calendar" disabled={sharing||loading||!!error||limited.includes('appointments')} onPress={()=>void exportCalendar()}/><Text style={s.muted}>Import it manually. Visit titles are included; address and notes fields are omitted.</Text></>:null}
    </Card>
    <Card>
-    <Text style={s.h2}>Potential gaps</Text>
+    <Text style={s.h2}>Potential gaps</Text>{!limited.includes('appointments')&&day.overlaps.length?<View style={s.rowBlock}><Text style={s.rowTitle}>Review possible double-bookings</Text>{day.overlaps.slice(0,10).map(v=><Text key={v.id} style={s.muted}>{v.title} · {v.minutes} minutes overlapping</Text>)}</View>:null}
     {limited.includes('appointments')?<Empty>Not enough of the diary was loaded to calculate gaps safely.</Empty>:day.gaps.length?day.gaps.slice(0,30).map(g=><Row key={g.start} title={time(g.start)+' – '+time(g.end)} detail={g.minutes+' minutes before travel and preparation'}/>):<Empty>No gaps of 30 minutes or more between today’s visits.</Empty>}
     <Button secondary label="Review route opportunities" onPress={()=>route('routes')}/>
    </Card>
@@ -250,7 +250,7 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    <Card>
     <Text style={s.h2}>Review queue</Text>
     <Text style={s.muted}>Invoices, quotation follow-ups, service reminders, approved credential expiry and today’s visits. Nothing is sent. Review status stays on this device and an updated record can reappear.</Text>
-    {financeLimited?<Text style={s.muted}>Invoice follow-ups are hidden because not all invoice or payment records were loaded.</Text>:null}
+    {financeLimited?<Text style={s.muted}>Invoice follow-ups are hidden because not all invoice or payment records were loaded.</Text>:invoiceReviewCount(data.invoices,data.payments)>0?<Text style={s.muted}>{invoiceReviewCount(data.invoices,data.payments)} invoice records need reconciliation. No payment follow-up is suggested for them.</Text>:null}
     <View style={s.actions}><Button label={'To review ('+queued.filter(r=>!hasFollowUpReview(r,reviewed)).length+')'} secondary={showReviewed} onPress={()=>changeReviewTab(false)}/><Button label={'Reviewed ('+queued.filter(r=>hasFollowUpReview(r,reviewed)).length+')'} secondary={!showReviewed} onPress={()=>changeReviewTab(true)}/></View>
    </Card>
    <Card>

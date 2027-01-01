@@ -116,6 +116,9 @@ assert.equal(collect.overdue[0].id,'partial');
 assert.equal(collect.soon[0].id,'due-soon');
 assert.equal(collect.later[0].id,'later');
 assert.equal(collect.received.length,2);
+assert.equal(collect.ageing[0].pence,6000);
+const reviewCollect=invoiceCollections([{id:'bad',status:'sent',total:100},{id:'overpaid',status:'sent',total:10},{id:'good',status:'sent',total:20,due_date:'2027-03-01'},{id:'conflict',status:'sent',total:100}],[{id:'p',invoice_id:'bad',amount:'not money'},{id:'o',invoice_id:'overpaid',amount:20},{id:'x',invoice_id:'conflict',amount:10},{id:'x',invoice_id:'conflict',amount:11}],'2027-07-01');
+assert.equal(reviewCollect.review.length,3);assert.equal(reviewCollect.outstandingPence,2000);assert.equal(reviewCollect.ageing[3].pence,2000);
 const quotes=quotePerformance([
  {status:'accepted',created_at:'2027-06-30T23:30:00Z'},
  {status:'declined',created_at:'2027-07-01T11:00:00Z'},

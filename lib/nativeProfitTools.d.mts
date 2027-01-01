@@ -6,3 +6,4 @@ export function sumProfitPence<T extends object>(rows:T[],field:keyof T):number|
 export function profitSpendFor<T extends {invoice_id:string|null;quote_id:string|null}>(focus:{invoiceId:string|null;quoteId:string|null;carryQuote:boolean}|null,costs:T[]):T[];
 export function sameProfitExpense(actual:unknown,expected:unknown):boolean;
 export function saveProfitExpense<T>(write:()=>PromiseLike<Result<T>>,verify:()=>PromiseLike<Result<T>>,expected:T):Promise<T>;
+export function profitScenario(input:{revenuePence:number|null;recordedPence:number|null;extra:unknown;marginPercent:unknown}):{projected:number;additional:number;contribution:number|null;margin:number|null;required:number|null;maxCost:number|null;headroom:number|null}|null;

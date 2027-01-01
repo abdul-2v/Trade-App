@@ -3,11 +3,14 @@ import {ukDate,smartDay,outstanding,followUps,typicalDurations,searchRecords,hea
 const now=new Date('2026-07-01T09:00:00Z');
 assert.equal(ukDate('2026-06-30T23:30:00Z'),'2026-07-01');
 const invoices=[{id:'a',status:'sent',total:120,due_date:'2026-06-30',invoice_date:'2026-06-01',subtotal:100,vat_amount:20,description:'=cmd'}, {id:'b',status:'void',total:500}];
-assert.equal(outstanding(invoices,[{invoice_id:'a',amount:20}])[0].balance,100);
-assert.equal(outstanding(invoices,[{invoice_id:'a',amount:120}]).length,0);
+assert.equal(outstanding(invoices,[{id:'p1',invoice_id:'a',amount:20}])[0].balance,100);
+assert.equal(outstanding(invoices,[{id:'p1',invoice_id:'a',amount:120}]).length,0);
 const visits=[{id:'a',status:'scheduled',starts_at:'2026-07-01T08:00:00Z',ends_at:'2026-07-01T09:00:00Z'},{id:'b',status:'scheduled',starts_at:'2026-07-01T10:00:00Z',ends_at:'2026-07-01T11:00:00Z'}];
-assert.equal(smartDay({appointments:visits,invoices,payments:[{invoice_id:'a',amount:20}]},now).gaps[0].minutes,60);
+assert.equal(smartDay({appointments:visits,invoices,payments:[{id:'p1',invoice_id:'a',amount:20}]},now).gaps[0].minutes,60);
 assert.equal(smartDay({appointments:visits,invoices},now).outstanding,120);
+const conflictDay=smartDay({appointments:[...visits,{id:'overlap',title:'Overlap',status:'scheduled',starts_at:'2026-07-01T08:30:00Z',ends_at:'2026-07-01T09:30:00Z'}],invoices,payments:[{id:'bad',invoice_id:'a',amount:'1e3'}]},now);
+assert.equal(conflictDay.invoiceReviewCount,1);assert.equal(conflictDay.outstanding,0);assert.equal(conflictDay.overlaps[0].minutes,30);assert.equal(conflictDay.bookedMinutes,150);assert.equal(conflictDay.gaps[0].minutes,30);
+assert.equal(followUps({invoices,payments:[{id:'bad',invoice_id:'a',amount:'1e3'}]},now).length,0);
 assert.equal(followUps({invoices,appointments:visits},now).length,3);
 assert.equal(typicalDurations(visits).length,0);
 assert.equal(typicalDurations(visits.map(v=>({...v,title:'Service',status:'completed'})))[0].minutes,60);

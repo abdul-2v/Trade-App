@@ -132,7 +132,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
  const [materials,setMaterials]=useState('');
  const [markup,setMarkup]=useState('0');
  const [question,setQuestion]=useState<'quotes'|'money'|'customers'>('quotes');
- const [collectionTab,setCollectionTab]=useState<'overdue'|'soon'|'later'|'received'>('overdue');
+ const [collectionTab,setCollectionTab]=useState<'overdue'|'soon'|'later'|'received'|'review'>('overdue');
  const [insightDays,setInsightDays]=useState(30);
  const [selectedJob,setSelectedJob]=useState<{id:string;kind:'standard'|'urgent';title:string}|null>(null);
  const [taskTitle,setTaskTitle]=useState('');
@@ -755,7 +755,7 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
       ['quotes','Quotations'],['money','Money'],['customers','Customers']] as const)
       .map(([id,label])=><Pill key={id} label={label} active={question===id} onPress={()=>setQuestion(id)}/>)}</View>
      {question==='quotes'?<Text style={sx.smallBody}>{waitingQuotes.length} quotations currently awaiting a decision. Review outstanding estimates and confirm scope before sending.</Text>:null}
-     {question==='money'?<Text style={sx.smallBody}>{pound(collection.outstandingPence/100)} remains on issued invoices after recorded payments. {pound(collection.recordedPence/100)} is in the payment ledger. These figures are not bank-verified.</Text>:null}
+     {question==='money'?<Text style={sx.smallBody}>{pound(collection.outstandingPence/100)} known outstanding on issued invoices after recorded payments. {pound(collection.recordedPence/100)} is in the payment ledger. These figures are not bank-verified. {collection.review.length?collection.review.length+' invoice records need reconciliation and are excluded.':''}</Text>:null}
      {question==='customers'?<Text style={sx.smallBody}>{customers.length} customer contacts and {appointments.filter(x=>x.status==='scheduled'&&new Date(x.starts_at)>new Date()).length} future appointments are recorded. Check for legitimate service follow-ups.</Text>:null}
      <Btn label={question==='quotes'?'Review quotes':question==='money'?'View invoices':'Open customer book'}
        onPress={()=>openTool(question==='quotes'?'tradeQuotes':question==='money'?'tradeInvoices':'tradeCustomers')}/>
@@ -853,22 +853,24 @@ export default function TradeBusinessSuiteScreen({feature,goBack,openTool,openQu
    {showTools&&feature==='moneyHub'?<>
     <View style={sx.bookingPreview}>
      <Text style={sx.bookingPreviewEyebrow}>COLLECTIONS · RECORDED BALANCES</Text>
-     <Text style={sx.bookingPreviewName}>{pound(collection.outstandingPence/100)} outstanding</Text>
+     <Text style={sx.bookingPreviewName}>{pound(collection.outstandingPence/100)} known outstanding</Text>
      <Text style={sx.bookingPreviewBody}>{pound(collection.overduePence/100)} overdue · {pound(collection.recordedPence/100)} logged as received</Text>
     </View>
     {collectionLimited?<Text style={sx.warning}>Showing the latest {invoices.length} invoices. These are not full-business totals.</Text>:null}
+    {collection.review.length>0?<Text style={sx.warning}>{collection.review.length} invoice records need reconciliation and are excluded from the totals below.</Text>:null}
     {collection.paidStatusGapPence>0?<Text style={sx.muted}>{pound(collection.paidStatusGapPence/100)} marked paid but missing a matching ledger entry.</Text>:null}
-    <View style={sx.wrap}>{([['overdue','Overdue'],['soon','Due in 7 days'],['later','Later'],['received','Received']] as const).map(([key,label])=>
+    <View style={sx.wrap}>{([['overdue','Overdue'],['soon','Due in 7 days'],['later','Later'],['received','Received'],['review','Needs review']] as const).map(([key,label])=>
      <Pill key={key} label={label} active={collectionTab===key} onPress={()=>setCollectionTab(key)}/>)}</View>
     {collection[collectionTab].slice(0,25).map(row=><Card key={row.id}>
-     <Text style={sx.cardTitle}>{row.invoice.customer_name||'Customer'} · {pound((collectionTab==='received'?row.recordedPence:row.remainingPence)/100)}</Text>
-     <Text style={sx.muted}>{row.dueDay?'Due '+formatCivilDay(row.dueDay):'No due date saved'} · Invoice total {pound(row.totalPence/100)}</Text>
-     {row.recordedPence>0&&collectionTab!=='received'?<Text style={sx.smallBody}>{pound(row.recordedPence/100)} already logged as received</Text>:null}
+     <Text style={sx.cardTitle}>{row.invoice.customer_name||'Customer'} · {row.review?'Check balance':pound((collectionTab==='received'?row.recordedPence:row.remainingPence??0)/100)}</Text>
+     <Text style={sx.muted}>{row.dueDay?'Due '+formatCivilDay(row.dueDay):'No due date saved'} · Invoice total {row.totalPence===null?'Not available':pound(row.totalPence/100)}</Text>
+     {row.review?<Text style={sx.warning}>{row.review}</Text>:null}{row.daysOverdue>0?<Text style={sx.smallBody}>{row.daysOverdue} days overdue</Text>:null}{row.recordedPence>0&&!row.review&&collectionTab!=='received'?<Text style={sx.smallBody}>{pound(row.recordedPence/100)} already logged as received</Text>:null}
      {row.paidStatusGapPence>0?<Text style={sx.warning}>{pound(row.paidStatusGapPence/100)} marked paid on the invoice without a matching ledger entry.</Text>:null}
      <Btn label={openInvoicePreview?'Open invoice':'Open Invoices'} secondary onPress={()=>viewInvoice(row.id)}/>
     </Card>)}
     {!collection[collectionTab].length?<Empty>No invoices in this queue.</Empty>:null}
     {collection[collectionTab].length>25?<Text style={sx.muted}>Showing 25 of {collection[collectionTab].length} in this queue.</Text>:null}
+    {collection.overdue.length?<Card><Text style={sx.heading}>Overdue ageing</Text>{collection.ageing.filter(r=>r.count).map(r=><Text key={r.label} style={sx.smallBody}>{r.label} · {r.count} invoice{r.count===1?'':'s'} · {pound(r.pence/100)}</Text>)}</Card>:null}
     <Card><Text style={sx.heading}>Payment records are not bank balances</Text>
      <Text style={sx.muted}>Part payments reduce the balance. Marked-paid amounts without an entry are kept separate and do not count as cash received here.</Text>
      <Btn label="Open Invoices" onPress={()=>openTool('tradeInvoices')}/>

@@ -33,11 +33,11 @@ export function vaultFileFingerprint(bytes:Uint8Array):string;
 type CollectionInvoice={id:string;status:string;total?:unknown;due_date?:unknown;invoice_date?:unknown};
 type CollectionPayment={id:string;invoice_id:string;amount:unknown};
 type CollectionRow<I>={
- id:string;invoice:I;totalPence:number;recordedPence:number;remainingPence:number;paidStatusGapPence:number;dueDay:string|null;
- queue:'paid'|'overdue'|'soon'|'later';
+ id:string;invoice:I;totalPence:number|null;recordedPence:number;remainingPence:number|null;paidStatusGapPence:number;dueDay:string|null;review:string;daysOverdue:number;
+ queue:'paid'|'overdue'|'soon'|'later'|'review';
 };
 export function invoiceCollections<I extends CollectionInvoice>(invoices:I[],payments:CollectionPayment[],today:string):{
- rows:CollectionRow<I>[];overdue:CollectionRow<I>[];soon:CollectionRow<I>[];later:CollectionRow<I>[];received:CollectionRow<I>[];
+ rows:CollectionRow<I>[];overdue:CollectionRow<I>[];soon:CollectionRow<I>[];later:CollectionRow<I>[];received:CollectionRow<I>[];review:CollectionRow<I>[];ageing:Array<{label:string;count:number;pence:number}>;
  outstandingPence:number;overduePence:number;recordedPence:number;paidStatusGapPence:number;
 };
 export function quotePerformance(quotes:Array<{created_at?:unknown;status?:unknown}>,cutoff:string):{
