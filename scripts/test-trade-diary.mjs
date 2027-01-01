@@ -47,13 +47,15 @@ const from=table=>{
   if(readReject&&table==='trade_appointments'&&row.action==='read')throw Error('cannot read diary');
   if(readbackReject&&single&&row.action==='read')throw Error('cannot verify diary');
   if(table==='trade_customers')return {data:[],error:null};
-  const selected=rows.filter(r=>row.clauses.every(([op,k,v])=>op==='is'?r[k]==null:op==='eq'?r[k]===v:op==='gte'?r[k]>=v:true));
+  if(table==='trade_working_hours')return {data:{weekday:1,enabled:true,start_local:'09:00:00',end_local:'17:00:00'},error:null};
+  if(table==='trade_grid_slots')return {data:[{status:'open',starts_at:futureDay(4)+'T10:00:00Z',ends_at:futureDay(4)+'T11:00:00Z'}],error:null};
+  const selected=rows.filter(r=>row.clauses.every(([op,k,v])=>op==='is'?r[k]==null:op==='eq'?r[k]===v:op==='gte'?r[k]>=v:op==='lt'?r[k]<v:op==='gt'?r[k]>v:op==='in'?v.includes(r[k]):true));
   if(row.action==='update'&&selected[0])Object.assign(selected[0],row.payload);
   return {data:single?selected[0]||null:selected,error:null};
  };
  const chain={
   select(){return chain;},eq(k,v){row.clauses.push(['eq',k,v]);return chain;},is(k,v){row.clauses.push(['is',k,v]);return chain;},
-  gte(k,v){row.clauses.push(['gte',k,v]);return chain;},or(){return chain;},
+  gte(k,v){row.clauses.push(['gte',k,v]);return chain;},lt(k,v){row.clauses.push(['lt',k,v]);return chain;},gt(k,v){row.clauses.push(['gt',k,v]);return chain;},in(k,v){row.clauses.push(['in',k,v]);return chain;},or(){return chain;},
   order(){return chain;},limit(){return chain;},insert(payload){row.action='create';row.payload=payload;return chain;},
   update(payload){row.action='update';row.payload=payload;return chain;},delete(){row.action='delete';return chain;},
   single:()=>returns(true),maybeSingle:()=>returns(true),then(resolve,reject){return returns(false).then(resolve,reject);},
@@ -176,3 +178,12 @@ setStep(render({appointmentStart}),1);
 assert.equal(find(render({appointmentStart}),n=>n.type==='TextInput'&&n.props.value===appointmentDay).props.value,appointmentDay);
 assert.equal(logs.filter(x=>x.action!=='read').length,writesBefore,'linked diary opens the exact week preview without creating an appointment');
 console.log('PASS real Job-to-Diary entry focuses the booked UK day without publishing anything.');
+
+button(render({appointmentStart}),'Find available diary times').props.onPress();await tick();
+let suggestionsView=render({appointmentStart});
+assert.ok([...nodes(suggestionsView)].some(n=>n.props.accessibilityLabel==='Choose diary time 12:00'));
+assert.ok(![...nodes(suggestionsView)].some(n=>n.props.accessibilityLabel==='Choose diary time 10:00'));
+button(suggestionsView,'Choose diary time 12:00').props.onPress();
+assert.ok([...nodes(render({appointmentStart}))].some(n=>n.type==='TextInput'&&n.props.value==='12:00'));
+assert.equal(logs.filter(x=>x.action!=='read').length,writesBefore);
+console.log('PASS actual diary exact day read, published slot/buffer exclusions, manual time choice and no automatic booking');

@@ -11,3 +11,6 @@ export function matchHours(returned:unknown,wanted:HoursRow[]):boolean;
 
 export const hourlyQuickTimes:string[];
 export function normalizeWorkingTime(value:unknown):string|null;
+export function mergeWeeklyEdits(draft:WeeklyDay[],baseline:WeeklyDay[],current:WeeklyDay[],published?:boolean):{merged:WeeklyDay[];changed:number[];conflicts:string[]};
+export function matchHoursSubset(returned:unknown,wanted:HoursRow[]):boolean;
+export function weeklyCapacity(days:WeeklyDay[],jobMinutes:number,buffer:number):{perDay:{name:string;minutes:number;visits:number}[];visits:number;minutes:number}|null;

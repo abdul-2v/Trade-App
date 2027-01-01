@@ -1,3 +1,4 @@
+import loadToolInterface from './load-tool-interface.cjs';
 /* Actual Working Hours screen: isolated partial schedule, real deadline, mocked DB. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,8 +22,8 @@ const client={auth:{async getUser(){return {data:{user:{id:userid}},error:null};
   eq(k,v){assert.equal(k,'tradesperson_id');owner=v;return chain;},
   upsert(payload,{onConflict}){assert.equal(onConflict,'tradesperson_id,weekday');body=payload;return chain;},
   then(ok,bad){
-   if(body){writes++;captured.push(body);assert.ok(body.every(row=>row.tradesperson_id===userid));assert.equal(body.length,7);
-    persisted=body.map(row=>({...row,start_local:row.start_local+':00',end_local:row.end_local+':00'}));
+   if(body){writes++;captured.push(body);assert.ok(body.every(row=>row.tradesperson_id===userid));assert.equal(body.length,2);
+    persisted=[...persisted.filter(row=>!body.some(d=>d.weekday===row.weekday)),...body.map(row=>({...row,start_local:row.start_local+':00',end_local:row.end_local+':00'}))];
     // The DB commits but the SDK transport never settles; real shortened deadline below.
     return new Promise(()=>{}).then(ok,bad);
    }
@@ -50,6 +51,7 @@ const modules={react:{...React,default:React,__esModule:true},'react-native':rn,
  './lib/requestDeadline.mjs':{withRequestDeadline:(work,ms,message)=>deadline.withRequestDeadline(work,ms===15000?20:100,message)},
  './lib/weeklyHours.mjs':weekly,'./SwipeNavigation':{useSwipeActions(actions){swipe=actions;}},
  './PhoneLayout':{usePhoneViewport:()=>({width:320,fontScale:1.3})},'./theme':{theme:{colors:icons}}};
+modules['./ToolInterface']=loadToolInterface(modules,root);
 const js=ts.transpileModule(fs.readFileSync(resolve(root,'TradeWorkingHoursScreen.tsx'),'utf8'),{
  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}
 }).outputText;
@@ -81,15 +83,18 @@ assert.equal(at('Tuesday availability').value,false,'copy must not open closed d
 swipe.back();assert.equal(left,0);assert.equal(alerts.at(-1)[0],'Discard working hours changes?');
 assert.equal(alerts.at(-1)[2][0].text,'Keep editing');
 leaveGuard.current(()=>left++);assert.equal(left,0);assert.equal(alerts.at(-1)[0],'Discard working hours changes?');
+persisted.push({weekday:5,enabled:true,start_local:'12:00:00',end_local:'15:00:00'});
 const action=at('Save working hours').onPress;action();action();
 assert.equal(at('Save working hours').accessibilityState.busy,true);
 leaveGuard.current(()=>left++);assert.equal(left,0);assert.equal(alerts.at(-1)[0],'Saving working hours');
 await wait(40);
-assert.equal(writes,1);assert.equal(reads,3);assert.equal(acknowledged,true);
+assert.equal(writes,1);assert.equal(reads,4);assert.equal(acknowledged,true);
 const row=day=>captured[0].find(r=>r.weekday===day);
 assert.deepEqual([row(1).start_local,row(1).end_local,row(1).enabled],['09:15','16:30',true]);
 assert.deepEqual([row(3).start_local,row(3).end_local,row(3).enabled],['10:00','14:30',false],'closed invalid draft restores its own valid baseline');
-assert.deepEqual([row(2).start_local,row(2).end_local,row(2).enabled],['08:00','18:00',false]);
+assert.equal(row(2),undefined);assert.equal(row(5),undefined);assert.equal(at('Friday availability').value,true,'concurrent unrelated day preserved');
 assert.match(text(),/Working hours saved/);assert.equal(at('Save working hours').disabled,true);
 leaveGuard.current(()=>left++);assert.equal(left,1);
 console.log('PASS actual Working Hours controls load/retry lock, partial schedule, copy, validation, closed baseline, timed-out commit reconciliation, duplicate lock and leave guard');
+
+press('Edit Monday hours');update('Monday opening time','10:00');persisted=persisted.map(r=>r.weekday===1?{...r,start_local:'11:00:00'}:r);at('Save working hours').onPress();await wait(40);assert.equal(writes,1);assert.match(text(),/Hours changed on another device for Monday/);console.log('PASS same-day conflict blocks stale overwrite; unrelated Friday preserved');

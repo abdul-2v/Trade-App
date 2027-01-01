@@ -6,7 +6,7 @@ import {MotionPressable} from './Motion';
 import {supabase} from './lib/supabase';
 import {confirmedWrite,createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
 import {withRequestDeadline} from './lib/requestDeadline.mjs';
-import {loadWeeklyHours,matchHours,scheduleMinutes,validInterval,weeklyDays,weeklyPayload,normalizeWorkingTime,hourlyQuickTimes,type WeeklyDay} from './lib/weeklyHours.mjs';
+import {loadWeeklyHours,matchHoursSubset,mergeWeeklyEdits,weeklyCapacity,scheduleMinutes,validInterval,weeklyDays,weeklyPayload,normalizeWorkingTime,hourlyQuickTimes,type WeeklyDay} from './lib/weeklyHours.mjs';
 import {useSwipeActions} from './SwipeNavigation';
 import {usePhoneViewport} from './PhoneLayout';
 import {theme} from './theme';
@@ -27,6 +27,7 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard,openAvailabil
  const [notice,setNotice]=useState('');
  const [loadFailed,setLoadFailed]=useState(false);
  const [expanded,setExpanded]=useState<number|null>(null);
+ const [capacityMinutes,setCapacityMinutes]=useState(60),[capacityBuffer,setCapacityBuffer]=useState(15);
  const [picker,setPicker]=useState<{day:number;field:'start'|'end'}|null>(null);
  const baseline=useRef<WeeklyDay[]>(weeklyDays);
  const latest=useRef(createLatestRequest()).current;
@@ -94,20 +95,30 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard,openAvailabil
   const done=flight.start();if(!done)return;
   let writeStarted=false;
   try{
-   const payload=weeklyPayload(rows.map(day=>({...day,start:normalizeWorkingTime(day.start)??day.start,end:normalizeWorkingTime(day.end)??day.end})),baseline.current,userId,new Date().toISOString());
+   const desired=rows.map(day=>({...day,start:normalizeWorkingTime(day.start)??day.start,end:normalizeWorkingTime(day.end)??day.end}));
+   const canonical=weeklyPayload(desired,baseline.current,userId,new Date().toISOString());
+   const effective=desired.map(day=>{const row=canonical.find(r=>r.weekday===day.weekday)!;return {...day,start:row.start_local,end:row.end_local};});
    setSaving(true);setError('');setNotice('');
    const {data:{user},error:authError}=await withRequestDeadline(()=>supabase.auth.getUser(),10000,'Could not verify your sign-in.');
    if(authError||user?.id!==userId)throw new Error('Your signed-in account changed. Reload before saving.');
    if(!alive.current)return;
+   const preflight=await withRequestDeadline(()=>read(userId),12000,'Could not check for changes on another device.');
+   if(preflight.error||!preflight.data)throw preflight.error??Error('Could not verify current schedule.');
+   if(published&&!preflight.data.length)throw Error('The saved schedule was removed on another device. Reload before saving.');
+   const current=loadWeeklyHours(preflight.data),plan=mergeWeeklyEdits(effective,baseline.current,current,preflight.data.length>0);
+   if(plan.conflicts.length)throw Error('Hours changed on another device for '+plan.conflicts.join(', ')+'. Reload before changing these days; your draft stays here.');
+   const payload=weeklyPayload(plan.merged,current,userId,new Date().toISOString()).filter(day=>plan.changed.includes(day.weekday));
+   if(!payload.length){baseline.current=current;setRows(current);setDirty(false);setPublished(preflight.data.length>0);setNotice('Your hours already match the latest saved schedule.');return;}
    writeStarted=true;
    const verified=await confirmedWrite({
     write:()=>withRequestDeadline(()=>supabase.from('trade_working_hours').upsert(payload,{onConflict:'tradesperson_id,weekday'})
      .select(columns),15000,'Saving took too long to confirm.'),
     verify:()=>withRequestDeadline(()=>read(userId),12000,'Could not confirm the saved schedule.'),
-    matches:(result)=>matchHours(result,payload),
+    matches:(result)=>matchHoursSubset(result,payload),
    });
    if(!alive.current)return;
-   const saved=loadWeeklyHours(verified);
+   const merged=new Map(preflight.data.map((row:any)=>[Number(row.weekday),row]));for(const row of verified)merged.set(Number(row.weekday),row);
+   const saved=loadWeeklyHours([...merged.values()]);
    baseline.current=saved;setRows(saved);
    setPublished(true);setDirty(false);setExpanded(null);
    setNotice('Working hours saved. Customers can request time during open hours; you still accept each appointment.');
@@ -121,6 +132,7 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard,openAvailabil
  const normalizedRows=rows.map(day=>({...day,start:normalizeWorkingTime(day.start)??day.start,end:normalizeWorkingTime(day.end)??day.end}));
  const hasInvalid=normalizedRows.some(day=>day.enabled&&!validInterval(day.start,day.end));
  const opened=normalizedRows.filter(day=>day.enabled);
+ const capacity=weeklyCapacity(normalizedRows,capacityMinutes,capacityBuffer);
  const typical=opened.length&&opened.every(day=>day.start===opened[0].start&&day.end===opened[0].end)&&!hasInvalid?opened[0].start+' – '+opened[0].end:opened.length?'Varies by day':'Not set';
  const blocked=saving||!userId||hasInvalid||(!dirty&&published);
  return <View style={s.root}>
@@ -150,6 +162,7 @@ export default function TradeWorkingHoursScreen({goBack,leaveGuard,openAvailabil
      </View>
      <View style={s.metrics}><View style={[s.metricCard,{backgroundColor:'#FBE7DF'}]}><Text style={s.metricValue}>{count} days</Text><Text style={s.metricCaption}>Working per week</Text></View><View style={[s.metricCard,{backgroundColor:'#DCEEE6'}]}><Text style={s.metricValue}>{hasInvalid?'Check times':duration(scheduleMinutes(normalizedRows))}</Text><Text style={s.metricCaption}>Weekly hours</Text></View><View style={[s.metricCard,{backgroundColor:'#F5E6D4'}]}><Text style={s.metricValue}>{typical}</Text><Text style={s.metricCaption}>Typical hours · UK</Text></View></View>
     </View>
+    <View style={s.card}><Text style={s.cardTitle}>Plan weekly capacity</Text><Text style={s.note}>Estimate how many visits fit the open hours, using your own duration and time between appointments. This does not account for bookings or travel routes.</Text><View style={s.presets}>{[30,60,90,120].map(n=><MotionPressable key={n} accessibilityRole="button" accessibilityLabel={'Capacity visit '+n+' minutes'} onPress={()=>setCapacityMinutes(n)} style={[s.secondary,capacityMinutes===n&&{backgroundColor:C.tealTint}]}><Text style={s.buttonText}>{n}m visit</Text></MotionPressable>)}</View><View style={s.presets}>{[0,15,30,60].map(n=><MotionPressable key={n} accessibilityRole="button" accessibilityLabel={'Capacity buffer '+n+' minutes'} onPress={()=>setCapacityBuffer(n)} style={[s.secondary,capacityBuffer===n&&{backgroundColor:C.tealTint}]}><Text style={s.buttonText}>{n}m between</Text></MotionPressable>)}</View>{capacity?<><Text style={s.metricValue}>{capacity.visits} theoretical visits per week</Text><Text style={s.note}>{capacity.perDay.filter(d=>d.visits).map(d=>d.name.slice(0,3)+' '+d.visits).join(' · ')||'No visit fits these hours.'} · Before bookings, breaks and actual travel.</Text></>:<Text style={s.note}>Correct open-day times first.</Text>}</View>
     {openAvailability&&<MotionPressable accessibilityRole="button" accessibilityLabel="Manage live job availability" onPress={()=>askLeave(openAvailability)} style={s.availabilityCard}><View style={s.flex}><Text style={s.cardTitle}>Live job availability</Text><Text style={s.note}>Go online or offline separately from your weekly hours.</Text></View><View style={s.availabilityAction}><Text style={s.buttonText}>Manage</Text><ChevronDown size={16} color={C.teal} style={{transform:[{rotate:'-90deg'}]}}/></View></MotionPressable>}
     <View style={s.presets}>
      {([{kind:'standard',label:'Standard week',time:'Mon–Fri · 08–17'},{kind:'longer',label:'Longer hours',time:'Mon–Fri · 07–18'},{kind:'weekend',label:'Weekend work',time:'Sat–Sun · 09–16'}] as const).map((p,index)=><MotionPressable key={p.kind} disabled={saving} onPress={()=>setPreset(p.kind)} style={[s.presetTile,{backgroundColor:['#FBE7DF','#DCEEE6','#F5E6D4'][index]}]} accessibilityLabel={p.label}><CalendarClock size={17} color={C.teal}/><Text style={s.presetTitle}>{p.label}</Text><Text style={s.metricCaption}>{p.time}</Text></MotionPressable>)}

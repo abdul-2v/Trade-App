@@ -36,3 +36,8 @@ const {normalizeWorkingTime,hourlyQuickTimes}=await import('../lib/weeklyHours.m
 assert.equal(hourlyQuickTimes.length,24);assert.equal(hourlyQuickTimes[0],'00:00');assert.equal(hourlyQuickTimes[23],'23:00');
 for(let h=0;h<24;h++)for(let m=0;m<60;m++){const expected=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');assert.equal(normalizeWorkingTime(expected),expected);assert.equal(normalizeWorkingTime(expected.replace(':','')),expected);}
 assert.equal(normalizeWorkingTime('5:42pm'),'17:42');assert.equal(normalizeWorkingTime('25:00'),null);
+
+const advanced=await import('../lib/weeklyHours.mjs');const defaults=advanced.weeklyDays,changed=defaults.map(d=>d.weekday===1?{...d,start:'09:00'}:d),fresh=defaults.map(d=>d.weekday===2?{...d,start:'10:00'}:d);
+const merged=advanced.mergeWeeklyEdits(changed,defaults,fresh);assert.deepEqual(merged.changed,[1]);assert.equal(merged.merged.find(d=>d.weekday===2).start,'10:00');
+assert.deepEqual(advanced.mergeWeeklyEdits(changed,defaults,defaults.map(d=>d.weekday===1?{...d,start:'11:00'}:d)).conflicts,['Monday']);
+assert.equal(advanced.weeklyCapacity(defaults,60,15).visits,40);

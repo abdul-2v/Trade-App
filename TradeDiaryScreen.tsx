@@ -14,7 +14,7 @@ import {FormFlowSteps,FormFlowFooter} from './PremiumFormFlow';
 import {DocumentPresetBar} from './SavedWorkLibrary';
 import {ukSlotToISO,advanceISOByMinutes,ukDayOf} from './lib/scheduling';
 import {confirmedWrite,createLatestRequest,createSingleFlight} from './lib/confirmedWrite.mjs';
-import {confirmDiaryBooking,createDiaryAttempts,diaryWeek,shiftDiaryDay,appointmentsInDay,type DiaryDraft} from './lib/tradeDiary.mjs';
+import {confirmDiaryBooking,createDiaryAttempts,diaryWeek,shiftDiaryDay,appointmentsInDay,recommendDiaryStarts,type DiaryDraft} from './lib/tradeDiary.mjs';
 
 const C=theme.colors;
 type Customer={id:string;name:string;address:string|null};
@@ -62,6 +62,9 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  const [date,setDate]=useState(ukDayOf(new Date()));
  const [time,setTime]=useState('09:00');
  const [duration,setDuration]=useState(60);
+ const [suggestBuffer,setSuggestBuffer]=useState(15),[suggestBusy,setSuggestBusy]=useState(false),[suggestMsg,setSuggestMsg]=useState(''),[suggestions,setSuggestions]=useState<Array<{time:string;start:string;end:string}>>([]);
+ const suggestionSerial=useRef(0);
+ useEffect(()=>{suggestionSerial.current++;setSuggestions([]);setSuggestMsg('');setSuggestBusy(false);},[date,duration,suggestBuffer,uid,editId]);
  const draftKey=(fields:unknown[])=>JSON.stringify(fields);
  const currentDraft=()=>draftKey([customerId,title,name,address,notes,date,time,duration]);
  const fetchAppointments=async(id:string)=>{
@@ -155,6 +158,27 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  const remember=(row:Appointment)=>setItems(old=>[...old.filter(i=>i.id!==row.id),row]);
  const noticeFor=(error:any)=>error?.code==='23P01'?'That time now overlaps an existing booking. Choose another time and try again.':
   error?.code==='42501'?'Your account cannot change this booking.':error?.message||'Reconnect and try again.';
+ const findBookingTimes=async()=>{
+  if(suggestBusy||!uid)return;
+  const token=++suggestionSerial.current,owner=uid,start=ukSlotToISO(date,'00:00');
+  if(!start){setSuggestMsg('Enter a valid UK date first.');return;}
+  const end=ukSlotToISO(shiftDiaryDay(date,1),'00:00');if(!end){setSuggestMsg('Could not verify the day.');return;}
+  setSuggestBusy(true);setSuggestions([]);setSuggestMsg('');
+  try{
+   const weekDay=new Date(date+'T12:00:00Z').getUTCDay();
+   const [hours,visits,grid]=await Promise.all([
+    supabase.from('trade_working_hours').select('weekday,enabled,start_local,end_local').eq('tradesperson_id',owner).eq('weekday',weekDay).maybeSingle(),
+    supabase.from('trade_appointments').select('id,status,starts_at,ends_at').eq('tradesperson_id',owner).eq('status','scheduled').lt('starts_at',end).gt('ends_at',start).limit(201),
+    supabase.from('trade_grid_slots').select('status,starts_at,ends_at').eq('tradesperson_id',owner).in('status',['open','paused','booked']).lt('starts_at',end).gt('ends_at',start).limit(201),
+   ]);
+   if(token!==suggestionSerial.current||diaryOwner.current!==owner)return;
+   if(hours.error||visits.error||grid.error||!visits.data||!grid.data||visits.data.length>=201||grid.data.length>=201)throw Error('Could not verify the full working day. Try again.');
+   if(!hours.data?.enabled){setSuggestMsg('No published working hours for this day. You can still enter a private booking manually.');return;}
+   const found=recommendDiaryStarts({day:date,duration,buffer:suggestBuffer,workingHours:hours.data,appointments:visits.data,gridSlots:grid.data,excludeId:editId},ukSlotToISO);
+   setSuggestions(found);if(!found.length)setSuggestMsg('No whole-hour starts fit this duration and buffer in the loaded working day. Try another day or duration.');
+  }catch(e:any){if(token===suggestionSerial.current&&diaryOwner.current===owner)setSuggestMsg(e?.message||'Could not find times.');}
+  finally{if(token===suggestionSerial.current)setSuggestBusy(false);}
+ };
  const save=async()=>{
   if(!uid||writes.busy())return;
   if(!title.trim()||title.trim().length>240){Alert.alert('Enter a job title','Use a title between 1 and 240 characters.');return;}
@@ -306,6 +330,11 @@ export default function TradeDiaryScreen({goBack,initialCreate=false,onCreateOpe
  <Text style={s.label}>Time reserved</Text>
  <View style={s.chips}>{[30,60,90,120,180].map(d=><MotionPressable key={d} onPress={()=>setDuration(d)} style={[s.chip,d===duration&&s.chipOn]}>
  <Text style={[s.chipText,d===duration&&s.chipTextOn]}>{d<60?d+'m':d/60+'h'}</Text></MotionPressable>)}</View>
+ <Text style={s.label}>Find a time that fits</Text><Text style={s.note}>Leave a buffer around existing visits and published Grid slots. Choose enough travel and preparation time for your actual journey.</Text>
+ <View style={s.chips}>{[0,15,30,60].map(b=><MotionPressable key={b} accessibilityRole="button" accessibilityLabel={'Buffer '+b+' minutes'} onPress={()=>setSuggestBuffer(b)} style={[s.chip,suggestBuffer===b&&s.chipOn]}><Text style={[s.chipText,suggestBuffer===b&&s.chipTextOn]}>{b}m buffer</Text></MotionPressable>)}</View>
+ <MotionPressable accessibilityRole="button" accessibilityLabel="Find available diary times" disabled={suggestBusy} onPress={()=>void findBookingTimes()} style={s.chip}>{suggestBusy?<ActivityIndicator color={C.teal}/>:<Text style={s.chipText}>Find available diary times</Text>}</MotionPressable>
+ {suggestMsg?<Text style={s.note}>{suggestMsg}</Text>:null}
+ {suggestions.length?<><Text style={s.note}>Possible starts from saved working hours and current diary; not a confirmed booking or live travel estimate.</Text><View style={s.chips}>{suggestions.map(v=><MotionPressable key={v.start} accessibilityRole="button" accessibilityLabel={'Choose diary time '+v.time} onPress={()=>setTime(v.time)} style={[s.chip,time===v.time&&s.chipOn]}><Text style={[s.chipText,time===v.time&&s.chipTextOn]}>{v.time}</Text></MotionPressable>)}</View></>:null}
  <Field label="Job notes" value={notes} change={setNotes} multi placeholder="Parts needed, access instructions..."/>
  </View>}
  {bookingStep===2&&<View style={s.card}>
