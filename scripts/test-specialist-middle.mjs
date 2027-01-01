@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {specialistTools as tools,calculateSpecialist as run,specialistExamples as examples} from '../lib/specialistTools.mjs';
+const tool=id=>tools.find(t=>t.id===id);
+const calc=(id,values={})=>{const r=run(tool(id),{...examples(tool(id)),...values});assert.equal(r.error,'',id+': '+r.error);return Object.fromEntries(r.results.map(x=>[x.label,x.value]));};
+const invalid=(id,values)=>assert.ok(run(tool(id),{...examples(tool(id)),...values}).error,id);
+const near=(actual,expected,eps=.011)=>assert.ok(Math.abs(Number(actual)-expected)<eps,actual+' vs '+expected);
+assert.equal(calc('locksmith-1')['Total proposed size (mm)'],'85');
+assert.equal(calc('locksmith-5',{0:'1.5',1:'19.95',2:'0',3:'0'})['Total before VAT (£)'],'29.93');
+invalid('locksmith-5',{1:'19.951'});
+assert.equal(calc('carpenter-2')['Width remaining after clearance (mm)'],'6');
+assert.equal(calc('carpenter-2',{0:'823'})['Width shortfall (mm)'],'9');
+assert.equal(calc('carpenter-3',{0:'179',1:'4'})['Test adjustment range (°)'],'0 to 4.5');
+near(calc('carpenter-4')['Total diagonal (mm)'],Math.hypot(175,250)*12);
+invalid('carpenter-5',{0:'100000000',1:'.00001',2:'0'});
+assert.equal(calc('joiner-1')['Divider centre positions from left (mm)'],'397, 803');
+assert.equal(calc('joiner-3')['Total available side gap (mm)'],'38');
+assert.equal(calc('joiner-5',{0:'700',1:'1',2:'350'})['Position from start'],'350');
+assert.equal(calc('roofer-1')['Purchased coverage'],'90');
+assert.equal(calc('roofer-2',{0:'0'})['Direction'],'Level');
+assert.equal(calc('roofer-3',{0:'3300',1:'330',2:'330'})['Possible course counts'],'10');
+assert.equal(calc('roofer-3',{0:'100',1:'300',2:'345'}).Result,'No whole count fits entered range');
+assert.equal(calc('roofer-5',{3:'10',4:'90'})['Entered collection estimate (L)'],'576');
+invalid('roofer-5',{4:'101'});
+near(calc('bricklayer-1')['Bricks per m² (nominal)'],1e6/(225*75));
+assert.equal(calc('bricklayer-2')['Course pitch (mm)'],'75');
+// Compare exact offset row count to independent enumeration for varied valid layouts.
+for(let width=250;width<5000;width+=17){
+ const t=tool('bricklayer-3'),r=run(t,{0:String(width),1:'215',2:'10'});assert.equal(r.error,'');
+ const first=r.visual.tracks[0].segments[0].size-215+225/2;
+ let count=0;
+ for(let k=-10;k<40;k++){let x=first+k*225;if(Math.min(width,x+215)>Math.max(0,x)+1e-9)count++;}
+ assert.equal(Number(r.results.find(x=>x.label==='Offset row pieces').value),count,'width '+width);
+}
+assert.equal(calc('bricklayer-4',{0:'1260',1:'500',2:'500',3:'0.5'})['Cheaper option'],'0 packs + 1260 loose');
+assert.equal(calc('bricklayer-4',{0:'20000',1:'500',2:'380',3:'.85'})['Cheaper option'],'40 packs + 0 loose');
+assert.equal(calc('bricklayer-4',{0:'501',1:'500',2:'100',3:'100'})['Lowest entered cost (£)'],'200');
+near(calc('bricklayer-5')['Before allowance (L)'],36);
+assert.equal(calc('painter-decorator-1')['Net area (m²)'],'38.2');
+// Brute force compare two-tin purchases including exact decimal penny ties.
+for(let d=1;d<=25;d++)for(let a=1;a<=4;a++)for(let b=a;b<=5;b++){
+ const want=d/2,pa=37+a*19,pb=54+b*31;
+ const r=calc('painter-decorator-2',{0:String(want),1:String(a),2:(pa/100).toFixed(2),3:String(b),4:(pb/100).toFixed(2)});
+ let best=Infinity;
+ for(let i=0;i<=Math.ceil(want/a);i++)for(let j=0;j<=Math.ceil(want/b);j++)if(i*a+j*b>=want)best=Math.min(best,i*pa+j*pb);
+ near(r['Total cost (£)'],best/100,.005);
+ assert.ok(Number(r['Purchased litres'])>=want);
+}
+invalid('painter-decorator-2',{2:'1.001'});
+const straight=calc('painter-decorator-3',{0:'4',1:'2.4',2:'1',3:'9.9',4:'1',5:'0',6:'0'});
+assert.equal(straight['Rolls'],'2');assert.equal(straight['Drops allocated to rolls'],'3, 1');
+const plain=calc('painter-decorator-3',{0:'4',1:'2.4',2:'1',3:'9.9',4:'0',5:'0',6:'0'});
+assert.equal(plain['Rolls'],'1');
+const offset=calc('painter-decorator-3',{0:'4',1:'2',2:'1',3:'10',4:'1',5:'.5',6:'0'});
+assert.equal(offset['Pattern type'],'Offset match');assert.equal(offset['Rolls'],'1');
+invalid('painter-decorator-3',{4:'.64',5:'.64'});
+near(calc('painter-decorator-4')['Part A (L)'],6);
+assert.equal(calc('painter-decorator-5',{0:'23:50',1:'15, 5'})['Final finish'],'00:10 (day +1)');
+assert.equal(calc('plasterer-1')['Surplus after allowance'],'7.2');
+near(calc('plasterer-4')['Volume before allowance (L)'],288);
+assert.equal(calc('plasterer-5')['Final finish'],'09:50');
+assert.equal(calc('landscaper-1')['Purchased coverage'],'20');
+const turf=calc('landscaper-3',{0:'8.1',1:'3.8',2:'1.6',3:'.6'});
+assert.equal(Number(turf['Lower no-reuse roll count']),Math.min(Math.ceil(8.1/1.6)*Math.ceil(3.8/.6),Math.ceil(3.8/1.6)*Math.ceil(8.1/.6)));
+assert.equal(calc('landscaper-5',{0:'10',1:'2',2:'2',3:'3'})['Posts including gate ends'],'7');
+assert.equal(calc('landscaper-5',{0:'10',1:'2',2:'2',3:''}).Result,'Minimum bays by combined length; enter gate position for actual sections.');
+invalid('landscaper-5',{0:'10',1:'2',2:'2',3:'9'});
+assert.equal(calc('groundworker-1')['Minimum loads by both limits'],'9');
+invalid('groundworker-1',{6:''});
+near(calc('groundworker-2',{0:'-0.1, -0.2, 0',1:'-0.1'})['Average relative level (mm)'],0);
+assert.equal(calc('groundworker-3',{3:'0'}).Bedding,undefined);assert.equal(calc('groundworker-3',{3:'0'})['Bedding (m³)'],'0');
+near(calc('groundworker-4')['Net volume (m³)'],6);
+assert.equal(calc('groundworker-5',{0:'0'}).Direction,'Level');
+assert.equal(calc('glazier-1')['Equal top/bottom clearance (mm)'],'10');
+near(calc('glazier-2')['Estimated mass (kg)'],21.6);
+near(calc('glazier-3')['Diagonal A minus nominal (mm)'],1280-Math.hypot(1000,800));
+near(calc('flooring-fitter-2')['Net volume (L)'],120);
+near(calc('flooring-fitter-4')['Length per step incl. allowance (m)'],.455);
+assert.equal(calc('flooring-fitter-5')['Higher finished level'],'Equal');
+for(const t of tools.slice(40,95))assert.equal(run(t,examples(t)).error,'',t.id);
+console.log('55 specialist tools: verified geometry, 280 offset rows, 350 purchase optimisations, material and cost estimates, signed levels and gate/roll edge cases.');
