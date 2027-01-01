@@ -1,6 +1,7 @@
+import {createPhotoPixelCache} from './lib/cameraPixelCache.mjs';
 import {toolInterface} from './ToolInterface';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Image,Keyboard,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,Share} from 'react-native';
+import {AppState,Image,Keyboard,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,Share} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {ArrowLeft,Camera,Image as ImageIcon,Ruler,Undo2,Bookmark,Trash2} from 'lucide-react-native';
 import Svg,{Circle,Line,Text as SvgText} from 'react-native-svg';
@@ -26,7 +27,7 @@ const C=theme.colors;
 export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const [live,setLive]=useState<LiveMeasureComponent|null>(null);
  const [photo,setPhoto]=useState<ImagePicker.ImagePickerAsset|null>(null);
- const photoUriRef=useRef<string|null>(null);
+ const photoUriRef=useRef<string|null>(null),pixelCache=useRef(createPhotoPixelCache());
  const [box,setBox]=useState({width:0,height:0});
  const [points,setPoints]=useState<Point[]>([]);
  const [method,setMethod]=useState<Exclude<Method,'live'|'repeat'>>('quick');
@@ -91,13 +92,15 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
   const load=(id:string|null)=>{
    if(!active)return;
    if(owner.current===id&&id!==null)return;
+   pixelCache.current.clear();
    if(owner.current&&owner.current!==id){setTargetProposal(null);setTargetApplied([]);setSnapProposal(null);setSnapApplied(false);photoUriRef.current=null;setLive(null);setPhoto(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setName('');setSavedKey('');setLensPreset(null);setLensRange('');setLensSetup(false);setSnapApplied(false);setSnapProposal(null);}
    owner.current=id;setRecords([]);setNotice('');setRepeatIds([]);setRecordSearch('');setRecordLimit(30);setReferenceTolerance('');
    if(id)try{setRecords(readMeasurements(localStorage,id));}catch{setNotice('Could not read saved measurements on this device.');}
   };
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{receivedEvent=true;load(session?.user.id??null);});
   supabase.auth.getSession().then(({data})=>{if(!receivedEvent)load(data.session?.user.id??null);}).catch(()=>{if(active)setNotice('Sign in to save measurements.');});
-  return()=>{active=false;mounted.current=false;subscription.unsubscribe();};
+  const foreground=AppState.addEventListener('change',state=>{if(state!=='active')pixelCache.current.clear();});
+  return()=>{active=false;mounted.current=false;pixelCache.current.clear();foreground.remove();subscription.unsubscribe();};
  },[]);
  const clearMarks=()=>{setTargetProposal(null);setTargetApplied([]);setSnapApplied(false);setSnapProposal(null);markRef.current=[];setPoints([]);setRefine(false);setSelectedPoint(0);setMarkError('');setSavedKey('');setNotice('');};
  const undo=()=>{const removed=markRef.current.length-1;setTargetProposal(null);setTargetApplied(old=>old.filter(i=>i<removed));if(markRef.current.length<=4)setSnapApplied(false);setSnapProposal(null);markRef.current=markRef.current.slice(0,-1);setPoints(markRef.current);setSelectedPoint(Math.max(0,markRef.current.length-1));setMarkError('');setSavedKey('');setNotice('');};
@@ -165,13 +168,14 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    const asset=result.assets[0];
    if(!asset?.uri||!(asset.width>0&&asset.height>0)){setError('Couldn’t read that photo. Try another one.');return;}
    const detected=photoLensCalibration(asset.exif,asset.width,asset.height);
-   photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
+   pixelCache.current.clear();photoUriRef.current=asset.uri;setPhoto({...asset,exif:undefined});setFocal(String(detected.focal35??26));setLensFromPhoto(detected.focal35!=null&&!detected.warning);setLensSource(detected.source);setPhotoLensHint(detected.focal35);setLensWarning(detected.warning);
    setKnown('');setReferenceTolerance('');setReferenceAngle(false);setLensRange('');setLensSetup(false);setDistance('');setSecondDistance('');setDistanceMode('axis');setDistanceBasisOpen(false);setYaw('0');setPitch('0');setRoll('0');setHeight('');setTilt('');setName('');clearMarks();
   }catch{
    if(mounted.current&&pickerOwner===owner.current)setError(camera?'The camera couldn’t open. Try again or choose a photo.':'The photo couldn’t open. Try another one.');
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
  };
  const frame=useMemo(()=>photo&&fitPhoto(box.width,box.height,photo.width,photo.height),[box.width,box.height,photo?.width,photo?.height]);
+ const frameRef=useRef(frame);frameRef.current=frame;
  const reference=referenceMillimetres(known,unit);
  const lens=decimalValue(focal,8,300);
  const distanceM=decimalValue(distance,.05,50),secondDistanceM=decimalValue(secondDistance,.05,50);
@@ -223,12 +227,12 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  };
  const proposeReferenceRefinement=async()=>{
   if(!photo||!frame||method!=='rectangle'||markRef.current.length<4||snapPending.current||pending.current)return;
-  const source=photo,original=markRef.current,expectedOwner=owner.current;
+  const source=photo,original=markRef.current,expectedOwner=owner.current,cacheVersion=pixelCache.current.version();
   snapPending.current=true;setSnapBusy(true);setSnapProposal(null);setTargetProposal(null);setMarkError('');
-  const current=()=>mounted.current&&owner.current===expectedOwner&&photoUriRef.current===source.uri&&markRef.current===original;
+  const current=()=>mounted.current&&owner.current===expectedOwner&&photoUriRef.current===source.uri&&frameRef.current===frame&&pixelCache.current.version()===cacheVersion&&markRef.current===original;
   try{
    const {readReferencePixels}=await import('./lib/cameraPhotoPixels');
-   const image=await readReferencePixels(source);if(!current())return;
+   const image=await pixelCache.current.read(expectedOwner,source,readReferencePixels);if(!current())return;
    const result=suggestReferenceCorners(image,original.slice(0,4),frame);
    if(!result){setMarkError('Could not find four unambiguous reference edges. Your original marks are unchanged; use the manual magnifier instead.');return;}
    const corners=result.corners.filter((p):p is Point=>p!=null);if(corners.length!==4)return;
@@ -239,12 +243,12 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
  const applyProposal=()=>{if(!activeProposal||!previewMarks)return;setTargetProposal(null);markRef.current=previewMarks;setPoints(previewMarks);setSnapApplied(true);setSnapProposal(null);setSavedKey('');setNotice('Reference corners updated; verify the reference and target.');setMarkError('');};
  const proposeTargetRefinement=async()=>{
   if(!photo||!frame||!refine||selectedPoint<referenceCount||!markRef.current[selectedPoint]||snapPending.current||pending.current)return;
-  const source=photo,original=markRef.current,i=selectedPoint,expectedOwner=owner.current;
+  const source=photo,original=markRef.current,i=selectedPoint,expectedOwner=owner.current,cacheVersion=pixelCache.current.version();
   snapPending.current=true;setSnapBusy(true);setSnapProposal(null);setTargetProposal(null);setMarkError('');
-  const current=()=>mounted.current&&owner.current===expectedOwner&&photoUriRef.current===source.uri&&markRef.current===original&&selectedPointRef.current===i&&refiningRef.current;
+  const current=()=>mounted.current&&owner.current===expectedOwner&&photoUriRef.current===source.uri&&frameRef.current===frame&&pixelCache.current.version()===cacheVersion&&markRef.current===original&&selectedPointRef.current===i&&refiningRef.current;
   try{
    const {readReferencePixels}=await import('./lib/cameraPhotoPixels');
-   const image=await readReferencePixels(source);if(!current())return;
+   const image=await pixelCache.current.read(expectedOwner,source,readReferencePixels);if(!current())return;
    const suggestion=suggestTargetCorner(image,original[i],frame);
    if(!suggestion){setMarkError('No clear nearby corner detected. Your mark is unchanged; use the magnifier for other endpoints.');return;}
    setTargetProposal({uri:source.uri,marks:original,index:i,point:suggestion.point,displacementPx:suggestion.displacementPx});
@@ -304,7 +308,7 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
    {!!photo&&<View style={s.panel}>
     <Text style={s.heading}>{referenceMode?'Mark reference and length':'Mark two points'}</Text>
     <Text accessibilityLiveRegion="polite" style={s.body}>{status}</Text>
-    <Pressable accessible={false} onLayout={e=>{const {width,height}=e.nativeEvent.layout;setBox({width,height});}} onPress={e=>add(e.nativeEvent.locationX,e.nativeEvent.locationY)} style={s.canvas}>
+    <Pressable accessible={false} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width!==box.width||height!==box.height){setSnapProposal(null);setTargetProposal(null);}setBox({width,height});}} onPress={e=>add(e.nativeEvent.locationX,e.nativeEvent.locationY)} style={s.canvas}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
        <Image key={photo.uri} source={{uri:photo.uri}} style={StyleSheet.absoluteFill} resizeMode="contain" onLoad={event=>{
         if(photoUriRef.current!==photo.uri)return;
@@ -315,9 +319,9 @@ export default function CameraMeasureScreen({goBack}:{goBack:()=>void}){
         const oldRatio=Math.max(photo.width,photo.height)/Math.min(photo.width,photo.height);
         const newRatio=Math.max(w,h)/Math.min(w,h);
         if(Math.abs(newRatio/oldRatio-1)>.015){setLensFromPhoto(false);setLensWarning('Displayed photo dimensions differ from the original. Use a reference for scale.');}
-        setPhoto(current=>current?.uri===photo.uri?{...current,width:w,height:h}:current);
+        pixelCache.current.clear();setPhoto(current=>current?.uri===photo.uri?{...current,width:w,height:h}:current);
         clearMarks();
-       }} onError={()=>{if(photoUriRef.current!==photo.uri)return;photoUriRef.current=null;setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
+       }} onError={()=>{if(photoUriRef.current!==photo.uri)return;pixelCache.current.clear();photoUriRef.current=null;setPhoto(null);clearMarks();setError('This photo couldn’t be displayed. Choose another one.');}}/>
        <Svg width={box.width} height={box.height} style={StyleSheet.absoluteFill}>
         {lines.map(([i,j])=>{if(!points[i]||!points[j])return null;const a=screenPoint(points[i]),b=screenPoint(points[j]);return <Line key={i+'-'+j} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i<referenceCount&&j<referenceCount?'#FFD77B':'#72FFDB'} strokeWidth={3}/>;})}
         {activeProposal?.corners.map((p,i)=>{const a=screenPoint(p),b=screenPoint(activeProposal.corners[(i+1)%4]);return <React.Fragment key={'proposal-'+i}><Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#58B7FF" strokeWidth={2} strokeDasharray="5 4"/><Circle cx={a.x} cy={a.y} r={9} fill="none" stroke="#58B7FF" strokeWidth={3}/></React.Fragment>;})}
