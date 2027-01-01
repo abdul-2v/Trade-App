@@ -84,6 +84,14 @@ let regionalWork:Promise<Supplier[]>|null=null;
 function supplierMatchesFilter(shop:Pick<Supplier,'general'|'kinds'>, filter:Filter, primaryTrade:TradeName|null, secondaryTrades:TradeName[]=[]):boolean {
   return merchantMatches(shop.kinds,shop.general,filter,primaryTrade,secondaryTrades);
 }
+// Home uses the same bundled nationwide supplier catalogue and relevance rules as Explore.
+export async function loadHomeSupplierPins(latitude:number,longitude:number,trade:string,secondaryTrades:string[]=[]){
+  await getRegionalSuppliers().catch(()=>[]);
+  return localDirectorySuppliers({latitude,longitude},10)
+    .filter(shop=>merchantMatches(shop.kinds,shop.general,'mine',trade,secondaryTrades))
+    .sort((a,b)=>a.distance-b.distance).slice(0,15)
+    .map(shop=>({id:shop.id,coords:[shop.longitude,shop.latitude],name:shop.name}));
+}
 function supplierFilterLabel(filter:Filter, primaryTrade:TradeName|null):string {
   return filter==='saved'?'Saved merchants':filter==='mine'?primaryTrade||'Choose trade':filter==='all'?'All shops':filter==='general'?'General':filter==='specialist'?'Specialist':filter;
 }

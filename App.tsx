@@ -6792,7 +6792,11 @@ function TradeHomeScreen({
   const [homeViewport,setHomeViewport]=useState(0);
   const [showHomeExtras,setShowHomeExtras]=useState(false);
   const shortHome=homeViewport>0&&homeViewport<630;
-  const homeMapHeight=Math.min(shortHome?246:286,Math.max(196,Math.round(homeWidth*.70)));
+  const homeMapHeight=Math.min(shortHome?310:350,Math.max(270,Math.round(homeWidth*.83)));
+  const [homeMapMode,setHomeMapMode]=useState<'jobs'|'merchants'>('jobs');
+  const [homeMapCentreRequest,setHomeMapCentreRequest]=useState(0);
+  const [homeMapDeviceArea,setHomeMapDeviceArea]=useState<{latitude:number;longitude:number}|null>(null);
+  const [homeMapLocating,setHomeMapLocating]=useState(false);
   const stackHomeChoices=homeWidth<345||homeFontScale>1.25;
   const [offersRefreshKey, setOffersRefreshKey] = useState(0);
   const [activeJobCount, setActiveJobCount] = useState<number | null>(null);
@@ -6808,7 +6812,7 @@ function TradeHomeScreen({
     label: string;
   } | null>(null);
   const [radarBusy, setRadarBusy] = useState<string | null>(null);
-  type HomeOffer={offerId:string;requestId:string;source:'urgent'|'market';trade:string;issue:string;urgency:string;jobMode?:string;distance:number;eta:number;offeredAt:string;requestCreatedAt?:string|null;price?:number|null;locationLabel?:string|null};
+  type HomeOffer={offerId:string;requestId:string;source:'urgent'|'market';trade:string;issue:string;urgency:string;jobMode?:string;distance:number;eta:number;offeredAt:string;requestCreatedAt?:string|null;price?:number|null;locationLabel?:string|null;mapArea:ReturnType<typeof coarseJobArea>};
   const [allHomeOffers,setIncomingOffers]=useState<HomeOffer[]>([]);
   const [hiddenHomeOfferIds,setHiddenHomeOfferIds]=useState<string[]>([]);
   const [lastHiddenHomeOfferId,setLastHiddenHomeOfferId]=useState<string|null>(null);
@@ -6833,6 +6837,8 @@ function TradeHomeScreen({
   const availableHomeOffers=currentHomeOffers.filter(o=>!hiddenHomeOfferIds.includes(o.offerId)).sort((a,b)=>Number(b.source==='urgent')-Number(a.source==='urgent')||(homeMatch(b)??-1)-(homeMatch(a)??-1));
   const homeRequestKind=(o:HomeOffer)=>o.source==='urgent'?'urgent':o.jobMode==='route'?'route':o.jobMode==='street_run'?'street_run':'flexible';
   const homeOffers=availableHomeOffers.filter(o=>homeRequestFilter==='all'||homeRequestKind(o)===homeRequestFilter);
+  // Only participant-scoped, coarse request areas are mapped; never private job_locations.
+  const homeMapJobs=availableHomeOffers.flatMap(o=>o.mapArea?[{id:o.offerId,lat:o.mapArea.lat,lng:o.mapArea.lng,title:homeRequestTitle(postedBrief(o.issue).title||o.issue),urgent:o.source==='urgent',subtitle:[Number.isFinite(o.distance)?o.distance.toFixed(1)+' mi':null,homeRequestKind(o)==='urgent'?'Urgent':homeRequestKind(o)==='route'?'On my way':homeRequestKind(o)==='street_run'?'Street run':'Flexible'].filter(Boolean).join(' · ')}]:[]);
   const [homeOffersError,setHomeOffersError]=useState(false);
   const [homeOffersLoading,setHomeOffersLoading]=useState(true);
   const emptyHomeRadar=availableHomeOffers.length===0&&!homeOffersLoading&&!homeOffersError;
@@ -6876,6 +6882,20 @@ function TradeHomeScreen({
     Animated.timing(offerSlide,{toValue:0,duration:320,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start();
     return ()=>offerSlide.stopAnimation();
   },[newestOffer?.offerId,reduceOfferMotion,offerSlide]);
+  const locateHomeMap=async()=>{
+    if(homeMapLocating)return;
+    setHomeMapLocating(true);
+    try{
+      const permission=await Location.requestForegroundPermissionsAsync();
+      if(permission.status!=='granted')throw new Error('Permission denied');
+      const position=await withRequestDeadline(()=>Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),8000,'Location unavailable');
+      if(!homeFocused.current)return;
+      // Local display only. Do not update availability or publish GPS.
+      setHomeMapDeviceArea({latitude:position.coords.latitude,longitude:position.coords.longitude});
+      setHomeMapCentreRequest(v=>v+1);
+    }catch{if(homeFocused.current){setHomeMapDeviceArea(null);setHomeMapCentreRequest(v=>v+1);Alert.alert('Location unavailable','The map has been centred on your saved work area. You can still explore nearby requests.');}}
+    finally{setHomeMapLocating(false);}
+  };
   const reviewIncoming=(offer:HomeOffer)=>{if(offer.source==='urgent'&&urgentRemaining(offer.requestCreatedAt)===0){Alert.alert('Call-out expired','The one-hour response window has ended.');return;}setShowHomeOffers(false);openJobs('offers',offer.source==='urgent'?'urgent':'flexible',offer.source+':'+offer.offerId);};
 
   useEffect(() => {
@@ -7058,15 +7078,15 @@ function TradeHomeScreen({
         if(urgent.error||market.error)throw urgent.error||market.error;
         const u=urgent.data||[],m=market.data||[];
         const [urgentJobs,marketJobs]=await Promise.all([
-          u.length?readJobIdPages(u.map(v=>v.request_id),ids=>supabase.from('urgent_requests').select('id,customer_id,trade,issue,urgency,status,accepted_tradesperson_id,standard_price,created_at').in('id',ids)):Promise.resolve({data:[],error:null}),
-          m.length?readJobIdPages(m.map(v=>v.job_id),ids=>supabase.from('jobs').select('id,customer_id,trade,issue,job_mode,timing,status,accepted_tradesperson_id,flexible_deadline,standard_price,location_label').in('id',ids)):Promise.resolve({data:[],error:null})
+          u.length?readJobIdPages(u.map(v=>v.request_id),ids=>supabase.from('urgent_requests').select('id,customer_id,trade,issue,urgency,status,accepted_tradesperson_id,standard_price,created_at,latitude,longitude').in('id',ids)):Promise.resolve({data:[],error:null}),
+          m.length?readJobIdPages(m.map(v=>v.job_id),ids=>supabase.from('jobs').select('id,customer_id,trade,issue,job_mode,timing,status,accepted_tradesperson_id,flexible_deadline,standard_price,location_label,latitude,longitude').in('id',ids)):Promise.resolve({data:[],error:null})
         ]);
         if(urgentJobs.error||marketJobs.error)throw urgentJobs.error||marketJobs.error;
         const um=new Map((urgentJobs.data||[]).map(v=>[v.id,v]));
         const mm=new Map((marketJobs.data||[]).map(v=>[v.id,v]));
         const result:HomeOffer[]=[];
-        for(const o of u){const j=um.get(o.request_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&j.status==='searching')result.push({offerId:o.id,requestId:j.id,source:'urgent',requestCreatedAt:j.created_at,trade:j.trade,issue:j.issue,urgency:j.urgency,distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
-        for(const o of m){const j=mm.get(o.job_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&['posted','offered'].includes(j.status)&&(!j.flexible_deadline||Date.parse(j.flexible_deadline)>Date.now()))result.push({offerId:o.id,requestId:j.id,source:'market',locationLabel:j.location_label,trade:j.trade,issue:j.issue,jobMode:j.job_mode||'normal',urgency:j.job_mode==='route'?'On My Way':j.job_mode==='street_run'?'Street Run':j.timing||'Flexible request',distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
+        for(const o of u){const j=um.get(o.request_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&j.status==='searching')result.push({offerId:o.id,requestId:j.id,source:'urgent',mapArea:coarseJobArea(j.latitude,j.longitude),requestCreatedAt:j.created_at,trade:j.trade,issue:j.issue,urgency:j.urgency,distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
+        for(const o of m){const j=mm.get(o.job_id);if(j&&j.customer_id!==userId&&!j.accepted_tradesperson_id&&['posted','offered'].includes(j.status)&&(!j.flexible_deadline||Date.parse(j.flexible_deadline)>Date.now()))result.push({offerId:o.id,requestId:j.id,source:'market',mapArea:coarseJobArea(j.latitude,j.longitude),locationLabel:j.location_label,trade:j.trade,issue:j.issue,jobMode:j.job_mode||'normal',urgency:j.job_mode==='route'?'On My Way':j.job_mode==='street_run'?'Street Run':j.timing||'Flexible request',distance:knownJobEstimate(o.distance_miles),eta:knownJobEstimate(o.eta_minutes),offeredAt:o.offered_at,price:j.standard_price==null?null:Number(j.standard_price)});}
         result.sort((a,b)=>Number(b.source==='urgent')-Number(a.source==='urgent')||Date.parse(b.offeredAt)-Date.parse(a.offeredAt));
         if(mounted&&seq===revision){setIncomingOffers(result);setHomeOffersError(false);}
       }catch{if(mounted&&seq===revision)setHomeOffersError(true);}
@@ -7253,29 +7273,39 @@ function TradeHomeScreen({
 
         <View style={[styles.referenceHomeMapCard,ANDROID_TRADE_UI&&styles.androidHomeMapCard]}>
           <View style={[styles.referenceHomeMapCanvas,{height:homeFontScale>1.25?Math.max(180,homeMapHeight):homeMapHeight}]}>
-            <View style={styles.premiumMapPreview} pointerEvents="none">
+            <View style={styles.premiumMapPreview}>
               <WorkAreaMapPreview
-                latitude={previewArea?.latitude ?? 52.6369}
-                longitude={previewArea?.longitude ?? -1.1398}
-                showPin={Boolean(previewArea)}
+                latitude={homeMapDeviceArea?.latitude ?? previewArea?.latitude ?? 52.6369}
+                longitude={homeMapDeviceArea?.longitude ?? previewArea?.longitude ?? -1.1398}
+                showPin={Boolean(homeMapDeviceArea||previewArea)}
                 trade={profileTrade}
                 secondaryTrades={profileSecondaryTrades}
                 active={active}
                 immediate
+                homeMode={homeMapMode}
+                homeJobs={homeMapJobs}
+                centreRequest={homeMapCentreRequest}
+                onHomeJob={id=>{const offer=availableHomeOffers.find(o=>o.offerId===id);if(offer)reviewIncoming(offer)}}
+                onHomeMerchant={()=>navigate('tradeMap')}
               />
             </View>
-            <Pressable style={styles.premiumMapOpen} onPress={() => navigate('tradeMap')}
-              accessibilityRole="button" accessibilityLabel="Open the map of nearby suppliers" />
             <View pointerEvents="none" style={[styles.referenceMapStatus,{width:homeOnline===null?132:91},ANDROID_TRADE_UI&&styles.androidHomeMapStatus]}>
               <StatusSwap value={homeOnline}>
                 <LiveStatusDot active={active} online={homeOnline===true} style={{width:8,height:8}}/>
                 <Text style={[styles.referenceMapStatusText,ANDROID_TRADE_UI&&{color:theme.colors.ink}]} numberOfLines={1}>{homeOnline===null?'Checking status':homeOnline?'Online':'Offline'}</Text>
               </StatusSwap>
             </View>
-            <MotionPressable style={[styles.referenceMapLocate,ANDROID_TRADE_UI&&styles.androidMapLocate]} onPress={() => navigate('tradeMap')}
-              accessibilityRole="button" accessibilityLabel="Find your location on the map">
-              <Crosshair size={21} color={theme.colors.ink} strokeWidth={2}/>
-            </MotionPressable>
+            <View style={styles.homeMapControls}>
+              <MotionPressable style={styles.homeMapControl} onPress={locateHomeMap} disabled={homeMapLocating} accessibilityRole="button" accessibilityLabel="Find your location on the map">
+                {homeMapLocating?<ActivityIndicator color={theme.colors.ink}/>:<Crosshair size={20} color={theme.colors.ink} strokeWidth={2}/>}
+              </MotionPressable>
+              <MotionPressable style={[styles.homeMapControl,styles.homeMapExplore]} onPress={()=>navigate('tradeMap')} accessibilityRole="button" accessibilityLabel="Explore full map">
+                <Maximize2 size={16} color={theme.colors.ink}/>{!stackHomeChoices&&<Text style={styles.homeMapControlText}>Explore map</Text>}
+              </MotionPressable>
+            </View>
+            <View style={styles.homeMapModes} accessibilityLabel="Map layers">
+              {([{key:'jobs',label:'Jobs',Icon:BriefcaseBusiness},{key:'merchants',label:'Merchants',Icon:Package}] as const).map(({key,label,Icon})=><MotionPressable key={key} style={[styles.homeMapMode,homeMapMode===key&&styles.homeMapModeSelected]} accessibilityRole="button" accessibilityState={{selected:homeMapMode===key}} onPress={()=>setHomeMapMode(key)}><Icon size={15} color={homeMapMode===key?'white':theme.colors.ink}/><Text style={[styles.homeMapModeText,homeMapMode===key&&{color:'white'}]}>{label}</Text></MotionPressable>)}
+            </View>
             <HomeAvailabilityButton online={homeOnline} busy={savingAvailability} failed={availabilityReadFailed}
               remaining={homeAvailabilityTime(availableUntil,homeClock)} area={quietDistrict||''}
               onToggle={()=>changeAvailable(homeOnline!==true)}/>
@@ -7283,7 +7313,6 @@ function TradeHomeScreen({
         </View>
 
         <View style={[styles.referenceRequestSheet,{minHeight:Math.max(0,homeViewport-homeMapHeight-72)},ANDROID_TRADE_UI&&styles.androidRequestSheet]}>
-          <View style={styles.referenceSheetHandle}/>
           <View style={[styles.referenceRequestsHeading,ANDROID_TRADE_UI&&{flexWrap:'wrap'}]}>
             <Text accessibilityRole="header" style={styles.referenceRequestsTitle}>New requests</Text>
             {newestOffer?<View style={styles.referenceRequestsPagination}>
@@ -7347,19 +7376,19 @@ function TradeHomeScreen({
           <View style={[styles.referenceOfferArrow,newestOffer&&{backgroundColor:theme.colors.tealTint}]}><ArrowRight size={20} color={newestOffer?theme.colors.teal:theme.colors.white} strokeWidth={2.4}/></View>
         </MotionPressable>
 
-        <View style={[styles.referenceHomeQuickGrid,stackHomeChoices&&{flexWrap:'wrap'}]}>
+        <View style={styles.referenceHomeQuickGrid}>
           {([
             {label:'Urgent call-outs',Icon:Zap,orange:true,hint:incomingOffers.length?incomingOffers.length+' ready to review':'View urgent nearby call-out offers',action:()=>openJobs('offers', 'urgent')},
             {label:'Flexible jobs',Icon:CalendarDays,orange:false,hint:'View scheduled and flexible job offers',action:()=>openJobs('offers', 'flexible')},
             {label:'Route jobs',Icon:Route,orange:false,hint:'Open On My Way and Street Run',action:()=>navigate('tradeRoutes')},
             {label:'Merchants nearby',Icon:MapPin,orange:false,hint:'Find nearby trade suppliers',action:()=>navigate('tradeMap')},
           ]).map(({label,Icon,orange,hint,action})=><MotionPressable key={label}
-            style={[styles.referenceHomeQuickTile,shortHome&&{minHeight:87,paddingVertical:8},stackHomeChoices&&{flexBasis:'46%'}]}
+            style={[styles.referenceHomeQuickTile,shortHome&&{minHeight:64},homeFontScale>1.4&&{flexBasis:'100%'}]}
             onPress={action} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}>
             <View style={[styles.referenceQuickGlyph,orange&&{backgroundColor:theme.colors.coralTint}]}>
               <Icon size={22} strokeWidth={2} color={orange?theme.colors.coralDark:theme.colors.darkTeal}/>
             </View>
-            <Text style={styles.referenceQuickLabel}>{label}</Text>
+            <Text style={styles.referenceQuickLabel}>{label}</Text><ChevronRight size={15} color={theme.colors.muted}/>
           </MotionPressable>)}
         </View>
 
@@ -7367,7 +7396,7 @@ function TradeHomeScreen({
         <MotionPressable style={styles.referenceActiveJobs} onPress={()=>openJobs('active', 'all')} accessibilityRole="button" accessibilityLabel="View accepted active jobs">
           <View style={styles.referenceActiveGlyph}><BriefcaseBusiness size={21} strokeWidth={2} color={theme.colors.darkTeal}/></View>
           <Text style={styles.referenceActiveTitle}>Active jobs</Text>
-          <View style={styles.referenceActiveCount}><Text style={styles.referenceActiveCountText}>{activeJobCount===null?'View jobs':activeJobCount+' active'}</Text></View>
+          <View style={styles.referenceActiveCount}><Text style={styles.referenceActiveCountText}>{activeJobCount===null?'View jobs':activeJobCount+' active'}</Text></View><ChevronRight size={16} color={theme.colors.muted}/>
         </MotionPressable>
 
       </CompactDashboardFrame>
@@ -11182,7 +11211,7 @@ const styles = StyleSheet.create({
   androidHomeMapStatus:{backgroundColor:'white',width:undefined,minWidth:90,paddingVertical:5},
   androidMapLocate:{width:48,height:48,borderRadius:25},
   androidPageArrow:{width:48,height:48,borderRadius:24},
-  androidRequestSheet:{borderTopLeftRadius:24,borderTopRightRadius:24,marginTop:-9,paddingHorizontal:16,paddingTop:9,gap:8},
+  androidRequestSheet:{borderTopLeftRadius:24,borderTopRightRadius:24,marginTop:0,paddingHorizontal:16,paddingTop:12,gap:8},
   androidJobAvailability:{minHeight:44,borderWidth:1,borderColor:'#CFDAD7',borderRadius:24,paddingHorizontal:12,backgroundColor:'white'},
   androidJobsMapSwitch:{minWidth:48,width:undefined,minHeight:44,paddingHorizontal:9,flexDirection:'row',gap:4,borderRadius:23},
   androidJobRow:{borderWidth:1,borderColor:'#E2E9E6',borderRadius:12,marginTop:5,paddingHorizontal:6,backgroundColor:'white'},
@@ -11218,12 +11247,19 @@ const styles = StyleSheet.create({
   referenceMapStatus:{position:'absolute',top:14,left:12,maxWidth:'76%',minHeight:33,paddingHorizontal:11,borderRadius:20,flexDirection:'row',alignItems:'center',gap:6,backgroundColor:'#243D43'},
   referenceMapStatusOnline:{backgroundColor:theme.colors.white},
   referenceMapStatusText:{color:theme.colors.white,fontSize:12,fontWeight:'600',flexShrink:1},
-  referenceMapLocate:{position:'absolute',top:11,right:12,width:44,height:44,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
+  homeMapControls:{position:'absolute',top:10,right:10,flexDirection:'row',alignItems:'center',gap:6},
+   homeMapControl:{minWidth:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:'white',...theme.shadow},
+   homeMapExplore:{flexDirection:'row',gap:6,paddingHorizontal:10,borderRadius:16},
+   homeMapControlText:{fontSize:11,fontWeight:'600',color:theme.colors.ink},
+   homeMapModes:{position:'absolute',top:59,left:12,borderRadius:24,padding:3,flexDirection:'row',gap:2,backgroundColor:'white',...theme.shadow},
+   homeMapMode:{minHeight:36,borderRadius:20,flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:10},
+   homeMapModeSelected:{backgroundColor:theme.colors.darkTeal},homeMapModeText:{fontSize:12,fontWeight:'600',color:theme.colors.ink},
+   referenceMapLocate:{position:'absolute',top:11,right:12,width:44,height:44,borderRadius:23,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center',...theme.shadow},
   referenceAvailabilityStrip:{minHeight:76,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:15,paddingVertical:10,backgroundColor:theme.colors.darkTeal},
   referenceAvailabilityTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
   referenceAvailabilityHint:{fontSize:12,lineHeight:16,color:'#D3E3E1',marginTop:3},
   referenceAvailabilityButton:{position:'relative',bottom:undefined,left:undefined,right:undefined,minWidth:132,paddingHorizontal:15},
-  referenceRequestSheet:{marginHorizontal:-16,marginTop:-15,paddingHorizontal:19,paddingTop:7,paddingBottom:19,backgroundColor:'white',borderTopLeftRadius:27,borderTopRightRadius:27,gap:10},
+  referenceRequestSheet:{marginHorizontal:-16,marginTop:0,paddingHorizontal:19,paddingTop:10,paddingBottom:16,backgroundColor:'white',borderTopLeftRadius:27,borderTopRightRadius:27,gap:10},
   referenceSheetHandle:{alignSelf:'center',width:36,height:4,borderRadius:3,backgroundColor:'#C9D2CF',marginBottom:5},
   referenceRequestsHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:7},
   referenceRequestsTitle:{fontFamily:theme.font.heading,fontWeight:'700',fontSize:20,lineHeight:26,letterSpacing:-.6,color:theme.colors.ink},
@@ -11256,16 +11292,16 @@ const styles = StyleSheet.create({
   tradeInlineNotice:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#E8F2EE',borderRadius:12,paddingHorizontal:12},
   tradeNoticeCopy:{flex:1,minWidth:0,color:theme.colors.ink,fontSize:12},
   tradeNoticeAction:{color:theme.colors.teal,fontWeight:'700',fontSize:13},
-  referenceOfferTitle:{fontSize:17,fontWeight:'800',color:theme.colors.white,letterSpacing:-.3},
+  referenceOfferTitle:{fontSize:17,fontWeight:'700',color:theme.colors.white,letterSpacing:-.3},
   referenceOfferHint:{fontSize:12,color:'#D3E3E1',marginTop:2,lineHeight:16},
   referenceOfferArrow:{width:36,height:36,borderRadius:19,backgroundColor:theme.colors.coralDark,alignItems:'center',justifyContent:'center'},
-  referenceHomeQuickGrid:{flexDirection:'row',gap:9},
-  referenceHomeQuickTile:{flex:1,minWidth:0,minHeight:103,paddingHorizontal:5,paddingVertical:10,borderRadius:20,backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,alignItems:'center',justifyContent:'center',gap:7},
+  referenceHomeQuickGrid:{flexDirection:'row',flexWrap:'wrap',gap:9},
+  referenceHomeQuickTile:{flexGrow:1,flexBasis:'46%',minWidth:0,minHeight:68,paddingHorizontal:9,paddingVertical:8,borderRadius:16,backgroundColor:theme.colors.white,borderWidth:1,borderColor:theme.colors.line,flexDirection:'row',alignItems:'center',justifyContent:'flex-start',gap:7},
   referenceQuickGlyph:{width:42,height:42,borderRadius:13,backgroundColor:theme.colors.tealTint,alignItems:'center',justifyContent:'center'},
-  referenceQuickLabel:{fontFamily:theme.font.heading,fontSize:12,lineHeight:16,fontWeight:'700',color:theme.colors.ink,textAlign:'center'},
+  referenceQuickLabel:{flex:1,minWidth:0,fontFamily:theme.font.body,fontSize:12,lineHeight:16,fontWeight:'600',color:theme.colors.ink},
   referenceActiveJobs:{minHeight:57,borderRadius:21,backgroundColor:theme.colors.tealTint,padding:8,flexDirection:'row',alignItems:'center',gap:11},
   referenceActiveGlyph:{width:40,height:40,borderRadius:13,backgroundColor:theme.colors.white,alignItems:'center',justifyContent:'center'},
-  referenceActiveTitle:{flex:1,minWidth:0,fontSize:16,fontWeight:'800',color:theme.colors.ink},
+  referenceActiveTitle:{flex:1,minWidth:0,fontSize:16,fontWeight:'600',color:theme.colors.ink},
   referenceActiveCount:{paddingHorizontal:12,paddingVertical:7,borderRadius:20,backgroundColor:theme.colors.white},
   referenceActiveCountText:{fontSize:12,color:theme.colors.ink,fontWeight:'600'},
   refinedHomeMap:{borderRadius:26,marginBottom:0},

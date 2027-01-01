@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import {loadHomeSupplierPins} from './TradeSuppliersMap';
 import { LEICESTER_SUPPLIER_SEEDS } from './TradeSuppliersLeicester';
 import {MAP_LABEL_LAYOUT_SOURCE} from './lib/mapLabelLayout.mjs';
 
+export type HomeMapJob={id:string;lat:number;lng:number;title:string;urgent:boolean;subtitle:string};
 type WorkAreaMapPreviewProps = {
   latitude: number;
   longitude: number;
@@ -14,16 +16,30 @@ type WorkAreaMapPreviewProps = {
   demandRadius?: number;
   active?: boolean;
   immediate?: boolean;
+  homeMode?:'jobs'|'merchants';
+  homeJobs?:HomeMapJob[];
+  centreRequest?:number;
+  onHomeJob?:(id:string)=>void;
+  onHomeMerchant?:()=>void;
 };
 
-/** Lightweight, view-only map. The full merchant finder lives in the Map tab. */
-function WorkAreaMapPreview({ latitude, longitude, showPin, trade = '', secondaryTrades, demandZones, demandRadius=20,active=true,immediate=false }: WorkAreaMapPreviewProps) {
+/** Lightweight map. Home supports interactive approximate jobs and nearby suppliers; demand keeps its separate mode. */
+function WorkAreaMapPreview({ latitude, longitude, showPin, trade = '', secondaryTrades, demandZones, demandRadius=20,active=true,immediate=false,homeMode,homeJobs,centreRequest=0,onHomeJob,onHomeMerchant }: WorkAreaMapPreviewProps) {
   const web=useRef<WebView<Record<never,never>>>(null);
   const activeRef=useRef(active);activeRef.current=active;
+  const interactiveHome=homeMode!==undefined;
+  // JSON payload is stable across the parent's one-second countdown updates.
+  const [homeShops,setHomeShops]=useState<{id:string;coords:number[];name:string}[]|null>(null);
+  const homePayload=JSON.stringify({mode:homeMode,shops:homeShops,jobs:(homeJobs||[]).filter(j=>Number.isFinite(j.lat)&&Number.isFinite(j.lng)).slice(0,100)});
+  const payloadRef=useRef(homePayload);payloadRef.current=homePayload;
+  const syncHome=()=>web.current?.injectJavaScript('if(window.tradarSetHomeMap)window.tradarSetHomeMap('+JSON.stringify(payloadRef.current)+');true;');
+  useEffect(()=>{if(interactiveHome)syncHome();},[interactiveHome,homePayload]);
+  useEffect(()=>{if(interactiveHome&&centreRequest)web.current?.injectJavaScript('if(window.tradarCentreHomeMap)window.tradarCentreHomeMap();true;');},[centreRequest,interactiveHome]);
   const syncVisibility=()=>web.current?.injectJavaScript('document.documentElement.classList.toggle("preview-paused",'+String(!activeRef.current)+');true;');
   useEffect(()=>{syncVisibility();},[active]);
   const lat = Number.isFinite(latitude) && Math.abs(latitude) <= 90 ? Number(latitude.toFixed(4)) : 52.6369;
   const lon = Number.isFinite(longitude) && Math.abs(longitude) <= 180 ? Number(longitude.toFixed(4)) : -1.1398;
+  useEffect(()=>{if(homeMode!=='merchants'||!active)return;let mounted=true;setHomeShops(null);void loadHomeSupplierPins(lat,lon,trade,secondaryTrades).then(shops=>{if(mounted)setHomeShops(shops);}).catch(()=>{});return()=>{mounted=false;};},[homeMode,active,lat,lon,trade,secondaryTrades]);
   const nearby = useMemo(() => {
     if(demandZones)return [];
     const kinds = [trade,...(secondaryTrades||[])].map(x=>x.toLowerCase().trim()).filter(Boolean);
@@ -73,24 +89,30 @@ box-shadow:0 0 0 6px rgba(206,112,82,.20),0 4px 14px #203E5555;box-sizing:border
 .preview-paused .pin:before,.preview-paused .pin:after,.preview-paused .shop-pin,.preview-paused .preview-sheen{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){.pin:before,.pin:after,.shop-pin,.preview-sheen{animation:none!important}}
 .maplibregl-control-container{display:none}
+.home-pin{width:32px;height:32px;border:2px solid white;border-radius:50%;background:#12383b;color:white;display:grid;place-items:center;box-shadow:0 3px 8px #10272c50;padding:0;cursor:pointer;touch-action:manipulation}
+.home-pin.urgent{background:#C94F31}.home-pin svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.home-popup .maplibregl-popup-content{padding:5px;border-radius:13px;box-shadow:0 3px 14px #10272c28;min-width:150px;max-width:220px}
+.home-popup button{display:block;width:100%;border:0;background:white;color:#10272c;padding:9px;text-align:left;border-radius:9px;cursor:pointer;font:600 13px/17px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.home-popup button+button{border-top:1px solid #e4eae7}.home-popup small{display:block;color:#607576;font-weight:400;font-size:11px;line-height:15px;margin-top:3px}.home-popup-list{max-height:110px;overflow:auto}
+.home-area-note{position:absolute;left:12px;bottom:78px;z-index:3;font:500 10px/13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#405a5a;background:#ffffffe8;padding:4px 7px;border-radius:6px;pointer-events:none;max-width:82%}
 #attribution{position:absolute;z-index:4;right:5px;bottom:3px;background:#ffffffc4;color:#637683;font-size:8px;padding:2px 4px;border-radius:4px}
 </style></head><body>
 <div id="fallback">${demandZones?"Demand map loading":"Work area preview"}</div><div id="map"></div><div class="preview-sheen" aria-hidden="true"></div>
-<div id="attribution">© OpenStreetMap contributors · OpenFreeMap</div>
+<div id="attribution">© OpenStreetMap contributors · OpenFreeMap</div>${interactiveHome?'<div class="home-area-note" id="home-area-note"></div>':''}
 <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
 <script>
 ${MAP_LABEL_LAYOUT_SOURCE}
 try {
   var map = new maplibregl.Map({
     container:'map',style:'https://tiles.openfreemap.org/styles/${demandZones?'positron':'liberty'}',
-    center:[${lon},${lat}],zoom:${demandZones?Math.max(8,Math.min(12,12-Math.log2(Math.max(1,demandRadius)/5))):immediate?11.9:11.25},interactive:${Boolean(demandZones)},attributionControl:false,fadeDuration:200
+    center:[${lon},${lat}],zoom:${demandZones?Math.max(8,Math.min(12,12-Math.log2(Math.max(1,demandRadius)/5))):immediate?11.9:11.25},interactive:${Boolean(demandZones)||interactiveHome},attributionControl:false,fadeDuration:200
   });
   map.on('load',function(){
     document.getElementById('fallback').style.display='none';
     if(!${Boolean(demandZones)} && !${immediate} && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       map.easeTo({center:[${lon},${lat}],zoom:11.9,duration:870,
         easing:function(t){return 1-Math.pow(1-t,3)}});
-    }else if(!${Boolean(demandZones)}){map.jumpTo({zoom:11.9});}
+    }else if(!${Boolean(demandZones)}){map.jumpTo({zoom:${interactiveHome?11.3:11.9}});}
     var zones = ${JSON.stringify((demandZones||[]).filter(z=>Number.isFinite(z.lat)&&Number.isFinite(z.lng)&&['5–9','10–19','20+'].includes(z.band)))};
     if(${Boolean(demandZones)}){
       var radiusKm=${Math.max(1,Math.min(50,Number(demandRadius)||20))*1.609344};
@@ -109,8 +131,33 @@ try {
       }
       map.fitBounds(bounds,{padding:22,duration:0,maxZoom:13});
     }
-    var shops = ${JSON.stringify(nearby)};
-    shops.forEach(function(shop,index){
+    var shops = ${JSON.stringify(nearby).replace(/</g,'\\u003c')};
+    if(${interactiveHome}){
+      map.dragRotate.disable();map.touchZoomRotate.disableRotation();
+      var homeMarkers=[],homePopup=null,lastPayload='';
+      function bridge(type,id){if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({type:type,id:id}));}
+      function clearHome(){homeMarkers.forEach(m=>m.remove());homeMarkers=[];if(homePopup){homePopup.remove();homePopup=null;}}
+      function popup(coords,entries,merchant){
+        if(homePopup)homePopup.remove();var list=document.createElement('div');list.className='home-popup-list';
+        entries.forEach(j=>{var button=document.createElement('button');button.type='button';var title=document.createElement('span');title.textContent=merchant?j.name:j.title;var copy=document.createElement('small');copy.textContent=merchant?'Explore supplier map ›':j.subtitle+' · Approx. area ›';button.appendChild(title);button.appendChild(copy);button.addEventListener('click',function(e){e.stopPropagation();bridge(merchant?'merchant':'job',j.id);});list.appendChild(button);});
+        homePopup=new maplibregl.Popup({className:'home-popup',closeButton:false,closeOnClick:true,offset:20,maxWidth:'220px'}).setLngLat(coords).setDOMContent(list).addTo(map);
+      }
+      function addHomeMarker(coords,entries,merchant){
+        var urgent=!merchant&&entries.some(j=>j.urgent),pin=document.createElement('button');pin.type='button';pin.className='home-pin'+(urgent?' urgent':'');
+        pin.setAttribute('aria-label',merchant?entries[0].name:entries.length+' request'+(entries.length===1?'':'s')+' in approximate area');
+        pin.innerHTML=entries.length>1?String(entries.length):urgent?'<svg viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg>':merchant?'<svg viewBox="0 0 24 24"><path d="M3 10v11h18V10M4 3h16l2 7H2zM9 21v-7h6v7"/></svg>':'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M8 6V3h8v3M3 12h18"/></svg>';
+        pin.addEventListener('click',function(e){e.stopPropagation();popup(coords,entries,merchant);});
+        homeMarkers.push(new maplibregl.Marker({element:pin,anchor:'center'}).setLngLat(coords).addTo(map));
+      }
+      window.tradarSetHomeMap=function(payload){
+        if(payload===lastPayload)return;lastPayload=payload;clearHome();var data=JSON.parse(payload),isJobs=data.mode==='jobs',note=document.getElementById('home-area-note');
+        if(isJobs){var groups={};data.jobs.forEach(j=>{var key=j.lat+':'+j.lng;(groups[key]||(groups[key]=[])).push(j);});Object.keys(groups).forEach(key=>{var jobs=groups[key];addHomeMarker([jobs[0].lng,jobs[0].lat],jobs,false);});note.textContent=data.jobs.length?'Approximate request areas':'No mapped requests yet';}
+        else{var homeShops=Array.isArray(data.shops)?data.shops:shops;homeShops.forEach(shop=>addHomeMarker(shop.coords,[shop],true));note.textContent=homeShops.length?'Nearby trade suppliers':'Explore map to find suppliers';}
+      };
+      window.tradarCentreHomeMap=function(){map.easeTo({center:[${lon},${lat}],zoom:11.3,duration:400});};
+      bridge('ready');
+    }
+    if(!${interactiveHome})shops.forEach(function(shop,index){
       var pin=document.createElement('div');pin.className='shop-pin';pin.style.setProperty('--delay',(index*95)+'ms');
       new maplibregl.Marker({element:pin,anchor:'center'}).setLngLat(shop.coords).addTo(map);
     });
@@ -125,14 +172,14 @@ try {
        var shop=shops[Number(label.id)];if(shop)nameMarkers.push(new maplibregl.Marker({element:el,anchor:'top-left',offset:[-label.anchorX,-label.anchorY]}).setLngLat(shop.coords).addTo(map));
       });
     }
-    map.on('moveend',renderNames);map.on('resize',renderNames);renderNames();
+    if(!${interactiveHome}){map.on('moveend',renderNames);map.on('resize',renderNames);renderNames();}
     if(${showPin ? 'true' : 'false'}){
       var dot=document.createElement('div');dot.className='pin';
       new maplibregl.Marker({element:dot,anchor:'center'}).setLngLat([${lon},${lat}]).addTo(map);
     }
   });
 }catch(error){ document.getElementById('fallback').textContent='Map temporarily unavailable'; }
-</script></body></html>`, [lat, lon, showPin, nearby,demandZones,demandRadius,immediate]);
+</script></body></html>`, [lat, lon, showPin, nearby,demandZones,demandRadius,immediate,interactiveHome]);
 
   // Keep the exact source object stable during Home's countdown/profile refreshes.
   const source=useMemo(()=>({html}),[html]);
@@ -141,7 +188,9 @@ try {
       <WebView<Record<never,never>>
         ref={web}
         source={source}
-        onLoadEnd={syncVisibility}
+        onLoadEnd={()=>{syncVisibility();if(interactiveHome)syncHome();}}
+        onMessage={event=>{if(!interactiveHome)return;try{const data=JSON.parse(event.nativeEvent.data);if(data.type==='ready'){syncHome();syncVisibility();}else if(data.type==='job'&&typeof data.id==='string'&&homeJobs?.some(j=>j.id===data.id))onHomeJob?.(data.id);else if(data.type==='merchant')onHomeMerchant?.();}catch{}}}
+        nestedScrollEnabled={interactiveHome}
         originWhitelist={['*']}
         javaScriptEnabled
         scrollEnabled={false}
