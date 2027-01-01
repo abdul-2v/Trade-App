@@ -319,13 +319,13 @@ export default function NextWorkflowScreen({feature,role,goBack,openTool,openVoi
    <Field label="Search learned work" value={query} onChange={setQuery}/>
    {memoryBundles.length?<Card>
     <Text style={s.h2}>Repeat job bundles</Text>
-    <Text style={s.muted}>Recurring line sets from your history. Quantities and prices come from the latest matching document, not an estimate.</Text>
-    {memoryBundles.map(r=><Row key={r.id} title={r.label} detail={r.lines.length+' lines · '+money(r.subtotal)+' previously · '+r.count+' historical records'+(r.lastRecorded?' · latest '+date(r.lastRecorded):'')} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.label,r.lines):undefined}/>)}
+    <Text style={s.muted}>Recurring line sets are grouped by issued invoices or quote status. Quantities and prices come from the latest matching record, not a market rate.</Text>
+    {memoryBundles.map(r=><Row key={r.id} title={r.label} detail={r.lines.length+' lines · '+money(r.subtotal)+' previously · '+r.count+' '+r.sourceLabel+' records'+(r.lastRecorded?' · latest '+date(r.lastRecorded):'')} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.label,r.lines):undefined}/>)}
    </Card>:null}
    <Card>
     <Text style={s.h2}>Learned line items</Text>
     <Text style={s.muted}>Median prices from previous usable documents. Tap to review an invoice draft with one unit of that item; the price is not a live quote.</Text>
-    {memoryLines.map((r,i)=><Row key={i} title={r.line.description} detail={money(r.typicalPrice)+' / '+r.line.unit+' · '+r.count+' previous records'+(r.count>1?' · range '+money(r.minPrice)+'–'+money(r.maxPrice):' · one example only')+(r.lastRecorded?' · latest '+date(r.lastRecorded):'')} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.line.description,[{...r.line,quantity:1,unit_price:r.typicalPrice}]):undefined}/>)}
+    {memoryLines.map((r,i)=><Row key={r.id} title={r.line.description} detail={money(r.typicalPrice)+' / '+r.line.unit+' · '+r.count+' '+r.sourceLabel+' records'+(r.count>1?' · range '+money(r.minPrice)+'–'+money(r.maxPrice):' · one example only')+(r.lastRecorded?' · latest '+date(r.lastRecorded):'')} onPress={openVoiceDraft&&!error&&!loading?()=>transferMemory(r.line.description,[{...r.line,quantity:1,unit_price:r.typicalPrice}]):undefined}/>)}
     {!memoryLines.length?<Empty>No matching lines in your recorded history.</Empty>:null}
     <Button label="Open invoice work library" secondary onPress={()=>route('invoices')}/>
    </Card>

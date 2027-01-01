@@ -7,9 +7,10 @@ import {MotionPressable} from './Motion';
 import {theme} from './theme';
 import {presetKinds} from './lib/professionalDocuments.mjs';
 import {learnedWork,learnedBundles} from './lib/learnedWork.mjs';
+import {documentQuantity,documentPricePence} from './lib/documentMoney.mjs';
 
-export type WorkLine={kind?:'labour'|'material'|'other';description:string;quantity:number;unit_price:number;unit?:string};
-export type WorkHistory={id?:string;quote_id?:string|null;items?:WorkLine[];created_at?:string;status?:string};
+export type WorkLine={kind?:'labour'|'material'|'other';description:string;quantity:number;unit_price:number|string;unit?:string};
+export type WorkHistory={id?:string;quote_id?:string|null;items?:WorkLine[];created_at?:string;status?:string;_kind?:string};
 export type Preset={id:string;scope:string;document_kind:string;name:string;payload:any;usage_count:number;updated_at:string;pinned:boolean};
 export const tradeGroups=[
  {id:'all',label:'All'}, {id:'plumbing',label:'Plumbing'},{id:'electrical',label:'Electrical'},
@@ -35,11 +36,11 @@ export const tradeFor=(description:string)=>{
  if(/roof|gutter|tile|flashing/.test(s))return 'roofing';
  return 'general';
 };
-const money=(n:number)=>'£'+Number(n||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
-const validWork=(line:WorkLine)=>!!String(line.description||'').trim() && Number.isFinite(Number(line.unit_price))&&Number(line.unit_price)>=0;
+const money=(n:unknown)=>{const p=documentPricePence(n,999999999999);return p===null?'Not priced':'£'+(p/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});};
+const validWork=(line:WorkLine)=>!!String(line.description||'').trim()&&documentPricePence(line.unit_price)!==null&&documentQuantity(line.quantity)!==null;
 const key=(line:WorkLine)=>[String(line.kind||'other'),String(line.description||'').toLocaleLowerCase('en-GB').trim().replace(/\s+/g,' '),String(line.unit||'item')].join('|');
 const cleanLine=(line:WorkLine):WorkLine=>({kind:line.kind||'other',description:String(line.description||'').trim().slice(0,300),
- quantity:Math.max(0,Number(line.quantity)||1),unit_price:Math.max(0,Number(line.unit_price)||0),unit:line.unit||'item'});
+ quantity:documentQuantity(line.quantity)??0,unit_price:documentPricePence(line.unit_price)===null?'':documentPricePence(line.unit_price)!/100,unit:line.unit||'item'});
 export function pastWorkSuggestions(history:WorkHistory[]){return learnedWork(history);}
 export async function saveTradarrPreset(ownerId:string,scope:'line'|'invoice'|'quote'|'document',name:string,payload:object,kind=''){
  if(!ownerId||!name.trim())throw new Error('Sign in and choose a preset name first.');
@@ -120,24 +121,24 @@ export function SavedWorkLibrary({ownerId,history,onAdd,onAddBundle,initiallyOpe
      {saved.map(p=><View key={p.id} style={s.row}>
       <MotionPressable onPress={()=>void used(p)} style={{flex:1}} accessibilityRole="button" accessibilityLabel={'Add '+p.name}>
        <Text style={s.name} numberOfLines={2}>{p.name}</Text>
-       <Text style={s.detail}>{money(Number(p.payload?.unit_price))} / {p.payload?.unit||'item'} · Tap to add</Text>
+       <Text style={s.detail}>{money(p.payload?.unit_price)} / {p.payload?.unit||'item'} · Tap to add</Text>
       </MotionPressable>
       <MotionPressable style={s.delete} onPress={()=>remove(p)} accessibilityRole="button" accessibilityLabel={'Delete '+p.name}>
        <Trash2 color={C.muted} size={16}/></MotionPressable>
      </View>)}</>:null}
     {onAddBundle&&matchingBundles.length>0?<><Text style={s.group}>RECURRING JOB PACKAGES</Text>
      {matchingBundles.map(bundle=><MotionPressable key={bundle.id} style={s.row} accessibilityRole="button" accessibilityLabel={'Add '+bundle.label+' and '+(bundle.lines.length-1)+' related items'} onPress={()=>onAddBundle(bundle.lines)}>
-      <Bookmark size={17} color={C.teal}/><View style={{flex:1}}><Text style={s.name}>{bundle.label}</Text><Text style={s.detail}>{bundle.lines.length} labour/material lines · {bundle.count} previous documents · {money(bundle.subtotal)} before VAT</Text><Text style={s.detail}>Last recorded quantities and prices — review before issuing</Text></View><Plus size={18} color={C.teal}/>
+      <Bookmark size={17} color={C.teal}/><View style={{flex:1}}><Text style={s.name}>{bundle.label}</Text><Text style={s.detail}>{bundle.lines.length} labour/material lines · {bundle.count} {bundle.sourceLabel} records · {money(bundle.subtotal)} before VAT</Text><Text style={s.detail}>Last recorded quantities and prices — review before issuing</Text></View><Plus size={18} color={C.teal}/>
      </MotionPressable>)}</>:null}
     {!!recent.length&&<><Text style={s.group}>FROM YOUR PREVIOUS INVOICES & QUOTES</Text>
-     {recent.map(({line,count,typicalPrice})=><MotionPressable key={key(line)} onPress={()=>onAdd(line)} style={s.row} accessibilityRole="button" accessibilityLabel={'Reuse '+line.description}>
+     {recent.map(({id,line,count,typicalPrice,sourceLabel})=><MotionPressable key={id} onPress={()=>onAdd(line)} style={s.row} accessibilityRole="button" accessibilityLabel={'Reuse '+line.description}>
       <Clock3 color={C.teal} size={17}/>
       <View style={{flex:1}}><Text style={s.name} numberOfLines={2}>{line.description}</Text>
-       <Text style={s.detail}>Last seen {money(line.unit_price)} / {line.unit||'item'} · {count} document{count===1?'':'s'}{count>1?' · typical '+money(typicalPrice):''} · editable</Text></View>
+       <Text style={s.detail}>Last seen {money(line.unit_price)} / {line.unit||'item'} · {count} {sourceLabel} record{count===1?'':'s'}{count>1?' · typical '+money(typicalPrice):''} · editable</Text></View>
       <Plus color={C.teal} size={18}/>
      </MotionPressable>)}</>}
     {!!starters.length&&<><Text style={s.group}>COMMON JOB STARTERS · SET YOUR OWN PRICE</Text>
-      {starters.map(label=><MotionPressable key={label} style={s.row} onPress={()=>onAdd({kind:'labour',description:label,quantity:1,unit_price:0,unit:'job'})}
+      {starters.map(label=><MotionPressable key={label} style={s.row} onPress={()=>onAdd({kind:'labour',description:label,quantity:1,unit_price:'',unit:'job'})}
         accessibilityRole="button" accessibilityLabel={'Add '+label+' without a price'}>
        <Plus size={17} color={C.teal}/><View style={{flex:1}}><Text style={s.name}>{label}</Text>
         <Text style={s.detail}>No preset price · enter your own rate</Text></View><ChevronRight color={C.teal} size={16}/></MotionPressable>)}</>}

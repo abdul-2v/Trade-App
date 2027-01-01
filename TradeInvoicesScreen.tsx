@@ -232,7 +232,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         setFocusedLedgerReady(focusTotal!==undefined);
         if(!saved.error||focusTotal!==undefined){
           setInvoices(current=>saved.error?[...current.filter(doc=>doc.id!==initialPreviewId),...docs]:docs);
-          setWorkHistory([...(docs||[]),...(previousQuotes.data||[])]);
+          setWorkHistory([...(docs||[]).map(d=>({...d,_kind:'invoice'})),...(previousQuotes.data||[]).map(d=>({...d,_kind:'quote'}))]);
         }
         const totals=!invoicePayments.error&&invoicePayments.data&&invoicePayments.data.length<500?invoicePaymentTotals(invoicePayments.data):null;
         setLedgerReady(totals!==null&&docs.every(doc=>recordPence(doc.total)!==null&&(totals[doc.id]||0)<=Number(doc.total)));
@@ -317,7 +317,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
         const records=focused&&!fresh.some(doc=>doc.id===focused.id)?[...fresh,focused]:fresh;
         return records.map(doc=>doc.status==='sent'&&completedPayments.current.has(doc.id)?{...doc,status:'paid'}:doc);
       });
-      if(!saved.error&&!quotes.error)setWorkHistory([...(saved.data||[]),...(quotes.data||[])]);
+      if(!saved.error&&!quotes.error)setWorkHistory([...(saved.data||[]).map(d=>({...d,_kind:'invoice'})),...(quotes.data||[]).map(d=>({...d,_kind:'quote'}))]);
       if(totals){completedPayments.current.forEach((value,id)=>{totals[id]=Math.max(totals[id]||0,value);});
                 setPaymentTotals(previous=>{
           if(!initialPreviewId)return totals;
@@ -949,7 +949,7 @@ export default function TradeInvoicesScreen({ goBack, initialPreviewId, initialC
               numeric value={item.unit_price} onChange={v => changeLine(i, { unit_price: v })} placeholder="0.00" required />
           </View></View>
           <SaveWorkPreset ownerId={userId} line={{kind:item.kind,description:item.description,quantity:documentQuantity(item.quantity)??0,
-             unit_price:(documentPricePence(item.unit_price)??0)/100,unit:item.unit}}/>
+             unit_price:item.unit_price,unit:item.unit}}/>
           <View style={s.lineTotalBar}><Text style={s.lineTotalLabel}>{formatTradeQuantity(item.quantity,item.unit)}</Text>
              <Text style={s.lineTotal}>{money(linePence(item) / 100)}</Text></View>
            {item.unit==='job'&&documentQuantity(item.quantity)!==1?

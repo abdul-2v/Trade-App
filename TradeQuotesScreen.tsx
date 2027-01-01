@@ -256,7 +256,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
   if(!alive)return;
   if(docs.error)Alert.alert('Unable to load quotes',docs.error.message);
   setQuotes((docs.data||[]) as Quote[]);setCustomers((people.data||[]) as Customer[]);
-  setWorkHistory([...(docs.data||[]),...(previousInvoices.data||[])]);
+  setWorkHistory([...(docs.data||[]).map(d=>({...d,_kind:'quote'})),...(previousInvoices.data||[]).map(d=>({...d,_kind:'invoice'}))]);
   setAppJobs([
     ...(assignedJobs.data||[]).map(v=>({...v,job_kind:'job' as const})),
     ...(urgentJobs.data||[]).map(v=>({...v,job_kind:'urgent' as const})),
@@ -288,7 +288,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
     if(documentEpoch.current!==epoch)continue;
     if(!q.error)setQuotes((q.data||[]) as Quote[]);
     if(!p.error)setDeliveries((p.data||[]) as QuoteDelivery[]);
-    if(!q.error&&!i.error)setWorkHistory([...(q.data||[]),...(i.data||[])]);
+    if(!q.error&&!i.error)setWorkHistory([...(q.data||[]).map(d=>({...d,_kind:'quote'})),...(i.data||[]).map(d=>({...d,_kind:'invoice'}))]);
     return;
    }
   });
@@ -792,7 +792,7 @@ export default function TradeQuotesScreen({goBack,onInvoiceCreated,onMaterialsCr
      {expandedUnitLine===i?<View style={s.pills}>{choicesFor(v.kind).map(unit=>
       <Pill key={unit} name={unitOptionLabel(unit)} selected={v.unit===unit} onPress={()=>{changeUnit(i,unit);setExpandedUnitLine(null)}}/>)}</View>:null}
      <SaveWorkPreset ownerId={uid} line={{kind:v.kind,description:v.description,quantity:documentQuantity(v.quantity)??0,
-       unit_price:(documentPricePence(v.unit_price)??0)/100,unit:v.unit}}/>
+       unit_price:v.unit_price,unit:v.unit}}/>
      <Text style={s.lineTotal}>Customer sees: {formatTradeQuantity(documentQuantity(v.quantity)??v.quantity,v.unit)} × {documentPricePence(v.unit_price)===null?'Price not entered':money(documentPricePence(v.unit_price)!/100)} = {money(pennies(v)/100)}</Text>
      {v.unit==='job'&&documentQuantity(v.quantity)!==1?<Text style={s.unitWarning}>Fixed-price work must be 1 job. Choose Per radiator, Per valve or Per item for multiple units.</Text>:null}
     </View>)}
