@@ -106,7 +106,7 @@ assert.deepEqual(world.filter(x=>x.type==='WorldText').map(x=>x.props.text),['â‰
 assert.equal(world.filter(x=>x.type==='Polyline').length,2);
 btn('Inches').props.onPress();assert.ok(text(/â‰ˆ 19.7 in/));
 btn('Done').props.onPress();assert.ok(text(/Review measurements/));
-nav().props.ref.current={takeScreenshot:async(name,saveToRoll)=>{assert.equal(saveToRoll,false);return shotFailure?{success:false}:{success:true,url:'/private/'+name+'.jpg'};}};
+provider().props.value.captureRef.current=async(name,saveToRoll)=>{assert.equal(saveToRoll,false);return shotFailure?{success:false}:{success:true,url:'/private/'+name+'.jpg'};};
 shotFailure=true;btn('Save measurements').props.onPress();await tick();assert.equal(persisted.length,0,'do not save numeric record if required screenshot fails');
 shotFailure=false;
 
