@@ -1,3 +1,4 @@
+import {profitLabourScenario} from './lib/profitLabourScenario.mjs';
 import {toolInterface} from './ToolInterface';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -7,7 +8,7 @@ import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {createLatestRequest,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {ukDate} from './lib/nextWorkflows.mjs';
-import {parseProfitPence,profitSpendFor,saveProfitExpense,sumProfitPence,targetMarginPrice,profitScenario,validProfitDate,netDocumentPence,sumNetDocumentPence,profitReceiptSummary} from './lib/nativeProfitTools.mjs';
+import {parseProfitPence,profitSpendFor,saveProfitExpense,sumProfitPence,targetMarginPrice,validProfitDate,netDocumentPence,sumNetDocumentPence,profitReceiptSummary} from './lib/nativeProfitTools.mjs';
 const C=theme.colors;
 type CostKind='materials'|'labour'|'travel'|'subcontractor'|'other';
 type Cost={id:string;tradesperson_id:string;invoice_id:string|null;quote_id:string|null;project_label:string|null;category:CostKind;description:string;amount:number;spent_on:string};
@@ -32,6 +33,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  const [selected,setSelected]=useState(''),[showPicker,setShowPicker]=useState(false),[adding,setAdding]=useState(false),[visibleOptions,setVisibleOptions]=useState(12),[visibleCosts,setVisibleCosts]=useState(20),[visibleUnassigned,setVisibleUnassigned]=useState(20);
  const [category,setCategory]=useState<CostKind>('materials'),[description,setDescription]=useState(''),[amount,setAmount]=useState(''),[spentOn,setSpentOn]=useState(dateToday);
  const [target,setTarget]=useState('30'),[scenarioExtra,setScenarioExtra]=useState(''),[pending,setPending]=useState<Cost|null>(null);
+ const [scenarioHours,setScenarioHours]=useState(''),[scenarioRate,setScenarioRate]=useState('');
  const lock=useRef(false),currentUser=useRef(''),reads=useRef(createLatestRequest());
  const resetDraft=()=>{setPending(null);setWriteError('');setDescription('');setAmount('');setSpentOn(dateToday());setCategory('materials');};
  const load=useCallback(async()=>{
@@ -63,7 +65,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    const next=session?.user?.id??'';
    if(event==='INITIAL_SESSION'||next===currentUser.current)return;
-   currentUser.current=next;reads.current.invalidate();setUid('');setScenarioExtra('');setCosts([]);setInvoices([]);setQuotes([]);setPayments([]);setPaymentReadError(false);setSelected('');setAdding(false);resetDraft();setLoading(false);setLoadError('Your account changed. Reload to open its job costs.');
+   currentUser.current=next;reads.current.invalidate();setUid('');setScenarioExtra('');setScenarioHours('');setScenarioRate('');setCosts([]);setInvoices([]);setQuotes([]);setPayments([]);setPaymentReadError(false);setSelected('');setAdding(false);resetDraft();setLoading(false);setLoadError('Your account changed. Reload to open its job costs.');
   });
   return()=>{reads.current.invalidate();currentUser.current='';subscription.unsubscribe();};
  },[load]);
@@ -80,6 +82,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
   ];
  },[invoices,quotes,limited.invoices]);
  const focus=options.find(o=>o.key===selected)||options[0]||null;
+ useEffect(()=>{setScenarioExtra('');setScenarioHours('');setScenarioRate('');},[focus?.key]);
  const linked=profitSpendFor(focus,costs);
  const unassigned=costs.filter(row=>!row.invoice_id&&!row.quote_id);
  const spent=limited.costs?null:sumProfitPence(linked,'amount');
@@ -87,7 +90,8 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  const contribution=revenue!==null&&spent!==null&&linked.length?revenue-spent:null;
  const margin=contribution!==null&&revenue!==null&&revenue>0?100*contribution/revenue:null;
  const needed=spent===null?null:targetMarginPrice(spent,target);
- const scenario=focus?.status==='void'||!linked.length?null:profitScenario({revenuePence:revenue,recordedPence:spent,extra:scenarioExtra,marginPercent:target});
+ const labourScenario=focus?.status==='void'||!linked.length?null:profitLabourScenario({revenuePence:revenue,recordedPence:spent,otherCost:scenarioExtra,marginPercent:target,remainingHours:scenarioHours,hourlyCost:scenarioRate});
+ const scenario=labourScenario?.state==='ready'?labourScenario.scenario:null;
  const issued=invoices.filter(i=>i.status==='sent'||i.status==='paid');
  const totals={
   invoiced:limited.invoices?null:sumNetDocumentPence(issued),
@@ -169,7 +173,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  <Text style={s.pickerTitle}>{focus?.label}</Text><Text style={s.pickerSub}>{focus?.subtitle}</Text></View>
  <ChevronDown size={21} color={C.teal}/></MotionPressable>
  {showPicker?<View style={s.pickerList}>{options.slice(0,visibleOptions).map(o=><MotionPressable key={o.key} disabled={!!pending||saving}
- onPress={()=>{setSelected(o.key);setScenarioExtra('');setShowPicker(false);setAdding(false);setVisibleCosts(20);resetDraft()}} style={s.pickerRow}>
+ onPress={()=>{setSelected(o.key);setScenarioExtra('');setScenarioHours('');setScenarioRate('');setShowPicker(false);setAdding(false);setVisibleCosts(20);resetDraft()}} style={s.pickerRow}>
  <Text style={s.pickerTitle}>{o.label}</Text><Text style={s.pickerSub}>{o.subtitle}</Text></MotionPressable>)}{visibleOptions<options.length?<MotionPressable style={s.pickerRow} onPress={()=>setVisibleOptions(n=>n+12)}><Text>Show more jobs</Text></MotionPressable>:null}</View>:null}
  <View style={s.profitPanel}>
  <Text style={s.panelOver}>JOB CONTRIBUTION · BEFORE OVERHEADS & TAX</Text>
@@ -211,8 +215,11 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  <View style={{flex:1}}><Text style={s.miniLabel}>Required price ex VAT</Text><Text style={s.marginPrice}>{pounds(needed)}</Text></View></View>
  <Text style={s.helper}>Enter 0% to 99.99% and record costs to calculate an indicative price, rounded up to the next penny.</Text>
  <Text style={s.section}>What if costs rise?</Text>
- <Entry decimal name="Additional expected cost (£)" value={scenarioExtra} onChange={setScenarioExtra} placeholder="Optional · not saved"/>
- {scenario?<View style={{gap:7}}><Text style={s.helper}>Projected costs {pounds(scenario.projected)} · contribution {pounds(scenario.contribution)}</Text><Text style={s.helper}>Projected margin {scenario.margin===null?'Not available':scenario.margin.toFixed(1)+'%'} · target price {pounds(scenario.required)}</Text>{scenario.headroom!==null?<Text style={[s.helper,{color:scenario.headroom<0?'#B65332':C.teal}]}>{scenario.headroom<0?pounds(-scenario.headroom)+' above target cost ceiling':pounds(scenario.headroom)+' cost headroom at this target'}</Text>:null}</View>:<Text style={s.helper}>Add recorded costs and enter a valid extra cost to model the outcome.</Text>}
+ <Entry decimal name="Additional expected cost (£)" value={scenarioExtra} onChange={setScenarioExtra} placeholder="Other costs, optional · not saved"/>
+ <View style={s.two}><View style={{flex:1}}><Entry decimal name="Remaining labour hours (optional)" value={scenarioHours} onChange={setScenarioHours}/></View><View style={{flex:1}}><Entry decimal name="Hourly labour cost (£, optional)" value={scenarioRate} onChange={setScenarioRate}/></View></View>
+ <Text style={s.helper}>Only add future labour not already recorded. Enter both hours and cost, or leave both blank to omit labour. Blank other costs are omitted from this scenario, not known to be zero.</Text>
+ {labourScenario?.state==='ready'&&labourScenario.hasLabour?<Text style={s.helper}>Additional labour {pounds(labourScenario.labourPence)} · other costs {pounds(labourScenario.otherPence)}{labourScenario.maxHoursHundredths!==null?' · conservative total additional labour limit at this rate: '+(labourScenario.maxHoursHundredths/100).toFixed(2)+' h':''}</Text>:null}
+ {scenario?<View style={{gap:7}}><Text style={s.helper}>Projected costs {pounds(scenario.projected)} · contribution {pounds(scenario.contribution)}</Text><Text style={s.helper}>Projected margin {scenario.margin===null?'Not available':scenario.margin.toFixed(1)+'%'} · target price {pounds(scenario.required)}</Text>{scenario.headroom!==null?<Text style={[s.helper,{color:scenario.headroom<0?'#B65332':C.teal}]}>{scenario.headroom<0?pounds(-scenario.headroom)+' above target cost ceiling':pounds(scenario.headroom)+' cost headroom at this target'}</Text>:null}</View>:<Text style={s.helper}>Add recorded costs and use valid figures. To forecast labour, enter both hours and hourly cost.</Text>}
  <Text style={s.helper}>Scenario only. Does not change the quote, invoice or recorded expense. Include any unrecorded costs you expect; excludes overheads and tax unless you enter them.</Text></View>
  </>:<View style={s.empty}><AlertCircle size={32} color={C.teal}/><Text style={s.emptyTitle}>Start by creating a quote or invoice</Text>
  <Text style={s.emptyText}>Job profit links your income and expenses, so create an estimate or invoice first. Then come back to track the costs.</Text></View>}

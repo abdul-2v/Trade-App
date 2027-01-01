@@ -68,6 +68,7 @@ const input=async(label,value)=>{const node=screen.root.findAllByType('TextInput
  assert(has('£89.90'));assert(has('£90.00'));assert(!has('Hidden expense'));assert(!has('£9,000.00'));assert(has('£25.50'));assert(!has('£5,000.00'));
  failPayment=true;await act(async()=>{await screen.root.findByType('Scroll').props.refreshControl.props.onRefresh();});assert(has('Payment records are incomplete or need review. Refresh before relying on receipts.'));assert(has('£89.90'));assert(!has('£25.50'));
  failPayment=false;await act(async()=>{await screen.root.findByType('Scroll').props.refreshControl.props.onRefresh();});assert(has('£25.50'));
+ await input('Remaining labour hours (optional)','1.25');await input('Hourly labour cost (£, optional)','19.95');assert(has('£24.94'));assert.equal(writes.length,0);await input('Remaining labour hours (optional)','');await input('Hourly labour cost (£, optional)','');
  await press('Add cost');
  await input('What was the expense?','Travel');
  await press('Save expense');assert.equal(writes.length,0);
