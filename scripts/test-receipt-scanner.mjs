@@ -46,3 +46,39 @@ assert.equal(read('Invoice date: 12/12/2026','Invoice date: 13/12/2026').date,''
 assert.equal(read('TOTAL £12.00','TOTAL £13.00').warnings.length,1);
 assert.equal(parseReceipt([{text:'TOTAL',page:0},{text:'£24.00',page:1}]).total,'');
 assert.equal(read('TOOLSTATION','Copper pipe 18.00 A','TOTAL £18.00').items[0].amount,'18.00');
+
+const multi=read('BUILDING SUPPLIER','TAX INVOICE','Invoice date: 02/01/2027','Total £145.00','VAT RATE NET VAT GROSS','A 20% 100.00 20.00 120.00','B 0% 25.00 0.00 25.00');
+assert.equal(multi.total,'145.00');assert.equal(multi.subtotal,'125.00');assert.equal(multi.vat,'20.00');assert.equal(multi.items.length,0);assert.equal(multi.evidence.vat.length,3);assert.equal(receiptReview(multi).length,0);
+const altered=read('TOTAL £145.00','VAT RATE NET VAT GROSS','A 20% 100.00 19.00 119.00','B 0% 25.00 0.00 25.00');
+assert.equal(altered.vat,'');assert.match(altered.warnings.join(' '),/breakdown row did not reconcile/);
+const noGross=read('VAT RATE NET VAT GROSS','20% 100.00 20.00 120.00');
+assert.equal(noGross.total,'');assert.equal(noGross.vat,'');
+const differentTotal=read('TOTAL £120.00','VAT RATE NET VAT GROSS','20% 100.00 20.00 120.00','0% 10.00 0.00 10.00');
+assert.equal(differentTotal.vat,'');assert.match(differentTotal.warnings.join(' '),/does not reconcile/);
+const contradictory=read('TOTAL £120.00','VAT £21.00','RATE NET VAT GROSS','20% 100.00 20.00 120.00');
+assert.equal(contradictory.vat,'');assert.match(contradictory.warnings.join(' '),/VAT table disagree/);
+const multipage=parseReceipt([{text:'TOTAL £120.00',page:0},{text:'VAT RATE NET VAT GROSS',page:0},{text:'20% 100.00 20.00 120.00',page:1}]);assert.equal(multipage.vat,'');
+const duplicateTable=read('TOTAL £120.00','RATE NET VAT GROSS','20% 100.00 20.00 120.00','RATE NET VAT GROSS','20% 100.00 20.00 120.00');
+assert.equal(duplicateTable.vat,'20.00');
+const conflictingTables=read('TOTAL £120.00','RATE NET VAT GROSS','20% 100.00 20.00 120.00','RATE NET VAT GROSS','0% 120.00 0.00 120.00');
+assert.equal(conflictingTables.vat,'');assert.match(conflictingTables.warnings.join(' '),/conflicting VAT breakdowns/);
+const photoConflict=parseReceipt([{text:'TOTAL £120.00',reviewWarning:'total-conflict'},{text:'RATE NET VAT GROSS'},{text:'20% 100.00 20.00 120.00'}]);assert.equal(photoConflict.total,'');assert.equal(photoConflict.vat,'');
+const discountDoc=read('Subtotal £100.00','VAT £20.00','Discount -£5.00','TOTAL £115.00');
+assert.equal(discountDoc.discount,'5.00');assert.match(receiptReview(discountDoc).join(' '),/discount could explain/);assert.equal(discountDoc.items.length,0);
+assert.equal(read('VAT CREDIT NOTE','TOTAL £20.00').unsupported,true);
+assert.equal(read('RETURN RECEIPT','TOTAL £20.00').unsupported,true);
+console.log('Receipt VAT-table reconciliation: explicit gross corroboration, multi-rate rows, repeated/conflicting tables, discount evidence, photo disagreement and credit document guards passed.');
+const combined=read('Subtotal £100.00 VAT £20.00 Total £120.00');
+assert.equal(combined.subtotal,'100.00');assert.equal(combined.vat,'20.00');assert.equal(combined.total,'120.00');
+assert.equal(read('Total discount incl VAT £5.00','Grand total £120.00').total,'120.00');
+assert.equal(read('Total discount incl VAT £5.00').total,'');
+const ambiguousSummary=read('Total 100.00 120.00');
+assert.equal(ambiguousSummary.total,'');assert.match(ambiguousSummary.warnings.join(' '),/combined summary row/);
+let verifiedTables=0;const fmt=p=>(p/100).toFixed(2);
+for(let i=1;i<=500;i++){
+ const netA=100+i*271,netB=100+i*199,netC=70+i*83,vatA=Math.round(netA*.2),vatB=Math.round(netB*.05),vat=vatA+vatB,net=netA+netB+netC,gross=net+vat;
+ const fixture=read('TOTAL £'+fmt(gross),'VAT RATE NET VAT GROSS','A 20% '+fmt(netA)+' '+fmt(vatA)+' '+fmt(netA+vatA),'B 5% '+fmt(netB)+' '+fmt(vatB)+' '+fmt(netB+vatB),'C 0% '+fmt(netC)+' 0.00 '+fmt(netC));
+ assert.equal(fixture.vat,fmt(vat));assert.equal(fixture.subtotal,fmt(net));assert.equal(fixture.total,fmt(gross));
+ const broken=read('TOTAL £'+fmt(gross),'VAT RATE NET VAT GROSS','A 20% '+fmt(netA)+' '+fmt(vatA+4)+' '+fmt(netA+vatA),'B 5% '+fmt(netB)+' '+fmt(vatB)+' '+fmt(netB+vatB),'C 0% '+fmt(netC)+' 0.00 '+fmt(netC));assert.equal(broken.vat,'');verifiedTables++;
+}
+console.log('Synthetic printed multi-rate table benchmark: '+verifiedTables+' exact reconciliations; all deliberately contradictory table fixtures withheld VAT.');

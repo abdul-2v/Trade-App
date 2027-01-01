@@ -227,6 +227,7 @@ export default function ReceiptScannerScreen({userId,goBack,openExpenses}:{userI
       <Field label="Document total" value={draft.total} onChange={v=>{if(costAmount===draft.total)setCostAmount(v);change('total',v);}} disabled={disabled} decimal/>
       <Field label="Subtotal (optional)" value={draft.subtotal} onChange={v=>change('subtotal',v)} disabled={disabled} decimal/>
       <Field label="VAT (optional)" value={draft.vat} onChange={v=>change('vat',v)} disabled={disabled} decimal/>
+      {draft.discount?<Text style={s.hint}>Printed discount: £{draft.discount}. Check how it was applied; the paid amount must still be confirmed.</Text>:null}
       {draft.paidAmount||draft.balanceDue?<Text style={s.hint}>Printed payment: {draft.paidAmount?'£'+draft.paidAmount:'Not detected'} · Printed outstanding: {draft.balanceDue?'£'+draft.balanceDue:'Not detected'}</Text>:null}
       {[...draft.warnings,...receiptReview(draft)].map((message,i)=><Text key={i} style={s.error}>{message}</Text>)}
       {Object.values(draft.evidence).some(v=>v.length)?<><MotionPressable onPress={()=>setShowText(!showText)} style={s.textButton}><Text style={s.secondaryText}>{showText?'Hide extraction evidence':'Review extraction evidence'}</Text></MotionPressable>{showText?Object.entries(draft.evidence).filter(([,v])=>v.length).map(([key,values])=><Text key={key} style={s.rawText}>{key}: {values.join(' / ')}</Text>):null}</>:null}
