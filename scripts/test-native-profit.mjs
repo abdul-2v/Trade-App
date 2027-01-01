@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseProfitPence as p,validProfitDate as date,targetMarginPrice as target,profitScenario,profitSpendFor as linked,sumProfitPence as sum,sameProfitExpense as exact,saveProfitExpense as save} from '../lib/nativeProfitTools.mjs';
+import {parseProfitPence as p,validProfitDate as date,targetMarginPrice as target,profitScenario,netDocumentPence,sumNetDocumentPence,profitReceiptSummary,profitSpendFor as linked,sumProfitPence as sum,sameProfitExpense as exact,saveProfitExpense as save} from '../lib/nativeProfitTools.mjs';
 for(const invalid of ['', '  ', '-1', '0', '0x10','1e2','2.', '.5', '£', '1.0011', '1,00.00', '1,000,000.01', NaN, Infinity, false, null])assert.equal(p(invalid,{positive:true}),null,String(invalid));
 for(const [amount,cents] of [['£26.50',2650],['25,1',2510],['1,000.01',100001],['0.01',1],[0.29,29],['1,000,000',100000000]])assert.equal(p(amount,{positive:true}),cents);
 assert.equal(date('2026-02-30','2026-12-01'),false);assert.equal(date('2026-12-02','2026-12-01'),false);assert.equal(date('2028-02-29','2028-02-29'),true);
@@ -23,3 +23,17 @@ assert.deepEqual(scenario,{projected:6000,additional:1000,contribution:4000,marg
 assert.equal(profitScenario({revenuePence:10000,recordedPence:5000,extra:'25',marginPercent:'30'}).headroom,-500);
 assert.equal(profitScenario({revenuePence:10000,recordedPence:null,extra:'10',marginPercent:'30'}),null);
 assert.equal(profitScenario({revenuePence:10000,recordedPence:5000,extra:'1e3',marginPercent:'30'}),null);
+
+const doc={id:'i',status:'paid',subtotal:'100.29',discount_amount:'10.29',vat_amount:'18',total:'108'};
+assert.equal(netDocumentPence(doc),9000);
+assert.equal(netDocumentPence({...doc,total:'108.01'}),null);
+assert.equal(netDocumentPence({...doc,discount_amount:'101'}),null);
+assert.equal(netDocumentPence({...doc,discount_amount:'10,29'}),null);
+assert.equal(netDocumentPence({subtotal:'50',vat_amount:0,total:50}),5000);
+assert.equal(sumNetDocumentPence([doc,doc]),null);
+assert.equal(sumNetDocumentPence([doc,{...doc,id:'other'}]),18000);
+const payment={id:'p',invoice_id:'i',amount:'25.50'};
+assert.deepEqual(profitReceiptSummary([doc],[payment]),{recordedPence:2550,unrecordedPaidPence:8250,review:false});
+assert.deepEqual(profitReceiptSummary([doc],[payment,payment]),profitReceiptSummary([doc],[payment]));
+for(const summary of [profitReceiptSummary([doc],[payment],false),profitReceiptSummary([doc],[{...payment,invoice_id:'unknown'}]),profitReceiptSummary([doc],[payment,{...payment,amount:'25.51'}]),profitReceiptSummary([doc],[{...payment,amount:'108.01'}]),profitReceiptSummary([{...doc,id:''}],[])])assert.deepEqual(summary,{recordedPence:null,unrecordedPaidPence:null,review:true});
+console.log('Native Job Profit: net discount and VAT reconciliation, payment receipt completeness, paid status gap, duplicate and invalid payment safeguards passed.');

@@ -7,18 +7,19 @@ import {supabase} from './lib/supabase';
 import {theme} from './theme';
 import {createLatestRequest,makeClientWriteId} from './lib/confirmedWrite.mjs';
 import {ukDate} from './lib/nextWorkflows.mjs';
-import {parseProfitPence,profitSpendFor,saveProfitExpense,sumProfitPence,targetMarginPrice,profitScenario,validProfitDate} from './lib/nativeProfitTools.mjs';
+import {parseProfitPence,profitSpendFor,saveProfitExpense,sumProfitPence,targetMarginPrice,profitScenario,validProfitDate,netDocumentPence,sumNetDocumentPence,profitReceiptSummary} from './lib/nativeProfitTools.mjs';
 const C=theme.colors;
 type CostKind='materials'|'labour'|'travel'|'subcontractor'|'other';
 type Cost={id:string;tradesperson_id:string;invoice_id:string|null;quote_id:string|null;project_label:string|null;category:CostKind;description:string;amount:number;spent_on:string};
-type Invoice={id:string;invoice_no:number;customer_name:string;subtotal:number|string;total:number;status:string;quote_id:string|null};
-type Quote={id:string;invoice_id:string|null;quote_no:number;title:string;customer_name:string;subtotal:number|string;total:number;status:string};
+type Invoice={id:string;invoice_no:number;customer_name:string;subtotal:number|string;discount_amount?:number|string|null;vat_amount:number|string;total:number|string;status:string;quote_id:string|null};
+type Quote={id:string;invoice_id:string|null;quote_no:number;title:string;customer_name:string;subtotal:number|string;vat_amount:number|string;total:number|string;status:string};
+type Payment={id:string;invoice_id:string;amount:number|string};
 type Link={key:string;label:string;subtitle:string;revenue:number|null;invoiceId:string|null;quoteId:string|null;carryQuote:boolean;status:string};
 const currency=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
 const pounds=(pence:number|null)=>pence===null?'—':currency.format(pence/100);
 const dateToday=()=>ukDate();
 const kindNames:Record<CostKind,string>={materials:'Materials',labour:'Labour / hired help',travel:'Travel / fuel',subcontractor:'Subcontractor',other:'Other'};
-const listLimits={costs:500,invoices:100,quotes:100};
+const listLimits={costs:500,invoices:100,quotes:100,payments:500};
 function Entry({name,value,onChange,placeholder,decimal,disabled}:{name:string;value:string;onChange:(v:string)=>void;placeholder?:string;decimal?:boolean;disabled?:boolean}){
  return <View style={s.field}><Text style={s.label}>{name}</Text><TextInput accessibilityLabel={name} editable={!disabled} keyboardType={decimal?'decimal-pad':'default'} value={value} onChangeText={onChange}
  placeholder={placeholder} placeholderTextColor="#8C9999" style={s.input}/></View>;
@@ -26,8 +27,8 @@ function Entry({name,value,onChange,placeholder,decimal,disabled}:{name:string;v
 export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  const [uid,setUid]=useState(''),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
  const [loadError,setLoadError]=useState(''),[writeError,setWriteError]=useState('');
- const [costs,setCosts]=useState<Cost[]>([]),[invoices,setInvoices]=useState<Invoice[]>([]),[quotes,setQuotes]=useState<Quote[]>([]);
- const [limited,setLimited]=useState({costs:false,invoices:false,quotes:false});
+ const [costs,setCosts]=useState<Cost[]>([]),[invoices,setInvoices]=useState<Invoice[]>([]),[quotes,setQuotes]=useState<Quote[]>([]),[payments,setPayments]=useState<Payment[]>([]),[paymentReadError,setPaymentReadError]=useState(false);
+ const [limited,setLimited]=useState({costs:false,invoices:false,quotes:false,payments:false});
  const [selected,setSelected]=useState(''),[showPicker,setShowPicker]=useState(false),[adding,setAdding]=useState(false),[visibleOptions,setVisibleOptions]=useState(12),[visibleCosts,setVisibleCosts]=useState(20),[visibleUnassigned,setVisibleUnassigned]=useState(20);
  const [category,setCategory]=useState<CostKind>('materials'),[description,setDescription]=useState(''),[amount,setAmount]=useState(''),[spentOn,setSpentOn]=useState(dateToday);
  const [target,setTarget]=useState('30'),[scenarioExtra,setScenarioExtra]=useState(''),[pending,setPending]=useState<Cost|null>(null);
@@ -43,14 +44,16 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
    const id=a?.user?.id;
    if(authError||!id)throw new Error('Sign in or reconnect to load your job costs.');
    currentUser.current=id;setUid(id);
-   const [c,i,q]=await Promise.all([
+   const [c,i,q,p]=await Promise.all([
     supabase.from('trade_job_costs').select('*').eq('tradesperson_id',id).order('spent_on',{ascending:false}).order('id').limit(listLimits.costs+1),
-    supabase.from('trade_invoices').select('id,invoice_no,customer_name,subtotal,total,status,quote_id').eq('tradesperson_id',id).order('created_at',{ascending:false}).order('id').limit(listLimits.invoices+1),
-    supabase.from('trade_quotes').select('id,quote_no,title,customer_name,subtotal,total,status,invoice_id').eq('tradesperson_id',id).order('created_at',{ascending:false}).order('id').limit(listLimits.quotes+1),
+    supabase.from('trade_invoices').select('id,invoice_no,customer_name,subtotal,discount_amount,vat_amount,total,status,quote_id').eq('tradesperson_id',id).order('created_at',{ascending:false}).order('id').limit(listLimits.invoices+1),
+    supabase.from('trade_quotes').select('id,quote_no,title,customer_name,subtotal,vat_amount,total,status,invoice_id').eq('tradesperson_id',id).order('created_at',{ascending:false}).order('id').limit(listLimits.quotes+1),
+    Promise.resolve(supabase.from('trade_invoice_payments').select('id,invoice_id,amount').eq('tradesperson_id',id).order('paid_on',{ascending:false}).order('id').limit(listLimits.payments+1)).catch(()=>({data:null,error:true})),
    ]);
    if(!isCurrent()||currentUser.current!==id)return;
    if(c.error||i.error||q.error)throw new Error('Could not load costs, invoices and quotes together. Try again before relying on these figures.');
-   setLimited({costs:(c.data?.length??0)>listLimits.costs,invoices:(i.data?.length??0)>listLimits.invoices,quotes:(q.data?.length??0)>listLimits.quotes});
+   setLimited({costs:(c.data?.length??0)>listLimits.costs,invoices:(i.data?.length??0)>listLimits.invoices,quotes:(q.data?.length??0)>listLimits.quotes,payments:(p.data?.length??0)>listLimits.payments});
+   setPaymentReadError(!!p.error||!Array.isArray(p.data));setPayments(p.error?[]:(p.data||[]).slice(0,listLimits.payments) as Payment[]);
    setCosts((c.data||[]).slice(0,listLimits.costs) as Cost[]);setInvoices((i.data||[]).slice(0,listLimits.invoices) as Invoice[]);setQuotes((q.data||[]).slice(0,listLimits.quotes) as Quote[]);
   }catch(e){if(isCurrent())setLoadError(e instanceof Error?e.message:'Job profit could not load. Try again.');}
   finally{if(isCurrent())setLoading(false);}
@@ -60,7 +63,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    const next=session?.user?.id??'';
    if(event==='INITIAL_SESSION'||next===currentUser.current)return;
-   currentUser.current=next;reads.current.invalidate();setUid('');setScenarioExtra('');setCosts([]);setInvoices([]);setQuotes([]);setSelected('');setAdding(false);resetDraft();setLoading(false);setLoadError('Your account changed. Reload to open its job costs.');
+   currentUser.current=next;reads.current.invalidate();setUid('');setScenarioExtra('');setCosts([]);setInvoices([]);setQuotes([]);setPayments([]);setPaymentReadError(false);setSelected('');setAdding(false);resetDraft();setLoading(false);setLoadError('Your account changed. Reload to open its job costs.');
   });
   return()=>{reads.current.invalidate();currentUser.current='';subscription.unsubscribe();};
  },[load]);
@@ -70,10 +73,10 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
   for(const invoice of invoices)if(invoice.quote_id)occurrences.set(invoice.quote_id,(occurrences.get(invoice.quote_id)??0)+1);
   return [
    ...invoices.map(i=>({key:'i:'+i.id,label:'Invoice '+String(i.invoice_no).padStart(5,'0'),
-    subtitle:i.customer_name+' · '+i.status,revenue:i.status==='void'?null:parseProfitPence(i.subtotal,{max:Number.MAX_SAFE_INTEGER}),invoiceId:i.id,quoteId:i.quote_id,status:i.status,
+    subtitle:i.customer_name+' · '+i.status,revenue:i.status==='void'?null:netDocumentPence(i),invoiceId:i.id,quoteId:i.quote_id,status:i.status,
     carryQuote:!!i.quote_id&&(canonicalByQuote.get(i.quote_id)===i.id||(!canonicalByQuote.get(i.quote_id)&&occurrences.get(i.quote_id)===1&&!limited.invoices))})),
    ...quotes.filter(q=>!occurrences.has(q.id)&&!q.invoice_id).map(q=>({key:'q:'+q.id,label:'Quote '+String(q.quote_no).padStart(5,'0'),
-    subtitle:q.customer_name+' · '+q.title,revenue:parseProfitPence(q.subtotal,{max:Number.MAX_SAFE_INTEGER}),invoiceId:null,quoteId:q.id,carryQuote:true,status:'estimate'}))
+    subtitle:q.customer_name+' · '+q.title,revenue:netDocumentPence(q),invoiceId:null,quoteId:q.id,carryQuote:true,status:'estimate'}))
   ];
  },[invoices,quotes,limited.invoices]);
  const focus=options.find(o=>o.key===selected)||options[0]||null;
@@ -87,10 +90,11 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  const scenario=focus?.status==='void'||!linked.length?null:profitScenario({revenuePence:revenue,recordedPence:spent,extra:scenarioExtra,marginPercent:target});
  const issued=invoices.filter(i=>i.status==='sent'||i.status==='paid');
  const totals={
-  invoiced:limited.invoices?null:sumProfitPence(issued,'subtotal'),
-  collected:limited.invoices?null:sumProfitPence(issued.filter(i=>i.status==='paid'),'subtotal'),
+  invoiced:limited.invoices?null:sumNetDocumentPence(issued),
+  collected:limited.invoices?null:sumNetDocumentPence(issued.filter(i=>i.status==='paid')),
   recorded:limited.costs?null:sumProfitPence(costs,'amount'),
  };
+ const receiptSummary=profitReceiptSummary(invoices,payments,!paymentReadError&&!limited.invoices&&!limited.payments);
  const readOwned=(id:string,owner:string)=>supabase.from('trade_job_costs').select('*').eq('id',id).eq('tradesperson_id',owner).maybeSingle();
  const stillOwner=async(owner:string)=>{
   const {data,error}=await supabase.auth.getUser();
@@ -145,10 +149,11 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  <Text style={s.explain}>Know what a job is really worth. Record your actual material, labour and travel costs against each quote or invoice.</Text>
  {Object.values(limited).some(Boolean)?<Text accessibilityRole="alert" style={s.helper}>Only recent records are shown. Totals that could be incomplete are hidden.</Text>:null}
  <View style={s.stats}>
-  <View style={[s.stat,{backgroundColor:"#DCEEE6"}]}><Text style={s.statLabel}>Issued invoices ex VAT</Text><Text style={s.statAmount}>{pounds(totals.invoiced)}</Text></View>
+  <View style={[s.stat,{backgroundColor:"#DCEEE6"}]}><Text style={s.statLabel}>Issued invoices net of discount, ex VAT</Text><Text style={s.statAmount}>{pounds(totals.invoiced)}</Text></View>
   <View style={[s.stat,{backgroundColor:"#FBE7DF"}]}><Text style={s.statLabel}>Recorded costs</Text><Text style={s.statAmount}>{pounds(totals.recorded)}</Text></View>
  </View>
  <View style={s.collectNote}><Wallet size={20} color={C.teal}/><Text style={s.collectText}>Marked paid (ex VAT): <Text style={{fontWeight:'600'}}>{pounds(totals.collected)}</Text>. Invoice status only. This is not a payment-ledger cash total.</Text></View>
+ <View style={s.collectNote}><Receipt size={20} color={C.teal}/><View style={{flex:1}}><Text style={s.collectText}>Recorded payment receipts (gross): <Text style={{fontWeight:'600'}}>{pounds(receiptSummary.recordedPence)}</Text>.</Text>{receiptSummary.review?<Text style={s.helper}>Payment records are incomplete or need review. Refresh before relying on receipts.</Text>:receiptSummary.unrecordedPaidPence?<Text style={s.helper}>{pounds(receiptSummary.unrecordedPaidPence)} marked paid has no matching recorded receipt amount. Do not treat it as recorded cash.</Text>:<Text style={s.helper}>Amounts recorded in Tradar, not independently bank verified.</Text>}</View></View>
  {unassigned.length?<><Text style={s.section}>Unassigned expenses</Text>
  <Text style={[s.helper,{marginBottom:10}]}>Business costs not assigned to a particular quote or invoice, including scanned receipts.</Text>
  {unassigned.slice(0,visibleUnassigned).map(row=><View style={s.expense} key={row.id}>
@@ -169,7 +174,7 @@ export default function TradeProfitScreen({goBack}:{goBack:()=>void}){
  <View style={s.profitPanel}>
  <Text style={s.panelOver}>JOB CONTRIBUTION · BEFORE OVERHEADS & TAX</Text>
  <Text style={[s.heroValue,contribution!==null&&contribution<0&&{color:'#F7B49F'}]}>{contribution!==null?pounds(contribution):limited.costs?'Incomplete cost history':focus?.status==='void'?'Invoice voided':!linked.length?'Add costs to calculate':'Contribution unavailable'}</Text>
- <View style={s.profitSplit}><View><Text style={[s.miniLabel,{color:'#BBD5D1'}]}>{focus?.status==='estimate'||focus?.status==='draft'?'Projected sales ex VAT':'Issued sales ex VAT'}</Text><Text style={s.miniValue}>{pounds(revenue)}</Text></View>
+ <View style={s.profitSplit}><View><Text style={[s.miniLabel,{color:'#BBD5D1'}]}>{focus?.status==='estimate'||focus?.status==='draft'?'Projected net sales ex VAT':'Issued net sales ex VAT'}</Text><Text style={s.miniValue}>{pounds(revenue)}</Text></View>
  <View><Text style={[s.miniLabel,{color:'#BBD5D1'}]}>Costs entered</Text><Text style={s.miniValue}>{pounds(spent)}</Text></View>
  <View><Text style={[s.miniLabel,{color:'#BBD5D1'}]}>Gross margin*</Text><Text style={s.miniValue}>{margin===null||!linked.length?'—':margin.toFixed(1)+'%'}</Text></View></View>
  <Text style={s.panelFoot}>*Estimated, only as complete as your entered costs. Excludes unrecorded expenses, overheads and tax. Quotes and drafts show potential revenue, not earned income.</Text>

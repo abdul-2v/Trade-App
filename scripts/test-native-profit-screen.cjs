@@ -16,18 +16,19 @@ const initialExpense={id:'materials',tradesperson_id:owner,invoice_id:null,quote
 const rows={
  trade_job_costs:[initialExpense,{...initialExpense,id:'other',tradesperson_id:'different',amount:'9000',description:'Hidden expense'}],
  trade_invoices:[
-  {id:'i1',tradesperson_id:owner,invoice_no:15,customer_name:'Fixture',subtotal:'100.29',status:'sent',quote_id:'q1'},
+  {id:'i1',tradesperson_id:owner,invoice_no:15,customer_name:'Fixture',subtotal:'100.29',discount_amount:'10.29',vat_amount:'18',total:'108',status:'sent',quote_id:'q1'},
   {id:'i2',tradesperson_id:owner,invoice_no:16,customer_name:'Void fixture',subtotal:'9000',status:'void',quote_id:null},
  ],
+ trade_invoice_payments:[{id:'p1',invoice_id:'i1',tradesperson_id:owner,amount:'25.50'},{id:'p2',invoice_id:'i1',tradesperson_id:'different',amount:'5000'}],
  trade_quotes:[{id:'q1',tradesperson_id:owner,invoice_id:'i1',subtotal:'80.27',status:'converted'}],
 };
-let user=owner,authEvent,failQuote=false,hideRead=false,loseDelete=false;
+let user=owner,authEvent,failQuote=false,failPayment=false,hideRead=false,loseDelete=false;
 const writes=[],reads=[],alerts=[];
 function makeQuery(table){
  let verb='read',payload;
  const where=[];
  const matching=()=>rows[table].filter(row=>where.every(([key,value])=>row[key]===value));
- const api={select(){return api},order(){return api},eq(key,value){where.push([key,value]);return api},limit(n){return Promise.resolve({data:matching().slice(0,n),error:table==='trade_quotes'&&failQuote?new Error('fixture offline'):null})},
+ const api={select(){return api},order(){return api},eq(key,value){where.push([key,value]);return api},limit(n){return Promise.resolve({data:matching().slice(0,n),error:(table==='trade_quotes'&&failQuote||table==='trade_invoice_payments'&&failPayment)?new Error('fixture offline'):null})},
   insert(record){verb='insert';payload=record;return api},
   delete(){verb='delete';return api},
   async single(){assert.equal(verb,'insert');writes.push(payload);if(!rows[table].some(row=>row.id===payload.id))rows[table].push(payload);throw Error('committed but acknowledgement lost');},
@@ -64,7 +65,9 @@ const press=async value=>{const node=action(value);assert(node,'missing action '
 const input=async(label,value)=>{const node=screen.root.findAllByType('TextInput').find(n=>n.props.accessibilityLabel===label);assert(node);assert(node.props.editable);await act(async()=>{node.props.onChangeText(value);});};
 (async()=>{
  await act(async()=>{screen=create(React.createElement(Screen,{goBack(){}}));});
- assert(has('£100.19'));assert(has('£100.29'));assert(!has('Hidden expense'));assert(!has('£9,000.00'));
+ assert(has('£89.90'));assert(has('£90.00'));assert(!has('Hidden expense'));assert(!has('£9,000.00'));assert(has('£25.50'));assert(!has('£5,000.00'));
+ failPayment=true;await act(async()=>{await screen.root.findByType('Scroll').props.refreshControl.props.onRefresh();});assert(has('Payment records are incomplete or need review. Refresh before relying on receipts.'));assert(has('£89.90'));assert(!has('£25.50'));
+ failPayment=false;await act(async()=>{await screen.root.findByType('Scroll').props.refreshControl.props.onRefresh();});assert(has('£25.50'));
  await press('Add cost');
  await input('What was the expense?','Travel');
  await press('Save expense');assert.equal(writes.length,0);
@@ -72,11 +75,11 @@ const input=async(label,value)=>{const node=screen.root.findAllByType('TextInput
  await input('Date (YYYY-MM-DD)','2026-02-30');await press('Save expense');assert.equal(writes.length,0);
  await input('Date (YYYY-MM-DD)',today);
  hideRead=true;await press('Save expense');assert.equal(writes.length,1);assert(has('Retry same expense'));
- hideRead=false;await press('Retry same expense');assert.equal(writes.length,2);assert.equal(writes[0].id,writes[1].id);assert(has('£99.99'));assert(has('£0.43'));
+ hideRead=false;await press('Retry same expense');assert.equal(writes.length,2);assert.equal(writes[0].id,writes[1].id);assert(has('£89.70'));assert(has('£0.43'));
  assert(reads.some(([_verb,clauses])=>clauses.some(([key,value])=>key==='id'&&value===writes[0].id)&&clauses.some(([key,value])=>key==='tradesperson_id'&&value===owner)));
  loseDelete=true;await press('Remove expense: Travel');
  await act(async()=>{await alerts.at(-1)[2].find(x=>x.text==='Remove').onPress();});
- assert(has('£100.19'));
+ assert(has('£89.90'));
  user='different';await act(async()=>{authEvent('SIGNED_IN',{user:{id:user}});});
  assert(!has('Copper'));assert(has('Your account changed. Reload to open its job costs.'));
  failQuote=true;await press('Reload job costs');assert(has('Could not load costs, invoices and quotes together. Try again before relying on these figures.'));assert(!has('Hidden expense'));
